@@ -7,6 +7,7 @@
 set -euo pipefail
 
 SOURCE="${TLAV_SOURCE:-https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip}"
+VERSION_URL="${TLAV_VERSION_URL:-https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/tlav/__init__.py}"
 TLAV_HOME="${TLAV_HOME:-$HOME/.tlav}"
 BIN_DIR="$HOME/.local/bin"
 
@@ -25,10 +26,6 @@ if [ "$(uname)" = "Darwin" ] && [ "$(uname -m)" = "x86_64" ] && ! xcode-select -
   exit 0
 fi
 
-mkdir -p "$TLAV_HOME" "$BIN_DIR"
-"$PY" -m venv "$TLAV_HOME/venv" || {
-  echo "Could not create a Python environment. On Ubuntu/Debian run: sudo apt install python3-venv" >&2; exit 1; }
-
 # From a checkout (./install.sh), install that folder; piped from the website, download the latest Tlav.
 SRC_DIR=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
@@ -36,15 +33,48 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
 fi
 TARGET="$SOURCE"
 if [ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/pyproject.toml" ]; then TARGET="$SRC_DIR"; fi
+
+VPY="$TLAV_HOME/venv/bin/python"
+UPDATING=""
+# Already installed? Say so, and only download when there's a newer version.
+if [ "$TARGET" = "$SOURCE" ] && [ -x "$VPY" ] && HAVE="$("$VPY" -c 'import tlav; print(tlav.__version__)' 2>/dev/null)"; then
+  echo "Tlav $HAVE is already installed. Checking for updates..."
+  LATEST="$( (curl -fsSL --max-time 10 "$VERSION_URL" 2>/dev/null || true) | sed -n 's/^__version__ *= *"\([0-9][0-9.]*\)".*/\1/p' | head -1)"
+  if [ -z "$LATEST" ]; then
+    echo "Couldn't check for updates right now (no internet?). Your Tlav still works: just type  tlav"
+    exit 0
+  fi
+  if "$VPY" -c 'import sys; v = lambda s: tuple(int(x) for x in s.split(".")); sys.exit(0 if v(sys.argv[1]) > v(sys.argv[2]) else 1)' "$LATEST" "$HAVE"; then
+    echo "Tlav $LATEST is out. Updating..."
+    UPDATING=1
+  else
+    mkdir -p "$BIN_DIR"
+    ln -sf "$TLAV_HOME/venv/bin/tlav" "$BIN_DIR/tlav"
+    echo "That's the newest version. Just type  tlav"
+    exit 0
+  fi
+fi
+
+mkdir -p "$TLAV_HOME" "$BIN_DIR"
+if [ -z "$UPDATING" ]; then
+  "$PY" -m venv "$TLAV_HOME/venv" || {
+    echo "Could not create a Python environment. On Ubuntu/Debian run: sudo apt install python3-venv" >&2; exit 1; }
+fi
 echo "Getting Tlav..."
-"$TLAV_HOME/venv/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade --force-reinstall "$TARGET"
+"$VPY" -m pip install --quiet --disable-pip-version-check --upgrade --force-reinstall "$TARGET"
 ln -sf "$TLAV_HOME/venv/bin/tlav" "$BIN_DIR/tlav"
 
 echo
-"$TLAV_HOME/venv/bin/tlav" welcome 2>/dev/null || {
-  echo "Tlav installed. Next, just type:"
-  echo "  tlav          # picks, installs and runs the best model for this computer, then opens the chat"
-}
+if [ -n "$UPDATING" ]; then
+  # the new version may use another AI engine build (computers in a cluster must match)
+  "$TLAV_HOME/venv/bin/tlav" install-runtime --if-changed || true
+  echo "Updated to Tlav $("$VPY" -c 'import tlav; print(tlav.__version__)'). Your models and settings are kept. Type  tlav"
+else
+  "$TLAV_HOME/venv/bin/tlav" welcome 2>/dev/null || {
+    echo "Tlav installed. Next, just type:"
+    echo "  tlav          # picks, installs and runs the best model for this computer, then opens the chat"
+  }
+fi
 # Make sure `tlav` is found in new terminals.
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;

@@ -6,7 +6,6 @@ without leaving the chat. Standard library only.
 """
 
 import json
-import os
 import re
 import shutil
 import signal
@@ -23,7 +22,7 @@ from . import config, server
 
 # ------------------------------------------------------------------ look
 
-_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+from .ui import ON as _COLOR   # one decision for all of Tlav (plain text where the console can't do codes)
 
 
 def _c(code: str, s: str) -> str:

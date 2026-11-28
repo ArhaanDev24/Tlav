@@ -251,7 +251,8 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
                 text = "waiting for your main computer" + (f" · helped {act.helped}x so far" if act.helped else "")
             if ui.ON:
                 sq = ui.c(ui.ORANGE, ui.FRAMES[frame % 4]) if not busy else ui.c(ui.GREEN, "■")
-                sys.stdout.write(f"\r\033[K  {sq} {text}{'' if busy else '…'}")
+                line = ui.fit(text + ("" if busy else "…"), ui.width() - 5)   # never wrap: \r redraws one row
+                sys.stdout.write(f"\r\033[K  {sq} {line}")
                 sys.stdout.flush()
                 frame += 1
             elif text != last:

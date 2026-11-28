@@ -254,6 +254,8 @@ Say yes and it updates itself, plus the AI engine if the new version uses a diff
 tlav update
 ```
 
+You can also just run the install command again: when Tlav is already installed it says which version you have, checks for a newer one, and only downloads when there is one (your models and settings are kept).
+
 Helper computers show the same notice on their `tlav worker` screen: update them too, so every computer in a cluster runs the same version. `TLAV_NO_UPDATE_CHECK=1` turns the check off.
 
 **Installed before version 0.4.0?** Those copies can't check for updates yet. Run the install command once more (it keeps your models and settings), and from then on Tlav tells you itself.

@@ -14,14 +14,13 @@ are sent). On anything that isn't a real terminal, plain lines are printed.
 """
 
 import math
-import os
 import shutil
 import sys
 import threading
 import time
 from typing import List, Optional
 
-_TTY = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+from .ui import ON as _TTY   # one decision for all of Tlav (plain text where the console can't do codes)
 ORANGE, GREEN, DIM, BOLD, RESET = "\033[38;5;209m", "\033[38;5;108m", "\033[2m", "\033[1m", "\033[0m"
 TRACK = 22          # cells between the two squares
 FPS = 14

@@ -11,9 +11,34 @@ import threading
 import time
 from typing import Optional
 
-if os.name == "nt":
-    os.system("")   # switches Windows 10+ consoles into ANSI mode so colours and boxes draw correctly
-ON = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+def _windows_vt() -> bool:
+    """Ask the Windows console to understand colour and cursor codes. Windows 10/11 can; Windows 7/8
+    and the "legacy console" can't, and would print them as junk like ←[38;5;209m, so Tlav uses
+    plain text there instead."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32          # type: ignore[attr-defined]
+        handle = k32.GetStdHandle(-11)        # the console Tlav writes to
+        mode = wintypes.DWORD()
+        if not k32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        VT, PROCESSED = 0x0004, 0x0001
+        if mode.value & VT:
+            return True
+        return bool(k32.SetConsoleMode(handle, mode.value | VT | PROCESSED))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _terminal_ok() -> bool:
+    """Can this output show colours, boxes and in-place animations? (Decided once, for all of Tlav.)"""
+    if not sys.stdout.isatty() or os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
+        return False
+    return _windows_vt() if os.name == "nt" else True
+
+
+ON = _terminal_ok()
 ORANGE, GREEN, RED = "\033[38;5;209m", "\033[38;5;108m", "\033[38;5;167m"
 LIGHT, DIM, BOLD, RESET = "\033[38;5;255m", "\033[2m", "\033[1m", "\033[0m"
 FRAMES = "▝▗▖▘"     # the logo's orange quarter moving corner to corner

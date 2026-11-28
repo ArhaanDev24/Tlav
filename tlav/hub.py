@@ -138,8 +138,17 @@ def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
                 elif not quiet and not PROGRESS and total and (now - last > (0.25 if tty else 10) or done == total):
                     last = now
                     speed = (done - have) / max(time.time() - t0, 1e-6)
-                    sys.stderr.write(("\r" if tty else "") + f"  {filename}: {_fmt(done)} / {_fmt(total)} "
-                                     f"({100 * done / total:.0f}%, {_fmt(speed)}/s)   " + ("" if tty else "\n"))
+                    line = f"  {filename}: {_fmt(done)} / {_fmt(total)} ({100 * done / total:.0f}%, {_fmt(speed)}/s)"
+                    if tty:   # one row, redrawn in place: shorten the name rather than wrap
+                        from .ui import ON, width
+                        room = width() - 1
+                        over = len(line) - room
+                        if over > 0:
+                            keep = max(8, len(filename) - over - 1)
+                            line = f"  {filename[:keep]}…" + line[len(filename) + 2:]
+                        # clear the old text: with a code where the console understands it, else spaces
+                        line = ("\r\033[K" + line) if ON else ("\r" + line.ljust(room)[:room])
+                    sys.stderr.write(line + ("" if tty else "\n"))
                     sys.stderr.flush()
     if not quiet and not PROGRESS:
         sys.stderr.write("\n")
