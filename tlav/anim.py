@@ -21,7 +21,7 @@ import time
 from typing import List, Optional
 
 from .ui import ON as _TTY   # one decision for all of Tlav (plain text where the console can't do codes)
-ORANGE, GREEN, DIM, BOLD, RESET = "\033[38;5;209m", "\033[38;5;108m", "\033[2m", "\033[1m", "\033[0m"
+ORANGE, GREEN, DIM, BOLD, RESET = "\033[38;5;209m", "\033[38;5;114m", "\033[38;5;246m", "\033[1m", "\033[0m"
 TRACK = 22          # cells between the two squares
 FPS = 14
 

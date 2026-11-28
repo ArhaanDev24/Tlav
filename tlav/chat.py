@@ -29,10 +29,16 @@ def _c(code: str, s: str) -> str:
     return f"\033[{code}m{s}\033[0m" if _COLOR else s
 
 
-dim = lambda s: _c("2", s)           # noqa: E731
+# A real grey rather than the terminal's "faint" style, which many terminals (Windows Terminal
+# especially) draw at half brightness: the chat looked washed out.
+dim = lambda s: _c("38;5;246", s)    # noqa: E731  quiet details
+soft = lambda s: _c("38;5;250", s)   # noqa: E731  secondary text that should still read easily
 bold = lambda s: _c("1", s)          # noqa: E731
+white = lambda s: _c("1;38;5;255", s)  # noqa: E731
 accent = lambda s: _c("38;5;209", s)  # noqa: E731  Tlav orange
-green = lambda s: _c("38;5;108", s)  # noqa: E731
+green = lambda s: _c("38;5;114", s)  # noqa: E731
+ANSWER = "\033[38;5;255m"            # the model's words: bright and crisp
+THINK = "\033[38;5;246m"
 
 HELP = """\
   /new              start a fresh conversation
@@ -111,11 +117,19 @@ class Mark:
         self.write_t0 = 0.0
         self.markdown = True     # show **bold**, `code` and headings as styles, not symbols
         self.bold = self.code = self.heading = self.star = False
+        self.t_bold = self.t_code = False   # the style already on screen (vs. still in the pending word)
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True) if enabled else None
 
     def _frame(self) -> str:
-        return accent(self.FRAMES[self.i % 4])
+        # the pen's colour code resets the terminal, so put the text style back right after it
+        return accent(self.FRAMES[self.i % 4]) + self._restore()
+
+    def _restore(self) -> str:
+        """The style the text on screen is in right now (base colour, bold, code)."""
+        base = ANSWER if self.style is None else THINK
+        return ("\033[0m" + base + ("\033[1m" if self.t_bold else "")
+                + ("\033[38;5;180m" if self.t_code else "")) if (self.on and _COLOR) else ""
 
     def verb(self) -> str:
         return self.verbs[int((time.time() - self.t0) / self.verb_every) % len(self.verbs)]
@@ -124,12 +138,15 @@ class Mark:
         secs = int(time.time() - self.t0)
         extra = (f"  {secs}s" if secs else "") + (f" · thinking, {self.thought_chunks} tokens"
                                                     if self.thought_chunks else "")
-        line = f"  {self.FRAMES[self.i % 4]} {self.verb()}…{extra}"
-        if len(line) > self.width - 1:   # never wrap the status line, or \r can't redraw it
-            line = line[: self.width - 2] + "…"
-        head, rest = line[:3], line[3:]
-        verb_end = rest.find("…") + 1
-        return "\r\033[K" + head[:2] + accent(head[2]) + rest[:verb_end] + dim(rest[verb_end:])
+        verb = self.verb() + "…"
+        room = self.width - 1 - 4                # never wrap the status line, or \r can't redraw it
+        if len(verb) > room:
+            verb, extra = verb[: max(1, room - 1)] + "…", ""
+        elif len(verb) + len(extra) > room:
+            extra = extra[: room - len(verb)]
+        from .ui import shimmer
+        return ("\r\033[K  " + accent(self.FRAMES[self.i % 4]) + " " + shimmer(verb, self.i, "\033[38;5;250m")
+                + dim(extra))
 
     def thought(self, text: str) -> None:
         """Reasoning text arrived: count it on the status line instead of printing it."""
@@ -166,7 +183,11 @@ class Mark:
 
     def _draw_status(self) -> None:
         # save the cursor, write on the reserved last row, come back: the answer is not disturbed
-        sys.stdout.write(f"\0337\033[{self.rows};1H\033[2K" + dim(self._status_text()[: self.width - 1]) + "\0338")
+        text = self._status_text()[: self.width - 1]
+        # the speed is the number people watch: Tlav orange, the rest quiet grey
+        m = re.search(r"[0-9.]+ tokens/s", text)
+        shown = dim(text[:m.start()]) + accent(m.group()) + dim(text[m.end():]) if m else dim(text)
+        sys.stdout.write(f"\0337\033[{self.rows};1H\033[2K" + shown + "\0338")
 
     def _status_begin(self) -> None:
         if self.rows < 6:
@@ -213,14 +234,28 @@ class Mark:
                 self.status_on = False
     # Markdown inside a word is kept as invisible markers until the word is printed, so the
     # wrapping math only counts letters people actually see.
-    MARKS = {"\x01": "\033[1m", "\x02": "\033[22m", "\x03": "\033[38;5;180m", "\x04": "\033[39m"}
+    MARKS = {"\x01": "\033[1m", "\x02": "\033[22m", "\x03": "\033[38;5;180m", "\x04": ""}
 
     @classmethod
     def _visible(cls, s: str) -> str:
         return "".join(ch for ch in s if ch not in cls.MARKS)
 
     def _ansi(self, s: str) -> str:
-        return "".join(self.MARKS.get(ch, ch) for ch in s)
+        base = ANSWER if self.style is None else THINK      # leaving `code` goes back to the text colour
+        out = []
+        for ch in s:
+            if ch == "\x01":
+                self.t_bold = True
+            elif ch == "\x02":
+                self.t_bold = False
+            elif ch == "\x03":
+                self.t_code = True
+            elif ch == "\x04":
+                self.t_code = False
+            if ch in self.MARKS:
+                ch = (base if ch == "\x04" else self.MARKS[ch]) if _COLOR else ""
+            out.append(ch)
+        return "".join(out)
 
     def _word_out(self) -> str:
         """Print the pending word, moving to a new indented line first if it doesn't fit."""
@@ -300,14 +335,15 @@ class Mark:
             if style is not self.style:     # finish the pending word in its own style
                 out = self._word_out()
                 self.style = style
+                out += self._restore()
             if not self.writing:            # first words: the header settles into the logo
                 self.writing = True
                 self.col = 2
                 self.write_t0 = time.time()
-                sys.stdout.write(f"\r\033[K  {accent('■')} {bold('Tlav')}\n")
+                sys.stdout.write(f"\r\033[K  {accent('■')} {white('Tlav')}\n")
                 if self.live:
                     self._status_begin()
-                sys.stdout.write("  ")
+                sys.stdout.write("  " + self._restore())
             else:
                 sys.stdout.write("\b \b")
             sys.stdout.write(out + self._flow(text) + self._frame())
@@ -326,7 +362,7 @@ class Mark:
                 if self.star:
                     self.word += "*"
                     self.star = False
-                sys.stdout.write("\b \b" + self._word_out() + ("\033[0m" if self.bold or self.code or self.heading else ""))
+                sys.stdout.write("\b \b" + self._word_out() + ("\033[0m" if _COLOR else ""))
                 self._status_end()
             else:
                 sys.stdout.write("\r\033[K")
@@ -543,12 +579,11 @@ class Chat:
     # -- output
     def header(self) -> None:
         i = self.info
-        line = f"{i.get('model', 'local model')}  {dim(i.get('quant', ''))}"
         print()
-        print(f"  {accent('■')} {bold('Tlav')}  {line}")
+        print(f"  {accent('■')} {white('Tlav')}  {white(str(i.get('model', 'local model')))}  {soft(i.get('quant', ''))}")
         extra = f" · reasoning {'on' if self.think else 'off'}" if self.reasons else ""
-        print(dim(f"    {i.get('where', 'this PC')} · {self.ctx} tokens of memory · offline{extra}"))
-        print(dim("    Type a message. /help for commands, Ctrl+C stops an answer.\n"))
+        print(soft(f"    {i.get('where', 'this PC')} · {self.ctx} tokens of memory · offline{extra}"))
+        print(dim("    /help commands · Ctrl+C stops an answer · tlav help for everything else\n"))
 
     def ask(self, text: str) -> None:
         self.messages.append({"role": "user", "content": text})
@@ -579,6 +614,8 @@ class Chat:
                 mark.count()
             mark.write(out, dim if kind == "think" else None)
 
+        if _COLOR:
+            print()        # a little air between your message and the answer
         mark.start("  ")   # the square starts moving the moment you press Enter
         try:
             try:
@@ -622,7 +659,8 @@ class Chat:
         if ans.tps:
             self.speeds.append(ans.tps)
         stop = " · stopped" if ans.stopped else ""
-        print(dim(f"  {ans.tokens} tokens · {ans.tps:.1f} tokens/s · {ans.seconds:.1f}s{stop}") + "\n")
+        print("  " + dim(f"{ans.tokens} tokens · ") + accent(f"{ans.tps:.1f} tokens/s")
+              + dim(f" · {ans.seconds:.1f}s{stop}") + "\n")
 
     def _restart_hint(self) -> str:
         if str(self.info.get("where", "")).endswith("computers"):
@@ -726,7 +764,7 @@ class Chat:
             return line.strip()
         lines = []
         while True:
-            more = input("\001\033[2m\002·\001\033[0m\002 " if _COLOR else "· ")
+            more = input("\001\033[38;5;246m\002·\001\033[0m\002 " if _COLOR else "· ")
             if more.strip() == '"""':
                 return "\n".join(lines).strip()
             lines.append(more)

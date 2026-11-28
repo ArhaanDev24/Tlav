@@ -128,7 +128,8 @@ def test_reasoning_counts_on_status_line(capsys):
     assert "thinking, 2 tokens" in out and "let me think" not in out
 
 
-def test_markdown_shown_as_styles(capsys):
+def test_markdown_shown_as_styles(capsys, monkeypatch):
+    monkeypatch.setattr(chat, "_COLOR", True)   # styles only exist where the terminal shows colour
     import re
     m = chat.Mark(enabled=True, interval=10)
     m.width = 60

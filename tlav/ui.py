@@ -40,7 +40,10 @@ def _terminal_ok() -> bool:
 
 ON = _terminal_ok()
 ORANGE, GREEN, RED = "\033[38;5;209m", "\033[38;5;108m", "\033[38;5;167m"
-LIGHT, DIM, BOLD, RESET = "\033[38;5;255m", "\033[2m", "\033[1m", "\033[0m"
+# DIM is a real mid grey, not the terminal's "faint" style: faint is drawn at half brightness by many
+# terminals (Windows Terminal especially) and made Tlav look washed out.
+LIGHT, DIM, BOLD, RESET = "\033[38;5;255m", "\033[38;5;246m", "\033[1m", "\033[0m"
+SOFT = "\033[38;5;250m"
 FRAMES = "▝▗▖▘"     # the logo's orange quarter moving corner to corner
 
 
@@ -170,12 +173,17 @@ class Step:
 
     def _draw(self):
         secs = int(time.time() - self.t0)
-        note = self.note if self.note.startswith("\033") or not self.note else c(DIM, self.note)
-        clock = c(DIM, f"{secs}s") if secs and not self.note.startswith("\033") else ""
+        coloured = self.note.startswith("\033")          # e.g. a download bar draws its own colours
+        clock = c(DIM, f"{secs}s") if secs and not coloured else ""
         # Keep the whole line inside the window, whatever its size: the elapsed time stays visible
         # and a long note is shortened instead of wrapping onto a second row.
-        room = width() - 1 - (5 + self.LABEL) - (visible_len(clock) + 2 if clock else 0)
-        tail = fit(note, max(8, room)) + ("  " + clock if clock else "")
+        room = max(8, width() - 1 - (5 + self.LABEL) - (visible_len(clock) + 2 if clock else 0))
+        if coloured or not self.note:
+            note = fit(self.note, room)
+        else:   # plain text: a soft highlight sweeps across it while the step works
+            plain = self.note if len(self.note) <= room else self.note[:room - 1] + "…"
+            note = shimmer(plain, self.i)
+        tail = note + ("  " + clock if clock else "")
         self.out.write(self._line(c(ORANGE, FRAMES[self.i % 4]), tail))
         self.out.flush()
 
@@ -291,6 +299,20 @@ def enter_pressed() -> bool:
     except (OSError, ValueError):
         pass
     return False
+
+
+def shimmer(text: str, tick: int, base: str = "\033[38;5;248m") -> str:
+    """Text with a soft highlight sweeping across it (an "it's working" animation)."""
+    if not ON or not text:
+        return text
+    span = len(text) + 8
+    pos = tick % span - 4
+    out = []
+    for i, ch in enumerate(text):
+        d = abs(i - pos)
+        out.append(("\033[38;5;231m" if d == 0 else "\033[38;5;254m" if d == 1 else
+                    "\033[38;5;251m" if d == 2 else base) + ch)
+    return "".join(out) + RESET
 
 
 def heading(text: str) -> None:
