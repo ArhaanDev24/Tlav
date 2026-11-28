@@ -57,7 +57,7 @@ def test_mark_cursor_circles_and_cleans_up(capsys):
     m.live = False
     m.start("  ")
     m.write("Hello")
-    time.sleep(0.06)
+    time.sleep(0.3)      # plenty of frames even on a slow CI machine
     m.stop()
     m.stop()  # second stop does nothing
     out = capsys.readouterr().out
@@ -67,15 +67,23 @@ def test_mark_cursor_circles_and_cleans_up(capsys):
     assert out.count("\b \b") == 1
 
 
-def test_mark_header_shows_old_computer_words(capsys):
+def test_mark_header_shows_old_computer_words(capsys, monkeypatch):
     import time
-    m = chat.Mark(enabled=True, interval=0.01, verb_every=0.02, verbs=["Dialing up", "Rewinding the tape"])
+    m = chat.Mark(enabled=True, interval=0.01, verb_every=2.0, verbs=["Dialing up", "Rewinding the tape"])
+    clock = [m.t0]
+    monkeypatch.setattr(chat.time, "time", lambda: clock[0])      # a controlled clock: no timing luck
+    say = lambda: next(v for v in ("Dialing up…", "Rewinding the tape…") if v in m._header())
+    first = say()                                   # the list is shuffled, so either can come first
+    clock[0] += 2.5
+    second = say()
+    assert {first, second} == {"Dialing up…", "Rewinding the tape…"}   # phrases rotate
+    clock[0] += 2.0
+    assert say() == first
+    monkeypatch.undo()
     m.start()
-    time.sleep(0.08)
+    time.sleep(0.05)
     m.stop()
-    out = capsys.readouterr().out
-    assert "Dialing up…" in out and "Rewinding the tape…" in out   # phrases rotate
-    assert out.endswith("\r\033[K")                              # nothing left behind if no answer
+    assert capsys.readouterr().out.endswith("\r\033[K")          # nothing left behind if no answer
 
 
 def test_mark_off_writes_plain_text(capsys):
