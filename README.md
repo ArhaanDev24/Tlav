@@ -50,12 +50,12 @@
 
 **macOS / Linux** (in Terminal)
 ```bash
-curl -fsSL https://tlav.online/install.sh | bash
+curl -fsSL https://www.tlav.online/install.sh | bash
 ```
 
 **Windows** (in PowerShell)
 ```powershell
-irm https://tlav.online/install.ps1 | iex
+irm https://www.tlav.online/install.ps1 | iex
 ```
 
 Then just type `tlav`. You only need Python 3.8+, and on Windows the installer offers to install it for you.

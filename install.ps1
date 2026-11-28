@@ -1,6 +1,6 @@
 # Tlav installer for Windows.
 #
-#   irm https://tlav.online/install.ps1 | iex
+#   irm https://www.tlav.online/install.ps1 | iex
 #
 # Works in Windows PowerShell 5.1 and PowerShell 7, needs no git, and is not blocked by the
 # default "running scripts is disabled" policy when run this way. Creates %USERPROFILE%\.tlav\venv

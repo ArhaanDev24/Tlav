@@ -18,13 +18,17 @@ Requires Python 3.8+ and nothing else. On first setup Tlav builds [llama.cpp](ht
 
 **macOS / Linux** (in Terminal)
 ```bash
-curl -fsSL https://tlav.online/install.sh | bash
+curl -fsSL https://www.tlav.online/install.sh | bash
 ```
 
 **Windows** (in PowerShell)
 ```powershell
-irm https://tlav.online/install.ps1 | iex
+irm https://www.tlav.online/install.ps1 | iex
 ```
+
+If the website can't be reached from your network, the same installers work straight from GitHub:
+`irm https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/install.ps1 | iex` (Windows) or
+`curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/install.sh | bash` (macOS/Linux).
 
 <details>
 <summary>Installing from a downloaded copy instead</summary>

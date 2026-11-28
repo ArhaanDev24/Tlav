@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tlav installer for macOS and Linux.
 #
-#   curl -fsSL https://tlav.online/install.sh | bash
+#   curl -fsSL https://www.tlav.online/install.sh | bash
 #
 # Needs only Python 3.8+ (no git). Creates ~/.tlav/venv and links `tlav` into ~/.local/bin.
 set -euo pipefail
