@@ -92,7 +92,7 @@ def test_source_checkout_of_another_version_is_replaced(tmp_path, monkeypatch):
     old.mkdir()
     (old / ".tlav-tag").write_text("b99")
     cloned = []
-    def fake_clone(cmd):
+    def fake_clone(cmd, **kw):
         cloned.append(cmd)
         (tmp_path / "llama.cpp").mkdir()
     monkeypatch.setattr(runtime.shutil, "which", lambda n: "/usr/bin/git")
@@ -242,3 +242,17 @@ def test_chat_files_are_safe_on_every_system(tmp_path, monkeypatch, capsys):
     c.messages = [{"role": "user", "content": "hi"}]
     assert c.command("save", "x") is True and "disk full" in capsys.readouterr().out
     c.autosave()                                                   # quiet, no crash
+
+
+def test_step_lines_never_wrap(monkeypatch):
+    import io, re
+    from tlav import ui
+    monkeypatch.setattr(ui, "ON", True)
+    monkeypatch.setattr(ui, "width", lambda: 60)
+    st = ui.Step("AI engine", enabled=True)
+    st.out = io.StringIO()
+    st.status("building llama.cpp for this processor, about 5-15 minutes and then some more words")
+    st.t0 -= 36
+    st._draw()
+    line = re.sub(r"\033\[[0-9;]*[mK]", "", st.out.getvalue()).replace("\r", "")
+    assert len(line) <= 60 and line.endswith("36s")      # fits the window, the clock still shows

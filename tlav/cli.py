@@ -436,9 +436,13 @@ def cmd_setup(args):
     if not runtime.find("llama-server") or (plan.is_cluster and not runtime.find("rpc-server")):
         note = runtime.platform_note(hw)
         with ui.Step("AI engine") as st:
-            st.status("building llama.cpp for this processor, about 5-15 minutes")
-            with ui.quiet(show):
-                runtime.install(hw)
+            st.status("getting the AI engine for this processor")
+            runtime.STATUS = None if show else st.status
+            try:
+                with ui.quiet(show):
+                    runtime.install(hw)
+            finally:
+                runtime.STATUS = None
             st.done("installed" + (f" · {note}" if note else ""))
 
     label = "Model" if have else "Downloading"

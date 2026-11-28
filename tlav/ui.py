@@ -27,6 +27,31 @@ def width() -> int:
     return max(40, shutil.get_terminal_size((80, 24)).columns)
 
 
+_ANSI = re.compile(r"\033\[[0-9;]*m")
+
+
+def visible_len(text: str) -> int:
+    return len(_ANSI.sub("", text))
+
+
+def fit(text: str, room: int) -> str:
+    """Cut text to `room` visible columns (colour codes kept), ending with '…'.
+    A line that wraps can't be redrawn in place: each frame would leave a copy behind."""
+    if visible_len(text) <= room:
+        return text
+    out, n, i = [], 0, 0
+    while i < len(text) and n < max(0, room - 1):
+        m = _ANSI.match(text, i)
+        if m:
+            out.append(m.group())
+            i = m.end()
+            continue
+        out.append(text[i])
+        n += 1
+        i += 1
+    return "".join(out) + "…" + (RESET if ON else "")
+
+
 # ------------------------------------------------------------------ wordmark
 
 # 5-row pixel letters; '#' is a filled cell. The logo sits on the left: a light square with an
@@ -121,7 +146,11 @@ class Step:
     def _draw(self):
         secs = int(time.time() - self.t0)
         note = self.note if self.note.startswith("\033") or not self.note else c(DIM, self.note)
-        tail = (note + "  " if note else "") + c(DIM, f"{secs}s" if secs and not self.note.startswith("\033") else "")
+        clock = c(DIM, f"{secs}s") if secs and not self.note.startswith("\033") else ""
+        # Keep the whole line inside the window, whatever its size: the elapsed time stays visible
+        # and a long note is shortened instead of wrapping onto a second row.
+        room = width() - 1 - (5 + self.LABEL) - (visible_len(clock) + 2 if clock else 0)
+        tail = fit(note, max(8, room)) + ("  " + clock if clock else "")
         self.out.write(self._line(c(ORANGE, FRAMES[self.i % 4]), tail))
         self.out.flush()
 

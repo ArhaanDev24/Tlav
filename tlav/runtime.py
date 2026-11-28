@@ -42,6 +42,55 @@ class RuntimeMissing(RuntimeError):
     pass
 
 
+# Set by the setup screen to show what's happening in its step line; plain prints otherwise.
+STATUS = None
+
+
+def _say(text: str) -> None:
+    if STATUS:
+        STATUS(text)
+    else:
+        print(text)
+
+
+def _fetch(url: str, dest: Path, what: str) -> None:
+    """Download with a live progress bar in the step line."""
+    import time
+    from . import ui
+    req = urllib.request.Request(url, headers={"User-Agent": "tlav"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done, t0, last = 0, time.time(), 0.0
+        while True:
+            chunk = r.read(1 << 16)
+            if not chunk:
+                break
+            f.write(chunk)
+            done += len(chunk)
+            now = time.time()
+            if STATUS and total and now - last > 0.2:
+                last = now
+                STATUS(ui.bar_line("", done, total, done / max(now - t0, 1e-6)).strip())
+    if not STATUS:
+        print(f"  {what}: {done / 1024 ** 2:.0f} MB")
+
+
+def _run_build(cmd: List[str], log: Path, step: str) -> None:
+    """Run a build command with its output in a log file; show its progress as a percentage."""
+    with open(log, "a", encoding="utf-8", errors="replace") as out:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                errors="replace", bufsize=1)
+        for line in proc.stdout:
+            out.write(line)
+            m = re.search(r"\[\s*(\d+)%\]", line)
+            if m and STATUS:
+                STATUS(f"{step} · {m.group(1)}%  (one time only)")
+        proc.wait()
+    if proc.returncode != 0:
+        tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-6:]
+        raise RuntimeError("Building the AI engine failed:\n  " + "\n  ".join(tail) + f"\n  Full log: {log}")
+
+
 def _bin_dirs() -> List[Path]:
     dirs = []
     if os.environ.get("TLAV_LLAMA_BIN"):
@@ -133,8 +182,9 @@ def _ensure_cmake() -> str:
     c = shutil.which("cmake")
     if c:
         return c
-    print("cmake not found; installing it with pip (works on old macOS too)...")
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "--user", "cmake"])
+    _say("installing the build tool (cmake)")
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "--user", "cmake"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     c = shutil.which("cmake")
     if c:
         return c
@@ -150,8 +200,9 @@ def _fetch_source(dest: Path) -> Path:
             return src
         shutil.rmtree(src, ignore_errors=True)      # another version (or a half-finished download)
     if shutil.which("git"):
-        cmd = ["git", "clone", "--depth", "1"] + ([] if tag == "latest" else ["--branch", tag])
-        subprocess.check_call(cmd + [f"https://github.com/{REPO}", str(src)])
+        cmd = ["git", "clone", "--quiet", "--depth", "1"] + ([] if tag == "latest" else ["--branch", tag])
+        subprocess.check_call(cmd + [f"https://github.com/{REPO}", str(src)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         ref = "heads/master" if tag == "latest" else f"tags/{tag}"
         tgz = dest / "llama.tar.gz"
@@ -178,15 +229,19 @@ def _target_name(src: Path, tool: str) -> str:
 
 def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
     rt = config.runtime_dir()
+    _say("getting the AI engine's source code")
     src = _fetch_source(rt)
     cmake = _ensure_cmake()
     build = src / "build"
-    print("Configuring llama.cpp with:", " ".join(cmake_flags(hw)))
-    subprocess.check_call([cmake, "-S", str(src), "-B", str(build)] + cmake_flags(hw))
+    log = rt / "build.log"
+    log.write_text("")
+    _say("preparing to build it for this processor")
+    _run_build([cmake, "-S", str(src), "-B", str(build)] + cmake_flags(hw), log, "preparing")
     jobs = jobs or max(1, hw.logical_cores)
     targets = [_target_name(src, t) for t in TOOLS]
-    subprocess.check_call([cmake, "--build", str(build), "--config", "Release", "-j", str(jobs),
-                           "--target"] + targets)
+    _say("building it for this processor, one time only (5-15 minutes)")
+    _run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(jobs), "--target"] + targets,
+               log, "building it for this processor")
     out = rt / "bin"
     out.mkdir(exist_ok=True)
     for t in targets:
@@ -231,15 +286,17 @@ def install_prebuilt(hw: Hardware) -> Optional[Path]:
     for name, url in _release_assets(tag, keys):
         dest = rt / name
         try:
-            print(f"Downloading {name} ...")
-            urllib.request.urlretrieve(url, dest)
+            _say("downloading the ready-made AI engine")
+            _fetch(url, dest, "AI engine")
             archive = dest
             break
         except urllib.error.HTTPError as e:
+            dest.unlink(missing_ok=True)
             if e.code != 404:
                 raise
     if not archive:
         return None
+    _say("unpacking the AI engine")
     release = {"tag_name": tag}
     target = rt / "prebuilt"
     shutil.rmtree(target, ignore_errors=True)
@@ -267,7 +324,7 @@ def install(hw: Hardware, prefer: str = "auto") -> Path:
             if p:
                 return p
         except Exception as e:  # network/API problems: fall back to building
-            print(f"Prebuilt download unavailable ({e}); building from source instead.")
+            _say(f"the ready-made engine isn't available ({str(e)[:40]}); building it instead")
         if prefer == "prebuilt":
             raise RuntimeMissing("No prebuilt llama.cpp for this platform.")
     return build_from_source(hw)
