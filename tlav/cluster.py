@@ -210,11 +210,6 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
         f"{info['hostname']} · {hw.ram_total_gb:.0f} GB RAM · {hw.physical_cores} cores · address {addr}",
         "On your main computer, type:   tlav cluster",
         "If it isn't found:   tlav cluster add " + addr])
-    from . import update
-    latest = update.check()
-    if latest:
-        print(ui.c(ui.ORANGE, f"  ! Tlav {latest} is out. Helpers should match the main computer:")
-              + "\n    press Ctrl+C, run `tlav update`, then `tlav worker` again.\n")
     if not chosen and host.startswith("127."):
         print(ui.c(ui.ORANGE, "  ! This computer isn't connected to a network, so no other computer can reach it.")
               + "\n    Connect it to Wi-Fi or Ethernet, then run `tlav worker` again.\n")

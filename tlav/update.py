@@ -1,9 +1,16 @@
-"""Keeping Tlav up to date: a quick, cached check for a newer version, and `tlav update`.
+"""Keeping Tlav up to date, automatically.
 
-Tlav never updates itself silently. Plain `tlav` asks once per new version; `tlav update`
-does it on request. The check reads one tiny file (the version line) from the repository,
-at most once a day, and gives up after a second and a half so a slow or missing connection
-never delays the chat.
+Every time Tlav is opened (plain `tlav`, `tlav chat`, `tlav worker`, ...) it checks for a newer
+version. When there is one it installs it, updates the AI engine too if the new version uses
+another build (computers in a cluster must match), and restarts itself with the same command,
+so people never have to update by hand. The check reads one tiny file and gives up after two
+seconds; if anything goes wrong Tlav simply carries on with the version it has.
+
+Windows locks a program while it runs, so tlav.exe can't be overwritten in place. It can be
+renamed, though: the running launcher is moved aside, the new version is installed next to it,
+and the old launcher is deleted on a later start.
+
+Turn it off with TLAV_NO_AUTO_UPDATE=1 (or TLAV_NO_UPDATE_CHECK=1).
 """
 
 import os
@@ -14,14 +21,14 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from . import __version__, config
 
 VERSION_URL = os.environ.get("TLAV_VERSION_URL",
                              "https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/tlav/__init__.py")
 SOURCE = os.environ.get("TLAV_SOURCE", "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip")
-DAY = 24 * 3600
+JUST_UPDATED = "TLAV_JUST_UPDATED"      # set for the restarted process: never update twice in a row
 
 
 def parse(v: str) -> Tuple[int, ...]:
@@ -36,7 +43,8 @@ def newer(latest: Optional[str], current: str = __version__) -> bool:
 def latest_version(timeout: float = 5.0) -> Optional[str]:
     """The newest published version, or None if it can't be read right now."""
     try:
-        req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "tlav/" + __version__})
+        req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "tlav/" + __version__,
+                                                           "Cache-Control": "no-cache"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             text = r.read(4096).decode("utf-8", "replace")
     except Exception:  # noqa: BLE001 - offline, blocked, slow: just don't know
@@ -45,32 +53,16 @@ def latest_version(timeout: float = 5.0) -> Optional[str]:
     return m.group(1) if m else None
 
 
-def check(max_age: float = DAY, timeout: float = 1.5) -> Optional[str]:
-    """A newer version than this one, or None. Uses yesterday's answer when it can."""
-    if os.environ.get("TLAV_NO_UPDATE_CHECK"):
+def disabled() -> bool:
+    return bool(os.environ.get("TLAV_NO_AUTO_UPDATE") or os.environ.get("TLAV_NO_UPDATE_CHECK"))
+
+
+def check(timeout: float = 2.0) -> Optional[str]:
+    """A newer version than this one, or None (used by `tlav doctor`)."""
+    if disabled():
         return None
-    st = config.load_state().get("update_check") or {}
-    if time.time() - st.get("at", 0) < max_age:
-        latest = st.get("latest")
-    else:
-        latest = latest_version(timeout) or st.get("latest")
-        config.save_state(update_check={"at": time.time(), "latest": latest})
+    latest = latest_version(timeout)
     return latest if newer(latest) else None
-
-
-def cached_newer() -> Optional[str]:
-    """A newer version we already know about (no network)."""
-    latest = (config.load_state().get("update_check") or {}).get("latest")
-    return latest if newer(latest) else None
-
-
-def should_ask(latest: str) -> bool:
-    """Ask about each new version once; after a 'no', only remind quietly."""
-    return config.load_state().get("update_declined") != latest
-
-
-def declined(latest: str) -> None:
-    config.save_state(update_declined=latest)
 
 
 def installed_by_installer() -> bool:
@@ -79,18 +71,133 @@ def installed_by_installer() -> bool:
     return _installed_here()
 
 
-def _pip_cmd() -> list:
+# ------------------------------------------------------------------ installing
+
+def _pip_cmd() -> List[str]:
     return [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
             "--upgrade", "--force-reinstall", SOURCE]
 
 
-def _engine_cmd() -> list:
+def _engine_cmd() -> List[str]:
     return [sys.executable, "-m", "tlav", "install-runtime", "--if-changed"]
 
 
+def _scripts_dir() -> Path:
+    return Path(sys.executable).parent
+
+
+def free_windows_launchers(scripts: Optional[Path] = None) -> List[Path]:
+    """Move the running tlav.exe aside (Windows allows renaming a running program, not replacing
+    it), so pip can write the new one. Returns the moved files."""
+    scripts = scripts or _scripts_dir()
+    moved = []
+    for exe in scripts.glob("tlav*.exe"):
+        if ".old-" in exe.name:
+            continue
+        target = exe.with_name(f"{exe.stem}.old-{int(time.time() * 1000)}.exe")
+        try:
+            exe.rename(target)
+            moved.append(target)
+        except OSError:
+            pass
+    return moved
+
+
+def clean_old_launchers(scripts: Optional[Path] = None) -> None:
+    """Delete launchers moved aside by earlier updates (the ones still running stay for now)."""
+    scripts = scripts or _scripts_dir()
+    for old in scripts.glob("tlav*.old-*.exe"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+
+def _restore_windows_launchers(moved: List[Path]) -> None:
+    """The update failed: put the moved launchers back so `tlav` still works."""
+    for old in moved:
+        original = old.with_name(old.name.split(".old-")[0] + ".exe")
+        if not original.exists():
+            try:
+                old.rename(original)
+            except OSError:
+                pass
+
+
+class _Lock:
+    """Only one Tlav updates at a time (a chat and a worker may start together)."""
+
+    def __init__(self):
+        self.path = config.home() / ".updating"
+        self.fd = None
+
+    def __enter__(self):
+        try:
+            if self.path.exists() and time.time() - self.path.stat().st_mtime > 900:
+                self.path.unlink()               # left behind by a crash long ago
+            self.fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except OSError:
+            self.fd = None
+        return self
+
+    def __exit__(self, *exc):
+        if self.fd is not None:
+            os.close(self.fd)
+            try:
+                self.path.unlink()
+            except OSError:
+                pass
+        return False
+
+
+def install_latest(quiet: bool = True) -> bool:
+    """Install the newest Tlav over this one, then the matching AI engine. True if it worked."""
+    moved = free_windows_launchers() if os.name == "nt" else []
+    out = subprocess.DEVNULL if quiet else None
+    ok = subprocess.run(_pip_cmd(), stdout=out, stderr=out).returncode == 0
+    if not ok:
+        _restore_windows_launchers(moved)
+        return False
+    # the new version may pin another AI engine build; this prints only when it changes something
+    subprocess.run(_engine_cmd())
+    return True
+
+
+def restart(argv: List[str]) -> None:
+    """Run the same command again, now with the new version's code."""
+    env = dict(os.environ, **{JUST_UPDATED: "1"})
+    cmd = [sys.executable, "-m", "tlav"] + list(argv)
+    sys.stdout.flush()
+    if os.name == "nt":
+        sys.exit(subprocess.call(cmd, env=env))
+    os.execve(sys.executable, cmd, env)
+
+
+def auto_update(argv: List[str]) -> None:
+    """At the start of Tlav: update to the newest version if there is one, then carry on."""
+    if disabled() or os.environ.get(JUST_UPDATED) or not installed_by_installer():
+        return
+    if os.name == "nt":
+        clean_old_launchers()
+    latest = latest_version(timeout=2.0)
+    if not newer(latest):
+        return
+    from . import ui
+    with _Lock() as lock:
+        if lock.fd is None:
+            return                               # another Tlav window is updating right now
+        print(ui.c(ui.DIM, f"  Updating Tlav {__version__} to {latest}..."))
+        if not install_latest():
+            print(ui.c(ui.DIM, f"  Couldn't update right now; carrying on with Tlav {__version__}."))
+            return
+    print(ui.c(ui.DIM, f"  Updated to Tlav {latest}."))
+    restart(argv)
+
+
+# ------------------------------------------------------------------ `tlav update`
+
 def windows_script(python: str, source: str) -> str:
-    """The .cmd that finishes the update on Windows once this Tlav has exited (tlav.exe is locked
-    while it runs)."""
+    """Kept for `tlav update` fallbacks: a .cmd that installs once this Tlav has exited."""
     return "\r\n".join([
         "@echo off",
         "title Updating Tlav",
@@ -111,20 +218,16 @@ def windows_script(python: str, source: str) -> str:
 
 
 def run_update() -> bool:
-    """Install the newest Tlav over this one. True when it finished here (False: finishing
-    in its own window on Windows, or failed)."""
+    """`tlav update`: install now. True when it finished here."""
+    print("  Getting the newest Tlav...")
+    if install_latest(quiet=False):
+        return True
     if os.name == "nt":
+        # couldn't replace the files while Tlav runs: finish in a small window after it exits
         script = Path(tempfile.gettempdir()) / "tlav-update.cmd"
         script.write_text(windows_script(sys.executable, SOURCE), encoding="ascii", errors="replace")
-        subprocess.Popen(["cmd", "/c", str(script)], creationflags=0x00000010,   # CREATE_NEW_CONSOLE
-                         close_fds=True)
+        subprocess.Popen(["cmd", "/c", str(script)], creationflags=0x00000010, close_fds=True)
         print("  A small window is finishing the update. When it says it's done, type `tlav` again.")
         return False
-    print("  Getting the newest Tlav...")
-    if subprocess.run(_pip_cmd()).returncode != 0:
-        print("  The update didn't finish. Check your internet connection and run `tlav update` again.")
-        return False
-    # the new version may pin a different AI engine: helpers and main PC must use the same one
-    subprocess.run(_engine_cmd())
-    config.save_state(update_declined=None, update_check={"at": 0, "latest": None})
-    return True
+    print("  The update didn't finish. Check your internet connection and run `tlav update` again.")
+    return False

@@ -1,7 +1,6 @@
 """Updates: a cached daily check, one question per version, and `tlav update`."""
 import argparse
 import re
-import time
 from pathlib import Path
 
 import pytest
@@ -23,46 +22,95 @@ def test_versions_compare_as_numbers():
     assert not update.newer(None, "0.4.0") and not update.newer("", "0.4.0")
 
 
-def test_check_asks_the_internet_at_most_once_a_day(home, monkeypatch):
-    calls = []
-    monkeypatch.setattr(update, "latest_version", lambda timeout: calls.append(timeout) or "9.0.0")
-    assert update.check() == "9.0.0"
-    assert update.check() == "9.0.0"           # cached: no second request
-    assert len(calls) == 1 and calls[0] <= 1.5   # never slows the start by more than 1.5 s
-
-
-def test_offline_check_is_quiet_and_keeps_the_last_answer(home, monkeypatch):
-    config.save_state(update_check={"at": 0, "latest": "9.0.0"})
-    monkeypatch.setattr(update, "latest_version", lambda timeout: None)   # no internet
-    assert update.check() == "9.0.0"
-    assert config.load_state()["update_check"]["at"] > time.time() - 5     # don't retry every start
-
-
-def test_no_check_when_turned_off(home, monkeypatch):
-    monkeypatch.setenv("TLAV_NO_UPDATE_CHECK", "1")
-    monkeypatch.setattr(update, "latest_version", lambda timeout: pytest.fail("went online"))
-    assert update.check() is None
-
-
-def test_each_version_is_asked_about_once(home):
-    assert update.should_ask("9.0.0")
-    update.declined("9.0.0")
-    assert not update.should_ask("9.0.0")
-    assert update.should_ask("9.1.0")          # the next one is asked about again
-
-
-def test_plain_tlav_offers_the_update(home, monkeypatch):
+@pytest.fixture
+def installed(home, monkeypatch):
+    """A copy installed by the one-line installer, online, with a newer version out."""
+    monkeypatch.delenv("TLAV_NO_AUTO_UPDATE", raising=False)
+    monkeypatch.delenv(update.JUST_UPDATED, raising=False)
     monkeypatch.setattr(update, "installed_by_installer", lambda: True)
-    monkeypatch.setattr(update, "check", lambda: "9.0.0")
-    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
-    monkeypatch.setattr(cli.sys.stdout, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(update, "latest_version", lambda timeout: "9.0.0")
+    calls = {"install": 0, "restart": []}
+    monkeypatch.setattr(update, "install_latest", lambda quiet=True: calls.__setitem__("install", calls["install"] + 1) or True)
+    monkeypatch.setattr(update, "restart", lambda argv: calls["restart"].append(list(argv)))
+    return calls
+
+
+def test_opening_tlav_updates_it_and_carries_on(installed, capsys):
+    update.auto_update(["chat"])
+    assert installed["install"] == 1
+    assert installed["restart"] == [["chat"]]           # straight back into the same command
+    out = capsys.readouterr().out
+    assert "Updating Tlav" in out and "Updated to Tlav 9.0.0" in out
+
+
+def test_nothing_happens_when_already_the_newest(installed, monkeypatch):
+    monkeypatch.setattr(update, "latest_version", lambda timeout: __version__)
+    update.auto_update(["chat"])
+    assert installed["install"] == 0 and installed["restart"] == []
+
+
+def test_offline_tlav_just_starts(installed, monkeypatch):
+    monkeypatch.setattr(update, "latest_version", lambda timeout: None)
+    update.auto_update(["open"])
+    assert installed["install"] == 0 and installed["restart"] == []
+
+
+def test_a_failed_update_carries_on_with_the_current_version(installed, monkeypatch, capsys):
+    monkeypatch.setattr(update, "install_latest", lambda quiet=True: False)
+    update.auto_update(["open"])
+    assert installed["restart"] == [] and "carrying on" in capsys.readouterr().out
+
+
+def test_never_updates_twice_in_a_row(installed, monkeypatch):
+    monkeypatch.setenv(update.JUST_UPDATED, "1")       # the restarted process
+    update.auto_update(["open"])
+    assert installed["install"] == 0                     # no loop, even if the published file lags
+
+
+def test_can_be_turned_off(installed, monkeypatch):
+    monkeypatch.setenv("TLAV_NO_AUTO_UPDATE", "1")
+    update.auto_update(["open"])
+    assert installed["install"] == 0
+
+
+def test_only_one_window_updates_at_a_time(installed, home):
+    (home / ".updating").write_text("")                  # another Tlav is updating
+    update.auto_update(["worker"])
+    assert installed["install"] == 0
+
+
+def test_check_on_start_is_quick(home, monkeypatch):
+    seen = []
+    monkeypatch.delenv("TLAV_NO_AUTO_UPDATE", raising=False)
+    monkeypatch.delenv(update.JUST_UPDATED, raising=False)
+    monkeypatch.setattr(update, "installed_by_installer", lambda: True)
+    monkeypatch.setattr(update, "latest_version", lambda timeout: seen.append(timeout) or None)
+    update.auto_update(["open"])
+    assert seen and seen[0] <= 2.0
+
+
+def test_windows_running_launcher_is_moved_aside_then_cleaned(tmp_path):
+    (tmp_path / "tlav.exe").write_text("running")
+    (tmp_path / "python.exe").write_text("python")
+    moved = update.free_windows_launchers(tmp_path)
+    assert len(moved) == 1 and not (tmp_path / "tlav.exe").exists() and (tmp_path / "python.exe").exists()
+    update._restore_windows_launchers(moved)            # failed update: put it back
+    assert (tmp_path / "tlav.exe").exists()
+    update.free_windows_launchers(tmp_path)
+    (tmp_path / "tlav.exe").write_text("new version")
+    update.clean_old_launchers(tmp_path)                # a later start removes the old one
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["python.exe", "tlav.exe"]
+
+
+def test_starting_commands_update_first(monkeypatch):
+    from tlav import cli
     ran = []
-    monkeypatch.setattr(update, "run_update", lambda: ran.append(1) or True)
-    monkeypatch.setattr(cli.ui, "ask", lambda q, default="y": True)
-    assert cli._offer_update() is True and ran
-    monkeypatch.setattr(cli.ui, "ask", lambda q, default="y": False)
-    assert cli._offer_update() is False
-    assert cli._offer_update() is False        # declined: not asked again for 9.0.0
+    monkeypatch.setattr(update, "auto_update", lambda argv: ran.append(argv))
+    monkeypatch.setattr(cli, "cmd_status", lambda args: None)
+    monkeypatch.setattr(cli, "cmd_chat", lambda args: None)
+    cli.main(["status"])
+    cli.main(["chat"])
+    assert ran == [["chat"]]                              # tlav chat updates; tlav status doesn't
 
 
 def test_engine_is_replaced_only_when_the_pin_changed(home, monkeypatch, capsys):

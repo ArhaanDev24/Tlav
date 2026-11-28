@@ -246,8 +246,7 @@ def cmd_install_runtime(args):
         if not runtime.find("llama-server"):
             return                     # not installed yet: setup installs the right one
         if (config.load_state().get("runtime_source") or "").endswith(":" + runtime.llama_tag()):
-            print("  The AI engine already matches this version.")
-            return
+            return                     # already the right build: nothing to say
         print("  This version uses a newer AI engine build; updating it so your computers keep working together.")
     hw = hardware.detect()
     note = runtime.platform_note(hw)
@@ -553,33 +552,13 @@ def cmd_welcome(args):
     ])
 
 
-def _offer_update() -> bool:
-    """Ask once per new version, at the start of plain `tlav` / `tlav chat`.
-    True means Tlav was just updated: stop here, the new version runs next time."""
-    from . import update
-    if not (sys.stdin.isatty() and sys.stdout.isatty()) or not update.installed_by_installer():
-        return False
-    latest = update.check()
-    if not latest or not update.should_ask(latest):
-        return False
-    if ui.ask(f"Tlav {latest} is out (you have {__version__}). Update now?"):
-        if update.run_update():
-            print(f"  Updated to Tlav {latest}. Type `tlav` to start it.")
-        return True
-    update.declined(latest)
-    print(ui.c(ui.DIM, "  Any time:  tlav update"))
-    return False
-
-
 def cmd_update(args):
-    """`tlav update`: get the newest version (and the matching AI engine)."""
-    import time as _time
+    """`tlav update`: get the newest version now (Tlav also does this by itself when it starts)."""
     from . import update
     print(f"  You have Tlav {__version__}.")
     latest = update.latest_version()
     if latest is None:
         sys.exit("Couldn't check for updates right now (no internet?). Try again later.")
-    config.save_state(update_check={"at": _time.time(), "latest": latest})
     if not update.newer(latest):
         print("  That's the newest version.")
         return
@@ -589,7 +568,6 @@ def cmd_update(args):
         print(f"    pip install --upgrade {update.SOURCE}")
         return
     if not args.yes and not ui.ask("Update now?"):
-        update.declined(latest)
         return
     if update.run_update():
         print(f"  Updated to Tlav {latest}. Type `tlav` to start it.")
@@ -597,8 +575,6 @@ def cmd_update(args):
 
 def cmd_open(args):
     """Plain `tlav`: start the set-up model if needed, then ask terminal or web."""
-    if _offer_update():
-        return
     if not config.load_state().get("active"):
         sys.exit("No model set up yet. Type `tlav` (or `tlav setup`) and Tlav picks and installs one.")
     st = server.status()
@@ -799,8 +775,6 @@ def cmd_chat(args):
         _launch(path, s, "127.0.0.1", args.port, False, detach=True, quiet=True)
         info = chat.file_info(str(path), ctx=s["ctx"], est_tps=plan.est_tps if plan else None)
         return _open_chat(config.load_state()["server_url"], args.system, info, think)
-    if _offer_update():
-        return
     st = server.status()
     url = st["url"] if st["running"] else None
     if not url:
@@ -1425,12 +1399,19 @@ def _safe_console() -> None:
             pass
 
 
+# Commands that start Tlav for real: these check for a newer version first and update by themselves.
+AUTO_UPDATE = {"open", "setup", "chat", "run", "worker", "cluster"}
+
+
 def main(argv=None):
     _safe_console()
     argv = sys.argv[1:] if argv is None else argv
     if not argv:  # just `tlav`: chat if a model is set up, otherwise set one up
         argv = ["open"] if config.load_state().get("active") else ["setup"]
     args = build_parser().parse_args(argv)
+    if args.cmd in AUTO_UPDATE:
+        from . import update
+        update.auto_update(argv)       # newer version out? install it and restart with this same command
     try:
         args.func(args)
     except KeyboardInterrupt:

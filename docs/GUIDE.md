@@ -242,23 +242,18 @@ Everything lives in `~/.tlav` (change it with `TLAV_HOME`).
 
 ### Updating
 
-Tlav checks for a new version at most once a day (one tiny file, and it gives up after 1.5 seconds, so it never slows the start). When one is out, plain `tlav` asks once:
+Tlav keeps itself up to date. Every time you open it (`tlav`, `tlav chat`, `tlav worker`, `tlav cluster`...) it checks for a newer version: one tiny file, and it gives up after two seconds, so it never holds you up. When there is one, it updates and carries on with what you asked for:
 
 ```
-  ? Tlav 0.5.0 is out (you have 0.4.0). Update now? [Y/n]
+  Updating Tlav 0.4.2 to 0.4.3...
+  Updated to Tlav 0.4.3.
 ```
 
-Say yes and it updates itself, plus the AI engine if the new version uses a different build, so computers in a cluster keep matching. Say no and it won't ask about that version again (the chat shows a quiet reminder). Any time:
+It also updates the AI engine when a new version uses a different build, so computers in a cluster always match. Your models, chats and settings are kept. With no internet, Tlav just starts as it is. Two Tlav windows never update at the same time, and on Windows the update works even though Windows locks a running program.
 
-```bash
-tlav update
-```
+To update right now: `tlav update`, or run the install command again (it notices Tlav is already installed and only updates). To turn automatic updates off: set `TLAV_NO_AUTO_UPDATE=1`.
 
-You can also just run the install command again: when Tlav is already installed it says which version you have, checks for a newer one, and only downloads when there is one (your models and settings are kept).
-
-Helper computers show the same notice on their `tlav worker` screen: update them too, so every computer in a cluster runs the same version. `TLAV_NO_UPDATE_CHECK=1` turns the check off.
-
-**Installed before version 0.4.0?** Those copies can't check for updates yet. Run the install command once more (it keeps your models and settings), and from then on Tlav tells you itself.
+**Installed before version 0.4.3?** Those copies ask before updating (or can't check at all, before 0.4.0). Accept once, or run the install command again, and from then on Tlav updates itself.
 
 ### Removing models, or Tlav itself
 
