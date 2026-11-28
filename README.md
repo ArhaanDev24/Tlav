@@ -64,7 +64,7 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Terminal chat</b><br><br><img src="docs/media/chat.gif" alt="Tlav terminal chat answering at 3.4 tokens per second" width="100%"></td>
+    <td width="50%" valign="top"><b>Terminal chat</b><br><br><img src="docs/media/chat.gif" alt="Tlav terminal chat answering at 3.3 tokens per second" width="100%"></td>
     <td width="50%" valign="top"><b>Web chat</b><br><br><img src="docs/media/web-chat.gif" alt="Tlav web chat streaming an answer" width="100%"></td>
   </tr>
 </table>
