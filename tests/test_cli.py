@@ -64,3 +64,29 @@ def test_plain_tlav_opens_or_sets_up(monkeypatch):
     monkeypatch.setattr(config, "load_state", lambda: {})
     cli.main([])
     assert seen == ["open", "setup"]
+
+
+def test_help_shows_how_to_delete_models_and_uninstall(capsys):
+    from tlav import cli
+    cli.main(["help"])
+    out = capsys.readouterr().out
+    for cmd in ("tlav remove", "tlav uninstall", "tlav update", "tlav stop", "tlav chat"):
+        assert cmd in out
+    import pytest
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert "tlav uninstall" in capsys.readouterr().out          # --help shows the same friendly page
+
+
+def test_mistyped_commands_get_a_suggestion(capsys):
+    import pytest
+    from tlav import cli
+    for typo, expect in (("updte", "tlav update"), ("unistall", "tlav uninstall"), ("delet", "tlav remove")):
+        with pytest.raises(SystemExit):
+            cli.main([typo])
+        assert expect in capsys.readouterr().err
+
+
+def test_chat_help_points_to_uninstall():
+    from tlav import chat
+    assert "tlav uninstall" in chat.HELP and "tlav remove" in chat.HELP

@@ -49,7 +49,10 @@ HELP = """\
   /stop             stop the model and quit
   /exit             quit (the model keeps running in the background)
   \"\"\"               start/end a message with several lines
-  Ctrl+C stops an answer; Ctrl+D quits."""
+  Ctrl+C stops an answer; Ctrl+D quits.
+  Outside the chat:  tlav help  lists everything else, e.g.
+    tlav remove      delete models      tlav uninstall   remove Tlav
+    tlav update      update now         tlav stop        free the memory"""
 
 CHARS_PER_TOKEN = 3.5
 

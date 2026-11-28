@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -577,6 +578,7 @@ def _ask_where(default: str = "terminal") -> str:
     print(f"  {ui.c(ui.ORANGE, '?')} Where do you want to chat?")
     print(f"    {ui.c(ui.BOLD, '1')}  Here in the terminal")
     print(f"    {ui.c(ui.BOLD, '2')}  In your web browser")
+    print(ui.c(ui.DIM, "    (tlav help: delete models, update, uninstall and more)"))
     try:
         ans = input(f"  Choose 1 or 2 {ui.c(ui.DIM, '[1]')}: ").strip().lower()
     except (EOFError, KeyboardInterrupt):
@@ -599,6 +601,8 @@ def cmd_welcome(args):
     ui.banner("Private AI on the computer you already own.", [
         "Next, type  tlav  and it measures this computer, picks the best",
         "model, shrinks it to fit and opens a chat. Everything stays offline.",
+        "",
+        "tlav help  shows every command (models, updates, uninstalling).",
     ])
 
 
@@ -1164,7 +1168,9 @@ def cmd_remove(args):
         print()
         if not sys.stdin.isatty():
             print("Delete one with `tlav remove NAME` (or its number), or all of them with `tlav remove --all`.")
+            print("To remove Tlav itself:  tlav uninstall")
             return
+        print(ui.c(ui.DIM, "  (To remove Tlav itself instead:  tlav uninstall)"))
         try:
             ans = input("  Which ones should go? Numbers or names, 'all', or Enter to keep everything: ").strip()
         except EOFError:
@@ -1224,10 +1230,92 @@ def _port(v: str) -> int:
     return p
 
 
+HELP_SECTIONS = [
+    ("Chat", [
+        ("tlav", "start your model and chat (terminal or browser, you choose)"),
+        ("tlav chat", "chat in this terminal"),
+        ("tlav stop", "stop the model and free its memory"),
+        ("tlav status", "is it running, and how much memory it uses"),
+    ]),
+    ("Models", [
+        ("tlav list", "the models on this computer"),
+        ("tlav recommend", "the best models for this computer, and why"),
+        ("tlav setup", "pick, download and set up the best model again"),
+        ("tlav remove", "delete models you no longer need (lists them, you pick)"),
+        ("tlav remove --all", "delete every model, keep Tlav"),
+    ]),
+    ("Updates", [
+        ("tlav update", "update now (Tlav also updates itself when you open it)"),
+    ]),
+    ("Remove Tlav from this computer", [
+        ("tlav uninstall", "remove Tlav, its models, chats and settings (asks first)"),
+        ("tlav uninstall --keep-models", "remove Tlav but keep the downloaded models"),
+    ]),
+    ("Use several computers", [
+        ("tlav worker", "on each helper computer: share it"),
+        ("tlav cluster", "on the main computer: find the helpers and use them"),
+    ]),
+    ("Something wrong?", [
+        ("tlav doctor", "what Tlav sees on this computer"),
+        ("tlav --version", "which version you have"),
+    ]),
+]
+
+
+def print_help() -> None:
+    """The plain-language overview `tlav help` and `tlav --help` show."""
+    w = max(len(c) for _, rows in HELP_SECTIONS for c, _ in rows) + 3
+    print()
+    print(f"  {ui.c(ui.BOLD, 'Tlav')} {__version__} · Old PCs. New minds.")
+    for title, rows in HELP_SECTIONS:
+        print()
+        print("  " + ui.c(ui.ORANGE, "■") + " " + ui.c(ui.BOLD, title) if ui.ON else f"  {title}")
+        for cmd, what in rows:
+            print(f"    {cmd:<{w}}" + (ui.c(ui.DIM, what) if ui.ON else what))
+    print()
+    print("  " + (ui.c(ui.DIM, "Inside the chat, type /help for chat commands. Every command also has its own help,")
+                  if ui.ON else "Inside the chat, type /help for chat commands. Every command also has its own help,"))
+    print("  " + (ui.c(ui.DIM, "e.g.  tlav remove --help.   More: https://www.tlav.online") if ui.ON
+                  else "e.g.  tlav remove --help.   More: https://www.tlav.online"))
+    print()
+
+
+def cmd_help(args):
+    print_help()
+
+
+class _Parser(argparse.ArgumentParser):
+    """Friendly top level: `tlav --help` shows the plain overview; a mistyped command gets a suggestion."""
+
+    def print_help(self, file=None):
+        if self.prog == "tlav":
+            print_help()
+        else:
+            super().print_help(file)
+
+    def error(self, message):
+        import difflib
+        m = re.search(r"invalid choice: '([^']+)'", message)
+        if self.prog == "tlav" and m:
+            names = [c for _, rows in HELP_SECTIONS for c, _ in rows]
+            words = sorted({n.split()[1] for n in names if len(n.split()) > 1 and not n.split()[1].startswith("-")}
+                           | {"help", "open", "run", "models", "search", "bench", "compress", "service",
+                              "delete", "erase", "uninstal", "deinstall", "unistall"})
+            near = difflib.get_close_matches(m.group(1).lower(), words, n=1, cutoff=0.6)
+            if near and near[0] in ("delete", "erase", "remove", "uninstal", "deinstall", "unistall"):
+                hint = "To delete models:  tlav remove   To remove Tlav itself:  tlav uninstall   "
+            else:
+                hint = f"Did you mean  tlav {near[0]} ?  " if near else ""
+            self.exit(2, f"tlav: there's no command '{m.group(1)}'. {hint}Type  tlav help  to see them all.\n")
+        super().error(message)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="tlav", description="Turn old PCs and laptops into local AI workstations.")
+    p = _Parser(prog="tlav", description="Turn old PCs and laptops into local AI workstations.")
     p.add_argument("--version", action="version", version=f"tlav {__version__}")
-    sub = p.add_subparsers(dest="cmd")
+    sub = p.add_subparsers(dest="cmd", parser_class=argparse.ArgumentParser)
+    s = sub.add_parser("help", help="how to do everything: chat, models, updates, uninstall")
+    s.set_defaults(func=cmd_help)
 
     def plan_opts(s, simulate=False):
         s.add_argument("--task", choices=["chat", "code"], default="chat")

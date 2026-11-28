@@ -114,6 +114,7 @@ Type `tlav worker` on each spare computer, then `tlav cluster` on your main one.
 
 | Command | What it does |
 |---|---|
+| `tlav help` | Every command, in plain words |
 | `tlav` | Set up, or start chatting |
 | `tlav recommend` | What this PC can run |
 | `tlav chat` | Terminal chat |
