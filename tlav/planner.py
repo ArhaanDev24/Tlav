@@ -33,11 +33,16 @@ RPC_FIXED_MS_PER_TOKEN = 2.0   # serialization/scheduling cost per remote machin
 DEFAULT_KV = "q8_0"            # halves context memory; quality impact is negligible (verified by --kv-check)
 
 
-def ram_budget_gb(hw: Hardware) -> float:
-    """RAM we allow the model to use, leaving room for the OS and a browser."""
-    if hw.gpu == "cuda" and hw.gpu_vram_gb:
-        # with CUDA we offload to VRAM and spill the rest into RAM
-        return hw.gpu_vram_gb * 0.9 + max(0.0, hw.ram_total_gb * 0.6 - 2.0)
+GPU_VRAM_USE = 0.85            # share of a graphics card's memory for the model (the screen keeps the rest)
+GPU_GBPS = 100.0               # conservative for old GTX 900/RX 400-class cards
+
+
+def gpu_budget_gb(hw: Hardware) -> float:
+    return hw.gpu_vram_gb * GPU_VRAM_USE if hw.uses_gpu else 0.0
+
+
+def system_ram_budget_gb(hw: Hardware) -> float:
+    """The part of the computer's own RAM the model may use; the rest stays free for the OS and apps."""
     if hw.ram_total_gb >= 6:
         reserve = max(2.0, hw.ram_total_gb * 0.25)
     else:
@@ -47,6 +52,11 @@ def ram_budget_gb(hw: Hardware) -> float:
     if hw.os_name == "macOS":
         reserve += 1.0 if hw.ram_total_gb >= 6 else 0.5  # macOS is heavier than a minimal Linux
     return max(0.25, hw.ram_total_gb - reserve)
+
+
+def ram_budget_gb(hw: Hardware) -> float:
+    """Memory the model may use: part of the RAM, plus the graphics card's own memory when it's used."""
+    return system_ram_budget_gb(hw) + gpu_budget_gb(hw)
 
 
 @dataclass
@@ -101,9 +111,7 @@ def _node_gbps(node: Node, model: Model, quant: Quant, weights_here_gb: float) -
     gbps = node.gbps
     if quant.name.startswith("IQ") and node.hw.simd in ("baseline", "avx"):
         gbps *= 0.65  # lattice codebooks decode slowly without AVX2 (e.g. pre-2013 Intel)
-    if node.hw.gpu == "cuda" and node.hw.gpu_vram_gb >= weights_here_gb:
-        gbps = max(gbps, 150.0)  # conservative for old GTX-class cards
-    elif node.hw.gpu == "metal":
+    if node.hw.gpu == "metal":
         gbps = max(gbps, 60.0)
     return gbps
 
@@ -119,8 +127,11 @@ def _cluster_tps(model: Model, quant: Quant, nodes: List[Node], shares: List[flo
     for node, share in zip(nodes, shares):
         if share <= 0:
             continue
-        gbps = _node_gbps(node, model, quant, model.weights_gb(quant) * share)
-        t += per_token_gb * share / gbps
+        here = model.weights_gb(quant) * share
+        gbps = _node_gbps(node, model, quant, here)
+        on_gpu = min(1.0, gpu_budget_gb(node.hw) / here) if here > 0 and node.hw.uses_gpu else 0.0
+        # layers in the graphics card's memory are read at its speed, the rest from RAM
+        t += per_token_gb * share * (on_gpu / max(GPU_GBPS, gbps) + (1 - on_gpu) / gbps)
         if node.endpoint:
             t += (RPC_ROUNDTRIPS_PER_TOKEN * max(node.latency_ms, 0.5) + RPC_FIXED_MS_PER_TOKEN) / 1000
     return 1.0 / t if t else 0.0

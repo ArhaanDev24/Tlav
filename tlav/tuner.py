@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from . import runtime
 from .hardware import Hardware
+from .catalog import KV_BYTES
 from .planner import Plan
 
 
@@ -42,8 +43,11 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False) -> dict:
         s["tensor_split"] = remote
     elif hw.gpu == "metal":
         s["gpu_layers"] = 999
-    elif hw.gpu == "cuda" and hw.gpu_vram_gb:
-        frac = min(1.0, (hw.gpu_vram_gb * 0.9) / max(plan.model.weights_gb(plan.quant), 0.1))
+    elif hw.uses_gpu:
+        from .planner import gpu_budget_gb
+        # as many layers as fit in the graphics card's memory (with their share of the context cache)
+        need = plan.model.weights_gb(plan.quant) + plan.model.kv_cache_gb(plan.ctx, KV_BYTES.get(plan.kv, 1.0))
+        frac = min(1.0, gpu_budget_gb(hw) / max(need, 0.1))
         s["gpu_layers"] = 999 if frac >= 1.0 else int(plan.model.layers * frac)
     return s
 

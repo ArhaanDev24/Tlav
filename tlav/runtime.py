@@ -253,10 +253,12 @@ def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
 
 
 def _asset_keywords(hw: Hardware) -> Optional[List[str]]:
+    # With a graphics card in use: the Vulkan build (NVIDIA, AMD and Intel cards; it also runs on the
+    # processor alone). Otherwise the plain processor build.
     if hw.os_name == "Linux" and hw.arch == "x86_64":
-        return ["bin-ubuntu-x64"]
+        return ["bin-ubuntu-vulkan-x64"] if hw.uses_gpu else ["bin-ubuntu-x64"]
     if hw.os_name == "Windows" and hw.arch == "x86_64":
-        return ["bin-win-cpu-x64", "bin-win-avx2-x64"]
+        return ["bin-win-vulkan-x64"] if hw.uses_gpu else ["bin-win-cpu-x64", "bin-win-avx2-x64"]
     if hw.os_name == "macOS" and hw.arch == "arm64":
         return ["bin-macos-arm64"]
     return None  # Intel macOS and others: build from source
@@ -313,7 +315,8 @@ def install_prebuilt(hw: Hardware) -> Optional[Path]:
     for p in server.parent.iterdir():
         if p.is_file() and os.name != "nt":
             p.chmod(p.stat().st_mode | 0o111)
-    config.save_state(runtime_bin=str(server.parent), runtime_source="prebuilt:" + release.get("tag_name", ""))
+    config.save_state(runtime_bin=str(server.parent), runtime_source="prebuilt:" + release.get("tag_name", ""),
+                      runtime_gpu=hw.uses_gpu)
     return server.parent
 
 
@@ -328,6 +331,11 @@ def install(hw: Hardware, prefer: str = "auto") -> Path:
         if prefer == "prebuilt":
             raise RuntimeMissing("No prebuilt llama.cpp for this platform.")
     return build_from_source(hw)
+
+
+def needs_gpu_engine(hw: Hardware) -> bool:
+    """The graphics card is to be used, but the installed engine can only use the processor."""
+    return hw.uses_gpu and bool(find("llama-server")) and not config.load_state().get("runtime_gpu")
 
 
 def platform_note(hw: Hardware) -> str:

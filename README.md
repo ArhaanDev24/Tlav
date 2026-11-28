@@ -98,6 +98,8 @@ The strongest model that still runs smoothly on **your** machine:
 
 <sub>Typical picks for a 2013 iMac. Try yours: <code>tlav recommend</code></sub>
 
+Have a graphics card? Setup checks whether it would help, tells you how, and asks before using it.
+
 ## Cluster
 
 Type `tlav worker` on each spare computer, then `tlav cluster` on your main one. It finds them by itself, shows them as they join, and offers to set up a bigger, smarter model their memory can hold together.

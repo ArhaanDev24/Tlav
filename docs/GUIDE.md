@@ -174,6 +174,24 @@ tlav search "gemma 4"              # any GGUF on Hugging Face, judged for this P
 tlav setup --hf unsloth/gemma-4-12b-it-GGUF
 ```
 
+## Memory and graphics cards
+
+**RAM:** Tlav never takes all of it. It keeps room for the system and your apps (a quarter of the RAM, at least 2 GB; a bit more on macOS, a bit less on tiny 2-4 GB machines) and sizes the model to the rest. Setup shows the numbers, e.g. *"Tlav may use up to 12.0 GB of the RAM and keeps 4.0 GB free for Windows and your apps"*.
+
+**Graphics cards:** during setup Tlav looks for one and tells you what it found:
+
+- **A graphics card with its own memory** (NVIDIA, AMD or Intel Arc, 2 GB or more, on Windows or Linux): Tlav works out the best model with and without it. If the card helps, it says how and asks:
+  ```
+  ■ Graphics card        NVIDIA GeForce GTX 960 · 4 GB of its own memory
+                         recommended: it lets Tlav run Gemma 4 26B-A4B (~8.6 tokens/s) instead of Qwen3.5 9B
+  ? Use your graphics card too? [Y/n]
+  ```
+  Say yes and Tlav installs the graphics (Vulkan) version of the AI engine, puts as many of the model's layers in the card's memory as fit and keeps the rest in RAM. If the card wouldn't make the best model better or faster, Tlav says so and uses the processor.
+- **Built-in graphics** (Intel HD/UHD/Iris, AMD Radeon in the processor): it shares the computer's RAM and isn't faster than the processor, so Tlav doesn't use it, and says why.
+- **Apple Silicon Macs** always use their graphics (it's the same memory).
+
+Run `tlav setup` again any time to change your answer.
+
 ## Less RAM, same quality
 
 Everything below is **measured**, not assumed.

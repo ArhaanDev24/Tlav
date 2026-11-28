@@ -245,7 +245,8 @@ def cmd_install_runtime(args):
         # after `tlav update`: replace the engine only when this version pins a different build
         if not runtime.find("llama-server"):
             return                     # not installed yet: setup installs the right one
-        if (config.load_state().get("runtime_source") or "").endswith(":" + runtime.llama_tag()):
+        if ((config.load_state().get("runtime_source") or "").endswith(":" + runtime.llama_tag())
+                and not runtime.needs_gpu_engine(hardware.detect())):
             return                     # already the right build: nothing to say
         print("  This version uses a newer AI engine build; updating it so your computers keep working together.")
     hw = hardware.detect()
@@ -363,6 +364,50 @@ def _obtain_draft(plan) -> Optional[Path]:
     return hub.download(plan.draft.repo, fn)
 
 
+def _decide_gpu(hw, args) -> None:
+    """Show the graphics card; if it would help, recommend it and ask. Saves the choice."""
+    if hw.gpu == "metal" or not hw.gpu_name:
+        return                      # Apple Silicon always uses its graphics; no card: nothing to say
+    name, vram = hw.gpu_name, hw.gpu_vram_gb
+    mark = f"  {ui.c(ui.GREEN, '■')} {'Graphics card':<{ui.Step.LABEL}} " if ui.ON else "  Graphics card: "
+    if not hw.offload_capable:
+        if hw.gpu_kind == "integrated":
+            why = "built in: it shares this PC's RAM and isn't faster than the processor, so Tlav doesn't use it"
+        elif vram < 1.9:
+            why = f"{vram:.1f} GB of its own memory is too little to hold part of a model"
+        else:
+            why = "Tlav has no graphics engine for this system yet, so it uses the processor"
+        print(mark + name)
+        ui.detail(why)
+        config.save_state(gpu_offload=False)
+        hw.gpu_offload = False
+        return
+    import dataclasses
+    gbps = benchmark.cached_or_run()["effective_gbps"]
+    with ui.quiet():
+        cpu = planner.candidates(dataclasses.replace(hw, gpu_offload=False), gbps, task=args.task,
+                                 min_tps=args.min_tps, min_quant=_min_quant(args), kv=args.kv)
+        gpu = planner.candidates(dataclasses.replace(hw, gpu_offload=True), gbps, task=args.task,
+                                 min_tps=args.min_tps, min_quant=_min_quant(args), kv=args.kv)
+    c, g = (cpu[0] if cpu else None), (gpu[0] if gpu else None)
+    reason = ""
+    if g and (c is None or (g.model.id != c.model.id and g.quality >= c.quality + 2)):
+        reason = (f"it lets Tlav run {g.model.name} (~{g.est_tps:.1f} tokens/s)"
+                  + (f" instead of {c.model.name}" if c else ""))
+    elif g and c and g.est_tps >= c.est_tps * 1.3:
+        reason = f"{g.model.name} answers at ~{g.est_tps:.1f} tokens/s instead of ~{c.est_tps:.1f}"
+    print(mark + f"{name} · {vram:.0f} GB of its own memory")
+    if not reason:
+        ui.detail("it wouldn't make the best model here better or faster, so Tlav uses the processor")
+        use = False
+    else:
+        ui.detail("recommended: " + reason)
+        use = True if args.yes else ui.ask("Use your graphics card too?")
+    config.save_state(gpu_offload=use)
+    hw.gpu_offload = use
+    print()
+
+
 def cmd_setup(args):
     """The whole first run: one tidy line per stage, details behind --details."""
     show = getattr(args, "details", False)
@@ -371,8 +416,12 @@ def cmd_setup(args):
 
     with ui.Step("Your computer") as st, ui.quiet(show):
         hw = hardware.detect()
-        gpu = f" · {hw.gpu.upper()} GPU" if hw.gpu not in ("none", "", None) else ""
+        gpu = " · Apple graphics" if hw.gpu == "metal" else ""
         st.done(f"{hw.ram_total_gb:.0f} GB RAM · {hw.physical_cores} cores · {hw.simd.upper()}{gpu} · {hw.os_name}")
+    keep = hw.ram_total_gb - planner.system_ram_budget_gb(hw)
+    ui.detail(f"Tlav may use up to {planner.system_ram_budget_gb(hw):.1f} GB of the RAM and keeps {keep:.1f} GB free "
+              f"for {hw.os_name} and your apps")
+    _decide_gpu(hw, args)
     with ui.Step("Memory speed") as st, ui.quiet(show):
         if not args.skip_bench:
             benchmark.quick_benchmark()
@@ -432,7 +481,8 @@ def cmd_setup(args):
         return
     print()
 
-    if not runtime.find("llama-server") or (plan.is_cluster and not runtime.find("rpc-server")):
+    if (not runtime.find("llama-server") or (plan.is_cluster and not runtime.find("rpc-server"))
+            or runtime.needs_gpu_engine(hw)):
         note = runtime.platform_note(hw)
         with ui.Step("AI engine") as st:
             st.status("getting the AI engine for this processor")
@@ -1194,7 +1244,7 @@ def build_parser() -> argparse.ArgumentParser:
             g.add_argument("--ram", type=float, action="append", help="RAM in GB")
             g.add_argument("--cores", type=int, default=4)
             g.add_argument("--simd", default="avx2", choices=["baseline", "avx", "avx2", "avx512f", "neon"])
-            g.add_argument("--gpu", default="none", choices=["none", "cuda", "metal"])
+            g.add_argument("--gpu", default="none", choices=["none", "vulkan", "cuda", "metal"])
             g.add_argument("--vram", type=float, default=0.0)
             g.add_argument("--bandwidth", type=float, help="usable GB/s (default 16, dual-channel DDR3)")
 

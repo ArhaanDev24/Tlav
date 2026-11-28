@@ -29,9 +29,23 @@ class Hardware:
     ram_total_gb: float = 0.0
     ram_available_gb: float = 0.0
     disk_free_gb: float = 0.0
-    gpu: str = "none"            # "cuda", "metal", or "none" (usable acceleration only)
+    gpu: str = "none"            # "vulkan"/"cuda": a graphics card that can take model layers;
+                                 # "metal": Apple Silicon (always used); "none"
     gpu_name: str = ""
     gpu_vram_gb: float = 0.0
+    gpu_kind: str = ""           # "discrete" (its own memory) or "integrated" (built in, shares RAM)
+    gpu_offload: bool = False    # the person chose to let Tlav use the graphics card
+
+    @property
+    def offload_capable(self) -> bool:
+        """A real graphics card with enough of its own memory to hold part of a model, on a system
+        Tlav has a GPU engine for (Vulkan works with NVIDIA, AMD and Intel cards)."""
+        return (self.gpu in ("vulkan", "cuda") and self.gpu_kind != "integrated" and self.gpu_vram_gb >= 1.9
+                and self.os_name in ("Windows", "Linux") and self.arch == "x86_64")
+
+    @property
+    def uses_gpu(self) -> bool:
+        return self.gpu_offload and self.offload_capable
 
     @property
     def simd(self) -> str:
@@ -47,7 +61,14 @@ class Hardware:
         return d
 
     def summary(self) -> str:
-        accel = {"cuda": "NVIDIA CUDA", "metal": "Apple Metal", "none": "CPU only"}[self.gpu]
+        if self.gpu == "metal":
+            accel = "Apple Metal (used)"
+        elif self.offload_capable:
+            accel = "graphics card: used" if self.gpu_offload else "graphics card: not used (tlav setup asks)"
+        elif self.gpu_kind == "integrated":
+            accel = "built-in graphics: not used (shares RAM, not faster than the processor)"
+        else:
+            accel = "CPU only"
         lines = [
             f"OS:        {self.os_name} {self.os_version} ({self.arch})",
             f"CPU:       {self.cpu_model}",
@@ -189,15 +210,91 @@ def _cpu() -> tuple:
     return model.strip(), physical, logical, flags
 
 
+# Built-in graphics: shares the computer's RAM and is rarely faster than its processor.
+_INTEGRATED = re.compile(r"intel.*\b(hd|uhd|iris)\b|intel\(r\) graphics|microsoft basic|basic display|"
+                         r"radeon\(tm\)\s*graphics|radeon\s+(r[2-7]|vega\s*\d+)\s+graphics|radeon\s+graphics|"
+                         r"mali|adreno|vmware|virtualbox|llvmpipe|parallels", re.I)
+
+
+def classify_gpu(name: str, vram_gb: float) -> str:
+    if not name:
+        return ""
+    if _INTEGRATED.search(name) and "arc" not in name.lower():
+        return "integrated"
+    return "discrete" if vram_gb >= 0.9 else "integrated"
+
+
+def parse_windows_gpus(text: str) -> List[tuple]:
+    """Lines 'name|qwMemorySize|MemorySize|AdapterRAM' -> [(name, vram GB)]. The registry's 64-bit
+    size is the reliable one: AdapterRAM stops at 4 GB."""
+    out = {}
+    for line in text.splitlines():
+        parts = [p.strip() for p in line.split("|")]
+        if not parts or not parts[0]:
+            continue
+        best = 0
+        for v in parts[1:]:
+            if v.isdigit():
+                best = max(best, int(v))
+        name = parts[0]
+        out[name] = max(out.get(name, 0), best)
+    return [(n, b / GB) for n, b in out.items()]
+
+
+def _windows_gpus() -> List[tuple]:
+    ps = (r"$k='HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}';"
+          r"Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object {"
+          r" $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;"
+          r" if ($p.DriverDesc) { '{0}|{1}|{2}|' -f $p.DriverDesc, $p.'HardwareInformation.qwMemorySize',"
+          r" ($(if ($p.'HardwareInformation.MemorySize' -is [array]) { '' } else { $p.'HardwareInformation.MemorySize' })) } };"
+          r"Get-CimInstance Win32_VideoController | ForEach-Object { '{0}|||{1}' -f $_.Name, $_.AdapterRAM }")
+    return parse_windows_gpus(_run(["powershell", "-NoProfile", "-Command", ps], timeout=20))
+
+
+def _linux_gpus() -> List[tuple]:
+    found = []
+    import glob
+    for card in sorted(glob.glob("/sys/class/drm/card[0-9]*/device")):
+        try:
+            vendor = open(os.path.join(card, "vendor")).read().strip()
+        except OSError:
+            continue
+        vram = 0.0
+        try:
+            vram = int(open(os.path.join(card, "mem_info_vram_total")).read().strip()) / GB
+        except (OSError, ValueError):
+            pass
+        slot = os.path.basename(os.path.realpath(card))
+        name = _run(["lspci", "-mm", "-s", slot]).split('"')
+        label = name[5] if len(name) > 5 else {"0x1002": "AMD graphics", "0x10de": "NVIDIA graphics",
+                                                 "0x8086": "Intel graphics"}.get(vendor, "graphics")
+        if vendor == "0x10de":
+            continue                      # NVIDIA: nvidia-smi below knows its memory
+        if vendor == "0x8086" and "arc" not in label.lower():
+            vram = 0.0                    # Intel built-in graphics
+        found.append((label, vram))
+    return found
+
+
 def _gpu(system: str, arch: str) -> tuple:
+    """(kind, name, VRAM GB, discrete/integrated) for the best graphics card in this computer."""
+    cards = []
     if shutil.which("nvidia-smi"):
         out = _run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
-        if out:
-            name, _, mem = out.splitlines()[0].partition(",")
+        for line in out.splitlines():
+            name, _, mem = line.partition(",")
             try:
-                return "cuda", name.strip(), float(mem) / 1024
+                cards.append((name.strip(), float(mem) / 1024))
             except ValueError:
-                return "cuda", name.strip(), 0.0
+                cards.append((name.strip(), 0.0))
+    if system == "Windows":
+        cards += [c for c in _windows_gpus() if c[0] not in {n for n, _ in cards}]
+    elif system == "Linux":
+        cards += _linux_gpus()
+    if cards and system != "Darwin":
+        name, vram = max(cards, key=lambda c: (classify_gpu(*c) == "discrete", c[1]))
+        kind = classify_gpu(name, vram)
+        return ("vulkan" if kind == "discrete" else "none"), name, vram, kind
     if system == "Darwin":
         info = _run(["system_profiler", "SPDisplaysDataType"], timeout=20)
         m = re.search(r"Chipset Model:\s*(.+)", info)
@@ -205,9 +302,9 @@ def _gpu(system: str, arch: str) -> tuple:
         # Metal in llama.cpp is only worthwhile on Apple Silicon. Old Intel Mac
         # GPUs (GeForce 7xxM, Iris, Radeon) are slower than the CPU path or crash.
         if arch == "arm64":
-            return "metal", name or "Apple GPU", 0.0
-        return "none", name, 0.0
-    return "none", "", 0.0
+            return "metal", name or "Apple GPU", 0.0, "integrated"
+        return "none", name, 0.0, "integrated" if name else ""
+    return "none", "", 0.0, ""
 
 
 def detect() -> Hardware:
@@ -225,7 +322,12 @@ def detect() -> Hardware:
         version = platform.release()
     total, avail = _ram()
     model, physical, logical, flags = _cpu()
-    gpu, gpu_name, vram = _gpu(system, arch)
+    gpu, gpu_name, vram, kind = _gpu(system, arch)
+    try:
+        from . import config
+        offload = bool(config.load_state().get("gpu_offload"))
+    except Exception:  # noqa: BLE001
+        offload = False
     try:
         from . import config
         disk = shutil.disk_usage(str(config.home())).free / GB
@@ -235,7 +337,7 @@ def detect() -> Hardware:
         os_name={"Darwin": "macOS"}.get(system, system), os_version=version, arch=arch,
         cpu_model=model, physical_cores=physical, logical_cores=logical, cpu_flags=flags,
         ram_total_gb=round(total, 2), ram_available_gb=round(avail, 2), disk_free_gb=round(disk, 1),
-        gpu=gpu, gpu_name=gpu_name, gpu_vram_gb=round(vram, 1),
+        gpu=gpu, gpu_name=gpu_name, gpu_vram_gb=round(vram, 1), gpu_kind=kind, gpu_offload=offload,
     )
 
 
@@ -244,10 +346,14 @@ def simulated(ram_gb: float, cores: int = 4, simd: str = "avx2", gpu: str = "non
     """A fake machine profile, used by `tlav recommend --ram ...` and tests."""
     flags = {"avx512f": ["avx", "avx2", "avx512f"], "avx2": ["avx", "avx2"], "avx": ["avx"],
              "neon": ["neon"]}.get(simd, [])
-    return Hardware(os_name=os_name, os_version="simulated", arch="arm64" if simd == "neon" else "x86_64",
+    card = gpu in ("cuda", "vulkan")
+    return Hardware(os_name=("Windows" if card and os_name == "macOS" else os_name), os_version="simulated",
+                    arch="arm64" if simd == "neon" else "x86_64",
                     cpu_model=f"Simulated {cores}-core CPU", physical_cores=cores, logical_cores=cores * 2,
                     cpu_flags=flags, ram_total_gb=ram_gb, ram_available_gb=ram_gb * 0.7,
-                    disk_free_gb=disk_gb, gpu=gpu, gpu_vram_gb=vram_gb)
+                    disk_free_gb=disk_gb, gpu=gpu, gpu_vram_gb=vram_gb,
+                    gpu_kind="discrete" if card else ("integrated" if gpu == "metal" else ""),
+                    gpu_offload=card)
 
 
 def from_dict(d: Optional[dict]) -> Optional[Hardware]:
