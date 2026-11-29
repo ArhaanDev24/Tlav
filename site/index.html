@@ -346,6 +346,14 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .copy .burst { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; background: var(--pixel); pointer-events: none; animation: burst .6s var(--ease) forwards; }
 @keyframes burst { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.4); opacity: 0; } }
 .copy.done { background: var(--pixel); border-color: var(--pixel); color: #13170f; }
+/* corner pixels: a small patch of the hero's pixel field in one corner of a section */
+.sec.has-px { position: relative; overflow: hidden; }
+.sec.has-px > .wrap { position: relative; z-index: 1; }
+.cpx-field { position: absolute; width: min(480px, 50vw); height: 360px; pointer-events: none; z-index: 0; }
+.cpx-field.tr { top: 0; right: 0; }
+.cpx-field.bl { bottom: 0; left: 0; }
+.cpx-field.br { bottom: 0; right: 0; }
+@media (max-width: 720px) { .cpx-field { width: 70vw; height: 240px; } }
 /* fresh tricks: six cards, each with a small animated pixel icon */
 .feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(40px, 4vw, 56px) clamp(24px, 3.4vw, 48px); }
 .feat { display: grid; grid-template-rows: auto auto auto 1fr; gap: 14px; padding-top: 28px; border-top: 1px solid var(--ink); min-width: 0; }
@@ -1605,6 +1613,44 @@ footer a:hover { color: var(--ink); }
       const fallback = () => { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done("Selected"); };
       try { navigator.clipboard.writeText(code.textContent).then(() => done("Copied"), fallback); } catch (_) { fallback(); }
     });
+  });
+
+  /* corner pixels: the hero's dots, swelling in a slow green-to-orange wave, in one corner of a section */
+  [["how", "br"], ["try", "bl"], ["results", "br"]].forEach(([id, corner]) => {
+    const sec = $(id); if (!sec) return;
+    sec.classList.add("has-px");
+    const cv = document.createElement("canvas"); cv.className = "cpx-field " + corner; cv.setAttribute("aria-hidden", "true");
+    sec.prepend(cv);
+    const g = cv.getContext("2d"), GAPC = 18;
+    let w = 0, h = 0, dots = [], on = false, lastT = 0;
+    const size = () => {
+      const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+      w = r.width; h = r.height; cv.width = w * dpr; cv.height = h * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dots = [];
+      const ox = corner.endsWith("r") ? w : 0, oy = corner.startsWith("t") ? 0 : h, reach = Math.hypot(w, h) * .78;
+      for (let y = GAPC / 2; y < h; y += GAPC) for (let x = GAPC / 2; x < w; x += GAPC) {
+        const near = 1 - Math.hypot(x - ox, y - oy) / reach;              // strongest in the corner, fading out
+        if (near > 0) dots.push({ x, y, near: Math.pow(near, 1.1) });
+      }
+    };
+    const draw = (t) => {
+      const T = t / 1000;
+      g.clearRect(0, 0, w, h);
+      for (const d of dots) {
+        const wave = .5 + .3 * Math.sin(d.x * .013 + T * .55) + .2 * Math.sin(d.y * .019 - T * .4);
+        const v = Math.max(0, Math.min(1, wave * (.3 + d.near * 1.15)));
+        const sz = 1.6 + v * v * 9;
+        g.globalAlpha = (.28 + .65 * v) * Math.min(1, d.near * 3);
+        g.fillStyle = PAL[Math.round(v * 16)];
+        g.fillRect(Math.round(d.x - sz / 2), Math.round(d.y - sz / 2), Math.round(sz), Math.round(sz));
+      }
+      g.globalAlpha = 1;
+    };
+    const loop = (t) => { if (!on) return; if (t - lastT > 40) { lastT = t; draw(t); } requestAnimationFrame(loop); };
+    size(); draw(reduced ? 3000 : performance.now());
+    addEventListener("resize", () => { size(); draw(performance.now()); });
+    if (!reduced && "IntersectionObserver" in window)
+      new IntersectionObserver((e) => { on = e[0].isIntersecting; if (on) requestAnimationFrame(loop); }).observe(cv);
   });
 
   /* reveals, layer bars, count-ups */
