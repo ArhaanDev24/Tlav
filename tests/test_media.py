@@ -42,6 +42,7 @@ def test_times_follow_the_processor():
     assert media.estimate_seconds(m, _hw(simd="avx2")) > media.estimate_seconds(m, _hw(simd="avx512f"))
     assert media.estimate_seconds(m, _hw(gpu="metal")) < media.estimate_seconds(m, _hw())
     assert media.say_time(8) == "about 10 seconds" and media.say_time(600) == "about 10 minutes"
+    assert media.say_time(1) == "a few seconds" and media.say_time(70) == "about a minute"
     assert media.say_time(9000) == "about 2.5 hours"
 
 
@@ -124,3 +125,48 @@ def test_builds_use_no_more_parallel_jobs_than_free_memory_allows(monkeypatch):
         hw = dataclasses.replace(_hw(cores=cores), ram_available_gb=free, logical_cores=cores)
         monkeypatch.setattr(hardware, "detect", lambda hw=hw: hw)
         assert runtime.build_jobs(hw) == jobs
+
+
+def test_windows_gets_the_engine_from_its_fixed_address_with_the_card_build_first():
+    win_card = _hw(os_name="Windows", gpu="vulkan", gpu_offload=True, gpu_vram_gb=8)
+    names = [n for n, _ in media._sd_candidates(win_card)]
+    short = media.SD_TAG.rsplit("-", 1)[-1]
+    assert names == [f"sd-master-{short}-bin-win-vulkan-x64.zip", f"sd-master-{short}-bin-win-cpu-x64.zip"]
+    urls = [u for _, u in media._sd_candidates(_hw(os_name="Windows"))]
+    assert urls == [f"https://github.com/{media.SD_REPO}/releases/download/{media.SD_TAG}/sd-master-{short}-bin-win-cpu-x64.zip"]
+
+
+def test_no_ready_made_engine_and_no_compiler_explains_itself(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    monkeypatch.setattr(media, "find_sd", lambda: None)
+    monkeypatch.setattr(media, "_install_sd_prebuilt", lambda hw, why: why.append("GitHub answered 404") or None)
+    monkeypatch.setattr(media, "_has_compiler", lambda: False)
+    with pytest.raises(RuntimeError) as e:
+        media.install_sd(_hw(os_name="Windows"))
+    msg = str(e.value)
+    assert "404" in msg and "compiler" in msg and "Traceback" not in msg
+
+
+def test_cmake_is_installed_without_user_inside_tlavs_own_environment(monkeypatch):
+    import subprocess
+    import sys
+    from tlav import runtime
+    seen = []
+    monkeypatch.setattr(runtime.shutil, "which", lambda name: None)
+    monkeypatch.setattr(subprocess, "check_call", lambda cmd, **k: seen.append(cmd))
+    monkeypatch.setattr(sys, "base_prefix", "/somewhere/else")              # we are in a venv
+    runtime._ensure_cmake()
+    assert "--user" not in seen[-1] and seen[-1][-1] == "cmake"
+    monkeypatch.setattr(sys, "base_prefix", sys.prefix)                     # a plain Python
+    runtime._ensure_cmake()
+    assert "--user" in seen[-1]
+
+
+def test_a_tight_graphics_card_keeps_weights_in_ram_until_needed(tmp_path, monkeypatch):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    page = tmp_path / "studio" / "index.html"
+    z = media.by_id("z-image-turbo")
+    small = media.engine_args(z, _hw(gpu="cuda", gpu_offload=True, gpu_vram_gb=6), page, "127.0.0.1", 8080)
+    big = media.engine_args(z, _hw(gpu="cuda", gpu_offload=True, gpu_vram_gb=24), page, "127.0.0.1", 8080)
+    assert "--offload-to-cpu" in small and "--offload-to-cpu" not in big

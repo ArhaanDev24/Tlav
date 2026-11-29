@@ -110,7 +110,7 @@ If the usual port (8080) is taken by another program, Tlav starts on the next fr
 
 ## Make pictures, videos, speech and music
 
-Besides chat, setup's first question offers **Make**: pictures, videos, reading aloud, writing down speech and songs. `tlav make pictures` (or `video`, `voice`, `listen`, `music`) goes straight there. Tlav picks the best model for the job that finishes in a time people wait for on this computer (pictures: about 2½ minutes; videos and songs: much longer), downloads it, starts its engine and opens a page for it in your browser. These run in the browser only; the terminal chat is for chat models.
+Besides chat, setup's first question offers **Create**: Images, Video, Text to speech, Speech to text and Music. `tlav make pictures` (or `video`, `voice`, `listen`, `music`) goes straight there. Tlav lists the three best models for the job on this computer, best first, with how long one result takes (it recommends the best one that finishes in a time people wait for: about 2½ minutes for a picture, much longer for videos and songs). You choose; Tlav downloads it, starts its engine and opens a page for it in your browser. These run in the browser only; the terminal chat is for chat models.
 
 | Make | Models (best first when they're quick enough here) | Engine |
 |---|---|---|

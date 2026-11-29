@@ -11,6 +11,7 @@ that kind of work. Files you give it (a picture to change, a recording to write 
 the browser and sent only to the engine on this computer.
 """
 
+import dataclasses
 import json
 import os
 import shutil
@@ -205,8 +206,12 @@ def too_small(kind: str) -> float:
 
 
 def say_time(seconds: float) -> str:
+    if seconds < 8:
+        return "a few seconds"
+    if seconds < 50:
+        return f"about {round(seconds / 5) * 5:.0f} seconds"
     if seconds < 90:
-        return f"about {max(1, round(seconds / 5) * 5):.0f} seconds"
+        return "about a minute"
     if seconds < 5400:
         return f"about {round(seconds / 60):.0f} minutes"
     return f"about {seconds / 3600:.1f} hours"
@@ -293,31 +298,77 @@ def _sd_asset(names: List[str], hw: Hardware) -> Optional[str]:
     return None
 
 
-def _install_sd_prebuilt(hw: Hardware) -> Optional[Path]:
+def _sd_candidates(hw: Hardware) -> List[tuple]:
+    """(name, url) of the ready-made builds to try, best first. On Windows the names are fixed, so no
+    GitHub API call is needed; elsewhere they carry the build system's version and are listed by the API."""
+    base = f"https://github.com/{SD_REPO}/releases/download/{SD_TAG}"
+    short = SD_TAG.rsplit("-", 1)[-1]
+    if hw.os_name == "Windows" and hw.arch == "x86_64":
+        kinds = (["vulkan"] if hw.uses_gpu and hw.gpu in ("vulkan", "cuda") else []) + ["cpu"]
+        return [(n, f"{base}/{n}") for n in (f"sd-master-{short}-bin-win-{k}-x64.zip" for k in kinds)]
     req = urllib.request.Request(f"https://api.github.com/repos/{SD_REPO}/releases/tags/{SD_TAG}",
                                  headers={"User-Agent": "tlav", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=30) as r:
         assets = {a["name"]: a["browser_download_url"] for a in json.load(r).get("assets", [])}
-    name = _sd_asset(list(assets), hw)
-    if not name:
+    out = []
+    first = _sd_asset(list(assets), hw)
+    if first:
+        out.append((first, assets[first]))
+        plain = _sd_asset(list(assets), dataclasses.replace(hw, gpu_offload=False))
+        if plain and plain != first:
+            out.append((plain, assets[plain]))       # the processor build, if the graphics one won't start
+    return out
+
+
+def _install_sd_prebuilt(hw: Hardware, why: List[str]) -> Optional[Path]:
+    """Download and check a ready-made engine. Reasons for anything that didn't work go in `why`."""
+    try:
+        candidates = _sd_candidates(hw)
+    except Exception as e:  # noqa: BLE001 - GitHub's API unreachable, rate-limited...
+        why.append(f"couldn't list the ready-made builds ({_reason(e)})")
         return None
-    out = sd_dir() / "bin"
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    archive = sd_dir() / name
-    runtime._say("downloading the ready-made picture engine")
-    runtime._fetch(assets[name], archive, "picture engine")
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(out)
-    archive.unlink()
-    exe = next(out.rglob(SD_EXE), None)
-    if not exe:
-        return None
-    if os.name != "nt":
-        for p in exe.parent.iterdir():
-            if p.is_file():
-                p.chmod(p.stat().st_mode | 0o111)
-    return exe if _runs(exe) else None
+    if not candidates:
+        why.append(f"no ready-made build for {hw.os_name} on {hw.arch}")
+    for name, url in candidates:
+        out = sd_dir() / "bin"
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        archive = sd_dir() / name
+        try:
+            runtime._say("downloading the ready-made picture engine")
+            runtime._fetch(url, archive, "picture engine")
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(out)
+        except Exception as e:  # noqa: BLE001
+            why.append(f"{name}: {_reason(e)}")
+            continue
+        finally:
+            archive.unlink(missing_ok=True)
+        exe = next(out.rglob(SD_EXE), None)
+        if not exe:
+            why.append(f"{name}: no {SD_EXE} inside")
+            continue
+        if os.name != "nt":
+            for p in exe.parent.iterdir():
+                if p.is_file():
+                    p.chmod(p.stat().st_mode | 0o111)
+        if _runs(exe):
+            return exe
+        why.append(f"{name}: downloaded, but it doesn't start on this computer")
+    return None
+
+
+def _reason(e: Exception) -> str:
+    if isinstance(e, urllib.error.HTTPError):
+        return f"GitHub answered {e.code}"
+    if isinstance(e, (urllib.error.URLError, OSError)):
+        return "no connection to GitHub"
+    return str(e)[:80] or type(e).__name__
+
+
+def _has_compiler() -> bool:
+    names = ("cl",) if os.name == "nt" else ("c++", "g++", "clang++")
+    return any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
 
 
 def _build_sd(hw: Hardware) -> Path:
@@ -371,15 +422,25 @@ def install_sd(hw: Hardware, prefer: str = "auto") -> str:
     have = find_sd()
     if have and config.load_state().get("sd_tag") == SD_TAG:
         return have
-    exe = None
+    exe, why = None, []
     if prefer != "source":
-        try:
-            exe = _install_sd_prebuilt(hw)
-        except Exception as e:  # noqa: BLE001 - no internet to GitHub's API, unknown platform...
-            why = "no connection" if isinstance(e, (OSError, urllib.error.URLError)) else str(e)[:60]
-            runtime._say(f"couldn't get the ready-made picture engine ({why}); building it here instead")
+        exe = _install_sd_prebuilt(hw, why)
     if not exe:
-        exe = _build_sd(hw)
+        if not _has_compiler():
+            raise RuntimeError(
+                "Couldn't get the picture engine: " + ("; ".join(why) or "no ready-made build") + ".\n"
+                "  Building it here instead needs a C++ compiler, and this computer has none"
+                + (" (Visual Studio Build Tools on Windows)" if os.name == "nt" else
+                   " (Xcode command line tools on a Mac: xcode-select --install)" if hw.os_name == "macOS" else
+                   " (on Ubuntu/Debian: sudo apt install build-essential)")
+                + ".\n  Check the internet connection and run `tlav` again: the ready-made one needs no compiler.")
+        if why:
+            runtime._say("couldn't get the ready-made picture engine (" + "; ".join(why)[:120] + "); building it here instead")
+        try:
+            exe = _build_sd(hw)
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(f"Couldn't build the picture engine here: {str(e)[:200]}"
+                               + (f"\n  (the ready-made one: {'; '.join(why)})" if why else "")) from None
     config.save_state(sd_bin=str(Path(exe).parent), sd_tag=SD_TAG)
     return str(exe)
 
@@ -397,6 +458,9 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
             if f.role == ("tae" if card else "vae"):
                 continue                   # one decoder: the full one on a graphics card, the tiny one on a processor
             args += ["--" + f.role.replace("_", "-"), str(m.local(f))]
+        weights = sum(f.mb for f in m.files if f.role != ("tae" if card else "vae")) / 1024
+        if hw.uses_gpu and hw.gpu_vram_gb and weights > hw.gpu_vram_gb * 0.75:
+            args.append("--offload-to-cpu")   # the card's memory is tight: weights wait in RAM until needed
         return args
     model = next(f for f in m.files if f.role == "model")
     args = ["-m", str(m.local(model)), "--host", host, "--port", str(port), "--path", str(page.parent),

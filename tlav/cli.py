@@ -117,38 +117,107 @@ def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
     return u
 
 
-def _ask_purpose(default: str = "everyday") -> str:
-    """Asked before any model is picked: the pick depends on it. Chat purposes first, then the
-    models that make pictures, videos, speech and music."""
-    chats, makes = list(planner.PURPOSES), list(media.KINDS)
-    keys = chats + makes
-    labels = {**{k: (planner.PURPOSES[k].label, planner.PURPOSES[k].hint) for k in chats},
-              **{k: (media.KINDS[k].label, media.KINDS[k].hint) for k in makes}}
-    print(f"  {ui.c(ui.ORANGE, '?')} What do you want your AI for?")
-    for i, k in enumerate(keys, 1):
-        if i == 1:
-            print(ui.c(ui.DIM, "    Chat"))
-        if i == len(chats) + 1:
-            print(ui.c(ui.DIM, "    Make (in your web browser)"))
-        label, hint = labels[k]
-        print(f"    {ui.c(ui.BOLD, str(i))}  {label:<18} {ui.c(ui.DIM, hint)}")
-    d = keys.index(default) + 1 if default in keys else 1
+# The first question, as people read it: what they want to do, in plain professional words.
+MENU = {
+    "everyday": ("Everyday assistant", "Questions, writing and advice"),
+    "fast": ("Quick answers", "A lighter model that replies fast"),
+    "thinking": ("Deep reasoning", "Works hard problems through step by step"),
+    "code": ("Coding", "Writes, fixes and explains code"),
+    "pictures": ("Images", "Pictures from a description, or edit your own"),
+    "video": ("Video", "Short clips from a description"),
+    "voice": ("Text to speech", "Natural voices, saved as audio files"),
+    "listen": ("Speech to text", "Transcribe recordings or the microphone"),
+    "music": ("Music", "Songs with vocals from a style and lyrics"),
+}
+
+
+def _section(title: str, note: str = "") -> None:
+    head = title + (f" · {note}" if note else "")
+    rule = "─" * max(4, 46 - len(head))
+    print(f"    {ui.c(ui.BOLD, title)}{ui.c(ui.DIM, (' · ' + note) if note else '')} {ui.c(ui.DIM, rule)}"
+          if ui.ON else f"    {head}")
+
+
+def _ask_number(n: int, default: int, extra=None) -> int:
+    """'Choose 1-n [default]': a number (or a word `extra` understands); asks again on anything else."""
     while True:
         try:
-            ans = input(f"  Choose 1-{len(keys)} {ui.c(ui.DIM, f'[{d}]')}: ").strip().lower()
+            ans = input(f"  Choose 1-{n} {ui.c(ui.DIM, f'[{default}]')}: ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             print()
             sys.exit(0)
         if not ans:
-            return keys[d - 1]
-        for i, k in enumerate(keys, 1):
-            label = labels[k][0].lower()
-            if ans in (str(i), k, label) or k.startswith(ans) or (len(ans) >= 3 and label.startswith(ans)):
-                return k
-        words = [k for k in keys if len(ans) >= 3 and any(w.startswith(ans) for w in labels[k][0].lower().split())]
-        if len(words) == 1:                  # "pictures", "speech", "music": a word of one of the choices
-            return words[0]
-        print(f"  {ui.c(ui.DIM, f'Type a number from 1 to {len(keys)}, or press Enter for {d}.')}")
+            return default
+        if ans.isdigit() and 1 <= int(ans) <= n:
+            return int(ans)
+        hit = extra(ans) if extra else None
+        if hit:
+            return hit
+        print(f"  {ui.c(ui.DIM, f'Type a number from 1 to {n}, or press Enter for {default}.')}")
+
+
+def _ask_purpose(default: str = "everyday") -> str:
+    """Asked before any model is picked: the pick depends on it. Chat first, then the models that
+    create images, video, speech and music (in the browser). A kind this computer has too little
+    memory for says so before anyone picks it."""
+    chats, makes = list(planner.PURPOSES), list(media.KINDS)
+    keys = chats + makes
+    try:
+        hw = _local_hw()
+        budget = planner.system_ram_budget_gb(hw)
+    except Exception:  # noqa: BLE001
+        hw, budget = None, None
+    print(f"  {ui.c(ui.ORANGE, '?')} {ui.c(ui.BOLD, 'What would you like to do?')}")
+    print()
+    for i, k in enumerate(keys, 1):
+        if i == 1:
+            _section("Chat", "terminal or browser")
+        if i == len(chats) + 1:
+            print()
+            _section("Create", "opens in your browser")
+        label, hint = MENU[k]
+        note = ""
+        if k in media.KINDS and budget is not None:
+            need = media.too_small(k)
+            if need > budget:
+                note = f"  (needs {need:.0f} GB of memory, this PC has {budget:.0f} GB for it)"
+            elif k in ("video", "music") and hw is not None and not (hw.uses_gpu or hw.gpu == "metal"):
+                note = "  (slow without a graphics card)"
+        print(f"     {ui.c(ui.BOLD, str(i))}  {label:<20} {ui.c(ui.DIM, hint + note)}")
+    print()
+    d = keys.index(default) + 1 if default in keys else 1
+    names = {k: [MENU[k][0].lower(),
+                 (planner.PURPOSES[k].label if k in planner.PURPOSES else media.KINDS[k].label).lower()]
+             for k in keys}
+
+    def by_words(ans: str):
+        for k in keys:
+            if ans == k or k.startswith(ans) or (len(ans) >= 3 and any(n.startswith(ans) for n in names[k])):
+                return keys.index(k) + 1
+        words = [k for k in keys if len(ans) >= 3 and any(w.startswith(ans) for n in names[k] for w in n.split())]
+        return keys.index(words[0]) + 1 if len(words) == 1 else None
+    return keys[_ask_number(len(keys), d, by_words) - 1]
+
+
+def _pick_one(title: str, rows: List[tuple]) -> int:
+    """A short numbered list of good options, best first: [(name, details, tag)]. Returns the index."""
+    print(f"  {ui.c(ui.ORANGE, '?')} {ui.c(ui.BOLD, title)}")
+    width = max(len(r[0]) for r in rows) + 2
+    for i, (name, details, tag) in enumerate(rows, 1):
+        badge = f"  {ui.c(ui.GREEN if i == 1 else ui.ORANGE, tag)}" if tag else ""
+        print(f"     {ui.c(ui.BOLD, str(i))}  {name:<{width}}{ui.c(ui.DIM, details)}{badge}")
+    return _ask_number(len(rows), 1) - 1
+
+
+def _tags(values: List[float], higher_better: bool, word: str) -> List[str]:
+    """'recommended' for the first; `word` for the best of the rest on this measure."""
+    tags = ["recommended"] + [""] * (len(values) - 1)
+    rest = range(1, len(values))
+    if len(values) > 1:
+        best = max(rest, key=lambda i: values[i]) if higher_better else min(rest, key=lambda i: values[i])
+        if (values[best] > values[0]) if higher_better else (values[best] < values[0]):
+            tags[best] = word
+    return tags
 
 
 def _choose(args, nodes, show: int = 5):
@@ -523,20 +592,25 @@ def _decide_gpu(hw, args) -> None:
 def cmd_setup(args):
     """The whole first run: one tidy line per stage, details behind --details."""
     show = getattr(args, "details", False)
-    if not getattr(args, "_rechecked", False):
+    again = getattr(args, "_again", False)          # back at the first question after a "no"
+    if not getattr(args, "_rechecked", False) and not again:
         ui.banner("Setting up the best AI this computer can run.", animate=True)
-
-    with ui.Step("Your computer") as st, ui.quiet(show):
-        hw = hardware.detect()
-        config.save_state(hardware=hw.to_dict())
-        gpu = " · Apple graphics" if hw.gpu == "metal" else ""
-        st.done(f"{hw.ram_total_gb:.0f} GB RAM · {hw.physical_cores} cores · {hw.simd.upper()}{gpu} · {hw.os_name}")
-    keep = hw.ram_total_gb - planner.system_ram_budget_gb(hw)
-    ui.detail(f"Tlav may use up to {planner.system_ram_budget_gb(hw):.1f} GB of the RAM and keeps {keep:.1f} GB free "
-              f"for {hw.os_name} and your apps")
-    _decide_gpu(hw, args)
+    if not again:
+        args._first = {"min_tps": args.min_tps, "task": args.task}   # what the person asked for, before any purpose
+        with ui.Step("Your computer") as st, ui.quiet(show):
+            hw = hardware.detect()
+            config.save_state(hardware=hw.to_dict())
+            gpu = " · Apple graphics" if hw.gpu == "metal" else ""
+            st.done(f"{hw.ram_total_gb:.0f} GB RAM · {hw.physical_cores} cores · {hw.simd.upper()}{gpu} · {hw.os_name}")
+        keep = hw.ram_total_gb - planner.system_ram_budget_gb(hw)
+        ui.detail(f"Tlav may use up to {planner.system_ram_budget_gb(hw):.1f} GB of the RAM and keeps {keep:.1f} GB free "
+                  f"for {hw.os_name} and your apps")
+        _decide_gpu(hw, args)
+        args._hw = hw
+    hw = args._hw
     interactive = sys.stdin.isatty() and not args.yes and not getattr(args, "_rechecked", False)
     asking = interactive and not (args.model or args.hf or getattr(args, "purpose", None) or args.task == "code")
+    args._asked = asking or getattr(args, "_asked", False)
     u = _apply_purpose(args, ask=asking)
     if asking:
         print()
@@ -544,12 +618,12 @@ def cmd_setup(args):
         return _setup_media(args, hw, show)
     config.save_state(purpose=u.key, mode="chat")
     with ui.Step("Memory speed") as st, ui.quiet(show):
-        if not args.skip_bench:
+        if not args.skip_bench and not again:
             benchmark.quick_benchmark()
         nodes = _nodes(args)
         helpers = []
         if (not args.cluster and not getattr(args, "ram", None) and not args.model and not args.hf
-                and not args.yes and sys.stdin.isatty()):
+                and not args.yes and sys.stdin.isatty() and not again):
             st.status("looking for helper computers on your network")
             helpers = _quick_helpers()
         workers = f" · plus {len(nodes) - 1} worker computer{'s' if len(nodes) > 2 else ''}" if len(nodes) > 1 else ""
@@ -573,15 +647,32 @@ def cmd_setup(args):
             plan, files = _resolve_plan(args, nodes)
             if not args.no_draft and not files:
                 plan = planner.attach_draft(plan)
+        ranked = getattr(args, "_ranked", None) or []
+        choices = ranked[:3] if (interactive and not (args.model or args.hf) and len(ranked) > 1) else []
         where = f"across {len(plan.nodes)} computers" if plan.is_cluster else ""
-        st.done(f"{ui.c(ui.BOLD, plan.model.name)} · {plan.quant.name} · uses {plan.memory_gb:.1f} GB of memory · "
-                f"~{plan.est_tps:.1f} tokens/s {where}".rstrip())
-    ranked = getattr(args, "_ranked", None) or []
+        if choices:
+            st.done(f"the {len(choices)} best for {u.label.lower()} on this "
+                    f"{'cluster' if plan.is_cluster else 'computer'}")
+        else:
+            st.done(f"{ui.c(ui.BOLD, plan.model.name)} · {plan.quant.name} · uses {plan.memory_gb:.1f} GB of memory · "
+                    f"~{plan.est_tps:.1f} tokens/s {where}".rstrip())
+    if choices:
+        tags = _tags([p.est_tps for p in choices], True, "fastest")
+        smart = _tags([p.quality for p in choices], True, "most capable")
+        tags = [t or m for t, m in zip(tags, smart)]
+        k = _pick_one("Which model?", [(f"{p.model.name} · {p.quant.name}",
+                                        f"{p.memory_gb:>4.1f} GB · ~{p.est_tps:.1f} tokens/s · quality {p.quality:.0f}", t)
+                                       for p, t in zip(choices, tags)])
+        print()
+        if k:
+            plan = choices[k]
+            if not args.no_draft and not files:
+                plan = planner.attach_draft(plan)
     if not (args.model or args.hf) and ranked:
-        ui.detail(f"why: {finder.why(plan, ranked[1] if len(ranked) > 1 else None, args.min_tps)}")
-        others = [p for p in ranked[1:3]]
-        if others:
-            ui.detail("also considered: " + ", ".join(f"{p.model.name} ({p.est_tps:.1f} tokens/s)" for p in others))
+        others = [p for p in ranked if p is not plan and p.model.id != plan.model.id]
+        ui.detail(f"{plan.model.name}: {finder.why(plan, others[0] if others else None, args.min_tps)}")
+        if not choices and others[:2]:
+            ui.detail("also considered: " + ", ".join(f"{p.model.name} ({p.est_tps:.1f} tokens/s)" for p in others[:2]))
     if plan.draft:
         ui.detail(f"plus {plan.draft.name} as a helper: same answers, usually faster")
     gpu_note = _gpu_note(plan, hw)
@@ -606,8 +697,7 @@ def cmd_setup(args):
     have = _model_file_present(plan, files)
     question = f"Install {plan.model.name}?" + ("" if have else f" (about {size:.1f} GB to download)")
     if not args.yes and not ui.ask(question):
-        print(ui.c(ui.DIM, "  Nothing installed. Run `tlav` again any time."))
-        return
+        return _back_to_menu(args)
     print()
 
     if (not runtime.find("llama-server") or (plan.is_cluster and not runtime.find("rpc-server"))
@@ -1899,6 +1989,20 @@ def _recommend_media(kind: str, hw, as_json: bool = False) -> None:
     _say(f"Best pick: {options[0].name}  ->  `tlav make {kind}`")
 
 
+def _back_to_menu(args):
+    """A "no" at the install question: back to "What would you like to do?" (when that was asked;
+    with --model or --for the person chose already, so it just stops)."""
+    if not getattr(args, "_asked", False):
+        print(ui.c(ui.DIM, "  Nothing installed. Run `tlav` again any time."))
+        return
+    print(ui.c(ui.DIM, "  No problem. Choose again (Ctrl+C leaves; nothing was installed)."))
+    print()
+    first = getattr(args, "_first", {})
+    args.purpose, args.media, args._again = None, None, True
+    args.min_tps, args.task = first.get("min_tps"), first.get("task", "chat")
+    return cmd_setup(args)
+
+
 def _setup_media(args, hw, show: bool) -> None:
     """Pick, download and start a model that makes pictures, videos, speech or music, then open its page."""
     kind = media.KINDS[args.media]
@@ -1909,16 +2013,35 @@ def _setup_media(args, hw, show: bool) -> None:
         wanted = media.by_id(args.model) if getattr(args, "model", None) else None
         if wanted and wanted.kind == kind.key:
             options = [wanted] + [m for m in options if m is not wanted]
+        choices = []
         if not options:
             st.fail(f"nothing fits: the smallest model to {kind.label.lower()} needs "
                     f"{media.too_small(kind.key):.1f} GB of memory, Tlav may use {budget:.1f} GB here")
-            print(ui.c(ui.DIM, "  Close other programs or add memory, then run `tlav` again."))
-            return
-        m = options[0]
-        secs = media.estimate_seconds(m, hw)
-        st.done(f"{ui.c(ui.BOLD, m.name)} · {m.download_gb:.1f} GB · {kind.unit}: {media.say_time(secs)}")
-    ui.detail(m.about)
-    if len(options) > 1:
+        else:
+            m = options[0]
+            secs = media.estimate_seconds(m, hw)
+            choices = options[:3] if (sys.stdin.isatty() and not args.yes and not wanted and len(options) > 1) else []
+            if choices:
+                st.done(f"the {len(choices)} best for {MENU[kind.key][0].lower()} on this computer")
+            else:
+                st.done(f"{ui.c(ui.BOLD, m.name)} · {m.download_gb:.1f} GB · {kind.unit}: {media.say_time(secs)}")
+    if not options:
+        if getattr(args, "_asked", False):
+            print()
+            return _back_to_menu(args)
+        print(ui.c(ui.DIM, "  Close other programs or add memory, then run `tlav` again."))
+        return
+    if choices:
+        times = [media.estimate_seconds(o, hw) for o in choices]
+        tags = _tags(times, False, "fastest")
+        best = _tags([o.quality for o in choices], True, "best quality")
+        tags = [t or b for t, b in zip(tags, best)]
+        k = _pick_one("Which model?", [(o.name, f"{o.download_gb:>4.1f} GB · {kind.unit}: {media.say_time(t)}", tag)
+                                       for o, t, tag in zip(choices, times, tags)])
+        print()
+        m, secs = choices[k], times[k]
+    ui.detail(f"{m.name}: {m.about}")
+    if not choices and len(options) > 1:
         ui.detail("also considered: " + ", ".join(f"{o.name} ({media.say_time(media.estimate_seconds(o, hw))})"
                                                   for o in options[1:3]))
     if secs > kind.patience:
@@ -1927,8 +2050,7 @@ def _setup_media(args, hw, show: bool) -> None:
     have = m.present()
     question = f"Install {m.name}?" + ("" if have else f" (about {m.download_gb:.1f} GB to download)")
     if not args.yes and not ui.ask(question):
-        print(ui.c(ui.DIM, "  Nothing installed. Run `tlav` again any time."))
-        return
+        return _back_to_menu(args)
     print()
     with ui.Step("AI engine") as st:
         st.status("getting the engine for this model")

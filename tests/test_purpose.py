@@ -83,3 +83,26 @@ def test_a_narrow_terminal_gets_short_lines_broken_between_words(monkeypatch, ca
     out = capsys.readouterr().out.splitlines()
     assert out and all(len(line) <= 40 for line in out)
     assert not any(line.startswith(("ality", "eps")) for line in out)          # no word cut in two
+
+
+def test_the_top_three_get_clear_tags_and_any_of_them_can_be_chosen(monkeypatch, capsys):
+    from tlav import cli
+    assert cli._tags([4.0, 6.0, 2.0], True, "fastest") == ["recommended", "fastest", ""]
+    assert cli._tags([10, 600, 3000], False, "fastest") == ["recommended", "", ""]
+    answers = iter(["7", "two", "2"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    k = cli._pick_one("Which model?", [("A", "1 GB", "recommended"), ("B", "2 GB", "fastest"), ("C", "3 GB", "")])
+    assert k == 1 and capsys.readouterr().out.count("Type a number") == 2
+
+
+def test_no_at_the_install_question_goes_back_to_the_first_question(monkeypatch):
+    import argparse
+    from tlav import cli
+    calls = []
+    monkeypatch.setattr(cli, "cmd_setup", lambda a: calls.append((a.purpose, a.media, a._again, a.min_tps, a.task)))
+    asked = argparse.Namespace(_asked=True, purpose="code", media=None, min_tps=2.5, task="code",
+                               _first={"min_tps": None, "task": "chat"})
+    cli._back_to_menu(asked)
+    assert calls == [(None, None, True, None, "chat")]                  # asked again, as if fresh
+    chosen = argparse.Namespace(_asked=False)
+    assert cli._back_to_menu(chosen) is None and len(calls) == 1      # --model / --for: just stops

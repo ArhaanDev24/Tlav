@@ -114,7 +114,7 @@ Type `tlav` and choose **terminal** or **browser**. Everything stays on your com
 
 ## Make things
 
-Not only chat. Pick **Make** when Tlav asks what the AI is for, or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav picks the best model for that job that finishes in a reasonable time on your computer, downloads it, and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. Nothing leaves your computer.
+Not only chat. Pick one of the **Create** options when Tlav asks what you'd like to do (Images, Video, Text to speech, Speech to text, Music), or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav shows the three best models for that job on your computer, with how long each takes, and you choose; it downloads it and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. Nothing leaves your computer.
 
 | `tlav make …` | What you get | Models it chooses from | Measured on 4 processor cores (AVX-512), no graphics card |
 |---|---|---|---|
@@ -130,7 +130,7 @@ On a slow computer Tlav prefers the quicker model and says so; with a graphics c
 
 ## How it picks
 
-First Tlav asks what the AI is for. Then it picks the strongest model for that which runs smoothly on **your** machine:
+First Tlav asks what you'd like to do. Then it shows the three strongest models for that which run smoothly on **your** machine, and you choose (Enter takes the recommended one; answering no to the download takes you back to the question):
 
 | You choose | Tlav goes for |
 |---|---|

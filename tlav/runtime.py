@@ -184,8 +184,16 @@ def _ensure_cmake() -> str:
     if c:
         return c
     _say("installing the build tool (cmake)")
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "--user", "cmake"],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Tlav runs in its own Python environment, where pip refuses --user (that's what broke this
+    # on Windows); outside one, --user avoids needing administrator rights.
+    in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
+    cmd = [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check"] + \
+          ([] if in_venv else ["--user"]) + ["cmake"]
+    try:
+        subprocess.check_call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        raise RuntimeError("couldn't install the build tool (cmake). Check the internet connection, "
+                           "or install CMake from cmake.org, then run the same command again") from None
     c = shutil.which("cmake")
     if c:
         return c
