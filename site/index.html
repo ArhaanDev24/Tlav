@@ -228,15 +228,49 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .gpuline[hidden] { display: none; }
 .gpubar { flex: 0 0 120px; height: 8px; box-shadow: inset 0 0 0 1px var(--line); position: relative; }
 .gpubar i { position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); background: var(--pixel); transition: width .5s var(--ease); }
-/* what's new */
-.feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 3vw, 40px) clamp(24px, 4vw, 56px); }
-.feat { display: grid; gap: 12px; align-content: start; padding-top: 24px; border-top: 1px solid var(--ink); min-width: 0; }
-.feat .ic { width: 22px; height: 22px; shape-rendering: crispEdges; }
-.feat h3 { font-size: 24px; }
-.feat p { color: var(--muted); max-width: 34ch; }
-.feat .out { font: 12.5px/1.5 var(--mono); padding: 10px 12px; background: var(--ink); color: #dfe6d8; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+/* fresh tricks: six cards, each with a small animated pixel icon */
+.feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(40px, 4vw, 56px) clamp(24px, 3.4vw, 48px); }
+.feat { display: grid; grid-template-rows: auto auto auto 1fr; gap: 14px; padding-top: 28px; border-top: 1px solid var(--ink); min-width: 0; }
+.feat .tile { width: 56px; height: 56px; display: grid; place-items: center; background: var(--night); transition: transform .4s var(--ease); }
+.feat:hover .tile { transform: translateY(-3px); }
+.feat .ic { width: 36px; height: 36px; shape-rendering: crispEdges; overflow: visible; }
+.feat h3 { font-size: clamp(22px, 2vw, 26px); margin-top: 6px; }
+.feat p { color: var(--muted); max-width: 36ch; }
+.feat p code { font: 500 .88em var(--mono); color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 1px 6px; white-space: nowrap; }
+.feat .out { align-self: end; margin-top: 6px; font: 12.5px/1.55 var(--mono); padding: 12px 14px; background: var(--ink); color: #dfe6d8; white-space: normal; overflow-wrap: anywhere; }
 .feat .out b { color: var(--pixel); font-weight: 500; }
 .feat .out i { font-style: normal; color: #8fc79c; }
+/* icon colours: light pixels, dim pixels, the orange signal */
+.ic .l { fill: #eef3e8; } .ic .d { fill: #5d7d66; } .ic .o { fill: var(--pixel); }
+.ic * { transform-box: fill-box; }
+/* 1 · a selector stepping down four options, settling on one */
+.ic-pick .sel { animation: pick 4.8s steps(1) infinite; }
+@keyframes pick { 0% { transform: translateY(0); } 18% { transform: translateY(3px); } 36%, 100% { transform: translateY(6px); } }
+.ic-pick .sel-bar { animation: pickbar 4.8s steps(1) infinite; }
+@keyframes pickbar { 0%, 34% { fill: #5d7d66; } 36%, 100% { fill: #eef3e8; } }
+/* 2 · layers filling the card's memory, one by one */
+.ic-card .lay { fill: #5d7d66; animation: lay 3.6s steps(1) infinite; animation-delay: calc(var(--n) * .3s); }
+@keyframes lay { 0% { fill: #5d7d66; } 10%, 75% { fill: var(--pixel); } 76%, 100% { fill: #5d7d66; } }
+.ic-card .fan { animation: fan .5s steps(2) infinite; }
+@keyframes fan { to { opacity: .35; } }
+/* 3 · words drafted ahead, then accepted */
+.ic-fast .draft { animation: draft 1.8s steps(6) infinite; animation-delay: calc(var(--n) * .2s); }
+@keyframes draft { 0% { transform: translateX(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateX(3px); opacity: 0; } }
+.ic-fast .bolt { animation: bolt 1.8s steps(1) infinite; }
+@keyframes bolt { 0%, 60% { fill: var(--pixel); } 61%, 80% { fill: #eef3e8; } 81%, 100% { fill: var(--pixel); } }
+/* 4 · a scan line reading the document */
+.ic-file .scan { animation: scan 2.6s steps(7) infinite; }
+@keyframes scan { 0% { transform: translateY(0); opacity: 1; } 90% { transform: translateY(7px); opacity: 1; } 100% { transform: translateY(7px); opacity: 0; } }
+/* 5 · a light running round the ring */
+.ic-upd .dot { fill: #5d7d66; animation: chase 1.6s steps(1) infinite; animation-delay: calc(var(--n) * .2s); }
+@keyframes chase { 0%, 24% { fill: var(--pixel); } 25%, 100% { fill: #5d7d66; } }
+/* 6 · the lid lifts and a block drops in */
+.ic-bin .lid { animation: lid 2.4s steps(1) infinite; }
+@keyframes lid { 0%, 12% { transform: translateY(0); } 13%, 64% { transform: translateY(-2px); } 65%, 100% { transform: translateY(0); } }
+.ic-bin .drop { animation: drop 2.4s steps(5) infinite; }
+@keyframes drop { 0%, 18% { transform: translateY(-2px); opacity: 0; } 20% { opacity: 1; } 58% { transform: translateY(6px); opacity: 1; } 59%, 100% { transform: translateY(6px); opacity: 0; } }
+.feats.paused .ic * { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .ic * { animation: none !important; } .feat:hover .tile { transform: none; } }
 
 /* ---------- steps ---------- */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); counter-reset: s; }
@@ -451,7 +485,8 @@ footer a:hover { color: var(--ink); }
   .hero { min-height: 0; padding-block: 56px 110px; }
   .hero h1 { font-size: 15vw; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .feats { grid-template-columns: minmax(0, 1fr); }
+  .feats { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .feat .tile { width: 52px; height: 52px; }
   .seg button { min-height: 44px; }
   .gpubar { flex-basis: 64px; }
   .cells { grid-template-columns: repeat(16, minmax(0, 1fr)); }
@@ -495,14 +530,14 @@ footer a:hover { color: var(--ink); }
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Tlav home">
       <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</a>
-    <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">What's new</a></nav>
+    <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a></nav>
     <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
   </div>
 </header>
-<div class="mobile-menu" id="mobileMenu" hidden><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">What's new</a><a href="#install">Get Tlav</a></div>
+<div class="mobile-menu" id="mobileMenu" hidden><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a><a href="#install">Get Tlav</a></div>
 
 <main id="top">
   <section class="hero" id="hero" aria-labelledby="hero-title">
@@ -707,45 +742,73 @@ footer a:hover { color: var(--ink); }
   <section class="sec" id="new" aria-labelledby="new-title">
     <div class="wrap">
       <div class="split-head reveal">
-        <h2 id="new-title">New in Tlav.</h2>
-        <p>Everything below is in the version you install today, and Tlav updates itself to the next one.</p>
+        <h2 id="new-title">Fresh tricks for old machines.</h2>
+        <p>Six things Tlav learned lately. You already have them: Tlav updates itself.</p>
       </div>
-      <div class="feats">
+      <div class="feats" id="feats">
         <article class="feat reveal">
-          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--pixel)" d="M2 0h4v1H2zM1 1h1v2H1zM6 1h1v2H6zM5 3h1v1H5zM4 4h1v2H3V4zM3 7h2v1H3z"/></svg>
+          <span class="tile"><svg class="ic ic-pick" viewBox="0 0 12 12" aria-hidden="true">
+            <rect class="d" x="1" y="1" width="2" height="2"/><rect class="d" x="4" y="1.5" width="7" height="1"/>
+            <rect class="d" x="1" y="4" width="2" height="2"/><rect class="d" x="4" y="4.5" width="5" height="1"/>
+            <rect class="d" x="1" y="7" width="2" height="2"/><rect class="sel-bar" x="4" y="7.5" width="6" height="1"/>
+            <rect class="d" x="1" y="10" width="2" height="2"/><rect class="d" x="4" y="10.5" width="4" height="1"/>
+            <rect class="o sel" x="1" y="1" width="2" height="2"/></svg></span>
           <h3>Asks what you need</h3>
           <p>Everyday chat, fast answers, deep thinking or coding. The model it picks follows your answer.</p>
           <div class="out"><b>?</b> What do you want your AI for? <i>Deep thinking</i></div>
         </article>
         <article class="feat reveal" style="transition-delay:.06s">
-          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--deep)" d="M0 1h8v6H0zM1 2v4h6V2z"/><path fill="var(--pixel)" d="M2 3h2v2H2zM5 3h1v2H5z"/></svg>
+          <span class="tile"><svg class="ic ic-card" viewBox="0 0 12 12" aria-hidden="true">
+            <rect class="l" x="0" y="2" width="12" height="1"/><rect class="l" x="0" y="9" width="12" height="1"/>
+            <rect class="l" x="0" y="3" width="1" height="6"/><rect class="l" x="11" y="3" width="1" height="6"/>
+            <rect class="lay" style="--n:0" x="2" y="4" width="1" height="4"/><rect class="lay" style="--n:1" x="3.5" y="4" width="1" height="4"/>
+            <rect class="lay" style="--n:2" x="5" y="4" width="1" height="4"/><rect class="lay" style="--n:3" x="6.5" y="4" width="1" height="4"/>
+            <rect class="d fan" x="8.5" y="4.5" width="1.5" height="3"/>
+            <rect class="l" x="2" y="10" width="1" height="1.5"/><rect class="l" x="4" y="10" width="1" height="1.5"/><rect class="l" x="6" y="10" width="1" height="1.5"/></svg></span>
           <h3>Uses your graphics card</h3>
           <p>It asks first, picks the model for the card's memory and tells you how much fits. Faster answers, less RAM used.</p>
           <div class="out">graphics card: <i>19 of 41 layers</i> in its memory</div>
         </article>
         <article class="feat reveal" style="transition-delay:.12s">
-          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--pixel)" d="M4 0h2v1H5v2h2v1H6v1H5v1H4v1H3V5H1V4h1V3h1V2h1z"/></svg>
+          <span class="tile"><svg class="ic ic-fast" viewBox="0 0 12 12" aria-hidden="true">
+            <path class="o bolt" d="M5 0h3L6 4h3L3 12l1-6H1z"/>
+            <rect class="l draft" style="--n:0" x="8.5" y="2" width="1.5" height="1.5"/>
+            <rect class="l draft" style="--n:1" x="8.5" y="5.5" width="1.5" height="1.5"/>
+            <rect class="l draft" style="--n:2" x="8.5" y="9" width="1.5" height="1.5"/></svg></span>
           <h3>Built-in speed boost</h3>
           <p>Models like Qwen3.5 draft a few words ahead with their own prediction layers. Same model, same quality.</p>
           <div class="out">Qwen3.5 9B: 4.3 <b>→</b> <i>6.0 tokens/s</i></div>
         </article>
         <article class="feat reveal">
-          <svg class="ic" viewBox="0 0 6 8" aria-hidden="true"><path fill="var(--deep)" d="M0 0h4v1H1v6h4V3h1v5H0zM4 1h1v1H4zM5 2h1v1H5z"/><path fill="var(--pixel)" d="M2 3h2v1H2zM2 5h2v1H2z"/></svg>
+          <span class="tile"><svg class="ic ic-file" viewBox="0 0 12 12" aria-hidden="true">
+            <path class="l" d="M2 0h6v1H2zM1 1h1v11H1zM2 11h8v1H2zM10 3h1v9h-1zM8 1h1v1H8zM9 2h1v1H9z"/>
+            <rect class="d" x="3" y="3" width="5" height="1"/><rect class="d" x="3" y="5" width="6" height="1"/>
+            <rect class="d" x="3" y="7" width="4" height="1"/><rect class="d" x="3" y="9" width="6" height="1"/>
+            <rect class="o scan" x="2" y="2.5" width="8" height="1"/></svg></span>
           <h3>Reads your files</h3>
           <p>Attach PDFs, Word, PowerPoint, text or code in the web chat. Long files are compressed to the parts your question needs. They never leave your computer.</p>
           <div class="out">report.pdf · <i>compressed to fit</i></div>
         </article>
         <article class="feat reveal" style="transition-delay:.06s">
-          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--deep)" d="M2 1h4v1H2zM1 2h1v4H1zM6 2h1v2H6zM2 6h4v1H2z"/><path fill="var(--pixel)" d="M5 3h3v1H5zM6 4h1v1H6z"/></svg>
+          <span class="tile"><svg class="ic ic-upd" viewBox="0 0 12 12" aria-hidden="true">
+            <rect class="dot" style="--n:0" x="5" y="0" width="2" height="2"/><rect class="dot" style="--n:1" x="8.5" y="1.5" width="2" height="2"/>
+            <rect class="dot" style="--n:2" x="10" y="5" width="2" height="2"/><rect class="dot" style="--n:3" x="8.5" y="8.5" width="2" height="2"/>
+            <rect class="dot" style="--n:4" x="5" y="10" width="2" height="2"/><rect class="dot" style="--n:5" x="1.5" y="8.5" width="2" height="2"/>
+            <rect class="dot" style="--n:6" x="0" y="5" width="2" height="2"/><rect class="dot" style="--n:7" x="1.5" y="1.5" width="2" height="2"/>
+            <rect class="l" x="5" y="3" width="2" height="3"/><rect class="l" x="4" y="6" width="4" height="1"/><rect class="l" x="5" y="7" width="2" height="1"/></svg></span>
           <h3>Updates itself</h3>
           <p>Every time you open it, Tlav checks for a newer version and installs it. Your models and settings stay.</p>
           <div class="out">Updated to Tlav <i>0.5.1</i>. Your models are kept.</div>
         </article>
         <article class="feat reveal" style="transition-delay:.12s">
-          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--deep)" d="M1 1h6v1H1zM3 0h2v1H3zM2 2h4v6H2z"/><path fill="var(--surface)" d="M3 3h1v4H3zM5 3h1v4H5z"/></svg>
+          <span class="tile"><svg class="ic ic-bin" viewBox="0 0 12 12" aria-hidden="true">
+            <rect class="o drop" x="5" y="0" width="2" height="2"/>
+            <g class="lid"><rect class="l" x="1" y="3" width="10" height="1"/><rect class="l" x="4.5" y="2" width="3" height="1"/></g>
+            <path class="l" d="M2 5h8v1H2zM2 6h1v6H2zM9 6h1v6H9zM3 11h6v1H3z"/>
+            <rect class="d" x="4.5" y="7" width="1" height="3"/><rect class="d" x="6.5" y="7" width="1" height="3"/></svg></span>
           <h3>Easy to clean up</h3>
           <p>Delete models you no longer use, or remove Tlav completely. Type <code>tlav help</code> to see how.</p>
-          <div class="out"><b>$</b> tlav remove · tlav uninstall</div>
+          <div class="out"><b>$</b> tlav remove <span style="color:#7d8a77">·</span> tlav uninstall</div>
         </article>
       </div>
     </div>
@@ -1294,6 +1357,8 @@ footer a:hover { color: var(--ink); }
 
   /* reveals, layer bars, count-ups */
   if (!reduced && "IntersectionObserver" in window) {
+    const feats = $("feats");
+    if (feats) new IntersectionObserver((e) => feats.classList.toggle("paused", !e[0].isIntersecting)).observe(feats);
     const els = document.querySelectorAll(".reveal");
     els.forEach((el) => { if (el.getBoundingClientRect().top > innerHeight * .9) el.classList.add("pre"); });
     const io = new IntersectionObserver((ents) => ents.forEach((en) => {
