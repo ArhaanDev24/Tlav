@@ -160,7 +160,7 @@ CATALOG: List[MediaModel] = [
     MediaModel("yue2-3b", "music", "YuE2 3B", "llama",
                [File("model", "ggml-org/YuE2-3B-GGUF", "YuE2-3B-Q8_0.gguf", 2202),
                 File("mmproj", "ggml-org/YuE2-3B-GGUF", "mmproj-YuE2-3B-BF16.gguf", 2960)],
-               quality=75, ref_seconds=2400, ram_gb=9.0, args=["-c", "24576"],
+               quality=75, ref_seconds=580, ram_gb=9.0, args=["-c", "24576"],
                about="songs with vocals and instruments from a style and lyrics (48 kHz stereo)"),
 ]
 

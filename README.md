@@ -122,7 +122,9 @@ Not only chat. Pick **Make** when Tlav asks what the AI is for, or type `tlav ma
 | `video` | A short clip from a description | Wan 2.1 (1.3B) | A 1-second 480×272 clip in ~9 min |
 | `voice` | Text read aloud, saved as a sound file (54 voices) | Kokoro · Qwen3-TTS (copies a voice from a recording) | 36 s of speech in 22 s |
 | `listen` | A recording written down as text, in 30 languages; record with the microphone or give it a file | Qwen3-ASR 0.6B / 1.7B | 36 s of speech written down in 7 s |
-| `music` | A song with vocals from a style and lyrics | YuE2 3B | Slow: plan on tens of minutes per short song |
+| `music` | A song with vocals from a style and lyrics | YuE2 3B | 10 s of 48 kHz stereo song in ~3 min |
+
+<p align="center"><img src="docs/media/studio-pictures.png" alt="Tlav making pictures in the browser: three pictures made on a 4-core processor" width="88%"></p>
 
 On a slow computer Tlav prefers the quicker model and says so; with a graphics card (or an Apple chip) it goes for the better one. One model runs at a time, so the memory stays free for it.
 

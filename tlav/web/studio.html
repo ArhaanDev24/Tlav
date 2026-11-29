@@ -26,6 +26,7 @@
   --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; }
 body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
 button, textarea, input, select { font: inherit; color: inherit; }
@@ -82,10 +83,10 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
 .preview { max-width: 256px; image-rendering: auto; border: 1px solid var(--line); display: none; }
 
 .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
-.card { border: 1px solid var(--line); background: var(--surface); display: grid; }
+.card { border: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: auto 1fr; }
 .card img, .card video { width: 100%; display: block; background: var(--soft); }
 .card audio { width: 100%; display: block; margin: 12px 0 0; }
-.card .meta { padding: 10px 12px; display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.card .meta { padding: 10px 12px; display: grid; gap: 8px; font-size: 13px; color: var(--muted); align-content: space-between; }
 .card .meta p { margin: 0; color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
 .card .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .card .acts a, .card .acts button { font-size: 13px; }
@@ -99,7 +100,6 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
   <div class="brand"><svg class="mark" id="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</div>
   <div class="model" id="model"></div>
   <div class="tools">
-    <a class="btn" href="#" id="files-link" hidden>Saved</a>
     <button class="btn icon" id="theme" type="button" aria-label="Switch light or dark"><svg class="moon" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v1H2zM1 2h1v4H1zM2 6h1v1H2zM3 7h3v1H3zM6 6h1v1H6zM4 2h1v3H4zM5 5h2v1H5z"/></svg><svg class="sun" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 2h2v1H3zM2 3h4v2H2zM3 5h2v1H3zM3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7z"/></svg></button>
   </div>
 </header>
@@ -159,6 +159,7 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
 
   // A file the person gives (picture or recording): click, or drop it anywhere on the page.
   let given = null;   // {name, dataUrl, file}
+  let giveFile = null;   // hands a file to the drop zone on the page (also used by "Change this one")
   function dropZone(accept, label) {
     const z = field(`<div class="drop" tabindex="0" role="button"><span>${label}</span><input type="file" accept="${accept}" hidden></div>`);
     const input = z.querySelector("input");
@@ -175,7 +176,8 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
         `<span>${esc(file.name)}</span><button class="btn x" type="button">Remove</button>`;
       z.querySelector(".x").onclick = (e) => { e.stopPropagation(); given = null; const sr = $("strength-row"); if (sr) sr.hidden = true; z.replaceWith(dropZone(accept, label)); };
     };
-    z.onclick = () => input.click();
+    giveFile = take;
+    z.onclick = () => { if (!given) input.click(); };
     z.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } };
     input.onchange = () => take(input.files[0]);
     document.body.ondragover = (e) => { e.preventDefault(); z.classList.add("over"); };
@@ -266,7 +268,7 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
         <label class="f">Detail steps<input type="number" id="steps" min="1" max="50" value="${D.steps || 4}"></label>
         <label class="f">Pictures at once<input type="number" id="batch" min="1" max="4" value="1"></label></div>`),
       INFO.can_edit ? dropZone("image/*", "Optional: start from your own picture (click or drop it here)") : field(`<span></span>`),
-      INFO.can_edit ? field(`<label class="f" id="strength-row" hidden>How much to change your picture<input type="range" id="strength" min="0.1" max="1" step="0.05" value="0.6"></label>`) : field(`<span></span>`),
+      INFO.can_edit ? field(`<label class="f" id="strength-row" hidden>How much to change your picture<input type="range" id="strength" min="0.1" max="1" step="0.05" value="0.5"><span class="hint" style="display:flex;justify-content:space-between"><span>a little</span><span>a lot</span></span></label>`) : field(`<span></span>`),
       errBox, go("Make the picture"),
       field(`<p class="hint">Tip: say what is in it, the style and the light. Ctrl+Enter makes it.</p>`));
     form.onsubmit = async (e) => {
@@ -288,8 +290,8 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
         if (res) for (const im of res.images || []) {
           const url = b64ToUrl(im.b64_json, "image/png");
           const reuse = field(`<button class="btn" type="button">Change this one</button>`);
-          reuse.onclick = async () => { const f = new File([await (await fetch(url)).blob()], "picture.png", { type: "image/png" });
-            const z = form.querySelector(".drop"); if (z) { const dt = new DataTransfer(); dt.items.add(f); const inp = z.querySelector("input"); inp.files = dt.files; inp.onchange(); } scrollTo({ top: 0, behavior: "smooth" }); };
+          reuse.onclick = async () => { const f = new File([await (await fetch(url)).blob()], `tlav-${stamp()}.png`, { type: "image/png" });
+            if (giveFile) await giveFile(f); $("prompt").focus(); scrollTo({ top: 0, behavior: "smooth" }); };
           addResult(`<img src="${url}" alt="${esc(prompt)}">`, prompt, url, `tlav-${stamp()}.png`, INFO.can_edit ? [reuse] : []);
         }
       } catch (err) { showErr(err.message); }
@@ -430,7 +432,7 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
         recorder.onstop = () => {
           stream.getTracks().forEach((t) => t.stop()); recorder = null; $("rec").textContent = "Record with the microphone"; $("rec-note").textContent = "";
           const f = new File(chunks, `recording-${stamp()}.webm`, { type: chunks[0] ? chunks[0].type : "audio/webm" });
-          const z = form.querySelector(".drop"); const dt = new DataTransfer(); dt.items.add(f); const inp = z.querySelector("input"); inp.files = dt.files; inp.onchange();
+          if (giveFile) giveFile(f);
         };
         recorder.start(); $("rec").textContent = "Stop recording"; $("rec-note").textContent = "Recording…";
       } catch (e) { showErr("The microphone isn't available here (the browser may need permission)."); }
@@ -468,7 +470,7 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
     form.append(
       field(`<label class="f">Style<textarea id="tags" style="min-height:60px" placeholder="Acoustic pop, warm female vocals, fingerpicked guitar, 96 BPM"></textarea></label>`),
       field(`<label class="f">Lyrics<textarea id="lyrics" required placeholder="[Verse]\nMorning light through the window...\n[Chorus]\n..."></textarea></label>`),
-      field(`<label class="f">Length<select id="len"><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></label>`),
+      field(`<label class="f">Length<select id="len"><option value="10">10 seconds (a quick try)</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></label>`),
       errBox, go("Make the song"),
       field(`<p class="hint">Songs take a long time on a normal computer. Keep this page open while it works.</p>`));
     form.onsubmit = async (e) => {
@@ -481,7 +483,9 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
       const ctl = new AbortController(); cancelNow = () => ctl.abort();
       try {
         const r = await call("/tts", { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
-          body: JSON.stringify({ input, n_predict: (+$("len").value) * 25, response_format: "wav" }) });
+          // "off": the song's audio is made straight away, without writing a score first (much quicker on
+          // a processor, and the length is exact: 25 audio frames per second)
+          body: JSON.stringify({ input, n_predict: (+$("len").value) * 25, voice: "off", response_format: "wav" }) });
         const url = URL.createObjectURL(await r.blob());
         addResult(`<audio src="${url}" controls></audio>`, $("tags").value.trim() || "Song", url, `tlav-song-${stamp()}.wav`);
       } catch (err) { if (err.name !== "AbortError") showErr(err.message); }

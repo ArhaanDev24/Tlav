@@ -142,8 +142,12 @@ def _ask_purpose(default: str = "everyday") -> str:
         if not ans:
             return keys[d - 1]
         for i, k in enumerate(keys, 1):
-            if ans in (str(i), k, labels[k][0].lower()) or k.startswith(ans):
+            label = labels[k][0].lower()
+            if ans in (str(i), k, label) or k.startswith(ans) or (len(ans) >= 3 and label.startswith(ans)):
                 return k
+        words = [k for k in keys if len(ans) >= 3 and any(w.startswith(ans) for w in labels[k][0].lower().split())]
+        if len(words) == 1:                  # "pictures", "speech", "music": a word of one of the choices
+            return words[0]
         print(f"  {ui.c(ui.DIM, f'Type a number from 1 to {len(keys)}, or press Enter for {d}.')}")
 
 
@@ -799,8 +803,7 @@ def cmd_open(args):
         return _open_studio(media.by_id(state["studio"]["id"]), args.port)
     if not state.get("active"):
         sys.exit("No model set up yet. Type `tlav` (or `tlav setup`) and Tlav picks and installs one.")
-    st = server.status()
-    url = st["url"] if st["running"] else None
+    url = _chat_url()
     if not url:
         _offer_gpu()
         print(chat.dim("  Starting your model (first start can take a minute on old disks)..."))
@@ -1070,12 +1073,21 @@ def _start_active(port: int = 8080, host: str = "127.0.0.1") -> str:
     return config.load_state()["server_url"]
 
 
+def _chat_url() -> Optional[str]:
+    """The address of the running chat model; None when nothing runs, or when what runs is a
+    picture, video, voice or music engine (then the chat model has to be started instead)."""
+    st = server.status()
+    if not st["running"] or config.load_state().get("studio_running"):
+        return None
+    return st["url"]
+
+
 def _open_chat(url: str, system=None, info=None, think=None):
     info = info or chat.running_info(server.status())
     def restart_model():
         server.stop()
         return _start_active()
-    managed = bool(config.load_state().get("active")) and server.status().get("running")
+    managed = bool(config.load_state().get("active")) and bool(_chat_url())
     chat.Chat(url, info, system=system, think=think, restart=restart_model if managed else None).loop()
 
 
@@ -1099,8 +1111,7 @@ def cmd_chat(args):
         _launch(path, s, "127.0.0.1", args.port, False, detach=True, quiet=True)
         info = chat.file_info(str(path), ctx=s["ctx"], est_tps=plan.est_tps if plan else None)
         return _open_chat(config.load_state()["server_url"], args.system, info, think)
-    st = server.status()
-    url = st["url"] if st["running"] else None
+    url = _chat_url()
     if not url:
         _offer_gpu()
         print(chat.dim("  Starting your model (first start can take a minute on old disks)..."))
@@ -1974,7 +1985,14 @@ def _open_studio(m, port: int = 8080, hw=None) -> None:
     # reuse the running engine only when it runs this model with today's settings (after an update or
     # a change of graphics card it starts again)
     page = config.home() / "studio" / "index.html"
-    same = state.get("studio_args") == media.engine_args(m, hw, page, "127.0.0.1", port)
+
+    def settled(args):          # the engine's settings, whatever free port it ended up on
+        args = list(args or [])
+        for opt in ("--port", "--listen-port"):
+            if opt in args and args.index(opt) + 1 < len(args):
+                args[args.index(opt) + 1] = "*"
+        return args
+    same = settled(state.get("studio_args")) == settled(media.engine_args(m, hw, page, "127.0.0.1", port))
     running = st["running"] and state.get("studio_running") == m.id and same
     with ui.Step("Starting") as step:
         step.status("loading the model (the first time can take a minute)")
@@ -1994,7 +2012,6 @@ def cmd_make(args):
                  ("hf", None), ("cluster", False), ("use_gpu", False), ("no_gpu", False)):
         if not hasattr(args, k):
             setattr(args, k, v)
-    state = config.load_state()
     have = next((m for m in media.CATALOG if m.kind == args.kind and m.present()), None)
     if have and not args.again:
         config.save_state(studio={"id": have.id, "kind": have.kind}, mode="studio")
@@ -2002,7 +2019,6 @@ def cmd_make(args):
     hw = _local_hw()
     ui.banner(f"Setting up a model to {media.KINDS[args.kind].label.lower()}.", animate=True)
     args.media = args.kind
-    del state
     _setup_media(args, hw, False)
 
 
