@@ -59,7 +59,7 @@ def test_the_chat_follows_the_choice(tmp_path, monkeypatch):
 
 def test_a_wrong_answer_is_asked_again_not_taken_as_the_default(monkeypatch, capsys):
     from tlav import cli, ui
-    answers = iter(["banana", "9", "2"])
+    answers = iter(["banana", "12", "2"])
     monkeypatch.setattr("builtins.input", lambda *_: next(answers))
     assert cli._ask_purpose() == list(cli.planner.PURPOSES)[1]
     assert capsys.readouterr().out.count("Type a number") == 2

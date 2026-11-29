@@ -1,0 +1,443 @@
+"""Pictures, videos, speech and music: models that make things instead of chatting.
+
+Two engines do the work, both running fully offline on the processor (or the graphics card):
+- stable-diffusion.cpp (`sd-server`) for pictures and videos,
+- llama.cpp's own `llama-server` (Tlav's chat engine) for reading text aloud, writing down
+  speech and making songs.
+
+Each model is a small set of exact files on Hugging Face. Tlav picks the best one this computer
+can make in a reasonable time, downloads it, starts the engine and opens the browser page made for
+that kind of work. Files you give it (a picture to change, a recording to write down) are read in
+the browser and sent only to the engine on this computer.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from . import config, runtime
+from .hardware import Hardware
+
+
+@dataclass
+class Kind:
+    key: str
+    label: str
+    hint: str
+    patience: float          # seconds a person will wait for one result before a better model isn't worth it
+    unit: str                # what one result is, in words ("a picture")
+
+
+KINDS: Dict[str, Kind] = {
+    "pictures": Kind("pictures", "Make pictures", "pictures from a description; it can also change your own",
+                     150, "a picture"),
+    "video": Kind("video", "Make videos", "short clips from a description; slow on most computers",
+                  2400, "a 2-second clip"),
+    "voice": Kind("voice", "Read aloud", "turns text into natural speech you can save", 40, "a paragraph read aloud"),
+    "listen": Kind("listen", "Write down speech", "turns recordings into text", 90, "a minute of speech written down"),
+    "music": Kind("music", "Make music", "songs from a style and lyrics; needs a strong computer",
+                  3600, "a 30-second song"),
+}
+
+
+@dataclass
+class File:
+    role: str                # sd: model / diffusion_model / llm / vae / t5xxl ...; llama: model / mmproj
+    repo: str
+    path: str
+    mb: float
+
+
+@dataclass
+class MediaModel:
+    id: str
+    kind: str
+    name: str
+    engine: str              # "sd" or "llama"
+    files: List[File]
+    quality: int             # 0-100, how good the results are, compared within a kind
+    ref_seconds: float       # one result on the reference PC (4 cores with AVX-512, no graphics card)
+    ram_gb: float            # memory it needs while working
+    about: str
+    defaults: Dict = field(default_factory=dict)   # settings the page starts with
+    args: List[str] = field(default_factory=list)  # extra engine arguments
+    can_edit: bool = False   # takes a picture to change
+    languages: str = ""
+
+    @property
+    def download_gb(self) -> float:
+        return sum(f.mb for f in self.files) / 1024
+
+    def folder(self) -> Path:
+        return config.models_dir() / "media" / self.id
+
+    def local(self, f: File) -> Path:
+        return self.folder() / Path(f.path).name
+
+    def present(self) -> bool:
+        return all(self.local(f).exists() for f in self.files)
+
+
+HF_SD_TURBO = "Green-Sky/SD-Turbo-GGUF"
+# Tiny decoders: the last step of a picture (latents -> pixels) in ~3 s instead of ~25-50 s on a
+# processor, with a practically identical result. Used when there's no graphics card.
+TAESD = File("tae", "madebyollin/taesd", "diffusion_pytorch_model.safetensors", 9.3)
+TAEF1 = File("tae", "madebyollin/taef1", "diffusion_pytorch_model.safetensors", 9.4)
+TAEF2 = File("tae", "madebyollin/taef2", "taef2.safetensors", 10.2)
+TAEW21 = File("tae", "https://raw.githubusercontent.com/madebyollin/taehv/main/safetensors",
+              "taew2_1.safetensors", 21.6)
+WAN_VAE = File("vae", "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "split_files/vae/wan_2.1_vae.safetensors", 242)
+UMT5 = File("t5xxl", "city96/umt5-xxl-encoder-gguf", "umt5-xxl-encoder-Q4_K_M.gguf", 3486)
+QWEN3_4B = File("llm", "unsloth/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 2381)
+
+CATALOG: List[MediaModel] = [
+    # ---- pictures
+    MediaModel("sd-turbo", "pictures", "SD-Turbo", "sd",
+               [File("model", HF_SD_TURBO, "sd_turbo-f16-q8_0.gguf", 1930), TAESD],
+               quality=55, ref_seconds=12, ram_gb=2.6,
+               about="quick 512×512 pictures in a single step; simple scenes look best",
+               defaults={"width": 512, "height": 512, "steps": 1, "cfg_scale": 1.0, "sampler": "euler"},
+               can_edit=True),
+    MediaModel("flux2-klein-4b", "pictures", "FLUX.2 klein 4B", "sd",
+               [File("diffusion_model", "leejet/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_0.gguf", 2346),
+                QWEN3_4B,
+                File("vae", "black-forest-labs/FLUX.2-small-decoder", "full_encoder_small_decoder.safetensors", 238),
+                TAEF2],
+               quality=84, ref_seconds=110, ram_gb=6.5,
+               about="detailed, natural pictures that follow long descriptions; can change a picture you give it",
+               defaults={"width": 768, "height": 768, "steps": 4, "cfg_scale": 1.0, "sampler": "euler"},
+               can_edit=True),
+    MediaModel("z-image-turbo", "pictures", "Z-Image Turbo", "sd",
+               [File("diffusion_model", "leejet/Z-Image-Turbo-GGUF", "z_image_turbo-Q4_K.gguf", 3685),
+                QWEN3_4B,
+                File("vae", "Comfy-Org/z_image_turbo", "split_files/vae/ae.safetensors", 320), TAEF1],
+               quality=88, ref_seconds=330, ram_gb=8.5,
+               about="photo-like pictures and readable text in images; best with a graphics card",
+               defaults={"width": 1024, "height": 1024, "steps": 8, "cfg_scale": 1.0, "sampler": "euler"}),
+    # ---- video
+    MediaModel("wan21-1.3b", "video", "Wan 2.1 (1.3B)", "sd",
+               [File("diffusion_model", "samuelchristlie/Wan2.1-T2V-1.3B-GGUF", "Wan2.1-T2V-1.3B-Q4_K_M.gguf", 937),
+                UMT5, WAN_VAE, TAEW21],
+               quality=60, ref_seconds=1500, ram_gb=7.0,
+               about="short low-resolution clips (2 seconds, 480×272) from a description",
+               defaults={"width": 480, "height": 272, "steps": 20, "cfg_scale": 6.0, "frames": 33, "fps": 16,
+                         "sampler": "euler", "flow_shift": 3.0}),
+    # ---- reading aloud
+    MediaModel("kokoro", "voice", "Kokoro", "llama",
+               [File("model", "ggml-org/Kokoro-82M-GGUF", "Kokoro-82M-F32.gguf", 59),
+                File("mmproj", "ggml-org/Kokoro-82M-GGUF", "mmproj-Kokoro-82M-F16.gguf", 198)],
+               quality=80, ref_seconds=4, ram_gb=0.8,
+               about="clear, natural English voices (American and British), very fast",
+               defaults={"voice": "af_heart"}, languages="English"),
+    MediaModel("qwen3-tts", "voice", "Qwen3-TTS 1.7B", "llama",
+               [File("model", "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF", "Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf", 988),
+                File("mmproj", "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF",
+                     "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf", 425)],
+               quality=86, ref_seconds=30, ram_gb=2.6,
+               about="many languages; copies a voice from a short recording you give it",
+               languages="Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian"),
+    # ---- writing down speech
+    MediaModel("qwen3-asr-0.6b", "listen", "Qwen3-ASR 0.6B", "llama",
+               [File("model", "ggml-org/Qwen3-ASR-0.6B-GGUF", "Qwen3-ASR-0.6B-Q8_0.gguf", 768),
+                File("mmproj", "ggml-org/Qwen3-ASR-0.6B-GGUF", "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf", 204)],
+               quality=78, ref_seconds=12, ram_gb=1.6,
+               about="writes down speech in 30 languages, quickly", languages="30 languages"),
+    MediaModel("qwen3-asr-1.7b", "listen", "Qwen3-ASR 1.7B", "llama",
+               [File("model", "ggml-org/Qwen3-ASR-1.7B-GGUF", "Qwen3-ASR-1.7B-Q8_0.gguf", 2065),
+                File("mmproj", "ggml-org/Qwen3-ASR-1.7B-GGUF", "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", 340)],
+               quality=86, ref_seconds=30, ram_gb=3.2,
+               about="more accurate writing down of speech, also with noise and accents", languages="30 languages"),
+    # ---- songs
+    MediaModel("yue2-3b", "music", "YuE2 3B", "llama",
+               [File("model", "ggml-org/YuE2-3B-GGUF", "YuE2-3B-Q8_0.gguf", 2202),
+                File("mmproj", "ggml-org/YuE2-3B-GGUF", "mmproj-YuE2-3B-BF16.gguf", 2960)],
+               quality=75, ref_seconds=2400, ram_gb=9.0, args=["-c", "24576"],
+               about="songs with vocals and instruments from a style and lyrics (48 kHz stereo)"),
+]
+
+
+def by_id(model_id: str) -> Optional[MediaModel]:
+    return next((m for m in CATALOG if m.id == model_id), None)
+
+
+# ------------------------------------------------------------------ picking
+
+def speed_factor(hw: Hardware) -> float:
+    """How much longer than the reference PC (4 cores, AVX-512) one result takes here.
+    The work is mostly arithmetic, so it follows the cores and their vector units."""
+    cores = max(1, hw.physical_cores or 1)
+    name = (hw.simd or "").lower()
+    simd = next((v for k, v in (("avx512", 1.0), ("avx2", 1.3), ("avx", 2.6), ("neon", 1.2)) if name.startswith(k)), 3.5)
+    f = 4 / cores * simd
+    if hw.gpu == "metal":          # Apple chips: the engines use the graphics part of the chip
+        f *= 0.3
+    return f
+
+
+def estimate_seconds(m: MediaModel, hw: Hardware) -> float:
+    return m.ref_seconds * speed_factor(hw)
+
+
+def ranked(kind: str, hw: Hardware, budget_gb: float) -> List[MediaModel]:
+    """The models of this kind that fit in memory, best first: the best quality that still finishes
+    in a time people wait for; when none does, the quickest."""
+    k = KINDS[kind]
+    fits = [m for m in CATALOG if m.kind == kind and m.ram_gb <= budget_gb]
+    quick = sorted([m for m in fits if estimate_seconds(m, hw) <= k.patience], key=lambda m: -m.quality)
+    slow = sorted([m for m in fits if m not in quick], key=lambda m: estimate_seconds(m, hw))
+    return quick + slow
+
+
+def too_small(kind: str) -> float:
+    """The least memory any model of this kind needs."""
+    return min(m.ram_gb for m in CATALOG if m.kind == kind)
+
+
+def say_time(seconds: float) -> str:
+    if seconds < 90:
+        return f"about {max(1, round(seconds / 5) * 5):.0f} seconds"
+    if seconds < 5400:
+        return f"about {round(seconds / 60):.0f} minutes"
+    return f"about {seconds / 3600:.1f} hours"
+
+
+# ------------------------------------------------------------------ files
+
+def download(m: MediaModel, progress=None) -> Path:
+    """Fetch every file of the model (resuming broken downloads). Returns its folder."""
+    from . import hub
+    folder = m.folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    total = sum(f.mb for f in m.files) * 1024 ** 2
+    done_before = sum(m.local(f).stat().st_size for f in m.files if m.local(f).exists())
+    for f in m.files:
+        dest = m.local(f)
+        if dest.exists():
+            continue
+        tmp = folder / ".parts"
+        tmp.mkdir(exist_ok=True)
+        if progress:
+            base = done_before
+            hub.PROGRESS = lambda d, t, spd, base=base: progress(base + d, max(total, base + t), spd)
+        try:
+            if f.repo.startswith("https://"):          # a small file hosted outside Hugging Face
+                got = tmp / Path(f.path).name
+                runtime._fetch(f"{f.repo}/{f.path}", got, Path(f.path).name)
+            else:
+                got = hub.download(f.repo, f.path, dest_dir=tmp, quiet=True)
+        finally:
+            hub.PROGRESS = None
+        got.replace(dest)
+        done_before += dest.stat().st_size
+    shutil.rmtree(folder / ".parts", ignore_errors=True)
+    return folder
+
+
+# ------------------------------------------------------------------ the picture/video engine
+
+SD_REPO = "leejet/stable-diffusion.cpp"
+SD_TAG = "master-1154-3d0df00"       # pinned like the chat engine: every computer gets the same build
+SD_EXE = "sd-server" + runtime.EXE
+
+
+def sd_dir() -> Path:
+    return config.runtime_dir() / "sd"
+
+
+def find_sd() -> Optional[str]:
+    st = config.load_state().get("sd_bin")
+    for d in ([Path(st)] if st else []) + [sd_dir() / "bin", sd_dir() / "build" / "bin"]:
+        p = d / SD_EXE
+        if p.exists() and _runs(p):
+            return str(p)
+    return None
+
+
+def _runs(exe: Path) -> bool:
+    """A downloaded engine can be built for a newer system than this one: check it starts."""
+    try:
+        r = subprocess.run([str(exe), "--help"], capture_output=True, timeout=30)
+        return r.returncode == 0 or b"usage" in (r.stdout + r.stderr).lower()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _sd_asset(names: List[str], hw: Hardware) -> Optional[str]:
+    """The ready-made build for this computer among a release's files (None: build it here)."""
+    gpu = hw.uses_gpu and hw.gpu in ("vulkan", "cuda")
+
+    def ok(n: str, *need: str, avoid=("cuda", "rocm", "cudart")) -> bool:
+        low = n.lower()
+        return all(k in low for k in need) and not any(a in low for a in avoid) and low.endswith(".zip")
+    if hw.os_name == "Windows" and hw.arch == "x86_64":
+        want = [n for n in names if ok(n, "bin-win-vulkan-x64")] if gpu else []
+        return (want or [n for n in names if ok(n, "bin-win-cpu-x64")] or [None])[0]
+    if hw.os_name == "Linux" and hw.arch == "x86_64":
+        plain = [n for n in names if ok(n, "linux", "x86_64", avoid=("cuda", "rocm", "vulkan"))]
+        want = [n for n in names if ok(n, "linux", "x86_64", "vulkan")] if gpu else []
+        return (want or plain or [None])[0]
+    if hw.os_name == "macOS" and hw.arch == "arm64":
+        return next((n for n in names if ok(n, "darwin", "arm64")), None)
+    return None
+
+
+def _install_sd_prebuilt(hw: Hardware) -> Optional[Path]:
+    req = urllib.request.Request(f"https://api.github.com/repos/{SD_REPO}/releases/tags/{SD_TAG}",
+                                 headers={"User-Agent": "tlav", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        assets = {a["name"]: a["browser_download_url"] for a in json.load(r).get("assets", [])}
+    name = _sd_asset(list(assets), hw)
+    if not name:
+        return None
+    out = sd_dir() / "bin"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    archive = sd_dir() / name
+    runtime._say("downloading the ready-made picture engine")
+    runtime._fetch(assets[name], archive, "picture engine")
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(out)
+    archive.unlink()
+    exe = next(out.rglob(SD_EXE), None)
+    if not exe:
+        return None
+    if os.name != "nt":
+        for p in exe.parent.iterdir():
+            if p.is_file():
+                p.chmod(p.stat().st_mode | 0o111)
+    return exe if _runs(exe) else None
+
+
+def _build_sd(hw: Hardware) -> Path:
+    src = sd_dir() / "src"
+    if not (src / ".tlav-tag").exists() or (src / ".tlav-tag").read_text().strip() != SD_TAG:
+        shutil.rmtree(src, ignore_errors=True)
+        if not shutil.which("git"):
+            raise RuntimeError("Building the picture engine needs git. Install git, then run `tlav` again.")
+        runtime._say("getting the picture engine's source code")
+        try:
+            subprocess.check_call(["git", "clone", "--quiet", "--depth", "1", "--branch", SD_TAG,
+                                   f"https://github.com/{SD_REPO}", str(src)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.check_call(["git", "-C", str(src), "submodule", "update", "--init", "--depth", "1", "--quiet",
+                                   "ggml", "thirdparty/libwebp", "thirdparty/libwebm"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            shutil.rmtree(src, ignore_errors=True)
+            raise ConnectionError("Couldn't download the picture engine (no internet?). Check the connection "
+                                  "and run the same command again.") from None
+        (src / ".tlav-tag").write_text(SD_TAG)
+    cmake = runtime._ensure_cmake()
+    build, log = src / "build", sd_dir() / "build.log"
+    log.write_text("")
+    flags = ["-DCMAKE_BUILD_TYPE=Release", "-DSD_SERVER_BUILD_FRONTEND=OFF"]
+    if hw.gpu == "metal":
+        flags.append("-DSD_METAL=ON")
+    elif hw.uses_gpu and hw.gpu == "vulkan":
+        flags.append("-DSD_VULKAN=ON")
+    elif hw.uses_gpu and hw.gpu == "cuda":
+        flags.append("-DSD_CUDA=ON")
+    runtime._say("preparing to build the picture engine for this processor")
+    runtime._run_build([cmake, "-S", str(src), "-B", str(build)] + flags, log, "preparing")
+    runtime._say("building the picture engine, one time only (5-20 minutes)")
+    runtime._run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(max(1, hw.logical_cores)),
+                        "--target", "sd-server"], log, "building")
+    exe = next(build.rglob(SD_EXE), None)
+    if not exe:
+        raise RuntimeError(f"The picture engine didn't build. Details: {log}")
+    out = sd_dir() / "bin"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    for p in exe.parent.iterdir():          # the server and any libraries next to it
+        if p.is_file():
+            shutil.copy2(p, out / p.name)
+    return out / SD_EXE
+
+
+def install_sd(hw: Hardware, prefer: str = "auto") -> str:
+    """Make sure the picture/video engine is here. Returns its path."""
+    have = find_sd()
+    if have and config.load_state().get("sd_tag") == SD_TAG:
+        return have
+    exe = None
+    if prefer != "source":
+        try:
+            exe = _install_sd_prebuilt(hw)
+        except Exception as e:  # noqa: BLE001 - no internet to GitHub's API, unknown platform...
+            why = "no connection" if isinstance(e, (OSError, urllib.error.URLError)) else str(e)[:60]
+            runtime._say(f"couldn't get the ready-made picture engine ({why}); building it here instead")
+    if not exe:
+        exe = _build_sd(hw)
+    config.save_state(sd_bin=str(Path(exe).parent), sd_tag=SD_TAG)
+    return str(exe)
+
+
+# ------------------------------------------------------------------ running
+
+def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -> List[str]:
+    """The command line for the model's engine, serving Tlav's page for this kind of work."""
+    threads = str(max(1, hw.physical_cores or 1))
+    if m.engine == "sd":
+        args = ["--listen-ip", host, "--listen-port", str(port), "--serve-html-path", str(page),
+                "--output-dir", str(m.folder() / "made"), "--model-dir", str(m.folder()), "-t", threads]
+        card = hw.uses_gpu or hw.gpu == "metal"
+        for f in m.files:
+            if f.role == ("tae" if card else "vae"):
+                continue                   # one decoder: the full one on a graphics card, the tiny one on a processor
+            args += ["--" + f.role.replace("_", "-"), str(m.local(f))]
+        return args
+    model = next(f for f in m.files if f.role == "model")
+    args = ["-m", str(m.local(model)), "--host", host, "--port", str(port), "--path", str(page.parent),
+            "-t", threads, "-np", "1", "--no-webui"]
+    proj = next((f for f in m.files if f.role == "mmproj"), None)
+    if proj:
+        args += ["--mmproj", str(m.local(proj))]
+    if m.defaults.get("voice"):
+        args += ["--tts-voice", m.defaults["voice"]]
+    return args + list(m.args)
+
+
+def page_info(m: MediaModel, hw: Hardware) -> Dict:
+    """What the browser page needs to know about the model."""
+    return {"kind": m.kind, "engine": m.engine, "model": m.name, "id": m.id, "about": m.about,
+            "defaults": m.defaults, "can_edit": m.can_edit, "languages": m.languages,
+            "estimate": say_time(estimate_seconds(m, hw)), "unit": KINDS[m.kind].unit}
+
+
+def ready_path(m: MediaModel) -> str:
+    return "/sdcpp/v1/models/status" if m.engine == "sd" else "/health"
+
+
+def is_ready(url: str, m: MediaModel) -> bool:
+    try:
+        with urllib.request.urlopen(url + ready_path(m), timeout=3) as r:
+            return r.status == 200
+    except (urllib.error.URLError, OSError):
+        return False
+
+
+def say(text: str) -> None:
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+def wait_ready(proc, url: str, m: MediaModel, log: Path, timeout: int = 900) -> None:
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if proc.poll() is not None:
+            tail = log.read_text(errors="ignore")[-3000:] if log.exists() else ""
+            raise RuntimeError("The engine stopped while starting." + (f"\n  Last lines of {log}:\n" + tail[-800:]
+                                                                      if tail else ""))
+        if is_ready(url, m):
+            return
+        time.sleep(1)
+    raise RuntimeError(f"The engine didn't become ready in time. Details: {log}")

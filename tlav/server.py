@@ -45,12 +45,16 @@ def log_path():
     return config.home() / "server.log"
 
 
-def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool = False) -> subprocess.Popen:
-    exe = runtime.require("llama-server")
+def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool = False,
+          exe: Optional[str] = None) -> subprocess.Popen:
+    """Start an engine (llama-server, or sd-server for pictures and videos) and wait until it answers."""
+    exe = exe or runtime.require("llama-server")
     args = list(args)
-    if "--port" in args:
-        i = args.index("--port") + 1
-        host = args[args.index("--host") + 1] if "--host" in args else "127.0.0.1"
+    # sd-server spells its address options differently; Tlav uses llama-server's names throughout
+    port_opt, host_opt = ("--listen-port", "--listen-ip") if "--listen-port" in args else ("--port", "--host")
+    if port_opt in args:
+        i = args.index(port_opt) + 1
+        host = args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1"
         want = int(args[i])
         got = pick_port(host, want)
         if got != want:
@@ -65,9 +69,9 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             kw["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | NEW_PROCESS_GROUP
         else:
             kw["start_new_session"] = True
-    proc = subprocess.Popen([exe] + args, stdout=log, stderr=subprocess.STDOUT, **kw)
-    port = args[args.index("--port") + 1] if "--port" in args else "8080"
-    host = args[args.index("--host") + 1] if "--host" in args else "127.0.0.1"
+    proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
+    port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
+    host = args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1"
     url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
     config.save_state(server_url=url, server_pid=proc.pid)
     if wait:
@@ -79,7 +83,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
                 break
             time.sleep(1)
         else:
-            raise RuntimeError("llama-server did not become ready in time.")
+            raise RuntimeError(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
     return proc
 
 
@@ -108,11 +112,18 @@ def why_failed(log_path) -> str:
 
 
 def healthy(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(url + "/health", timeout=3) as r:
-            return r.status == 200
-    except (urllib.error.URLError, OSError):
-        return False
+    """The engine answers: llama-server's /health, or the picture engine's model status."""
+    for path in ("/health", "/sdcpp/v1/models/status"):
+        try:
+            with urllib.request.urlopen(url + path, timeout=3) as r:
+                if r.status == 200:
+                    return True
+        except urllib.error.HTTPError as e:
+            if e.code == 503 and path == "/health":
+                return False                     # llama-server still loading the model
+        except (urllib.error.URLError, OSError):
+            return False                         # nothing listens there
+    return False
 
 
 def open_browser(url: str) -> None:
@@ -252,12 +263,13 @@ def is_engine(pid: Optional[int]) -> bool:
         if os.name == "nt":
             out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
                                  capture_output=True, text=True).stdout.lower()
-            return "llama-server" in out
+            return "llama-server" in out or "sd-server" in out
         cmdline = f"/proc/{pid}/cmdline"
         if os.path.exists(cmdline):
-            return b"llama-server" in open(cmdline, "rb").read()
+            data = open(cmdline, "rb").read()
+            return b"llama-server" in data or b"sd-server" in data
         out = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
-        return "llama-server" in out
+        return "llama-server" in out or "sd-server" in out
     except OSError:
         return True   # can't tell: fall back to trusting the saved PID
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import (__version__, anim, benchmark, catalog, chat, cluster, compress, config, discover, finder, gguf,
-               hardware, hub, planner, runtime, server, service, tuner, ui, web)
+               hardware, hub, media, planner, runtime, server, service, tuner, ui, web)
 
 
 # ------------------------------------------------------------------ helpers
@@ -105,6 +105,9 @@ def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
         key = "code"
     if not key and ask:
         key = _ask_purpose(config.load_state().get("purpose") or "everyday")
+    args.media = key if key in media.KINDS else None
+    if args.media:
+        key = None                    # the chat side keeps its last purpose
     key = key or config.load_state().get("purpose") or "everyday"
     u = planner.use_purpose(key)
     args.purpose = u.key
@@ -115,12 +118,20 @@ def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
 
 
 def _ask_purpose(default: str = "everyday") -> str:
-    """Asked before any model is picked: the pick depends on it."""
-    keys = list(planner.PURPOSES)
+    """Asked before any model is picked: the pick depends on it. Chat purposes first, then the
+    models that make pictures, videos, speech and music."""
+    chats, makes = list(planner.PURPOSES), list(media.KINDS)
+    keys = chats + makes
+    labels = {**{k: (planner.PURPOSES[k].label, planner.PURPOSES[k].hint) for k in chats},
+              **{k: (media.KINDS[k].label, media.KINDS[k].hint) for k in makes}}
     print(f"  {ui.c(ui.ORANGE, '?')} What do you want your AI for?")
     for i, k in enumerate(keys, 1):
-        u = planner.PURPOSES[k]
-        print(f"    {ui.c(ui.BOLD, str(i))}  {u.label:<15} {ui.c(ui.DIM, u.hint)}")
+        if i == 1:
+            print(ui.c(ui.DIM, "    Chat"))
+        if i == len(chats) + 1:
+            print(ui.c(ui.DIM, "    Make (in your web browser)"))
+        label, hint = labels[k]
+        print(f"    {ui.c(ui.BOLD, str(i))}  {label:<18} {ui.c(ui.DIM, hint)}")
     d = keys.index(default) + 1 if default in keys else 1
     while True:
         try:
@@ -131,7 +142,7 @@ def _ask_purpose(default: str = "everyday") -> str:
         if not ans:
             return keys[d - 1]
         for i, k in enumerate(keys, 1):
-            if ans in (str(i), k, planner.PURPOSES[k].label.lower()) or k.startswith(ans):
+            if ans in (str(i), k, labels[k][0].lower()) or k.startswith(ans):
                 return k
         print(f"  {ui.c(ui.DIM, f'Type a number from 1 to {len(keys)}, or press Enter for {d}.')}")
 
@@ -261,6 +272,8 @@ def cmd_models(args):
 
 def cmd_recommend(args):
     u = _apply_purpose(args)
+    if getattr(args, "media", None):
+        return _recommend_media(args.media, _nodes(args)[0].hw, args.json)
     nodes = _nodes(args)
     total = sum(n.budget for n in nodes)
     hw = nodes[0].hw
@@ -521,9 +534,11 @@ def cmd_setup(args):
     interactive = sys.stdin.isatty() and not args.yes and not getattr(args, "_rechecked", False)
     asking = interactive and not (args.model or args.hf or getattr(args, "purpose", None) or args.task == "code")
     u = _apply_purpose(args, ask=asking)
-    config.save_state(purpose=u.key)
     if asking:
         print()
+    if getattr(args, "media", None):
+        return _setup_media(args, hw, show)
+    config.save_state(purpose=u.key, mode="chat")
     with ui.Step("Memory speed") as st, ui.quiet(show):
         if not args.skip_bench:
             benchmark.quick_benchmark()
@@ -638,7 +653,7 @@ def cmd_setup(args):
                 return cmd_setup(args)
 
     s = tuner.settings(plan, hw, low_ram=args.low_ram)
-    config.save_state(active={"path": str(path), "draft_path": str(draft) if draft else None,
+    config.save_state(mode="chat", active={"path": str(path), "draft_path": str(draft) if draft else None,
                               "plan": plan.to_dict(), "settings": s})
     if args.no_run:
         print()
@@ -744,7 +759,10 @@ def cmd_update(args):
 
 def cmd_open(args):
     """Plain `tlav`: start the set-up model if needed, then ask terminal or web."""
-    if not config.load_state().get("active"):
+    state = config.load_state()
+    if state.get("studio") and (state.get("mode") == "studio" or not state.get("active")):
+        return _open_studio(media.by_id(state["studio"]["id"]), args.port)
+    if not state.get("active"):
         sys.exit("No model set up yet. Type `tlav` (or `tlav setup`) and Tlav picks and installs one.")
     st = server.status()
     url = st["url"] if st["running"] else None
@@ -1464,6 +1482,13 @@ HELP_SECTIONS = [
         ("tlav stop", "stop the model and free its memory"),
         ("tlav status", "is it running, and how much memory it uses"),
     ]),
+    ("Make things (in your browser)", [
+        ("tlav make pictures", "pictures from a description, or change your own"),
+        ("tlav make video", "short video clips from a description"),
+        ("tlav make voice", "read text aloud and save it"),
+        ("tlav make listen", "write down what is said in a recording"),
+        ("tlav make music", "songs from a style and lyrics"),
+    ]),
     ("Models", [
         ("tlav list", "the models on this computer"),
         ("tlav recommend", "the best models for this computer, and why"),
@@ -1545,8 +1570,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_help)
 
     def plan_opts(s, simulate=False):
-        s.add_argument("--for", dest="purpose", choices=list(planner.PURPOSES),
-                       help="what the AI is for: everyday, fast, thinking or code (setup asks when not given)")
+        s.add_argument("--for", dest="purpose", choices=list(planner.PURPOSES) + list(media.KINDS),
+                       help="what the AI is for: everyday, fast, thinking, code, or pictures, video, voice, "
+                            "listen, music (setup asks when not given)")
         s.add_argument("--task", choices=["chat", "code"], default="chat")
         s.add_argument("--min-tps", type=_number(0, 1000), default=None,
                        help="slowest acceptable tokens/second (default: depends on --for, usually 2.5)")
@@ -1669,6 +1695,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("welcome", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_welcome)
 
+    s = sub.add_parser("make", help="make pictures, videos, speech or music (opens in your browser)")
+    s.add_argument("kind", choices=list(media.KINDS), help="pictures, video, voice, listen or music")
+    s.add_argument("--again", action="store_true", help="pick and download a model again even if one is here")
+    s.add_argument("--port", type=_port, default=8080)
+    s.add_argument("-y", "--yes", action="store_true", help="don't ask, install the best pick")
+    s.set_defaults(func=cmd_make)
+
     s = sub.add_parser("open", help="start your model and choose terminal or web chat (what plain `tlav` does)")
     s.add_argument("--where", choices=["terminal", "web"], help="skip the question")
     s.add_argument("--port", type=_port, default=8080)
@@ -1775,11 +1808,152 @@ def _safe_console() -> None:
 AUTO_UPDATE = {"open", "setup", "chat", "run", "worker", "cluster"}
 
 
+# ------------------------------------------------------------------ pictures, videos, speech, music
+
+def _recommend_media(kind: str, hw, as_json: bool = False) -> None:
+    budget = planner.system_ram_budget_gb(hw)
+    options = media.ranked(kind, hw, budget)
+    if as_json:
+        print(json.dumps([{"id": m.id, "name": m.name, "download_gb": round(m.download_gb, 2), "ram_gb": m.ram_gb,
+                           "seconds": round(media.estimate_seconds(m, hw))} for m in options], indent=2))
+        return
+    k = media.KINDS[kind]
+    _say(f"For: {k.label.lower()} ({k.hint}). Memory for Tlav: {budget:.1f} GB.")
+    print()
+    if not options:
+        print(f"No {k.label.lower()} model fits: the smallest needs {media.too_small(kind):.1f} GB of memory.")
+        return
+    for i, m in enumerate(options, 1):
+        print(f"{i:<3}{m.name}")
+        _say(f"   {m.download_gb:.1f} GB download · needs {m.ram_gb:.1f} GB · "
+             f"{k.unit}: {media.say_time(media.estimate_seconds(m, hw))}", "   ")
+        _say(f"   {m.about}", "   ")
+    print()
+    _say(f"Best pick: {options[0].name}  ->  `tlav make {kind}`")
+
+
+def _setup_media(args, hw, show: bool) -> None:
+    """Pick, download and start a model that makes pictures, videos, speech or music, then open its page."""
+    kind = media.KINDS[args.media]
+    budget = planner.system_ram_budget_gb(hw)
+    with ui.Step("Best model") as st:
+        st.status(f"choosing the best model to {kind.label.lower()} on this computer")
+        options = media.ranked(kind.key, hw, budget)
+        wanted = media.by_id(args.model) if getattr(args, "model", None) else None
+        if wanted and wanted.kind == kind.key:
+            options = [wanted] + [m for m in options if m is not wanted]
+        if not options:
+            st.fail(f"nothing fits: the smallest model to {kind.label.lower()} needs "
+                    f"{media.too_small(kind.key):.1f} GB of memory, Tlav may use {budget:.1f} GB here")
+            print(ui.c(ui.DIM, "  Close other programs or add memory, then run `tlav` again."))
+            return
+        m = options[0]
+        secs = media.estimate_seconds(m, hw)
+        st.done(f"{ui.c(ui.BOLD, m.name)} · {m.download_gb:.1f} GB · {kind.unit}: {media.say_time(secs)}")
+    ui.detail(m.about)
+    if len(options) > 1:
+        ui.detail("also considered: " + ", ".join(f"{o.name} ({media.say_time(media.estimate_seconds(o, hw))})"
+                                                  for o in options[1:3]))
+    if secs > kind.patience:
+        ui.detail(f"this computer is slow for this: it works, but {kind.unit} takes {media.say_time(secs)}")
+    print()
+    have = m.present()
+    question = f"Install {m.name}?" + ("" if have else f" (about {m.download_gb:.1f} GB to download)")
+    if not args.yes and not ui.ask(question):
+        print(ui.c(ui.DIM, "  Nothing installed. Run `tlav` again any time."))
+        return
+    print()
+    with ui.Step("AI engine") as st:
+        st.status("getting the engine for this model")
+        runtime.STATUS = None if show else st.status
+        try:
+            with ui.quiet(show):
+                if m.engine == "sd":
+                    media.install_sd(hw)
+                elif not runtime.find("llama-server"):
+                    runtime.install(hw)
+        finally:
+            runtime.STATUS = None
+        st.done("ready")
+    with ui.Step("Model" if have else "Downloading") as st:
+        progress = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+        with ui.quiet(show):
+            folder = media.download(m, progress)
+        st.status("")
+        size = sum(p.stat().st_size for p in folder.iterdir() if p.is_file()) / 1024 ** 3
+        st.done(f"{len(m.files)} file{'s' if len(m.files) > 1 else ''} · {size:.2f} GB" + (" (already here)" if have else ""))
+    config.save_state(studio={"id": m.id, "kind": kind.key}, mode="studio")
+    if args.no_run:
+        print()
+        print("  " + ui.c(ui.GREEN, "■") + " Done. Type " + ui.c(ui.BOLD, "tlav") + " any time to open it in your browser.")
+        return
+    _open_studio(m, args.port, hw=hw)
+
+
+def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None) -> str:
+    """Start the model's engine with Tlav's page for it (stopping any other model first: one at a time
+    keeps the memory free). Returns its address."""
+    hw = hw or _local_hw()
+    if not m.present():
+        sys.exit(f"{m.name}'s files are missing. Run `tlav make {m.kind}` to download them again.")
+    server.stop()
+    page = web.prepare_studio(media.page_info(m, hw))
+    exe = media.find_sd() if m.engine == "sd" else runtime.find("llama-server")
+    if not exe:
+        sys.exit("The engine for this model is missing. Run `tlav make " + m.kind + "` to install it again.")
+    (m.folder() / "made").mkdir(exist_ok=True)
+    args = media.engine_args(m, hw, page, host, port)
+    server.start(args, detach=True, exe=exe)
+    config.save_state(studio_running=m.id, studio_args=args)
+    return config.load_state()["server_url"]
+
+
+def _open_studio(m, port: int = 8080, hw=None) -> None:
+    if not m:
+        sys.exit("That model isn't known to this version of Tlav. Run `tlav setup` to pick one.")
+    hw = hw or _local_hw()
+    st, state = server.status(), config.load_state()
+    # reuse the running engine only when it runs this model with today's settings (after an update or
+    # a change of graphics card it starts again)
+    page = config.home() / "studio" / "index.html"
+    same = state.get("studio_args") == media.engine_args(m, hw, page, "127.0.0.1", port)
+    running = st["running"] and state.get("studio_running") == m.id and same
+    with ui.Step("Starting") as step:
+        step.status("loading the model (the first time can take a minute)")
+        if running:
+            web.prepare_studio(media.page_info(m, hw))      # the page itself may be newer
+        url = st["url"] if running else _start_studio(m, port, hw=hw)
+        step.done(f"{m.name} is running on this computer, offline")
+    server.open_browser(url)
+    print(f"\n  Opened {url} in your browser ({media.KINDS[m.kind].label.lower()}).")
+    print("  Tlav keeps running in the background: `tlav` brings you back, `tlav stop` frees its memory.")
+
+
+def cmd_make(args):
+    """`tlav make pictures`: set up (or open) a model that makes things."""
+    args.purpose = args.kind
+    for k, v in (("yes", False), ("details", False), ("skip_bench", True), ("no_run", False), ("model", None),
+                 ("hf", None), ("cluster", False), ("use_gpu", False), ("no_gpu", False)):
+        if not hasattr(args, k):
+            setattr(args, k, v)
+    state = config.load_state()
+    have = next((m for m in media.CATALOG if m.kind == args.kind and m.present()), None)
+    if have and not args.again:
+        config.save_state(studio={"id": have.id, "kind": have.kind}, mode="studio")
+        return _open_studio(have, args.port)
+    hw = _local_hw()
+    ui.banner(f"Setting up a model to {media.KINDS[args.kind].label.lower()}.", animate=True)
+    args.media = args.kind
+    del state
+    _setup_media(args, hw, False)
+
+
 def main(argv=None):
     _safe_console()
     argv = sys.argv[1:] if argv is None else argv
     if not argv:  # just `tlav`: chat if a model is set up, otherwise set one up
-        argv = ["open"] if config.load_state().get("active") else ["setup"]
+        st = config.load_state()
+        argv = ["open"] if (st.get("active") or st.get("studio")) else ["setup"]
     args = build_parser().parse_args(argv)
     try:
         planner.use_purpose(config.load_state().get("purpose"))    # the last "what is it for?" answer

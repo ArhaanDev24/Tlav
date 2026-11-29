@@ -31,3 +31,17 @@ def prepare(info: Optional[dict] = None) -> Optional[Path]:
             "think_default": default_think(info), "verbs": VERBS, "version": __version__}
     (out / "tlav.json").write_text(json.dumps(data, indent=1))
     return out
+
+
+STUDIO = Path(__file__).parent / "web" / "studio.html"
+
+
+def prepare_studio(info: dict) -> Path:
+    """Write ~/.tlav/studio/index.html: the page for pictures, videos, speech or music, with what it
+    needs to know about the model built in (both engines serve this one file)."""
+    out = config.home() / "studio"
+    out.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(dict(info, version=__version__)).replace("</", "<\\/")   # safe inside <script>
+    page = STUDIO.read_text(encoding="utf-8").replace("/*TLAV_INFO*/", data, 1)
+    (out / "index.html").write_text(page, encoding="utf-8")
+    return out / "index.html"
