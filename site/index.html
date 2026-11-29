@@ -98,7 +98,7 @@ code { font-family: var(--mono); font-size: .92em; }
 
 /* ---------- hero ---------- */
 .hero { --hp: 0; --ink: #eef3e8; --muted: #a9b8a3; --line: #2c4433; color: var(--ink); background: var(--night); position: relative; overflow: hidden; min-height: min(calc(100svh - 68px - env(safe-area-inset-top, 0px)), 980px); --sc: clamp(96px, min(13vw, 20svh), 190px); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(40px, min(8vw, 7svh), 110px) clamp(64px, min(10vw, 10svh), 140px); }
-.field { position: absolute; inset: 0; cursor: crosshair; }
+.field { position: absolute; inset: 0; }
 .field canvas { width: 100%; height: 100%; display: block; -webkit-mask-image: linear-gradient(90deg, transparent 34%, #000 60%); mask-image: linear-gradient(90deg, transparent 34%, #000 60%); }
 @media (max-width: 720px) { .field canvas { -webkit-mask-image: linear-gradient(180deg, transparent 48%, #000 78%); mask-image: linear-gradient(180deg, transparent 48%, #000 78%); } }
 .hero .wrap { position: relative; z-index: 2; width: 100%; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(32px, 5vw, 72px); align-items: center; pointer-events: none; }
