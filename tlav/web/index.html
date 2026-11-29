@@ -444,6 +444,35 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     return text;
   };
   const READS = "text, code, CSV, JSON, PDF, Word (.docx) or PowerPoint (.pptx)";
+  const isPicture = (f) => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name || "");
+  const isSound = (f) => /^audio\//.test(f.type) || /\.(wav|mp3|m4a|ogg|oga|flac|opus|aac)$/i.test(f.name || "");
+  // a picture for the model: at most 1024 px on its longest side (more costs memory and time, not insight)
+  const readPicture = (file) => new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1024 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", 0.9));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error("this picture couldn't be opened")); };
+    im.src = url;
+  });
+  // a recording for the model: 16 kHz mono WAV, at most 5 minutes
+  const readSound = async (file) => {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    let audio;
+    try { audio = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { throw new Error("this recording couldn't be opened"); } finally { ctx.close && ctx.close(); }
+    const rate = 16000, len = Math.ceil(Math.min(audio.duration, 300) * rate), off = new OfflineAudioContext(1, len, rate), src = off.createBufferSource();
+    src.buffer = audio; src.connect(off.destination); src.start();
+    const x = (await off.startRendering()).getChannelData(0), b = new ArrayBuffer(44 + x.length * 2), v = new DataView(b);
+    const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + x.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, x.length * 2, true);
+    for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 0x7fff, true);
+    let bin = ""; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(bin);
+  };
   const readFile = async (f) => {
     const name = f.name.toLowerCase(), ext = (name.match(/\.([a-z0-9]+)$/) || [])[1] || "";
     if (f.size > MAX_FILE) throw new Error("too big (over 25 MB)");
@@ -551,7 +580,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
               verbs: ["Defragmenting the C: drive", "Warming up the CRT", "Counting to 640K", "Tlaving"] };
   const KEY = "tlav.chat.v1";
   let messages = [], busy = null, think = false, temperature = 0.7, fxBusy = false;
-  let attached = [];   // files waiting to be sent: {name, size, text?, reading?, error?}
+  let attached = [];   // files waiting to be sent: {name, size, text?, image?, audio?, reading?, error?}
+  const caps = { vision: false, audio: false };   // the engine says whether this model sees pictures / hears sound
   const fullText = new Map();   // message -> its files' full text (this page only; re-compressed for each question)
   const ripples = [];   // {x, y, t0, k}: a ring of brighter pixels spreading through the background
   const fxRipple = (x, y, k) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) ripples.push({ x, y, t0: performance.now(), k }); };
@@ -564,7 +594,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const TABKEY = KEY + "." + TAB;
   const save = () => {
     try {
-      let data = JSON.stringify(messages);
+      let data = JSON.stringify(messages.map((m) => m.media ? { ...m, media: undefined,
+        content: m.content + "\n[" + m.media.map((x) => x.name).join(", ") + ": not kept after the page reloads; attach again to ask more]" } : m));
       if (data.length > 3500000)   // big attachments: keep the chat, not the whole files (browser storage is small)
         data = JSON.stringify(messages.map((m) => m.files ? { ...m, content: withFiles(m.text, m.files.map((f) => ({ name: f.name, text: "[the file's text isn't kept after the page reloads; attach it again to ask more]" }))) } : m));
       localStorage.setItem(TABKEY, data); localStorage.setItem(KEY, data);
@@ -669,10 +700,11 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   };
 
   // ---------- keep the conversation inside the model's memory
-  const tokens = (ms) => ms.reduce((n, m) => n + Math.ceil((m.content || "").length / 3.5) + 4, 0);
+  const tokens = (ms) => ms.reduce((n, m) => n + Math.ceil((m.content || "").length / 3.5) + 4
+    + (m.media || []).reduce((k, x) => k + (x.image ? 600 : Math.ceil(x.audio.length * 0.75 / 32000) * 13), 0), 0);
   const fit = (ms, reserve) => {
     const sys = ms[0] && ms[0].role === "system" ? [ms[0]] : [];
-    let rest = ms.slice(sys.length).map(({ role, content }) => ({ role, content }));
+    let rest = ms.slice(sys.length).map(({ role, content, media }) => (media ? { role, content, media } : { role, content }));
     let dropped = 0;
     while (rest.length > 1 && tokens(sys.concat(rest)) > Math.max(256, cfg.ctx - reserve)) {
       const n = rest.length > 2 && rest[0].role === "user" && rest[1].role === "assistant" ? 2 : 1;
@@ -687,9 +719,14 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     if ((!text.trim() && !files.length) || busy) return;
     if (!messages.some((m) => m.role !== "system")) log.textContent = "";
     const shown = files.map((f) => ({ name: f.name, size: f.size }));
-    const msg = files.length ? { role: "user", content: withFiles(text, files), text, files: shown } : { role: "user", content: text };
+    const media = files.filter((f) => f.image || f.audio).map((f) => f.image ? { image: f.image, name: f.name } : { audio: f.audio, name: f.name });
+    const docs = files.filter((f) => f.text);
+    const ask = text.trim() || (docs.length ? "" : media.some((m) => m.audio) ? "Write down what is said in this recording, then summarise it briefly."
+      : media.length > 1 ? "Describe these pictures." : "Describe this picture.");
+    const msg = docs.length ? { role: "user", content: withFiles(ask, docs), text: ask, files: shown } : { role: "user", content: ask, files: shown.length ? shown : undefined };
+    if (media.length) msg.media = media;
     messages.push(msg);
-    if (files.length) fullText.set(msg, files.map((f) => ({ name: f.name, text: f.text })));
+    if (docs.length) fullText.set(msg, docs.map((f) => ({ name: f.name, text: f.text })));
     save();
     log.appendChild(meBubble(text, shown));
     const a = aiBlock();
@@ -763,7 +800,9 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     busy = ctrl; setBusy(true);
     let error = "", finished = false, hitLimit = false;
     try {
-      const body = { messages: prompt, stream: true, temperature, max_tokens: reserve };
+      const wire = (m) => !m.media ? m : { role: m.role, content: [{ type: "text", text: m.content }].concat(m.media.map((x) => x.image
+        ? { type: "image_url", image_url: { url: x.image } } : { type: "input_audio", input_audio: { data: x.audio, format: "wav" } })) };
+      const body = { messages: prompt.map(wire), stream: true, temperature, max_tokens: reserve };
       if (cfg.reasons) body.chat_template_kwargs = { enable_thinking: think };
       const post = () => fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
       let res = await post();
@@ -850,7 +889,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const ghost = $("ghost"), count = $("count");
   const refresh = () => {
     const v = input.value.trim(), chars = v.length + attached.reduce((n, f) => n + (f.text ? f.text.length : 0), 0);
-    btn.classList.toggle("ready", (!!v || attached.some((f) => f.text)) && !busy && !attached.some((f) => f.reading));
+    btn.classList.toggle("ready", (!!v || attached.some((f) => f.text || f.image || f.audio)) && !busy && !attached.some((f) => f.reading));
     count.textContent = chars ? `~${Math.max(1, Math.ceil(chars / 3.5)).toLocaleString()} tokens` : "";
     count.classList.toggle("on", !!chars);
     ghost.classList.toggle("hide", !!input.value);
@@ -869,7 +908,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   });
   $("form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const ready = attached.filter((f) => f.text);
+    const ready = attached.filter((f) => f.text || f.image || f.audio);
     if (busy || attached.some((f) => f.reading) || (!input.value.trim() && !ready.length)) return;
     const t = input.value; input.value = ""; attached = []; showChips(); grow(); refresh();
     const r = $("compose").getBoundingClientRect(); fxRipple(r.left + r.width / 2, r.top, 1);
@@ -883,7 +922,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     const room = Math.max(256, cfg.ctx - Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2))) - 64);
     for (const f of attached) {
       const toks = f.text ? Math.ceil(f.text.length / 3.5) : 0;
-      const note = f.reading ? "reading" : f.error ? f.error : `~${toks.toLocaleString()} tokens` + (toks > room ? " · Tlav will compress it to fit" : "");
+      const note = f.reading ? "reading" : f.error ? f.error : f.image ? "picture" : f.audio ? "recording"
+        : `~${toks.toLocaleString()} tokens` + (toks > room ? " · Tlav will compress it to fit" : "");
       const c = chip({ name: f.name, size: f.size, note }, (f.reading ? "reading" : f.error ? "bad" : toks > room ? "warn" : "") + (f.shown ? "" : " new"));
       f.shown = true; c.title = f.name + (f.error ? ": " + f.error : "");
       const x = el("button", "x"); x.type = "button"; x.setAttribute("aria-label", "Remove " + f.name); x.title = "Remove";
@@ -898,6 +938,14 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       if (attached.length >= 10) break;
       const f = { name: file.name || "pasted file", size: file.size, reading: true };
       attached.push(f);
+      if (caps.vision && isPicture(file)) {
+        readPicture(file).then((url) => { f.image = url; }).catch((e) => { f.error = e.message; }).finally(() => { f.reading = false; showChips(); });
+        continue;
+      }
+      if (caps.audio && isSound(file)) {
+        readSound(file).then((b64) => { f.audio = b64; }).catch((e) => { f.error = e.message; }).finally(() => { f.reading = false; showChips(); });
+        continue;
+      }
       readFile(file).then((text) => {
         text = text.replace(/\r\n?/g, "\n").trim();
         if (!text) throw new Error("it's empty");
@@ -1020,6 +1068,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   // ---------- start
   const start = async () => {
     try { const r = await fetch("tlav.json", { cache: "no-store" }); if (r.ok) cfg = Object.assign(cfg, await r.json()); } catch (e) { /* plain llama-server */ }
+    try { const md = (await (await fetch("props")).json()).modalities || {}; caps.vision = !!md.vision; caps.audio = !!md.audio; } catch (e) {}
+    if (caps.vision) $("attach").title = "Attach files or pictures (text, PDF, Word, code, photos…)";
     if (!cfg.model) {
       try { const p = await (await fetch("props")).json(); const path = p.model_path || ""; cfg.model = path.split(/[\\/]/).pop().replace(/\.gguf$/, ""); cfg.ctx = (p.default_generation_settings || {}).n_ctx || cfg.ctx; } catch (e) {}
     }

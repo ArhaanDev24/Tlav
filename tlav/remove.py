@@ -46,6 +46,15 @@ class ModelFile:
 
     def __init__(self, path: Path):
         self.path = path
+        self.label = ""                     # a picture/voice/... model: its name and what it makes
+        self.aliases: List[str] = []
+        if path.is_dir():                   # a model that makes things: a folder of files
+            from . import media
+            m = media.by_id(path.name)
+            self.label = f"{m.name} ({media.KINDS[m.kind].label.lower()})" if m else path.name
+            self.aliases = [path.name]
+            self.extras, self.unfinished, self.size = [], bool(m and not m.present()), _size(path)
+            return
         stem = path.name[:-len(".gguf")] if path.name.endswith(".gguf") else path.name.split(".gguf")[0]
         # importance matrices Tlav built for it, and an unfinished download of it
         self.extras = [p for pat in (".imatrix*", ".logits*", ".partial.*") for p in path.parent.glob(stem + pat)
@@ -58,7 +67,19 @@ class ModelFile:
 
     @property
     def name(self) -> str:
+        if self.label:
+            return self.label
         return self.path.name[:-len(".part")] if self.unfinished else self.path.name
+
+    def attach(self, extra: Path) -> None:
+        self.extras.append(extra)
+        self.size += _size(extra)
+
+
+def _projector_base(p: Path) -> str:
+    """'mmproj-Qwen_Qwen3.5-9B-f16.gguf' -> 'Qwen_Qwen3.5-9B' (the model it lets look at pictures)."""
+    import re
+    return re.sub(r"[-_.](f16|bf16|f32|q8_0)$", "", p.name[len("mmproj-"):-len(".gguf")], flags=re.I)
 
 
 def model_files() -> List[ModelFile]:
@@ -66,11 +87,23 @@ def model_files() -> List[ModelFile]:
     if not d.is_dir():
         return []
     by_name = lambda p: p.name.lower()      # the same A-Z order on every system
-    finished = sorted((p for p in d.glob("*.gguf") if ".imatrix" not in p.name and ".partial." not in p.name),
-                      key=by_name)
+    finished = sorted((p for p in d.glob("*.gguf") if ".imatrix" not in p.name and ".partial." not in p.name
+                       and not p.name.lower().startswith("mmproj")), key=by_name)
     names = {p.name for p in finished}
     parts = sorted((p for p in d.glob("*.gguf.part") if p.name[:-len(".part")] not in names), key=by_name)
-    return [ModelFile(p) for p in finished + parts]
+    files = [ModelFile(p) for p in finished + parts]
+    # a chat model's picture part goes with it (listed and deleted together)
+    for proj in sorted(d.glob("mmproj*.gguf"), key=by_name):
+        base = _projector_base(proj)
+        owner = next((f for f in files if base and f.path.name.startswith(base)), None)
+        if owner:
+            owner.attach(proj)
+        else:
+            files.append(ModelFile(proj))
+    made = d / "media"
+    if made.is_dir():
+        files += [ModelFile(p) for p in sorted(made.iterdir(), key=by_name) if p.is_dir() and not p.name.startswith(".")]
+    return files
 
 
 def _active_paths() -> Tuple[Optional[str], Optional[str]]:
@@ -83,31 +116,53 @@ def match(files: List[ModelFile], wanted: str) -> List[ModelFile]:
     if wanted.isdigit() and 1 <= int(wanted) <= len(files):
         return [files[int(wanted) - 1]]
     norm = lambda s: s.lower().replace("_", "-").replace(" ", "-")
-    exact = [f for f in files if norm(f.name) == norm(wanted)]
-    return exact or [f for f in files if norm(wanted) in norm(f.name)]
+    names = lambda f: [f.name] + f.aliases
+    exact = [f for f in files if any(norm(n) == norm(wanted) for n in names(f))]
+    return exact or [f for f in files if any(norm(wanted) in norm(n) for n in names(f))]
+
+
+def role(f: ModelFile) -> str:
+    """'in use' for what `tlav` opens, 'set up' for the other kind (chat or studio), and so on."""
+    active, draft = _active_paths()
+    state = config.load_state()
+    studio = (state.get("studio") or {}).get("id")
+    opens_studio = state.get("mode") == "studio" and studio
+    if f.unfinished:
+        return "unfinished download"
+    if str(f.path) == active:
+        return "set up" if opens_studio else "in use"
+    if f.label and f.path.name == studio:
+        return "in use" if opens_studio else "set up"
+    return "speed helper" if str(f.path) == draft else ""
 
 
 def describe(files: List[ModelFile]) -> None:
-    active, draft = _active_paths()
     for i, f in enumerate(files, 1):
-        tag = ("in use" if str(f.path) == active else "speed helper" if str(f.path) == draft
-               else "unfinished download" if f.unfinished else "")
+        tag = role(f)
         num = ui.c(ui.DIM, f"{i:>2}") if ui.ON else f"{i:>2}"
         print(f"  {num}  {f.name:<52} {gb(f.size):>9}  {ui.c(ui.ORANGE, tag) if (tag and ui.ON) else tag}")
 
 
 def delete_models(chosen: List[ModelFile]) -> int:
     """Delete these models. If the one in use goes, stop it and forget it. Returns bytes freed."""
+    import shutil
     active, draft = _active_paths()
     paths = {str(f.path) for f in chosen}
-    if active in paths and server.status().get("running"):
+    state = config.load_state()
+    studio = (state.get("studio") or {}).get("id")
+    gone_studio = any(f.label and f.path.name == studio for f in chosen)
+    if (active in paths and state.get("mode") != "studio" or gone_studio and state.get("mode") == "studio") \
+            and server.status().get("running"):
         server.stop()
     freed, busy = 0, []
     for f in chosen:
         for p in [f.path] + f.extras:
             n = _size(p)
             try:
-                p.unlink()
+                if p.is_dir():
+                    shutil.rmtree(p)
+                else:
+                    p.unlink()
                 freed += n
             except FileNotFoundError:
                 pass
@@ -116,6 +171,8 @@ def delete_models(chosen: List[ModelFile]) -> int:
     if busy:
         raise RuntimeError("Some files are in use and were not deleted: " + ", ".join(busy)
                            + ". Run `tlav stop`, close any chat using them, then try again.")
+    if gone_studio:
+        config.save_state(studio=None, studio_running=None, studio_args=None, mode="chat")
     state = config.load_state()
     act = state.get("active")
     if act and act.get("path") in paths:

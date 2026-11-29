@@ -263,3 +263,38 @@ def test_a_model_that_dies_mid_answer_is_started_again_and_asked_once_more(monke
     assert "stopped in the middle" in out and "Starting the model again" in out
     assert calls == ["http://127.0.0.1:8080", "http://127.0.0.1:8081"]
     assert [m["content"] for m in c.messages] == ["Say hello in French.", "Bonjour"]   # asked once, answered once
+
+
+def test_files_given_in_the_terminal_go_with_the_next_question(tmp_path, monkeypatch, capsys):
+    from tlav import chat
+    sent = []
+
+    def fake_stream(url, prompt, temperature, budget, think, on_text):
+        sent.append(chat.wire(prompt))
+        a = chat.Answer(); a.text, a.finished, a.tokens, a.tps = "ok", True, 1, 5.0
+        return a
+    monkeypatch.setattr(chat, "stream", fake_stream)
+    (tmp_path / "notes.csv").write_text("name,age\nAda,36\n")
+    (tmp_path / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 100)
+    (tmp_path / "doc.pdf").write_bytes(b"%PDF-1.4")
+    c = chat.Chat("http://x", {"model": "M", "ctx": 4096})
+    c._sees = True
+    c.command("file", str(tmp_path / "notes.csv"))
+    c.command("file", f'"{tmp_path / "pic.png"}"')
+    c.command("file", str(tmp_path / "doc.pdf"))
+    c.command("file", str(tmp_path / "missing.txt"))
+    out = capsys.readouterr().out
+    assert "Attached notes.csv" in out and "Attached pic.png (picture)" in out
+    assert "web chat" in out and "No file at" in out
+    c.ask("")                                                   # Enter alone: a summary of what was given
+    parts = sent[-1][-1]["content"]
+    assert parts[0]["type"] == "text" and "Attached file: notes.csv" in parts[0]["text"] and "Ada,36" in parts[0]["text"]
+    assert parts[1]["type"] == "image_url" and parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert not c.pending
+    c.ask("and now?")                                           # the next question goes without them again
+    assert sent[-1][-1] == {"role": "user", "content": "and now?"}
+    c._sees = False
+    got, why = chat.read_attachment(str(tmp_path / "pic.png"), False)
+    assert got is None and "can't look at pictures" in why
+    path = c.save("with pictures")
+    assert "base64" not in path.read_text()                     # saved chats don't carry the pictures

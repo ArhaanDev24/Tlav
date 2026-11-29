@@ -49,6 +49,7 @@ HELP = """\
   /save [NAME]      save this conversation
   /load NAME        open a saved conversation (/load last = the previous one)
   /list             list saved conversations
+  /file PATH        give it a file: text, code, CSV, JSON (or a picture, for models that see)
   /copy             copy the last answer
   /stats            speed, memory and model details
   /web              open the browser chat
@@ -372,7 +373,56 @@ class Mark:
 # ------------------------------------------------------------------ pure helpers (unit tested)
 
 def estimate_tokens(messages: List[dict]) -> int:
-    return sum(int(len(m.get("content") or "") / CHARS_PER_TOKEN) + 4 for m in messages)
+    return sum(int(len(m.get("content") or "") / CHARS_PER_TOKEN) + 4 + 600 * len(m.get("media") or [])
+               for m in messages)
+
+
+def wire(messages: List[dict]) -> List[dict]:
+    """Messages as the engine takes them: a picture becomes an image part next to the text."""
+    out = []
+    for m in messages:
+        if m.get("media"):
+            parts = [{"type": "text", "text": m.get("content") or ""}]
+            parts += [{"type": "image_url", "image_url": {"url": x}} for x in m["media"]]
+            out.append({"role": m["role"], "content": parts})
+        else:
+            out.append({"role": m["role"], "content": m.get("content") or ""})
+    return out
+
+
+PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+TEXTLIKE = (".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".log",
+            ".ini", ".toml", ".c", ".h", ".cpp", ".java", ".go", ".rs", ".rb", ".php", ".sh", ".sql", ".tsv", ".srt")
+
+
+def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict], str]:
+    """A file given with /file: ({"name", "text"} or {"name", "image"}, "") or (None, why not)."""
+    import base64
+    raw = path_text.strip().strip('"').strip("'")
+    path = Path(raw).expanduser()
+    if not raw:
+        return None, "Usage: /file PATH  (text, code, CSV, JSON" + (", or a picture)" if sees_pictures else ")")
+    if not path.is_file():
+        return None, f"No file at {path}."
+    ext = path.suffix.lower()
+    if ext in PICTURES:
+        if not sees_pictures:
+            return None, ("This model can't look at pictures. Qwen3.5, Qwen3.6 and Gemma 4 can: "
+                          "`tlav setup` picks one and adds that part.")
+        if path.stat().st_size > 20 * 1024 ** 2:
+            return None, "That picture is too big (over 20 MB)."
+        mime = {".jpg": "jpeg", ".jpeg": "jpeg"}.get(ext, ext[1:])
+        return {"name": path.name, "image": f"data:image/{mime};base64,"
+                + base64.b64encode(path.read_bytes()).decode()}, ""
+    if ext in (".pdf", ".docx", ".pptx", ".doc"):
+        return None, "PDF and Word files are read by the web chat: type /web and attach it there."
+    data = path.read_bytes()[: 2 * 1024 ** 2]
+    if b"\0" in data[:8192] and ext not in TEXTLIKE:
+        return None, "That isn't a text file. /file takes text, code, CSV, JSON" + (" or a picture." if sees_pictures else ".")
+    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
+    if not text:
+        return None, "That file is empty."
+    return {"name": path.name, "text": text}, ""
 
 
 def trim_history(messages: List[dict], ctx: int, reserve: int) -> Tuple[List[dict], int]:
@@ -474,7 +524,7 @@ class Answer:
 def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, think: Optional[bool],
            on_text: Callable[[str, str], None]) -> Answer:
     """POST a streaming chat request; calls on_text(kind, text) as tokens arrive."""
-    body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
+    body = {"messages": wire(messages), "stream": True, "max_tokens": max_tokens, "temperature": temperature,
             "timings_per_token": False}
     if think is not None:
         body["chat_template_kwargs"] = {"enable_thinking": think}
@@ -586,6 +636,8 @@ class Chat:
         self.speeds: List[float] = []
         self.stopped = False
         self.last = ""
+        self.pending: List[dict] = []    # files given with /file, sent with the next question
+        self._sees: Optional[bool] = None
 
     # -- files
     @staticmethod
@@ -596,8 +648,9 @@ class Chat:
 
     def save(self, name: str) -> Path:
         path = self.chats_dir() / (safe_name(name) + ".json")
+        kept = [{k: v for k, v in m.items() if k != "media"} for m in self.messages]
         path.write_text(json.dumps({"model": self.info.get("model"), "saved": time.time(),
-                                    "messages": self.messages}, indent=1))
+                                    "messages": kept}, indent=1))
         return path
 
     def load(self, name: str) -> bool:
@@ -624,8 +677,30 @@ class Chat:
         print(soft(f"    {i.get('where', 'this PC')} · {self.ctx} tokens of memory · offline{extra}"))
         print(dim("    /help commands · Ctrl+C stops an answer · tlav help for everything else\n"))
 
+    def sees_pictures(self) -> bool:
+        """Does the running model take pictures? (The engine says so in /props.)"""
+        if self._sees is None:
+            props = server.get_json(self.url + "/props") or {}
+            self._sees = bool((props.get("modalities") or {}).get("vision"))
+        return self._sees
+
     def ask(self, text: str, _retried: bool = False) -> None:
-        self.messages.append({"role": "user", "content": text})
+        files, self.pending = self.pending, []
+        if files:
+            docs = [f for f in files if "text" in f]
+            pics = [f["image"] for f in files if "image" in f]
+            if not text.strip():
+                text = ("Describe this picture." if pics and not docs else
+                        "Read the attached file and summarise it briefly." if len(docs) == 1 else
+                        "Read the attached files and summarise each one briefly.")
+            text = "".join(f"Attached file: {f['name']}\n<<<\n{f['text']}\n>>>\n\n" for f in docs) + text
+            msg = {"role": "user", "content": text}
+            if pics:
+                msg["media"] = pics
+            self.messages.append(msg)
+        else:
+            self.messages.append({"role": "user", "content": text})
+        self._sent_pictures = self.messages[-1].get("media") or []
         # thinking needs room for the reasoning *and* the answer
         budget = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
         prompt, dropped = trim_history(self.messages, self.ctx, budget)
@@ -732,6 +807,8 @@ class Chat:
         if not self.restart or retried:
             return False
         print(dim("  Starting the model again and asking once more..."))
+        self.pending = [{"name": "picture", "image": x} for x in getattr(self, "_sent_pictures", [])]
+        self._sees = None
         try:
             self.url = self.restart()
         except Exception as err:  # noqa: BLE001
@@ -803,6 +880,14 @@ class Chat:
                 print(dim(f"  {f.stem:<30} {time.strftime('%d %b %H:%M', time.localtime(f.stat().st_mtime))}"))
             if not files:
                 print(dim("  No saved chats yet. /save NAME keeps this one."))
+        elif name in ("file", "attach", "image", "picture"):
+            got, why = read_attachment(arg, self.sees_pictures())
+            if not got:
+                print(dim("  " + why))
+            else:
+                self.pending.append(got)
+                what = "picture" if "image" in got else f"~{int(len(got['text']) / CHARS_PER_TOKEN):,} tokens"
+                print(dim(f"  Attached {got['name']} ({what}). Now ask about it, or press Enter for a summary."))
         elif name == "copy":
             print(dim("  Copied." if self.last and copy_text(self.last) else
                       "  Nothing to copy." if not self.last else "  No clipboard tool found."))
@@ -871,7 +956,7 @@ class Chat:
             except KeyboardInterrupt:
                 print(dim("\n  (Ctrl+D or /exit to quit)"))
                 continue
-            if not line:
+            if not line and not self.pending:
                 continue
             name, arg = parse_command(line)
             try:

@@ -112,7 +112,7 @@ CATALOG: List[MediaModel] = [
                 QWEN3_4B,
                 File("vae", "black-forest-labs/FLUX.2-small-decoder", "full_encoder_small_decoder.safetensors", 238),
                 TAEF2],
-               quality=84, ref_seconds=110, ram_gb=6.5,
+               quality=84, ref_seconds=570, ram_gb=6.5,
                about="detailed, natural pictures that follow long descriptions; can change a picture you give it",
                defaults={"width": 768, "height": 768, "steps": 4, "cfg_scale": 1.0, "sampler": "euler"},
                can_edit=True),
@@ -120,7 +120,7 @@ CATALOG: List[MediaModel] = [
                [File("diffusion_model", "leejet/Z-Image-Turbo-GGUF", "z_image_turbo-Q4_K.gguf", 3685),
                 QWEN3_4B,
                 File("vae", "Comfy-Org/z_image_turbo", "split_files/vae/ae.safetensors", 320), TAEF1],
-               quality=88, ref_seconds=330, ram_gb=8.5,
+               quality=88, ref_seconds=3000, ram_gb=8.5,
                about="photo-like pictures and readable text in images; best with a graphics card",
                defaults={"width": 1024, "height": 1024, "steps": 8, "cfg_scale": 1.0, "sampler": "euler"}),
     # ---- video
@@ -135,7 +135,7 @@ CATALOG: List[MediaModel] = [
     MediaModel("kokoro", "voice", "Kokoro", "llama",
                [File("model", "ggml-org/Kokoro-82M-GGUF", "Kokoro-82M-F32.gguf", 59),
                 File("mmproj", "ggml-org/Kokoro-82M-GGUF", "mmproj-Kokoro-82M-F16.gguf", 198)],
-               quality=80, ref_seconds=4, ram_gb=0.8,
+               quality=80, ref_seconds=20, ram_gb=0.8,
                about="clear, natural English voices (American and British), very fast",
                defaults={"voice": "af_heart"}, languages="English"),
     MediaModel("qwen3-tts", "voice", "Qwen3-TTS 1.7B", "llama",
@@ -180,6 +180,8 @@ def speed_factor(hw: Hardware) -> float:
     f = 4 / cores * simd
     if hw.gpu == "metal":          # Apple chips: the engines use the graphics part of the chip
         f *= 0.3
+    elif hw.uses_gpu and hw.gpu in ("cuda", "vulkan"):
+        f *= 0.08                  # a mid-range graphics card paints roughly 10x faster than a 4-core processor
     return f
 
 
@@ -233,6 +235,7 @@ def download(m: MediaModel, progress=None) -> Path:
                 got = tmp / Path(f.path).name
                 runtime._fetch(f"{f.repo}/{f.path}", got, Path(f.path).name)
             else:
+                (tmp / f.path).parent.mkdir(parents=True, exist_ok=True)   # files kept in a folder on the hub
                 got = hub.download(f.repo, f.path, dest_dir=tmp, quiet=True)
         finally:
             hub.PROGRESS = None
@@ -349,7 +352,7 @@ def _build_sd(hw: Hardware) -> Path:
     runtime._say("preparing to build the picture engine for this processor")
     runtime._run_build([cmake, "-S", str(src), "-B", str(build)] + flags, log, "preparing")
     runtime._say("building the picture engine, one time only (5-20 minutes)")
-    runtime._run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(max(1, hw.logical_cores)),
+    runtime._run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(runtime.build_jobs(hw)),
                         "--target", "sd-server"], log, "building")
     exe = next(build.rglob(SD_EXE), None)
     if not exe:
@@ -397,7 +400,7 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
         return args
     model = next(f for f in m.files if f.role == "model")
     args = ["-m", str(m.local(model)), "--host", host, "--port", str(port), "--path", str(page.parent),
-            "-t", threads, "-np", "1", "--no-webui"]
+            "-t", threads, "-np", "1"]
     proj = next((f for f in m.files if f.role == "mmproj"), None)
     if proj:
         args += ["--mmproj", str(m.local(proj))]

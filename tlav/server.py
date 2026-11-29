@@ -15,15 +15,17 @@ from typing import List, Optional
 from . import config, runtime
 
 
-def port_free(host: str, port: int) -> bool:
-    """Can a server listen here? (Binding is the honest test: another program may be listening.)"""
+def port_free(host: str, port: int, strict: bool = False) -> bool:
+    """Can a server listen here? (Binding is the honest test: another program may be listening.)
+    strict: test the way the picture engine binds (without SO_REUSEADDR), so a port still resting
+    after another engine stopped a moment ago counts as busy: that engine would fail to start there."""
     import socket
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         if os.name == "nt":
             # On Windows SO_REUSEADDR lets two programs share a port; ask for it exclusively instead.
             s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
-        else:
+        elif not strict:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind(("0.0.0.0" if host == "0.0.0.0" else host, port))
         return True
@@ -33,9 +35,9 @@ def port_free(host: str, port: int) -> bool:
         s.close()
 
 
-def pick_port(host: str, port: int, tries: int = 20) -> int:
+def pick_port(host: str, port: int, tries: int = 20, strict: bool = False) -> int:
     for p in range(port, port + tries):
-        if port_free(host, p):
+        if port_free(host, p, strict):
             return p
     raise RuntimeError(f"Ports {port}-{port + tries - 1} are all in use; pass --port with a free one.")
 
@@ -56,35 +58,57 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
         i = args.index(port_opt) + 1
         host = args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1"
         want = int(args[i])
-        got = pick_port(host, want)
-        if got != want:
+        got = pick_port(host, want, strict=True)
+        if got != want and _listening(host, want):
             # Something else (another AI app, an old Tlav) already uses the port. Never talk to it
-            # by mistake: start on the next free port instead.
+            # by mistake: start on the next free port instead. (When nothing listens there, the port
+            # is only resting after an engine stopped a moment ago: no need to mention it.)
             print(f"  Port {want} is busy (another program uses it); Tlav will use {got}.")
             args[i] = str(got)
-    log = open(config.home() / "server.log", "w")
     kw = {}
     if detach:
         if os.name == "nt":
             kw["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | NEW_PROCESS_GROUP
         else:
             kw["start_new_session"] = True
-    proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
-    port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
     host = args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1"
-    url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
-    config.save_state(server_url=url, server_pid=proc.pid)
-    if wait:
+    for attempt in range(6):
+        log = open(config.home() / "server.log", "w")
+        t_start = time.time()
+        proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
+        port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
+        url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
+        config.save_state(server_url=url, server_pid=proc.pid)
+        if not wait:
+            return proc
         t0 = time.time()
         while time.time() - t0 < timeout:
             if proc.poll() is not None:
+                if _port_taken(time.time() - t_start) and port_opt in args and attempt < 5:
+                    break                    # the port is still resting after an engine stopped: next one
                 raise RuntimeError(why_failed(config.home() / "server.log"))
             if healthy(url) and proc.poll() is None:
-                break
-            time.sleep(1)
+                return proc
+            time.sleep(0.5 if time.time() - t0 < 10 else 1)
         else:
             raise RuntimeError(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
+        i = args.index(port_opt) + 1
+        args[i] = str(pick_port(host, int(args[i]) + 1, strict=True))
     return proc
+
+
+def _port_taken(seconds: float) -> bool:
+    """Did the engine stop at once because it couldn't take its port? (After another engine stopped,
+    the system keeps the port closed for up to a minute; neither engine can listen there meanwhile.)"""
+    try:
+        text = open(config.home() / "server.log", errors="ignore").read()[-4000:].lower()
+    except OSError:
+        return False
+    if "bind" in text and ("couldn't" in text or "failed" in text or "address already in use" in text):
+        return True
+    lines = [line for line in text.splitlines() if line.strip()]
+    # the picture engine says "listening" before it really binds, then exits without a word
+    return seconds < 15 and bool(lines) and "listening on" in lines[-1]
 
 
 def why_failed(log_path) -> str:
@@ -274,23 +298,64 @@ def is_engine(pid: Optional[int]) -> bool:
         return True   # can't tell: fall back to trusting the saved PID
 
 
-def stop() -> bool:
-    st = config.load_state()
-    pid = st.get("server_pid")
-    if not pid_alive(pid) or not is_engine(pid):
-        if pid:
-            config.save_state(server_pid=None)   # it's gone (or the number now belongs to another program)
+def _listening(host: str, port: int) -> bool:
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1" if host == "0.0.0.0" else host, port), timeout=1):
+            return True
+    except OSError:
         return False
+
+
+def _strays(skip: Optional[int] = None) -> List[int]:
+    """Engines started from Tlav's own folder that Tlav lost track of (after a crash or a failed
+    start): they would keep holding memory. Only Tlav's own llama-server and sd-server count."""
+    if os.name == "nt":
+        return []
+    home = str(config.home())
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    found = []
+    for line in out.splitlines():
+        pid, _, cmd = line.strip().partition(" ")
+        exe = cmd.strip().split(" ", 1)[0]
+        if pid.isdigit() and int(pid) != skip and exe.startswith(home) and \
+                os.path.basename(exe) in ("llama-server", "sd-server"):
+            found.append(int(pid))
+    return found
+
+
+def _end(pid: int) -> None:
     if os.name == "nt":
         subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
-    else:
+        return
+    try:
         os.kill(pid, signal.SIGTERM)
-        # wait until it has really exited and freed its memory and port
-        for _ in range(100):
-            if not pid_alive(pid):
-                break
-            time.sleep(0.1)
-        else:
-            os.kill(pid, signal.SIGKILL)
-    config.save_state(server_pid=None)
-    return True
+    except OSError:
+        return
+    # wait until it has really exited and freed its memory and port
+    for _ in range(100):
+        if not pid_alive(pid):
+            return
+        time.sleep(0.1)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def stop() -> bool:
+    """Stop Tlav's engine (and any it lost track of). True when one was running."""
+    st = config.load_state()
+    pid = st.get("server_pid")
+    mine = pid_alive(pid) and is_engine(pid)
+    if mine:
+        _end(pid)
+    strays = _strays(pid if mine else None)
+    for other in strays:
+        _end(other)
+    if pid:
+        config.save_state(server_pid=None)   # gone now (or the number belongs to another program)
+    return bool(mine or strays)

@@ -91,6 +91,7 @@ Typical picks for a 2013 iMac (quad-core Haswell, DDR3-1600):
 | `/thoughts` | show the reasoning text as it's written (normally only the status line shows progress) |
 | `/temp X` | 0 = precise, 1 = creative |
 | `/save NAME`, `/load NAME`, `/list` | keep and reopen conversations |
+| `/file PATH` | give it a file: text, code, CSV, JSON, or a picture for models that see. Your next question goes with it; Enter alone asks for a summary (PDF and Word: use the web chat) |
 | `/copy` | copy the last answer |
 | `/stats` | speed, memory, context used |
 | `/web` | open the browser chat |
@@ -103,9 +104,25 @@ Old turns are left out automatically when a long chat no longer fits the model's
 
 Choose **web** and Tlav opens its own chat page, served by your own computer: it works with no internet, and on phones too (`tlav run --host 0.0.0.0`, then open the address it prints). It shows the same status lines and Tlav square as the terminal, with the speed after each answer. Reasoning sits in a collapsed "Thought for 12s" section, and there's a Stop button. Conversations stay in that browser.
 
-**Attach files** with the paperclip, by dragging them onto the page or by pasting them: text, code, CSV, JSON, PDF, Word (.docx) and PowerPoint (.pptx). Tlav reads them in the browser, so they never leave your computer, and gives their text to the model with your question. The models read text, so pictures, scanned PDFs (no text inside) and password-protected PDFs get a short message instead. A file longer than the model's memory is **compressed to fit**: repeated page headers, footers and page numbers go first, then Tlav keeps the passages that matter most for your question (for "summarise this", passages spread through the whole file) in their original order, with `[…]` where parts were left out. Ask a follow-up and the full file is compressed again for the new question. The chip says before you send that a file will be compressed, and a note after the answer says how much of it was used.
+**Attach files** with the paperclip, by dragging them onto the page or by pasting them: text, code, CSV, JSON, PDF, Word (.docx) and PowerPoint (.pptx). Tlav reads them in the browser, so they never leave your computer, and gives their text to the model with your question. Pictures go to the model itself when it can look at them (Qwen3.5, Qwen3.6 and Gemma 4: setup adds the small extra part they need, the "projector", when there's memory to spare; `--no-pictures` skips it). Pictures are scaled to at most 1024 pixels first. Models that only read text, scanned PDFs (no text inside) and password-protected PDFs get a short message instead. Models that can also hear take recordings the same way. A file longer than the model's memory is **compressed to fit**: repeated page headers, footers and page numbers go first, then Tlav keeps the passages that matter most for your question (for "summarise this", passages spread through the whole file) in their original order, with `[…]` where parts were left out. Ask a follow-up and the full file is compressed again for the new question. The chip says before you send that a file will be compressed, and a note after the answer says how much of it was used.
 
 If the usual port (8080) is taken by another program, Tlav starts on the next free one and tells you, so it never ends up talking to someone else's model.
+
+## Make pictures, videos, speech and music
+
+Besides chat, setup's first question offers **Make**: pictures, videos, reading aloud, writing down speech and songs. `tlav make pictures` (or `video`, `voice`, `listen`, `music`) goes straight there. Tlav picks the best model for the job that finishes in a time people wait for on this computer (pictures: about 2½ minutes; videos and songs: much longer), downloads it, starts its engine and opens a page for it in your browser. These run in the browser only; the terminal chat is for chat models.
+
+| Make | Models (best first when they're quick enough here) | Engine |
+|---|---|---|
+| Pictures | Z-Image Turbo, FLUX.2 klein 4B, SD-Turbo. Give FLUX.2 or SD-Turbo a picture of your own to change it | stable-diffusion.cpp |
+| Videos | Wan 2.1 (1.3B), 1-5 second clips | stable-diffusion.cpp |
+| Read aloud | Qwen3-TTS 1.7B (10 languages, copies a voice from a short recording), Kokoro (54 English voices, very fast) | llama.cpp |
+| Write down speech | Qwen3-ASR 1.7B or 0.6B, 30 languages; record with the microphone or give it any recording | llama.cpp |
+| Songs | YuE2 3B: a style and lyrics in, a song with vocals out | llama.cpp |
+
+Measured on 4 processor cores with AVX-512 and no graphics card: SD-Turbo makes a 512×512 picture in about 10 s, FLUX.2 klein about 10 min at 768×768; a 1-second Wan clip takes about 9 min; Kokoro reads 36 s of speech in 22 s; Qwen3-ASR 0.6B writes down 36 s of speech in 7 s. On a processor alone Tlav decodes pictures with a tiny decoder (a 2.6 s step instead of 25 s, practically the same picture); with a graphics card or an Apple chip it uses the full one, and `tlav recommend --for pictures` shows how the pick changes.
+
+The picture and video engine (stable-diffusion.cpp, pinned like the chat engine) is downloaded ready-made where its release has a build for your system, and otherwise built on your computer, once (5-20 minutes). One model runs at a time: starting another stops the previous one so the memory stays free. `tlav` reopens whatever you set up last; `tlav make KIND` switches; `tlav list` and `tlav remove` include these models.
 
 ## Combine computers (cluster mode)
 
@@ -269,6 +286,8 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav run [--detach] [--host 0.0.0.0]` | Start the server + web chat (0.0.0.0 = usable from phones/other PCs) |
 | `tlav status` / `tlav stop` | What's running and how much memory it really uses / stop it |
 | `tlav chat` | The Tlav chat (starts your model if needed) |
+| `tlav make pictures\|video\|voice\|listen\|music` | Set up (or open) a model that makes things, in the browser (`--again` to pick again) |
+| `tlav recommend --for pictures` | What this PC can make, how long one result takes, and which model Tlav picks |
 | `tlav worker` | Share this PC's RAM and CPU with a main computer |
 | `tlav cluster` | Find helper computers live, save them, offer a bigger model |
 | `tlav cluster scan/add/list/remove/clear` | Manage workers by hand |

@@ -233,6 +233,18 @@ def _target_name(src: Path, tool: str) -> str:
     return tool
 
 
+def build_jobs(hw: Hardware) -> int:
+    """Parallel compile jobs: one per core, but each needs ~1.5 GB of free memory (the engines have
+    some very large source files); more would make the computer run out of memory mid-build."""
+    try:
+        from .hardware import detect
+        free = detect().ram_available_gb or hw.ram_available_gb
+    except Exception:  # noqa: BLE001
+        free = hw.ram_available_gb
+    by_memory = int(free / 1.5) if free else hw.logical_cores
+    return max(1, min(hw.logical_cores or 1, by_memory))
+
+
 def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
     rt = config.runtime_dir()
     _say("getting the AI engine's source code")
@@ -243,7 +255,7 @@ def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
     log.write_text("")
     _say("preparing to build it for this processor")
     _run_build([cmake, "-S", str(src), "-B", str(build)] + cmake_flags(hw), log, "preparing")
-    jobs = jobs or max(1, hw.logical_cores)
+    jobs = jobs or build_jobs(hw)
     targets = [_target_name(src, t) for t in TOOLS]
     _say("building it for this processor, one time only (5-15 minutes)")
     _run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(jobs), "--target"] + targets,

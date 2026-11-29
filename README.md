@@ -60,6 +60,11 @@
     <td valign="top"><img src="docs/media/icons/update.svg" width="40" alt=""><br><b>Updates itself</b><br><sub>Every time you open it. Your models and settings stay.</sub></td>
     <td valign="top"><img src="docs/media/icons/clean.svg" width="40" alt=""><br><b>Easy to clean up</b><br><sub><code>tlav remove</code> for models, <code>tlav uninstall</code> for everything.</sub></td>
   </tr>
+  <tr>
+    <td valign="top"><img src="docs/media/icons/make.svg" width="40" alt=""><br><b>Makes things too</b><br><sub>Pictures, short videos, speech, written-down recordings and songs, in your browser.</sub></td>
+    <td valign="top"><img src="docs/media/icons/sees.svg" width="40" alt=""><br><b>Looks at your pictures</b><br><sub>Give the chat a photo or a screenshot and ask about it (Qwen3.5, Qwen3.6, Gemma 4).</sub></td>
+    <td valign="top"><img src="docs/media/icons/chat.svg" width="40" alt=""><br><b>Files in the terminal</b><br><sub><code>/file notes.csv</code> or <code>/file photo.jpg</code>, then ask about it.</sub></td>
+  </tr>
 </table>
 
 ## Install
@@ -101,7 +106,25 @@ Type `tlav` and choose **terminal** or **browser**. Everything stays on your com
 
 **Attach files** in the browser with the paperclip, by dragging them in or pasting: PDF, Word (.docx), PowerPoint (.pptx), text, code, CSV and JSON. They're read on your computer, never uploaded. A file too long for the model is compressed to the parts that matter for your question, and a follow-up question compresses it again for the new one.
 
+**Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
+
+**In the terminal**, `/file PATH` gives the chat a text, code, CSV or JSON file (or a picture); your next question goes with it, and pressing Enter alone asks for a summary.
+
 `/new` fresh chat · `/think on` smarter, slower · `/save` keep it · `/stats` speed and memory · `/web` open the browser
+
+## Make things
+
+Not only chat. Pick **Make** when Tlav asks what the AI is for, or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav picks the best model for that job that finishes in a reasonable time on your computer, downloads it, and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. Nothing leaves your computer.
+
+| `tlav make …` | What you get | Models it chooses from | Measured on 4 processor cores (AVX-512), no graphics card |
+|---|---|---|---|
+| `pictures` | A picture from a description; or give it your own picture to change | SD-Turbo · FLUX.2 klein 4B · Z-Image Turbo | SD-Turbo: a 512×512 picture in ~10 s. FLUX.2: ~10 min (much faster with a graphics card) |
+| `video` | A short clip from a description | Wan 2.1 (1.3B) | A 1-second 480×272 clip in ~9 min |
+| `voice` | Text read aloud, saved as a sound file (54 voices) | Kokoro · Qwen3-TTS (copies a voice from a recording) | 36 s of speech in 22 s |
+| `listen` | A recording written down as text, in 30 languages; record with the microphone or give it a file | Qwen3-ASR 0.6B / 1.7B | 36 s of speech written down in 7 s |
+| `music` | A song with vocals from a style and lyrics | YuE2 3B | Slow: plan on tens of minutes per short song |
+
+On a slow computer Tlav prefers the quicker model and says so; with a graphics card (or an Apple chip) it goes for the better one. One model runs at a time, so the memory stays free for it.
 
 ## How it picks
 
@@ -156,6 +179,7 @@ Type `tlav worker` on each spare computer, then `tlav cluster` on your main one.
 | `tlav setup --for thinking` | Pick again for everyday, fast, thinking or code (`--use-gpu` / `--no-gpu` answer the card question) |
 | `tlav recommend` | What this PC can run (`--for fast` and so on) |
 | `tlav chat` | Terminal chat |
+| `tlav make pictures` | Pictures, `video`, `voice` (read aloud), `listen` (write down speech) or `music`, in your browser |
 | `tlav run` | Web chat + OpenAI-compatible API |
 | `tlav worker` | Lend this PC to a cluster |
 | `tlav cluster` | Find your helper computers and use them |

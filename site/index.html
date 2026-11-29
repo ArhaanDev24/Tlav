@@ -396,7 +396,15 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .ic-bin .drop { animation: drop 2.4s steps(5) infinite; }
 @keyframes drop { 0%, 18% { transform: translateY(-2px); opacity: 0; } 20% { opacity: 1; } 58% { transform: translateY(6px); opacity: 1; } 59%, 100% { transform: translateY(6px); opacity: 0; } }
 .feats.paused .ic * { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .ic * { animation: none !important; } .feat:hover .tile { transform: none; } }
+.ic-make .px { opacity: 0; animation: paint 3.2s steps(1) infinite; animation-delay: calc(var(--n) * .25s); }
+@keyframes paint { 0% { opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
+.ic-eye .pupil { animation: glance 3s steps(1) infinite; }
+@keyframes glance { 0% { transform: translateX(0); } 30% { transform: translateX(-2px); } 55% { transform: translateX(2px); } 80% { transform: translateX(0); } }
+.ic-eye .lid { transform-origin: 6px 6px; animation: blink 3s steps(1) infinite; }
+@keyframes blink { 0%, 84% { transform: scaleY(1); } 86% { transform: scaleY(.15); } 90% { transform: scaleY(1); } }
+.ic-term .cur { animation: cursor 1s steps(1) infinite; }
+@keyframes cursor { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ic * { animation: none !important; opacity: 1 !important; } .feat:hover .tile { transform: none; } }
 
 /* ---------- steps ---------- */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); counter-reset: s; }
@@ -890,7 +898,7 @@ footer a:hover { color: var(--ink); }
     <div class="wrap">
       <div class="split-head reveal">
         <h2 id="new-title">Fresh tricks for old machines.</h2>
-        <p>Six things Tlav learned lately. You already have them: Tlav updates itself.</p>
+        <p>Nine things Tlav learned lately. You already have them: Tlav updates itself.</p>
       </div>
       <div class="feats" id="feats">
         <article class="feat reveal">
@@ -956,6 +964,33 @@ footer a:hover { color: var(--ink); }
           <h3>Easy to clean up</h3>
           <p>Delete models you no longer use, or remove Tlav completely. Type <code>tlav help</code> to see how.</p>
           <div class="out"><b>$</b> tlav remove <span style="color:#7d8a77">·</span> tlav uninstall</div>
+        </article>
+        <article class="feat reveal">
+          <span class="tile"><svg class="ic ic-make" viewBox="0 0 12 12" aria-hidden="true">
+            <path class="l" d="M0 1h12v1H0zM0 2h1v8H0zM11 2h1v8h-1zM0 10h12v1H0z"/>
+            <rect class="o px" style="--n:0" x="7" y="3" width="2" height="2"/><rect class="d px" style="--n:1" x="1" y="8" width="3" height="2"/>
+            <rect class="d px" style="--n:2" x="2" y="7" width="2" height="1"/><rect class="d px" style="--n:3" x="4" y="6" width="2" height="4"/>
+            <rect class="d px" style="--n:4" x="6" y="7" width="2" height="3"/><rect class="d px" style="--n:5" x="8" y="8" width="3" height="2"/></svg></span>
+          <h3>Makes things too</h3>
+          <p>Pictures from a description, short videos, text read aloud, recordings written down, even songs. Each opens its own page in your browser.</p>
+          <div class="out">tlav make <i>pictures</i> · a picture in ~10 s</div>
+        </article>
+        <article class="feat reveal" style="transition-delay:.06s">
+          <span class="tile"><svg class="ic ic-eye" viewBox="0 0 12 12" aria-hidden="true"><g class="lid">
+            <path class="l" d="M3 2h6v1H3zM1 3h2v1H1zM9 3h2v1H9zM0 4h1v4H0zM11 4h1v4h-1zM1 8h2v1H1zM9 8h2v1H9zM3 9h6v1H3z"/>
+            <path class="d" d="M3 3h6v6H3zM1 4h2v4H1zM9 4h2v4H9z"/>
+            <g class="pupil"><rect class="o" x="5" y="4" width="2" height="4"/><rect class="l" x="5" y="4" width="1" height="1"/></g></g></svg></span>
+          <h3>Looks at your pictures</h3>
+          <p>Give the chat a photo, a screenshot or a chart and ask about it. Qwen3.5, Qwen3.6 and Gemma 4 can see; setup adds the part they need.</p>
+          <div class="out">photo.jpg · <i>a red lighthouse on a cliff</i></div>
+        </article>
+        <article class="feat reveal" style="transition-delay:.12s">
+          <span class="tile"><svg class="ic ic-term" viewBox="0 0 12 12" aria-hidden="true">
+            <path class="l" d="M0 1h12v1H0zM0 2h1v8H0zM11 2h1v8h-1zM0 10h12v1H0z"/>
+            <path class="d" d="M2 4h1v1H2zM3 5h1v1H3zM2 6h1v1H2z"/><rect class="o cur" x="5" y="6" width="3" height="1"/></svg></span>
+          <h3>Files in the terminal</h3>
+          <p>Type <code>/file</code> and a path: text, code, CSV, JSON or a picture. Your next question goes with it.</p>
+          <div class="out">/file <i>sales.csv</i> · Attached</div>
         </article>
       </div>
     </div>

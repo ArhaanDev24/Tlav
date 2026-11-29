@@ -1,0 +1,126 @@
+"""Models that make pictures, videos, speech and music: picking, files, engine command lines, page."""
+import dataclasses
+import json
+from pathlib import Path
+
+from tlav import hardware, media, web
+
+
+def _hw(ram=16, cores=4, simd="avx512f", gpu="none", os_name="Linux", **kw):
+    hw = hardware.simulated(ram, cores=cores, simd=simd, gpu=gpu, os_name=os_name,
+                            vram_gb=kw.pop("gpu_vram_gb", 0.0))
+    return dataclasses.replace(hw, **kw)
+
+
+def test_every_kind_has_models_with_real_files():
+    for kind in media.KINDS:
+        models = [m for m in media.CATALOG if m.kind == kind]
+        assert models, kind
+        for m in models:
+            assert m.files and all(f.repo and f.path and f.mb > 0 for f in m.files)
+            assert m.engine in ("sd", "llama") and 0 < m.quality <= 100 and m.ram_gb > 0
+            roles = [f.role for f in m.files]
+            assert len(set(Path(f.path).name for f in m.files)) == len(m.files)    # no two files collide locally
+            if m.engine == "llama":
+                assert roles.count("model") == 1 and "mmproj" in roles
+    assert len({m.id for m in media.CATALOG}) == len(media.CATALOG)
+
+
+def test_a_slow_computer_gets_the_quick_picture_model_and_a_fast_one_the_better_one():
+    slow = _hw(cores=4)
+    assert media.ranked("pictures", slow, 11.8)[0].id == "sd-turbo"         # FLUX takes ~10 min here
+    card = _hw(cores=8, gpu="cuda", gpu_offload=True, gpu_vram_gb=12)
+    assert card.uses_gpu
+    assert media.ranked("pictures", card, 24)[0].id == "z-image-turbo"     # a graphics card: the best model
+    assert media.ranked("pictures", slow, 2.0) == []                       # nothing fits in 2 GB
+    assert media.too_small("pictures") == min(m.ram_gb for m in media.CATALOG if m.kind == "pictures")
+
+
+def test_times_follow_the_processor():
+    m = media.by_id("sd-turbo")
+    assert media.estimate_seconds(m, _hw(cores=8)) < media.estimate_seconds(m, _hw(cores=4))
+    assert media.estimate_seconds(m, _hw(simd="avx2")) > media.estimate_seconds(m, _hw(simd="avx512f"))
+    assert media.estimate_seconds(m, _hw(gpu="metal")) < media.estimate_seconds(m, _hw())
+    assert media.say_time(8) == "about 10 seconds" and media.say_time(600) == "about 10 minutes"
+    assert media.say_time(9000) == "about 2.5 hours"
+
+
+def test_the_engine_gets_the_right_files_and_decoder(tmp_path, monkeypatch):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    page = tmp_path / "studio" / "index.html"
+    flux = media.by_id("flux2-klein-4b")
+    cpu = media.engine_args(flux, _hw(), page, "127.0.0.1", 8080)
+    assert cpu[:4] == ["--listen-ip", "127.0.0.1", "--listen-port", "8080"]
+    assert "--diffusion-model" in cpu and "--llm" in cpu and "--tae" in cpu and "--vae" not in cpu
+    assert cpu[cpu.index("--serve-html-path") + 1] == str(page)
+    gpu = media.engine_args(flux, _hw(gpu="metal"), page, "127.0.0.1", 8080)
+    assert "--vae" in gpu and "--tae" not in gpu                           # full decoder on a graphics chip
+    voice = media.engine_args(media.by_id("kokoro"), _hw(), page, "127.0.0.1", 8081)
+    assert voice[voice.index("--port") + 1] == "8081" and "--mmproj" in voice
+    assert voice[voice.index("--path") + 1] == str(page.parent) and "--no-webui" not in voice   # the page is served
+    assert voice[voice.index("--tts-voice") + 1] == "af_heart"
+    music = media.engine_args(media.by_id("yue2-3b"), _hw(), page, "127.0.0.1", 8080)
+    assert music[-2:] == ["-c", "24576"]
+
+
+def test_the_ready_made_picture_engine_is_chosen_per_computer():
+    names = ["sd-master-3d0df00-bin-win-cpu-x64.zip", "sd-master-3d0df00-bin-win-cuda12-x64.zip",
+             "sd-master-3d0df00-bin-win-vulkan-x64.zip", "cudart-sd-bin-win-cu12-x64.zip",
+             "sd-master-3d0df00-bin-Linux-Ubuntu-24.04-x86_64.zip",
+             "sd-master-3d0df00-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
+             "sd-master-3d0df00-bin-Linux-Ubuntu-24.04-x86_64-rocm-6.4.zip",
+             "sd-master-3d0df00-bin-Darwin-macOS-15.7-arm64.zip"]
+    win = _hw(os_name="Windows", arch="x86_64")
+    assert media._sd_asset(names, win) == "sd-master-3d0df00-bin-win-cpu-x64.zip"
+    lin = _hw(os_name="Linux", arch="x86_64")
+    assert media._sd_asset(names, lin) == "sd-master-3d0df00-bin-Linux-Ubuntu-24.04-x86_64.zip"
+    mac = _hw(os_name="macOS", arch="arm64", gpu="metal")
+    assert media._sd_asset(names, mac) == "sd-master-3d0df00-bin-Darwin-macOS-15.7-arm64.zip"
+    assert media._sd_asset(names, _hw(os_name="macOS", arch="x86_64")) is None      # Intel Mac: build it
+    assert media._sd_asset(names, _hw(os_name="Linux", arch="aarch64")) is None
+
+
+def test_files_are_downloaded_into_the_models_folder_even_from_subfolders(tmp_path, monkeypatch):
+    from tlav import hub, runtime
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    got = []
+
+    def fake_hub(repo, path, dest_dir=None, quiet=False):
+        dest = dest_dir / path
+        assert dest.parent.exists()                                         # nested folders made first
+        dest.write_bytes(b"x" * 10)
+        got.append(path)
+        return dest
+
+    def fake_fetch(url, dest, what):
+        dest.write_bytes(b"y")
+        got.append(url)
+    monkeypatch.setattr(hub, "download", fake_hub)
+    monkeypatch.setattr(runtime, "_fetch", fake_fetch)
+    m = media.by_id("wan21-1.3b")
+    folder = media.download(m)
+    assert m.present() and sorted(p.name for p in folder.iterdir()) == sorted(Path(f.path).name for f in m.files)
+    assert any(u.startswith("https://raw.githubusercontent.com/") for u in got)
+    assert not (folder / ".parts").exists()
+    n = len(got)
+    media.download(m)
+    assert len(got) == n                                                    # already here: nothing fetched again
+
+
+def test_the_page_knows_its_model_and_cannot_be_broken_by_a_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    info = media.page_info(media.by_id("sd-turbo"), _hw())
+    info["about"] = "evil </script><script>alert(1)</script>"
+    page = web.prepare_studio(info).read_text()
+    assert "/*TLAV_INFO*/" not in page and "</script><script>alert" not in page
+    raw = page.split('<script id="tlav" type="application/json">', 1)[1].split("</script>", 1)[0]
+    data = json.loads(raw)
+    assert data["kind"] == "pictures" and data["can_edit"] and data["estimate"].startswith("about")
+
+
+def test_builds_use_no_more_parallel_jobs_than_free_memory_allows(monkeypatch):
+    from tlav import runtime
+    for free, cores, jobs in ((14.0, 4, 4), (3.2, 8, 2), (1.0, 8, 1), (40.0, 16, 16)):
+        hw = dataclasses.replace(_hw(cores=cores), ram_available_gb=free, logical_cores=cores)
+        monkeypatch.setattr(hardware, "detect", lambda hw=hw: hw)
+        assert runtime.build_jobs(hw) == jobs

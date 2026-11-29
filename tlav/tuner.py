@@ -1,5 +1,6 @@
 """Turn a plan + hardware into concrete llama.cpp launch settings."""
 
+import os
 from typing import List, Optional
 
 from . import runtime
@@ -112,6 +113,10 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
             args.append("--no-mmap")
     if web_path and known and "--path" in h:
         args += ["--path", web_path]   # Tlav's own web chat instead of llama.cpp's built-in one
+    if s.get("mmproj") and os.path.exists(s["mmproj"]) and has("--mmproj") and not s.get("rpc"):
+        args += ["--mmproj", s["mmproj"]]          # the model can look at pictures (some also hear sound)
+        if not s.get("gpu_layers") and has("--no-mmproj-offload"):
+            args.append("--no-mmproj-offload")
     if s.get("rpc"):
         args += ["--rpc", ",".join(s["rpc"])]
         if s.get("tensor_split"):

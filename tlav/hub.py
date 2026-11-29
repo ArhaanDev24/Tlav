@@ -38,6 +38,28 @@ def is_sidecar(filename: str) -> bool:
     return bool(SIDECAR.search(filename.rsplit("/", 1)[-1]))
 
 
+def find_mmproj(files: List[str]) -> Optional[str]:
+    """The model's vision (and for some, hearing) part: the projector file that lets it read pictures."""
+    proj = [f for f in files if "mmproj" in f.rsplit("/", 1)[-1].lower() and f.endswith(".gguf")]
+    for pref in ("f16", "bf16", "q8_0"):
+        hit = [f for f in proj if re.search(rf"[-_.]{pref}\.gguf$", f, re.I)]
+        if hit:
+            return sorted(hit, key=len)[0]
+    return next((f for f in proj if "f32" not in f.lower()), None)
+
+
+def file_size(repo: str, filename: str) -> Optional[int]:
+    """Bytes of a file on the hub (no download)."""
+    req = _request(f"{HF}/{repo}/resolve/main/{filename}")
+    req.get_method = lambda: "HEAD"
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            n = r.headers.get("X-Linked-Size") or r.headers.get("Content-Length")
+            return int(n) if n else None
+    except (OSError, ValueError):
+        return None
+
+
 def find_quant_file(files: List[str], quant: str) -> Optional[str]:
     """Pick the single-file GGUF for a quant, e.g. 'X-Q4_K_M.gguf' (not 'X-Q4_K_M-fp16.gguf')."""
     pat = re.compile(r"^(.*)[-.]" + re.escape(quant) + r"\.gguf$", re.I)

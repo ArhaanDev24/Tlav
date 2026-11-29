@@ -630,6 +630,7 @@ def cmd_setup(args):
             hub.PROGRESS = None
         st.status("")
         st.done(f"{Path(path).name} · {Path(path).stat().st_size / 1024 ** 3:.2f} GB" + (" (already here)" if have else ""))
+    proj = None if (plan.is_cluster or getattr(args, "no_vision", False)) else _obtain_vision(plan, hw, show)
     if args.kv_check and plan.kv != "f16":
         with ui.Step("Memory check") as st, ui.quiet(show):
             res = compress.kv_check(path, hw.physical_cores, plan.kv)
@@ -653,6 +654,8 @@ def cmd_setup(args):
                 return cmd_setup(args)
 
     s = tuner.settings(plan, hw, low_ram=args.low_ram)
+    if proj:
+        s["mmproj"] = str(proj)
     config.save_state(mode="chat", active={"path": str(path), "draft_path": str(draft) if draft else None,
                               "plan": plan.to_dict(), "settings": s})
     if args.no_run:
@@ -688,6 +691,38 @@ def _local_model_file(plan, files=None) -> Optional[Path]:
     if hit and hub._looks_like_gguf(config.models_dir() / hit):
         return config.models_dir() / hit
     return None
+
+
+def _obtain_vision(plan, hw, show: bool) -> Optional[Path]:
+    """Many chat models can also look at pictures (and some can listen) with one extra file. Get it
+    when there is memory to spare for it next to the model; quietly skip it otherwise or when offline."""
+    try:
+        names = hub.list_files(plan.model.repo)
+    except Exception:  # noqa: BLE001 - offline, or a repo that can't be listed: chat works without it
+        return None
+    name = hub.find_mmproj(names)
+    if not name:
+        return None
+    have = (config.models_dir() / name).exists()
+    size = (config.models_dir() / name).stat().st_size if have else hub.file_size(plan.model.repo, name)
+    spare = planner.system_ram_budget_gb(hw) - plan.memory_gb
+    if not size or size / 1024 ** 3 + 0.3 > spare:
+        return None
+    with ui.Step("Pictures") as st:
+        st.status("adding the part that lets it look at pictures")
+        hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+        try:
+            with ui.quiet(show):
+                path = hub.download(plan.model.repo, name)
+        except Exception:  # noqa: BLE001
+            st.fail("skipped (couldn't download it; chat works without it)")
+            return None
+        finally:
+            hub.PROGRESS = None
+        st.status("")
+        st.done(f"it can look at pictures you give it in the web chat · {size / 1024 ** 3:.2f} GB"
+                + (" (already here)" if have else ""))
+    return path
 
 
 def _model_file_present(plan, files) -> bool:
@@ -902,6 +937,10 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         same = active.get("path") and Path(active["path"]) == Path(model_path)
         info = chat.model_info(active) if same else {"model": Path(model_path).stem, "ctx": s.get("ctx"),
                                                      "reasons": True}
+    # one model in memory at a time: whatever Tlav started before (a chat model, a picture or video
+    # engine) stops first, or both would share the memory and the computer could run out of it
+    server.stop()
+    config.save_state(studio_running=None)
     webdir = web.prepare(info)
     if not s.get("rpc"):
         s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
@@ -984,7 +1023,13 @@ def cmd_status(args):
         if mem.get("used") is not None:
             extra = f" (+{mem['cache']:.2f} GB file cache the OS can reclaim)" if mem.get("cache") else ""
             print(f"  memory in use: {mem['used']:.2f} GB{extra}")
-        if st.get("model_path"):
+        running_studio = media.by_id(config.load_state().get("studio_running") or "")
+        if running_studio and st.get("model_path") and str(running_studio.folder()) not in st["model_path"]:
+            running_studio = None              # the engine says it runs another model (the chat)
+        if running_studio:
+            print(f"  model: {running_studio.name}, to {media.KINDS[running_studio.kind].label.lower()} "
+                  f"(open {st['url']} in your browser)")
+        elif st.get("model_path"):
             print(f"  model: {Path(st['model_path']).name}   context: {st.get('ctx')}")
         g = config.load_state().get("gpu_report") or {}
         if g.get("layers"):
@@ -996,7 +1041,13 @@ def cmd_status(args):
     if act:
         p = act["plan"]
         print(f"Set-up model: {p['model']} @ {p['quant']}, ~{p['memory_gb']} GB, ~{p['est_tps']} tok/s"
-              + (f", cluster {p['nodes']}" if p.get("nodes") else ""))
+              + (f", cluster {p['nodes']}" if p.get("nodes") else "")
+              + (", sees pictures" if (act.get("settings") or {}).get("mmproj") else ""))
+    studio = media.by_id((config.load_state().get("studio") or {}).get("id") or "")
+    if studio:
+        print(f"Set up to {media.KINDS[studio.kind].label.lower()}: {studio.name}"
+              + ("  (plain `tlav` opens it)" if config.load_state().get("mode") == "studio" else
+                 f"  (`tlav make {studio.kind}` opens it)"))
     if args.json:
         print(json.dumps(st, indent=2, default=str))
 
@@ -1357,14 +1408,17 @@ def cmd_compress(args):
 
 
 def cmd_list(args):
-    files = sorted(p for p in config.models_dir().glob("*.gguf") if ".imatrix." not in p.name
-                   and ".partial." not in p.name)
-    active = config.load_state().get("active", {}).get("path")
+    from . import remove
+    files = remove.model_files()
     if not files:
         print("No models downloaded yet.")
+        return
     for f in files:
-        mark = "*" if str(f) == active else " "
-        print(f"{mark} {f.name:<60} {f.stat().st_size / 1024 ** 3:6.2f} GB")
+        tag = remove.role(f)
+        mark = "*" if tag == "in use" else " "
+        extra = "  + picture part" if any(e.name.lower().startswith("mmproj") for e in f.extras) else ""
+        note = f"  ({tag})" if tag and tag != "in use" else ""
+        print(f"{mark} {f.name:<60} {f.size / 1024 ** 3:6.2f} GB{extra}{note}")
 
 
 # ------------------------------------------------------------------ remove / uninstall
@@ -1649,6 +1703,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--local-compress", action="store_true",
                    help="compress on this machine instead of downloading a pre-compressed file")
     s.add_argument("--kv-check", action="store_true", help="measure the context-cache quality impact first")
+    s.add_argument("--no-pictures", dest="no_vision", action="store_true",
+                   help="don't add the part that lets the chat model look at pictures")
     s.add_argument("--custom", action="store_true",
                    help="build a file sized exactly for this PC from the original weights (best quality, big download)")
     s.add_argument("--skip-bench", action="store_true")
@@ -1869,6 +1925,8 @@ def _setup_media(args, hw, show: bool) -> None:
         try:
             with ui.quiet(show):
                 if m.engine == "sd":
+                    if not media.find_sd() or config.load_state().get("sd_tag") != media.SD_TAG:
+                        server.stop()       # building needs the memory the running model holds
                     media.install_sd(hw)
                 elif not runtime.find("llama-server"):
                     runtime.install(hw)
