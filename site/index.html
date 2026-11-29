@@ -346,36 +346,6 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .copy .burst { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; background: var(--pixel); pointer-events: none; animation: burst .6s var(--ease) forwards; }
 @keyframes burst { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.4); opacity: 0; } }
 .copy.done { background: var(--pixel); border-color: var(--pixel); color: #13170f; }
-/* living pixels: warm section tints, a pixel that runs through the steps, a speed meter, LED digits */
-#how { background: #e6eedd; }
-#try { background: #e2eee4; }
-#results { background: #f6eadf; }
-.wcard:nth-child(1) .viz { background: #d9e6cf; }
-.wcard:nth-child(2) .viz { background: #d3e8da; }
-.wcard:nth-child(3) .viz { background: #efe2cc; }
-.wcard:nth-child(4) .viz { background: #f4d9cb; }
-.wsteps { position: relative; }
-.wsteps .runner { position: absolute; top: -4px; left: 0; width: 8px; height: 8px; background: var(--pixel); z-index: 2; transform: translateX(var(--x, 0)); box-shadow: -10px 0 0 rgba(255, 109, 58, .45), -20px 0 0 rgba(255, 109, 58, .2); }
-.wcard .wnum { display: inline-block; justify-self: start; padding: 1px 6px; transition: background-color .3s, color .3s; }
-.wcard.lit .wnum { background: var(--pixel); color: #13170f; }
-.wcard .viz { transition: box-shadow .4s var(--ease), transform .4s var(--ease); }
-.wcard.lit .viz { box-shadow: inset 0 0 0 2px var(--pixel); transform: translateY(-3px); }
-.meter { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 3px; padding: 12px 16px 0; }
-.meter i { height: 8px; background: rgba(19, 23, 15, .08); transition: background-color .25s; }
-.meter i.on { background: var(--pixel); }
-.fly { position: fixed; left: 0; top: 0; width: 6px; height: 6px; background: var(--pixel); pointer-events: none; z-index: 60; transition: transform .55s cubic-bezier(.3, .1, .3, 1), opacity .55s; }
-.bar .track.px { height: auto; background: none; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
-.bar .track.px i { position: static; width: auto; height: 10px; background: rgba(19, 23, 15, .1); transform: none; transition: none; }
-.bar .track.px i.on { background: var(--sys); }
-.bar.hi .track.px i.on { background: var(--pixel); }
-.bar .track.px i:not(.on), .bar.hi .track.px i:not(.on) { background: rgba(19, 23, 15, .1); }
-.num:not(.pre) .track.px i.on { animation: stack .3s steps(2) both; animation-delay: calc(var(--i) * 45ms + .2s); }
-@keyframes stack { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-.odo { display: inline-block; height: 1em; overflow: hidden; line-height: 1; vertical-align: bottom; }
-.odo .col { display: block; transition: transform calc(var(--n, 1) * 110ms + 300ms) steps(var(--n, 1), end) .25s; }
-.odo .col span { display: block; height: 1em; }
-.num:not(.pre) .odo .col { transform: translateY(calc(var(--d) * -1em)); }
-@media (prefers-reduced-motion: reduce) { .wsteps .runner, .fly { display: none; } .odo .col { transform: translateY(calc(var(--d) * -1em)); } }
 /* fresh tricks: six cards, each with a small animated pixel icon */
 .feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(40px, 4vw, 56px) clamp(24px, 3.4vw, 48px); }
 .feat { display: grid; grid-template-rows: auto auto auto 1fr; gap: 14px; padding-top: 28px; border-top: 1px solid var(--ink); min-width: 0; }
@@ -547,7 +517,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .bar .track { height: 10px; background: var(--line); position: relative; }
 .bar .track i { position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--sys); transform-origin: left; transition: transform 1.2s var(--ease) .2s; }
 .bar.hi .track i { background: var(--pixel); }
-.js .num.pre .bar .track:not(.px) i { transform: scaleX(0); }
+.js .num.pre .bar .track i { transform: scaleX(0); }
 .mem { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
 .mem i { aspect-ratio: 1; background: var(--sys); transition: background-color .4s, opacity .4s; transition-delay: calc(var(--i) * 30ms + .3s); }
 .mem.half i:nth-child(n+11) { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
@@ -826,7 +796,6 @@ footer a:hover { color: var(--ink); }
         <div class="chatwrap">
           <div class="chatbox">
             <div class="chatlog" id="chatlog" aria-live="polite"></div>
-            <div class="meter" id="meter" aria-hidden="true"></div>
             <div class="foot"><span id="dModel">Qwen3.5 9B · Q4_K_M</span><span><b id="dTps">2.9</b> tokens/s · offline</span></div>
           </div>
           <p class="fine">Example replies, played back at the speeds Tlav estimates for these machines.</p>
@@ -1428,7 +1397,7 @@ footer a:hover { color: var(--ink); }
   let dev = 0, timer = null, userAsked = false, cur = 0, thinkTimer = null;
   const timers = [];
   const chatlog = $("chatlog");
-  let stats = (tps) => { $("dTps").textContent = tps.toFixed(1); };
+  const stats = (tps) => { $("dTps").textContent = tps.toFixed(1); };
   const finalStats = (k) => { const tok = REPLIES[k].split(/\s+/).length * TPW, tps = DEVICES[dev].tps; stats(tps, tok, tok / tps, 1); };
   const ask = (k) => {
     clearInterval(timer); clearTimeout(thinkTimer); timers.splice(0).forEach(clearInterval); cur = k;
@@ -1637,81 +1606,6 @@ footer a:hover { color: var(--ink); }
       try { navigator.clipboard.writeText(code.textContent).then(() => done("Copied"), fallback); } catch (_) { fallback(); }
     });
   });
-
-  /* living pixels */
-  (() => {
-    // Watch it work: a pixel runs along the top line and lights each step as it passes
-    const ws = $("wsteps"), runner = document.createElement("span");
-    runner.className = "runner"; runner.setAttribute("aria-hidden", "true"); ws.appendChild(runner);
-    const wcards = [...ws.querySelectorAll(".wcard")];
-    let wsView = false, rx = 0, last = 0;
-    if ("IntersectionObserver" in window) new IntersectionObserver((e) => { wsView = e[0].isIntersecting; }).observe(ws);
-    const run = (t) => {
-      if (!reduced && wsView && !document.hidden) {
-        const w = ws.getBoundingClientRect().width, dt = last ? Math.min(60, t - last) : 0;
-        rx = (rx + dt * w / 5200) % (w + 120);
-        const x = Math.min(rx, w - 8);
-        runner.style.setProperty("--x", x + "px");
-        runner.style.opacity = rx > w ? 0 : 1;
-        const left = ws.getBoundingClientRect().left;
-        if (wcards[1].offsetTop > wcards[0].offsetTop + 10) {
-          // steps stacked (phones): light them one after another instead
-          runner.style.opacity = 0;
-          const k = Math.floor(rx / (w + 120) * (wcards.length + 1));
-          wcards.forEach((c, i) => c.classList.toggle("lit", i === k));
-        } else {
-          wcards.forEach((c) => { const r = c.getBoundingClientRect(); c.classList.toggle("lit", rx <= w && x + left >= r.left && x + left <= r.right); });
-        }
-      }
-      last = t; requestAnimationFrame(run);
-    };
-    requestAnimationFrame(run);
-
-    // Feel the speed: every word flies out as a pixel into the meter, which fills as the reply streams
-    const meter = $("meter");
-    for (let i = 0; i < 32; i++) meter.appendChild(document.createElement("i"));
-    const cells = [...meter.children];
-    let shown = 32;
-    const setMeter = (frac) => {
-      const n = Math.round(frac * 32);
-      if (n < shown) cells.forEach((c) => c.classList.remove("on"));
-      cells.forEach((c, i) => { if (i < n && !c.classList.contains("on") && reduced) c.classList.add("on"); });
-      shown = n;
-      return n;
-    };
-    const flyTo = (n) => {
-      const pen = chatlog.querySelector(".ai .pen"), cell = cells[Math.max(0, n - 1)];
-      if (!pen || !cell || reduced) { if (cell) cell.classList.add("on"); return; }
-      const a = pen.getBoundingClientRect(), b = cell.getBoundingClientRect(), f = document.createElement("i");
-      f.className = "fly"; f.style.transform = `translate(${a.left}px, ${a.top}px)`; document.body.appendChild(f);
-      requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transform = `translate(${b.left}px, ${b.top}px)`; }));
-      setTimeout(() => { f.remove(); for (let i = 0; i < n; i++) cells[i].classList.add("on"); }, 560);
-    };
-    const baseStats = stats;
-    stats = (tps, tok, secs, frac) => {
-      baseStats(tps);
-      if (frac === undefined) return;
-      const before = shown, n = setMeter(frac);
-      if (n > before && frac < 1) flyTo(n);
-      else if (frac >= 1) cells.forEach((c) => c.classList.add("on"));
-    };
-    cells.forEach((c) => c.classList.add("on"));
-
-    // Results: bars built from pixel blocks that stack in, numbers that flip like an LED counter
-    document.querySelectorAll(".num .bar .track").forEach((t) => {
-      const w = parseFloat(t.style.getPropertyValue("--w")) || 0, on = Math.round(w / 100 * 24);
-      t.classList.add("px"); t.innerHTML = "";
-      for (let i = 0; i < 24; i++) { const c = document.createElement("i"); if (i < on) { c.className = "on"; c.style.setProperty("--i", i); } t.appendChild(c); }
-    });
-    document.querySelectorAll(".num b[data-to]").forEach((b) => {
-      const unit = b.querySelector("small").outerHTML, text = (+b.dataset.to).toFixed(+b.dataset.dec);
-      b.innerHTML = [...text].map((ch) => /\d/.test(ch)
-        ? `<span class="odo"><span class="col" style="--d:${ch};--n:${Math.max(1, +ch)}">${[...Array(10).keys()].map((d) => `<span>${d}</span>`).join("")}</span></span>`
-        : ch).join("") + unit;
-      b.setAttribute("aria-label", text + b.querySelector("small").textContent);
-      b.removeAttribute("data-to");
-    });
-  })();
 
   /* reveals, layer bars, count-ups */
   if (!reduced && "IntersectionObserver" in window) {
