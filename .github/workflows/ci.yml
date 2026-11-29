@@ -21,9 +21,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
-      - name: Web chat script parses
+      - name: Web chat checks
         if: matrix.os == 'ubuntu-latest'
-        run: node -e 'const s=require("fs").readFileSync("tlav/web/index.html","utf8"); new Function(s.split("<script>")[1].split("</script>")[0]); console.log("web chat script ok")'
+        run: node tests/web_check.js
       - run: tlav doctor
       - run: tlav recommend --ram 16
       - run: tlav recommend --ram 16 --ram 16

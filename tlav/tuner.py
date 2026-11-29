@@ -45,11 +45,39 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False) -> dict:
         s["gpu_layers"] = 999
     elif hw.uses_gpu:
         from .planner import gpu_budget_gb
-        # as many layers as fit in the graphics card's memory (with their share of the context cache)
+        # Our own estimate, only for old engines: newer llama.cpp measures the card's free memory
+        # when it starts and fills it itself ("auto"; for MoE models the experts stay in RAM).
         need = plan.model.weights_gb(plan.quant) + plan.model.kv_cache_gb(plan.ctx, KV_BYTES.get(plan.kv, 1.0))
         frac = min(1.0, gpu_budget_gb(hw) / max(need, 0.1))
-        s["gpu_layers"] = 999 if frac >= 1.0 else int(plan.model.layers * frac)
+        s["gpu_layers_est"] = 999 if frac >= 1.0 else int(plan.model.layers * frac)
+    return gpu_settings(s, hw)
+
+
+def gpu_settings(s: dict, hw: Hardware) -> dict:
+    """Bring a saved launch setting up to date with the graphics-card choice (it may have changed
+    since setup). With the card in use the model's layers go into its own memory, so the file is
+    neither memory-mapped nor locked in RAM: otherwise all of it would count as used RAM too."""
+    s = dict(s)
+    if s.get("rpc") or hw.gpu == "metal":
+        return s
+    if hw.uses_gpu:
+        s["gpu_layers"] = "auto"
+        s["mlock"] = False
+        s["mmap"] = False
+        # leave room on the card for the screen and other apps (more on laptops and Windows)
+        s["fit_margin_mb"] = 1024 if hw.os_name == "Windows" or hw.gpu_vram_gb <= 8 else 768
+    else:
+        s["gpu_layers"] = 0          # explicit: a GPU-capable engine would otherwise use the card by itself
+        s.pop("mmap", None)
     return s
+
+
+def has_mtp(model_path: str) -> bool:
+    try:
+        from . import gguf
+        return gguf.read(model_path).has_mtp
+    except Exception:  # noqa: BLE001 - not a readable GGUF: just no speculation
+        return False
 
 
 def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8080,
@@ -78,14 +106,34 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
             args += ["--load-mode", "mmap+mlock"]
         elif known and "--mlock" in h:
             args.append("--mlock")
+    elif s.get("mmap") is False:
+        if known and "--load-mode" in h:
+            args += ["--load-mode", "none"]       # read straight into the graphics card, not into RAM
+        elif known and "--no-mmap" in h:
+            args.append("--no-mmap")
     if web_path and known and "--path" in h:
         args += ["--path", web_path]   # Tlav's own web chat instead of llama.cpp's built-in one
     if s.get("rpc"):
         args += ["--rpc", ",".join(s["rpc"])]
         if s.get("tensor_split"):
             args += ["-ts", ",".join(str(x) for x in s["tensor_split"])]
-    if s.get("gpu_layers"):
-        args += ["-ngl", str(s["gpu_layers"])]
+    ngl = s.get("gpu_layers")
+    if ngl == "auto":
+        if known and "--fit" in h and "'auto'" in h:
+            args += ["-ngl", "auto", "--fit", "on", "--fit-target", str(s.get("fit_margin_mb", 1024))]
+        else:                                   # older engine: our own estimate
+            args += ["-ngl", str(s.get("gpu_layers_est", 999))]
+    elif ngl:
+        args += ["-ngl", str(ngl)]
+    elif ngl == 0 and not s.get("rpc") and (not known or "-ngl" in h):
+        args += ["-ngl", "0"]
+    if not draft_path and not s.get("rpc") and s.get("mtp", True) and known and "draft-mtp" in h \
+            and has_mtp(model_path):
+        # The model's own multi-token prediction layers draft a few words ahead and the model checks
+        # them in one pass: same model, same quality, measured 17-48% faster on a 4-core PC.
+        args += ["--spec-type", "draft-mtp"]
+        if kv != "f16" and has("-ctkd"):
+            args += ["-ctkd", kv, "-ctvd", kv]
     if draft_path:
         args += ["-md", draft_path]
         if known and "--spec-type" in h and "draft-simple" in h:

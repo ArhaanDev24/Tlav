@@ -55,8 +55,36 @@ def test_engine_layers_fit_the_card():
     big = next(m for m in catalog.load(include_discovered=False) if m.params_b > 20 and not m.is_moe)
     plan = planner.evaluate(big, catalog.QUANT_BY_NAME["Q4_K_M"], dataclasses.replace(hw, ram_total_gb=64), 16.0)
     s = tuner.settings(plan, hw)
-    assert 0 < s["gpu_layers"] < big.layers                     # part of the model on the card, the rest in RAM
-    assert tuner.settings(plan, dataclasses.replace(hw, gpu_offload=False))["gpu_layers"] == 0
+    assert s["gpu_layers"] == "auto"                             # the engine measures the card's free memory
+    assert 0 < s["gpu_layers_est"] < big.layers                  # our estimate, for old engines
+    assert not s["mlock"] and s["mmap"] is False                 # the card's layers don't also fill the RAM
+    off = tuner.settings(plan, dataclasses.replace(hw, gpu_offload=False))
+    assert off["gpu_layers"] == 0
+
+
+NEW_HELP = "-ngl, --gpu-layers N  either an exact number, 'auto', or 'all'\n-fit, --fit [on|off]\n--load-mode MODE\n-fa on|off\n--spec-type draft-mtp\n-ctkd"
+
+
+def test_the_card_is_filled_by_the_engine_and_the_file_is_not_mapped_into_ram():
+    hw = _pc(name="RTX 3050 Laptop GPU", vram=4, kind="discrete")
+    s = tuner.gpu_settings({"ctx": 4096, "threads": 4, "threads_batch": 8, "batch": 512, "ubatch": 256,
+                            "mlock": True, "kv": "q8_0", "gpu_layers": 0}, hw)
+    args = tuner.server_args("/nope.gguf", s, help_text=NEW_HELP)
+    assert args[args.index("-ngl") + 1] == "auto" and "--fit" in args and "--fit-target" in args
+    assert args[args.index("--load-mode") + 1] == "none" and "mmap+mlock" not in args
+    old = tuner.server_args("/nope.gguf", dict(s, gpu_layers_est=20), help_text="-ngl N\n--no-mmap\n-fa on|off")
+    assert old[old.index("-ngl") + 1] == "20" and "--no-mmap" in old
+
+
+def test_a_saved_setting_follows_a_later_choice_to_use_the_card():
+    saved = {"ctx": 4096, "threads": 4, "threads_batch": 8, "batch": 512, "ubatch": 256, "kv": "q8_0",
+             "gpu_layers": 0, "mlock": True}                    # set up before the card was switched on
+    on = tuner.gpu_settings(saved, _pc(name="GTX 1660", vram=6, kind="discrete"))
+    assert on["gpu_layers"] == "auto" and not on["mlock"]
+    off = tuner.gpu_settings(on, _pc(name="GTX 1660", vram=6, kind="discrete", use=False))
+    assert off["gpu_layers"] == 0 and "-ngl" in tuner.server_args("/x.gguf", off, help_text=NEW_HELP)
+    args = tuner.server_args("/x.gguf", off, help_text=NEW_HELP)
+    assert args[args.index("-ngl") + 1] == "0"                   # never left to the engine's default
 
 
 def test_the_graphics_engine_is_installed_when_the_card_is_used(tmp_path, monkeypatch):

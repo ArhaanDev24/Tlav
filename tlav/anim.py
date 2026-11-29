@@ -170,3 +170,97 @@ class Links:
     def __exit__(self, exc_type, exc, tb):
         self.finish("stopped" if exc_type else None, ok=exc_type is None)
         return False
+
+
+# ------------------------------------------------------------------ compressing a model
+
+from . import ui as _ui                                    # noqa: E402
+
+SQUEEZE = "█▇▆▅▄▃▂▪"     # a block of weights being pressed down to fewer bits
+
+
+def _dur(s: float) -> str:
+    s = int(s)
+    return f"{s // 3600}h {s % 3600 // 60:02d}m" if s >= 3600 else f"{s // 60}m {s % 60:02d}s" if s >= 60 else f"{s}s"
+
+
+class Squeeze(_ui.Step):
+    """The compression step: every pixel is a slice of the model's weights. Grey blocks are still
+    full size, the orange one is being squeezed right now, green squares are done.
+
+        ■ Compressing      ▪▪▪▪▪▪▪▪▪▪▅█████████████  41%  layer 26 of 64 · 51.0 → ~16.4 GB · 3m left
+
+        with anim.Squeeze("Compressing", total_bytes) as sq:
+            sq.progress(done_tensors, all_tensors, tensor_name, bytes_in, bytes_out)
+    """
+    CELLS = 24
+
+    def __init__(self, label: str, source_bytes: int = 0, layers: int = 0, enabled: Optional[bool] = None):
+        super().__init__(label, enabled)
+        self.source_bytes, self.layers = source_bytes, layers
+        self.done_n = self.total_n = 0
+        self.bytes_in = self.bytes_out = 0
+        self.layer = -1
+        self.phase = ""              # e.g. "choosing the bits for every tensor" before squeezing starts
+
+    def progress(self, i: int, n: int, name: str = "", bytes_in: float = 0, bytes_out: float = 0) -> None:
+        with self._lock:
+            self.done_n, self.total_n = i, n
+            self.bytes_in += bytes_in
+            self.bytes_out += bytes_out
+            self.phase = ""
+            parts = name.split(".")
+            if len(parts) > 1 and parts[0] == "blk" and parts[1].isdigit():
+                self.layer = int(parts[1])
+
+    def set_phase(self, text: str) -> None:
+        with self._lock:
+            self.phase = text
+
+    @property
+    def frac(self) -> float:
+        return self.done_n / self.total_n if self.total_n else 0.0
+
+    def estimate_out(self) -> float:
+        """The finished file's size, from the ratio so far."""
+        if not self.bytes_in or not self.source_bytes:
+            return 0.0
+        return self.source_bytes * self.bytes_out / self.bytes_in
+
+    def bar(self, tick: int) -> str:
+        n, f = self.CELLS, self.frac
+        done = min(n, int(f * n))
+        cells = [_ui.c(_ui.GREEN, "▪") * done]
+        if done < n:
+            cells.append(_ui.c(_ui.ORANGE, SQUEEZE[tick % len(SQUEEZE)]))
+            cells.append(_ui.c(_ui.DIM, "█" * (n - done - 1)))
+        return "".join(cells)
+
+    def info(self) -> str:
+        bits = [f"{self.frac * 100:3.0f}%"]
+        if self.layer >= 0 and self.layers:
+            bits.append(f"layer {min(self.layer + 1, self.layers)} of {self.layers}")
+        out = self.estimate_out()
+        if out and self.source_bytes:
+            bits.append(f"{self.source_bytes / 1024 ** 3:.1f} → ~{out / 1024 ** 3:.1f} GB")
+        spent = time.time() - self.t0
+        if 0.03 < self.frac < 1 and spent > 5:
+            bits.append(f"{_dur(spent / self.frac * (1 - self.frac))} left")
+        return " · ".join(bits)
+
+    def _draw(self):
+        if self.phase or not self.total_n:
+            self.note = self.phase or "starting"
+            return super()._draw()
+        secs = int(time.time() - self.t0)
+        tail = self.bar(self.i) + "  " + _ui.c(_ui.SOFT, self.info()) + "  " + _ui.c(_ui.DIM, f"{secs}s")
+        room = max(8, _ui.width() - 1 - (5 + self.LABEL))
+        frame = _ui.c(_ui.ORANGE, _ui.FRAMES[self.i % 4])
+        self.out.write(self._line(frame, _ui.fit(tail, room)))
+        self.out.flush()
+
+    def summary(self, quant: str = "") -> str:
+        out = self.bytes_out or self.estimate_out()
+        size = (f"{self.source_bytes / 1024 ** 3:.1f} GB → {out / 1024 ** 3:.1f} GB"
+                if out and self.source_bytes else "")
+        return " ".join(x for x in [size, f"({quant})" if quant else "", f"in {_dur(time.time() - self.t0)}"] if x)

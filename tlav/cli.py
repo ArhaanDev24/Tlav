@@ -365,6 +365,22 @@ def _obtain_draft(plan) -> Optional[Path]:
     return hub.download(plan.draft.repo, fn)
 
 
+def _faster_alternative(plan, args, nodes):
+    """A clearly faster model of about the same quality (e.g. a mixture-of-experts model that reads
+    only a small part of its weights per word), for someone who picked a slow one by name."""
+    if plan.est_tps >= 6 or plan.is_cluster:
+        return None
+    try:
+        with ui.quiet():
+            ranked = planner.candidates(nodes[0].hw, nodes[0].gbps, task=args.task, min_tps=0.5,
+                                        min_quant=_min_quant(args), kv=args.kv)
+    except Exception:  # noqa: BLE001 - only a tip
+        return None
+    good = [p for p in ranked if p.model.id != plan.model.id and p.quality >= plan.quality - 2
+            and p.est_tps >= max(plan.est_tps * 1.8, 3)]
+    return max(good, key=lambda p: (p.quality, p.est_tps)) if good else None
+
+
 def _decide_gpu(hw, args) -> None:
     """Show the graphics card; if it would help, recommend it and ask. Saves the choice."""
     if hw.gpu == "metal" or not hw.gpu_name:
@@ -391,20 +407,18 @@ def _decide_gpu(hw, args) -> None:
         gpu = planner.candidates(dataclasses.replace(hw, gpu_offload=True), gbps, task=args.task,
                                  min_tps=args.min_tps, min_quant=_min_quant(args), kv=args.kv)
     c, g = (cpu[0] if cpu else None), (gpu[0] if gpu else None)
-    reason = ""
+    # The card always helps: the layers it holds are read much faster and no longer take up RAM.
+    reason = "the model's layers go into its memory: faster answers, and far less of your RAM is used"
     if g and (c is None or (g.model.id != c.model.id and g.quality >= c.quality + 2)):
         reason = (f"it lets Tlav run {g.model.name} (~{g.est_tps:.1f} tokens/s)"
-                  + (f" instead of {c.model.name}" if c else ""))
-    elif g and c and g.est_tps >= c.est_tps * 1.3:
-        reason = f"{g.model.name} answers at ~{g.est_tps:.1f} tokens/s instead of ~{c.est_tps:.1f}"
+                  + (f" instead of {c.model.name}" if c else "") + ", and less of your RAM is used")
+    elif g and c and g.est_tps >= c.est_tps * 1.15:
+        reason = (f"{g.model.name} answers at ~{g.est_tps:.1f} tokens/s instead of ~{c.est_tps:.1f}, "
+                  "and less of your RAM is used")
     print(mark + f"{name} · {vram:.0f} GB of its own memory")
-    if not reason:
-        ui.detail("it wouldn't make the best model here better or faster, so Tlav uses the processor")
-        use = False
-    else:
-        ui.detail("recommended: " + reason)
-        use = True if args.yes else ui.ask("Use your graphics card too?")
-    config.save_state(gpu_offload=use)
+    ui.detail("recommended: " + reason)
+    use = True if args.yes else ui.ask("Use your graphics card too?")
+    config.save_state(gpu_offload=use, gpu_choice="asked")
     hw.gpu_offload = use
     print()
 
@@ -417,6 +431,7 @@ def cmd_setup(args):
 
     with ui.Step("Your computer") as st, ui.quiet(show):
         hw = hardware.detect()
+        config.save_state(hardware=hw.to_dict())
         gpu = " · Apple graphics" if hw.gpu == "metal" else ""
         st.done(f"{hw.ram_total_gb:.0f} GB RAM · {hw.physical_cores} cores · {hw.simd.upper()}{gpu} · {hw.os_name}")
     keep = hw.ram_total_gb - planner.system_ram_budget_gb(hw)
@@ -464,6 +479,11 @@ def cmd_setup(args):
             ui.detail("also considered: " + ", ".join(f"{p.model.name} ({p.est_tps:.1f} tokens/s)" for p in others))
     if plan.draft:
         ui.detail(f"plus {plan.draft.name} as a helper: same answers, usually faster")
+    faster = _faster_alternative(plan, args, nodes) if (args.model or args.hf) else None
+    if faster:
+        ui.detail(f"tip: {faster.model.name} is about as good ({faster.quality:.0f} vs {plan.quality:.0f}) and runs "
+                  f"~{faster.est_tps:.1f} tokens/s here instead of ~{plan.est_tps:.1f}: "
+                  f"tlav setup --model {faster.model.id}")
     if plan.is_cluster:
         ui.detail("layers split: " + ", ".join(f"{n.name.split('.')[0]} {s}" for n, s in zip(plan.nodes, plan.split)))
     tip = q.text.split("tip: ", 1)[1].strip() if "tip: " in q.text else ""
@@ -634,6 +654,7 @@ def cmd_open(args):
     st = server.status()
     url = st["url"] if st["running"] else None
     if not url:
+        _offer_gpu()
         print(chat.dim("  Starting your model (first start can take a minute on old disks)..."))
         url = _start_active(args.port)
     _open_where(url, args.where or _ask_where())
@@ -689,6 +710,76 @@ def _reconnect(s: dict) -> None:
         sys.exit(f"Cluster worker(s) not reachable: {', '.join(still)}. Start `tlav worker` there first.")
 
 
+def _local_hw():
+    """This computer as setup saw it (no slow re-detection on every start), with today's card choice."""
+    import dataclasses
+    st = config.load_state()
+    hw = hardware.from_dict(st.get("hardware"))
+    if hw is None:
+        hw = hardware.detect()
+        config.save_state(hardware=hw.to_dict())
+    return dataclasses.replace(hw, gpu_offload=bool(st.get("gpu_offload")))
+
+
+def _offer_gpu() -> None:
+    """Older Tlav versions could switch the graphics card off without asking. Ask once."""
+    import dataclasses
+    st = config.load_state()
+    hw = _local_hw()
+    if st.get("gpu_choice") or st.get("gpu_offload") or not hw.offload_capable or not sys.stdin.isatty():
+        return
+    print(f"  {ui.c(ui.ORANGE, '?')} Your graphics card ({hw.gpu_name}, {hw.gpu_vram_gb:.0f} GB) can hold "
+          "the model's layers: faster answers, and far less of your RAM is used.")
+    use = ui.ask("Use it?")
+    config.save_state(gpu_offload=use, gpu_choice="asked")
+    if use:
+        _ensure_gpu_engine(dataclasses.replace(hw, gpu_offload=True))
+
+
+def _ensure_gpu_engine(hw) -> None:
+    if not runtime.needs_gpu_engine(hw):
+        return
+    with ui.Step("AI engine") as st:
+        st.status("getting the graphics-card version of the AI engine")
+        runtime.STATUS = st.status
+        try:
+            with ui.quiet():
+                runtime.install(hw)
+        finally:
+            runtime.STATUS = None
+        st.done("installed: it can use your graphics card")
+
+
+def gpu_report(log_text: str) -> dict:
+    """What the engine did with the graphics card, from its start-up log."""
+    out = {}
+    m = re.findall(r"offloaded (\d+)/(\d+) layers to GPU", log_text)
+    if m:
+        out["layers"] = [int(m[-1][0]), int(m[-1][1])]
+    if re.search(r"Found 0 Vulkan devices|no usable GPU found|ggml_vulkan: No devices", log_text):
+        out["no_device"] = True
+    return out
+
+
+def _check_gpu_use(s, quiet: bool) -> None:
+    """Say how much of the model is really on the graphics card, or why it isn't."""
+    if s.get("gpu_layers") != "auto":
+        return
+    try:
+        text = (config.home() / "server.log").read_text(errors="replace")[-400000:]
+    except OSError:
+        return
+    r = gpu_report(text)
+    config.save_state(gpu_report=r)
+    if r.get("no_device") or (r.get("layers") and r["layers"][0] == 0):
+        print(ui.c(ui.ORANGE, "  ! The AI engine can't reach your graphics card, so it is using the processor."))
+        ui.detail("Update the graphics driver (from NVIDIA, AMD or Intel), then type tlav again. "
+                  "`tlav setup` lets you switch the card off.")
+    elif r.get("layers") and not quiet:
+        a, b = r["layers"]
+        print(f"  Graphics card: {a} of {b} layers in its memory" + ("" if a == b else ", the rest in RAM"))
+
+
 def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=False, info=None):
     if info is None:
         active = config.load_state().get("active") or {}
@@ -696,6 +787,8 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         info = chat.model_info(active) if same else {"model": Path(model_path).stem, "ctx": s.get("ctx"),
                                                      "reasons": True}
     webdir = web.prepare(info)
+    if not s.get("rpc"):
+        s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
     args = tuner.server_args(str(model_path), s, host=host, port=port,
                              draft_path=str(draft) if draft else None, web_path=str(webdir) if webdir else None)
     print(f"Loading {Path(model_path).name}"
@@ -715,6 +808,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         links.finish("ready · layers loaded")
     else:
         proc = server.start(args, detach=detach)
+    _check_gpu_use(s, quiet)
     url = config.load_state()["server_url"]
     port = int(url.rsplit(":", 1)[1])   # may differ from the one asked for if it was busy
     config.save_state(server_rpc=list(s.get("rpc") or []))   # the chat needs to know it's a cluster
@@ -832,6 +926,7 @@ def cmd_chat(args):
     st = server.status()
     url = st["url"] if st["running"] else None
     if not url:
+        _offer_gpu()
         print(chat.dim("  Starting your model (first start can take a minute on old disks)..."))
         url = _start_active(args.port)
     _open_chat(url, args.system, think=think)

@@ -102,11 +102,18 @@ class GGUFInfo:
     n_expert_params: int = 0
     tensor_types: Dict[str, int] = field(default_factory=dict)
     n_lookup_params: int = 0     # embedding tables: only one row is read per token
+    n_mtp_params: int = 0        # built-in multi-token prediction layers (a free speculative draft)
 
     @property
     def stream_params(self) -> int:
         """Weights read from memory for every generated token (decides speed on a CPU)."""
-        return max(1, self.active_params - self.n_lookup_params)
+        return max(1, self.active_params - self.n_lookup_params - self.n_mtp_params)
+
+    @property
+    def has_mtp(self) -> bool:
+        """The file carries the model's own multi-token prediction layers (Qwen3.5/3.6, GLM, ...):
+        llama.cpp can use them to draft several tokens at once, so answers come faster."""
+        return self.n_mtp_params > 0
 
     @property
     def reasons(self) -> bool:
@@ -185,7 +192,10 @@ def read(path_or_url: str) -> GGUFInfo:
             key = _str(s)
             vtype = _u32(s)
             meta[key] = _value(s, vtype, keep_arrays=False)
-        n_params = n_expert = 0
+        n_params = n_expert = n_mtp = 0
+        arch0 = meta.get("general.architecture", "")
+        nextn = int(meta.get(f"{arch0}.nextn_predict_layers", 0) or 0)
+        first_mtp = int(meta.get(f"{arch0}.block_count", 0) or 0) - nextn if nextn else 1 << 30
         types: Dict[str, int] = {}
         embed = per_layer = 0
         has_output = False
@@ -200,6 +210,9 @@ def read(path_or_url: str) -> GGUFInfo:
             n_params += count
             if "_exps" in tname:
                 n_expert += count
+            if ".nextn." in tname or (tname.startswith("blk.") and tname.split(".")[1].isdigit()
+                                      and int(tname.split(".")[1]) >= first_mtp):
+                n_mtp += count
             if tname == "token_embd.weight":
                 embed = count
             elif tname.startswith("per_layer_token_embd"):
@@ -213,7 +226,8 @@ def read(path_or_url: str) -> GGUFInfo:
     # Without a separate output matrix the embedding table doubles as it and is read every token.
     lookup = per_layer + (embed if has_output else 0)
     return GGUFInfo(arch=arch, name=meta.get("general.name", ""), metadata=meta, n_params=n_params,
-                    n_expert_params=n_expert, tensor_types=types, n_lookup_params=lookup)
+                    n_expert_params=n_expert, tensor_types=types, n_lookup_params=lookup,
+                    n_mtp_params=n_mtp)
 
 
 def hf_url(repo: str, filename: str) -> str:

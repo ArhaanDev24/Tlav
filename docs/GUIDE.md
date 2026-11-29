@@ -102,7 +102,7 @@ Old turns are left out automatically when a long chat no longer fits the model's
 
 Choose **web** and Tlav opens its own chat page, served by your own computer: it works with no internet, and on phones too (`tlav run --host 0.0.0.0`, then open the address it prints). It shows the same status lines and Tlav square as the terminal, with the speed after each answer. Reasoning sits in a collapsed "Thought for 12s" section, and there's a Stop button. Conversations stay in that browser.
 
-**Attach files** with the paperclip, by dragging them onto the page or by pasting them: text, code, CSV, JSON, PDF, Word (.docx) and PowerPoint (.pptx). Tlav reads them in the browser, so they never leave your computer, and gives their text to the model with your question. The models read text, so pictures, scanned PDFs (no text inside) and password-protected PDFs get a short message instead. A file longer than the model's memory is cut to its start and end, and the chip on it says so.
+**Attach files** with the paperclip, by dragging them onto the page or by pasting them: text, code, CSV, JSON, PDF, Word (.docx) and PowerPoint (.pptx). Tlav reads them in the browser, so they never leave your computer, and gives their text to the model with your question. The models read text, so pictures, scanned PDFs (no text inside) and password-protected PDFs get a short message instead. A file longer than the model's memory is **compressed to fit**: repeated page headers, footers and page numbers go first, then Tlav keeps the passages that matter most for your question (for "summarise this", passages spread through the whole file) in their original order, with `[…]` where parts were left out. Ask a follow-up and the full file is compressed again for the new question. The chip says before you send that a file will be compressed, and a note after the answer says how much of it was used.
 
 If the usual port (8080) is taken by another program, Tlav starts on the next free one and tells you, so it never ends up talking to someone else's model.
 
@@ -182,13 +182,15 @@ tlav setup --hf unsloth/gemma-4-12b-it-GGUF
 
 **Graphics cards:** during setup Tlav looks for one and tells you what it found:
 
-- **A graphics card with its own memory** (NVIDIA, AMD or Intel Arc, 2 GB or more, on Windows or Linux): Tlav works out the best model with and without it. If the card helps, it says how and asks:
+- **A graphics card with its own memory** (NVIDIA, AMD or Intel Arc, 2 GB or more, on Windows or Linux): Tlav recommends it and asks. The layers in the card's memory are read much faster and no longer take up RAM:
   ```
   ■ Graphics card        NVIDIA GeForce GTX 960 · 4 GB of its own memory
                          recommended: it lets Tlav run Gemma 4 26B-A4B (~8.6 tokens/s) instead of Qwen3.5 9B
   ? Use your graphics card too? [Y/n]
   ```
-  Say yes and Tlav installs the graphics (Vulkan) version of the AI engine, puts as many of the model's layers in the card's memory as fit and keeps the rest in RAM. If the card wouldn't make the best model better or faster, Tlav says so and uses the processor.
+  Say yes and Tlav installs the graphics (Vulkan) version of the AI engine. Each time the model starts, the engine measures the card's free memory and fills it with as many layers as fit, keeping some room for the screen. With mixture-of-experts models it keeps the large expert weights in RAM and the rest on the card. The model file is then read straight into the card instead of being mapped into RAM, so the RAM in use drops too. After starting, Tlav says how many layers went to the card (`Graphics card: 33 of 33 layers in its memory`). If the engine can't reach the card, Tlav says so: usually the graphics driver needs updating.
+
+  If an older Tlav switched your card off without asking, the next `tlav` asks once.
 - **Built-in graphics** (Intel HD/UHD/Iris, AMD Radeon in the processor): it shares the computer's RAM and isn't faster than the processor, so Tlav doesn't use it, and says why.
 - **Apple Silicon Macs** always use their graphics (it's the same memory).
 
@@ -204,6 +206,7 @@ Everything below is **measured**, not assumed.
 | **Importance-matrix compression** | Same size, protects the weights that matter most | Measured on a 0.5B model: Q3_K_M loss halved (+8.2% → +3.9%) | Tries standard *and* importance-matrix compression, keeps whichever measures better |
 | **Compressed context cache** (q8_0 KV) | Halves the memory for conversation history: 2× longer chats, or a bigger model | Measured: +0.3–0.5% | `--kv-check` measures it on your model; above 0.5% it falls back to full precision |
 | **Speculative decoding** | (speed) | **Zero**: the output is identical | Tested: Qwen2.5 3B went **9.6 → 15.7 tok/s** with byte-identical output |
+| **Built-in multi-token prediction** (Qwen3.5, Qwen3.6 and other models that ship it) | (speed) | None: same model and quality; exact wording can differ slightly | The model's own prediction layers draft a few words ahead and the model checks them in one pass. Switched on by itself when the file has them. Measured: Qwen3.5 9B on a 4-core PC went **4.3 → 5.5–6.0 tok/s** |
 | **Right-sized buffers** | Up to 8 GB: llama-server's default prompt cache and extra chat slots | None | One slot for one user; the prompt cache only gets truly spare RAM |
 | **mmap / mlock** | Fast loading, nothing swapped out | None | `mlock` only when there's spare RAM; `--low-ram` profile for tight machines |
 

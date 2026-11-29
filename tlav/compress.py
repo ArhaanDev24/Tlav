@@ -36,6 +36,85 @@ def _finish(tmp: Path, out: Path, ok: bool) -> bool:
     return False
 
 
+QUANT_LINE = re.compile(r"\[\s*(\d+)/\s*(\d+)\]\s+(\S+).*?size\s*=\s*([0-9.]+)\s*MiB(?:\s*->\s*([0-9.]+)\s*MiB)?")
+
+
+def parse_quant_line(line: str) -> Optional[tuple]:
+    """'[  12/ 851] blk.0.attn_q.weight - ..., size = 50.00 MiB -> 14.06 MiB'
+    -> (12, 851, 'blk.0.attn_q.weight', bytes before, bytes after)."""
+    m = QUANT_LINE.search(line)
+    if not m:
+        return None
+    before = float(m.group(4)) * 1024 ** 2
+    after = float(m.group(5)) * 1024 ** 2 if m.group(5) else before
+    return int(m.group(1)), int(m.group(2)), m.group(3), before, after
+
+
+def parse_chunks(text: str) -> tuple:
+    """(chunks done, chunks in total) from llama-perplexity / llama-imatrix progress output."""
+    total = re.findall(r"over (\d+) chunks", text)
+    done = re.findall(r"\[(\d+)\]", text)
+    return (int(done[-1]) if done else 0), (int(total[-1]) if total else 0)
+
+
+def _stream(cmd: list, log: Path, on_text=None) -> subprocess.CompletedProcess:
+    """Run a llama.cpp tool, keep its output in the log, and pass it on as it arrives (for the
+    progress animations). Output is read in small pieces: some tools print progress without newlines."""
+    out = []
+    with open(log, "a") as f:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            while True:
+                b = p.stdout.read1(4096) if hasattr(p.stdout, "read1") else p.stdout.read(4096)
+                if not b:
+                    break
+                t = b.decode("utf-8", "replace")
+                f.write(t)
+                out.append(t)
+                if on_text:
+                    on_text(t)
+            p.wait()
+        except BaseException:
+            p.kill()
+            p.wait()
+            raise
+    return subprocess.CompletedProcess(cmd, p.returncode, "".join(out), "")
+
+
+def _lines(handler):
+    """Feed whole lines to `handler` from output that arrives in arbitrary pieces."""
+    buf = [""]
+
+    def feed(t: str) -> None:
+        buf[0] += t
+        *done, buf[0] = re.split(r"\r?\n", buf[0])
+        for ln in done:
+            handler(ln)
+    return feed
+
+
+def _layers(src: Path) -> int:
+    try:
+        from . import gguf
+        return gguf.read(str(src)).layers
+    except Exception:  # noqa: BLE001 - only used for the "layer N of M" label
+        return 0
+
+
+def _chunk_step(label: str, what: str):
+    """A step whose note follows 'chunk i of N' progress from llama-perplexity/imatrix."""
+    from . import ui
+    step = ui.Step(label)
+    seen = [""]
+
+    def on_text(t: str) -> None:
+        seen[0] = (seen[0] + t)[-4000:]
+        done, total = parse_chunks(seen[0])
+        if total:
+            step.status(f"{what} · part {min(done + 1, total)} of {total}")
+    return step, on_text
+
+
 def importance_matrix(src: Path, threads: int, text: Path = CALIB_TEXT) -> Optional[Path]:
     """Measure which weights matter most (llama-imatrix) so compression protects them.
 
@@ -49,17 +128,19 @@ def importance_matrix(src: Path, threads: int, text: Path = CALIB_TEXT) -> Optio
     if out.exists():
         return out
     log = config.home() / "compress.log"
-    print(f"Measuring weight importance on calibration text (details in {log}) ...")
     tmp = _partial(out)
     cmd = [exe, "-m", str(src), "-f", str(text), "-o", str(tmp), "-c", "256", "-t", str(threads),
            "-b", "256"]
+    step, on_text = _chunk_step("Weight importance", "finding the weights that matter most")
     try:
-        with open(log, "a") as f:
-            res = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
+        with step:
+            res = _stream(cmd, log, on_text)
+            ok = _finish(tmp, out, res.returncode == 0)
+            step.done("measured: the important weights keep more bits") if ok else step.fail(f"skipped (see {log})")
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    return out if _finish(tmp, out, res.returncode == 0) else None
+    return out if ok else None
 
 
 def quantize(src: Path, quant: str, threads: int, out: Optional[Path] = None,
@@ -77,16 +158,33 @@ def quantize(src: Path, quant: str, threads: int, out: Optional[Path] = None,
     tmp = _partial(out)
     cmd += [str(src), str(tmp), quant, str(threads)]
     log = config.home() / "compress.log"
-    print(f"Compressing {src.name} -> {out.name} (details in {log}) ...")
+    _squeeze(cmd, src, tmp, out, log, quant + (" + importance" if imatrix else ""))
+    return out
+
+
+def _squeeze(cmd: list, src: Path, tmp: Path, out: Path, log: Path, label: str) -> None:
+    """Run llama-quantize under the compression animation; the file only appears when complete."""
+    from . import anim
+    size = src.stat().st_size if src.exists() else 0
+    sq = anim.Squeeze("Compressing", size, _layers(src))
+
+    def line(ln: str) -> None:
+        r = parse_quant_line(ln)
+        if r:
+            sq.progress(*r)
+        elif "computing tensor quantization mix" in ln:
+            sq.set_phase("choosing the right number of bits for every tensor")
     try:
-        with open(log, "a") as f:
-            res = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
+        with sq:
+            res = _stream(cmd, log, _lines(line))
+            if not _finish(tmp, out, res.returncode == 0):
+                sq.fail(f"failed (details in {log})")
+                raise RuntimeError(f"llama-quantize failed; see {log}")
+            sq.bytes_out = out.stat().st_size
+            sq.done(sq.summary(label))
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    if not _finish(tmp, out, res.returncode == 0):
-        raise RuntimeError(f"llama-quantize failed; see {log}")
-    return out
 
 
 def parse_perplexity(output: str) -> Optional[float]:
@@ -105,8 +203,12 @@ def perplexity(model: Path, threads: int, ctx: int = 256, chunks: int = 4,
     if kv != "f16":
         h = runtime.help_text("llama-perplexity")
         cmd += (["-fa", "on"] if (not h or "on|off" in h) else ["-fa"]) + ["-ctk", kv, "-ctv", kv]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    return parse_perplexity(res.stdout + res.stderr)
+    step, on_text = _chunk_step("Quality check", "measuring how well it predicts real text")
+    with step:
+        res = _stream(cmd, config.home() / "compress.log", on_text)
+        ppl = parse_perplexity(res.stdout)
+        step.done(f"perplexity {ppl:.3f} (lower is better)") if ppl else step.fail("couldn't measure")
+    return ppl
 
 
 def parse_kld(output: str) -> Optional[dict]:
@@ -131,12 +233,16 @@ def kld_base(source: Path, threads: int, ctx: int = 256, chunks: int = 4) -> Opt
     tmp = _partial(out)
     cmd = [exe, "-m", str(source), "-f", str(EVAL_TEXT), "-c", str(ctx), "--chunks", str(chunks),
            "-t", str(threads), "-b", str(ctx), "--kl-divergence-base", str(tmp)]
+    step, on_text = _chunk_step("Original answers", "recording the original model's predictions")
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        with step:
+            res = _stream(cmd, config.home() / "compress.log", on_text)
+            ok = _finish(tmp, out, res.returncode == 0)
+            step.done("saved, to compare every compressed version with") if ok else step.fail("skipped")
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    return out if _finish(tmp, out, res.returncode == 0) else None
+    return out if ok else None
 
 
 def kld(model: Path, base: Path, threads: int) -> Optional[dict]:
@@ -148,8 +254,12 @@ def kld(model: Path, base: Path, threads: int) -> Optional[dict]:
     exe = runtime.require("llama-perplexity")
     cmd = [exe, "-m", str(model), "--kl-divergence-base", str(base), "--kl-divergence",
            "-t", str(threads), "-b", "256"]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    return parse_kld(res.stdout + res.stderr)
+    step, on_text = _chunk_step("Same answers?", "comparing it word by word with the original")
+    with step:
+        res = _stream(cmd, config.home() / "compress.log", on_text)
+        m = parse_kld(res.stdout)
+        step.done(describe(m)) if m else step.fail("couldn't compare")
+    return m
 
 
 def describe(m: dict) -> str:
@@ -177,16 +287,7 @@ def compress_to_size(source: Path, target_gb: float, threads: int, use_imatrix: 
         if not re.search(r"[-.](f16|bf16|f32)$", source.stem, re.I):
             cmd.insert(1, "--allow-requantize")
         log = config.home() / "compress.log"
-        print(f"Compressing {source.name} to exactly {target_gb:.2f} GB, choosing the precision of every "
-              f"tensor (details in {log}) ...")
-        try:
-            with open(log, "a") as f:
-                res = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
-        if not _finish(tmp, out, res.returncode == 0):
-            raise RuntimeError(f"llama-quantize failed; see {log}")
+        _squeeze(cmd, source, tmp, out, log, f"exactly {target_gb:.2f} GB")
     result = {"path": str(out), "quant": "FIT", "size_gb": round(out.stat().st_size / 1024 ** 3, 2),
               "imatrix": bool(imat)}
     if verify:
@@ -194,7 +295,8 @@ def compress_to_size(source: Path, target_gb: float, threads: int, use_imatrix: 
         m = kld(out, b, threads) if b else None
         if m:
             result.update(m)
-            print(f"  exact fit ({result['size_gb']} GB): {describe(m)}")
+            from . import ui
+            ui.detail(f"exact fit ({result['size_gb']} GB): {describe(m)}")
     return result
 
 
@@ -257,13 +359,13 @@ def compress(source: Path, quant: str, threads: int, verify: bool = True,
         delta = quality_delta(ref, ppl)
         result["delta_pct"] = round(delta, 2)
         how = "importance-matrix" if result["imatrix"] else "standard"
-        print(f"  {name} ({how}): perplexity {ppl:.3f} vs original {ref:.3f} ({delta:+.2f}%)")
-        if klds.get(out):
-            print(f"    {describe(klds[out])}")
+        from . import ui
+        ui.detail(f"{name} ({how}): perplexity {ppl:.3f} vs original {ref:.3f} ({delta:+.2f}%)"
+                  + (" · within the limit, kept" if delta <= tolerance_pct else ""))
         if delta <= tolerance_pct:
             result["verified"] = True
             return result
-        print(f"  {name} loses more than {tolerance_pct}% quality; trying a larger level.")
+        ui.detail(f"{name} loses more than {tolerance_pct}% quality; trying a larger level")
         if name != order[0]:  # keep the last attempt so a result always exists
             out.unlink(missing_ok=True)  # don't leave rejected files behind
     result["verified"] = False

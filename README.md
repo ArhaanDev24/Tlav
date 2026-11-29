@@ -81,7 +81,7 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 ## Chat
 
-Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer. In the browser you can also attach files (PDF, Word, text, code, CSV) and ask about them.
+Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer. In the browser you can also attach files (PDF, Word, text, code, CSV) and ask about them; files too long for the model are compressed to the parts that matter for your question.
 
 `/new` fresh chat · `/think on` smarter, slower · `/save` keep it · `/stats` speed and memory · `/web` open the browser
 
@@ -98,7 +98,7 @@ The strongest model that still runs smoothly on **your** machine:
 
 <sub>Typical picks for a 2013 iMac. Try yours: <code>tlav recommend</code></sub>
 
-Have a graphics card? Setup checks whether it would help, tells you how, and asks before using it.
+Have a graphics card? Tlav asks once, then puts as much of the model on it as fits: faster answers and less RAM used. Models that ship their own prediction layers (Qwen3.5, Qwen3.6) also get them switched on: up to ~1.4× faster.
 
 ## Cluster
 
