@@ -97,8 +97,13 @@ def parse_llama_bench_json(text: str) -> dict:
     return out
 
 
-def real_benchmark(model_path: str, threads: int, bench_bin: str) -> Optional[dict]:
+def real_benchmark(model_path: str, threads: int, bench_bin: str, gpu_layers: Optional[int] = 0) -> Optional[dict]:
+    """Real tokens/s. `gpu_layers` must match how the model will run: llama-bench otherwise puts
+    every layer on the graphics card (too big for many cards, or not wanted). None: engine default
+    (Apple Silicon)."""
     cmd = [bench_bin, "-m", model_path, "-t", str(threads), "-p", "64", "-n", "32", "-r", "2", "-o", "json"]
+    if gpu_layers is not None:
+        cmd += ["-ngl", str(gpu_layers)]
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     except (OSError, subprocess.SubprocessError):

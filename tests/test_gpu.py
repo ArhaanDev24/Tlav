@@ -103,3 +103,85 @@ def test_the_graphics_engine_is_installed_when_the_card_is_used(tmp_path, monkey
 def test_older_tlav_hardware_reports_still_load():
     hw = hardware.from_dict({"os_name": "Windows", "ram_total_gb": 8, "gpu": "cuda", "gpu_vram_gb": 4})
     assert hw.gpu_offload is False and hw.gpu_kind == ""      # a helper's card is never used by surprise
+
+
+def _plan_for(model_id, hw, gbps=38.0):
+    from tlav import planner as pl
+    return pl.plan_for_model(catalog.get(model_id), [pl.Node(hw, gbps)], "chat", 2.5,
+                             catalog.DEFAULT_MIN_QUANT, pl.DEFAULT_KV)
+
+
+def test_a_slightly_better_but_much_slower_model_does_not_win():
+    hw = hardware.simulated(32, cores=8, os_name="Windows")
+    dense, moe = _plan_for("qwen3.5-27b", hw), _plan_for("qwen3.6-35b-a3b", hw)
+    if dense:                                           # may not even reach 2.5 tokens/s
+        assert dense.quality > moe.quality - 2 and dense.est_tps < moe.est_tps / 3
+        assert planner.rank([dense, moe])[0] is moe
+    old = hardware.simulated(16)                        # a 2013 iMac: the better model still wins
+    nine, four = _plan_for("qwen3.5-9b", old, 16.0), _plan_for("qwen3.5-4b", old, 16.0)
+    assert planner.rank([four, nine])[0] is nine
+
+
+def test_how_much_of_the_model_the_card_holds():
+    m, q = catalog.get("qwen3.5-27b"), catalog.QUANT_BY_NAME["Q4_K_M"]
+    small = _pc(name="RTX 3050 Laptop GPU", vram=4, kind="discrete")
+    big = _pc(name="RTX 4090", vram=24, kind="discrete", ram=64)
+    part = planner.gpu_layers_fit(m, q, 8192, "q8_0", small)
+    assert 0 < part < m.layers // 3
+    assert planner.gpu_layers_fit(m, q, 8192, "q8_0", big) == m.layers
+    assert planner.gpu_layers_fit(m, q, 8192, "q8_0", dataclasses.replace(big, gpu_offload=False)) == 0
+    # the estimate leaves room for the chat memory: a longer context means fewer layers on the card
+    assert planner.gpu_layers_fit(m, q, 32768, "f16", small) < part
+    assert planner.gpu_gbps(big) > planner.gpu_gbps(small) * 4     # a 4090 is far faster than a laptop 3050
+
+
+def test_setup_shows_how_much_fits_on_the_card():
+    from tlav import cli
+    hw = _pc(name="RTX 3060", vram=12, kind="discrete", ram=32)
+    plan = _plan_for("qwen3.5-9b", hw)
+    note = cli._gpu_note(plan, hw)
+    assert "graphics card:" in note and ("whole model" in note or "of" in note)
+    assert cli._gpu_note(plan, dataclasses.replace(hw, gpu_offload=False)) == ""
+
+
+def test_the_card_question_comes_only_when_there_is_a_usable_card(tmp_path, monkeypatch, capsys):
+    import argparse
+    from tlav import cli, config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    asked = []
+    monkeypatch.setattr(cli.ui, "ask", lambda q, default="y": asked.append(q) or True)
+    args = argparse.Namespace(yes=False, no_gpu=False, use_gpu=False)
+    cli._decide_gpu(_pc(name="Intel(R) UHD Graphics 620", vram=0.1, kind="integrated"), args)
+    cli._decide_gpu(_pc(), args)                                    # no card at all
+    assert not asked and config.load_state().get("gpu_offload") is False
+    hw = _pc(name="NVIDIA GeForce RTX 3060", vram=12, kind="discrete", use=False)
+    cli._decide_gpu(hw, args)
+    assert len(asked) == 1 and hw.gpu_offload and config.load_state()["gpu_offload"] is True
+    cli._decide_gpu(hw, argparse.Namespace(yes=False, no_gpu=True, use_gpu=False))
+    assert len(asked) == 1 and config.load_state()["gpu_offload"] is False
+
+
+def test_nvidia_card_without_driver_tools_is_still_recognised():
+    assert hardware.classify_gpu("NVIDIA GeForce RTX 3050 Laptop GPU", 0) == "discrete"
+    assert hardware.classify_gpu("AMD Radeon(TM) Graphics", 0.5) == "integrated"
+
+
+def test_the_speed_test_puts_on_the_card_only_what_will_run_there(monkeypatch):
+    from tlav import benchmark
+    seen = []
+    monkeypatch.setattr(benchmark.subprocess, "run", lambda cmd, **kw: seen.append(cmd) or
+                        benchmark.subprocess.CompletedProcess(cmd, 0, "[]", ""))
+    benchmark.real_benchmark("/m.gguf", 4, "/x/llama-bench", 12)
+    benchmark.real_benchmark("/m.gguf", 4, "/x/llama-bench", 0)
+    benchmark.real_benchmark("/m.gguf", 4, "/x/llama-bench", None)
+    assert seen[0][seen[0].index("-ngl") + 1] == "12" and seen[1][seen[1].index("-ngl") + 1] == "0"
+    assert "-ngl" not in seen[2]
+
+
+def test_clusters_plan_with_ram_only():
+    card = _pc(name="RTX 3060", vram=12, kind="discrete", ram=16)
+    nodes = [planner.Node(card, 20.0), planner.Node(hardware.simulated(16), 20.0, endpoint="10.0.0.2:50052")]
+    p = planner.plan_for_model(catalog.get("qwen3.6-35b-a3b"), nodes, "chat", 1.0, catalog.DEFAULT_MIN_QUANT, "q8_0")
+    if p and p.is_cluster:
+        assert p.gpu_layers == 0
+        assert p.memory_gb <= 2 * planner.system_ram_budget_gb(card) + 0.01

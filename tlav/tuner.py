@@ -4,7 +4,6 @@ from typing import List, Optional
 
 from . import runtime
 from .hardware import Hardware
-from .catalog import KV_BYTES
 from .planner import Plan
 
 
@@ -44,12 +43,12 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False) -> dict:
     elif hw.gpu == "metal":
         s["gpu_layers"] = 999
     elif hw.uses_gpu:
-        from .planner import gpu_budget_gb
-        # Our own estimate, only for old engines: newer llama.cpp measures the card's free memory
-        # when it starts and fills it itself ("auto"; for MoE models the experts stay in RAM).
-        need = plan.model.weights_gb(plan.quant) + plan.model.kv_cache_gb(plan.ctx, KV_BYTES.get(plan.kv, 1.0))
-        frac = min(1.0, gpu_budget_gb(hw) / max(need, 0.1))
-        s["gpu_layers_est"] = 999 if frac >= 1.0 else int(plan.model.layers * frac)
+        from .planner import gpu_layers_fit
+        # Our own estimate (shown in setup, and used by old engines and the speed test): newer
+        # llama.cpp measures the card's free memory when it starts and fills it itself ("auto";
+        # for MoE models the experts stay in RAM).
+        n = gpu_layers_fit(plan.model, plan.quant, plan.ctx, plan.kv, hw)
+        s["gpu_layers_est"] = 999 if n >= plan.model.layers else n
     return gpu_settings(s, hw)
 
 

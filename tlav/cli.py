@@ -46,6 +46,8 @@ def _nodes(args) -> List[planner.Node]:
 
 def _where(p: planner.Plan) -> str:
     if not p.is_cluster:
+        if p.gpu_layers:
+            return "graphics card" if p.gpu_layers >= p.model.layers else f"card {p.gpu_layers}/{p.model.layers} + RAM"
         return "this PC"
     return " + ".join(f"{n.name.split('.')[0]}:{s}L" for n, s in zip(p.nodes, p.split))
 
@@ -67,7 +69,7 @@ def _cluster_notes(plan: planner.Plan) -> None:
     print("\n  Cluster: layers are split across machines, so their RAM adds up. Every token passes through")
     print("  each machine in turn: this runs a BIGGER model, not a faster one. Use Ethernet if you can.")
     for n, s in zip(plan.nodes, plan.split):
-        lat = f", {n.latency_ms:.1f} ms ({cluster.network_advice(n.latency_ms)})" if n.endpoint else ""
+        lat = f", {n.latency_ms:.1f} ms, {cluster.network_advice(n.latency_ms)}" if n.endpoint else ""
         print(f"    {n.name:<22} {s:>3} layers  budget {n.budget:.1f} GB{lat}")
 
 
@@ -365,6 +367,20 @@ def _obtain_draft(plan) -> Optional[Path]:
     return hub.download(plan.draft.repo, fn)
 
 
+def _gpu_note(plan, hw) -> str:
+    """How much of the model the graphics card holds (setup and recommend)."""
+    if plan.is_cluster or not hw.uses_gpu or hw.gpu == "metal":
+        return ""
+    n, total = plan.gpu_layers, plan.model.layers
+    ram_gb = plan.model.weights_gb(plan.quant) - plan.gpu_gb
+    if n >= total:
+        return f"graphics card: the whole model fits in its memory ({total} layers, {plan.gpu_gb:.1f} GB)"
+    if n > 0:
+        return (f"graphics card: {n} of {total} layers ({plan.gpu_gb:.1f} GB) in its memory, "
+                f"the other {total - n} ({ram_gb:.1f} GB) in RAM")
+    return "graphics card: its memory is too small for this model's layers, so the model runs from RAM"
+
+
 def _faster_alternative(plan, args, nodes):
     """A clearly faster model of about the same quality (e.g. a mixture-of-experts model that reads
     only a small part of its weights per word), for someone who picked a slow one by name."""
@@ -382,7 +398,9 @@ def _faster_alternative(plan, args, nodes):
 
 
 def _decide_gpu(hw, args) -> None:
-    """Show the graphics card; if it would help, recommend it and ask. Saves the choice."""
+    """Before any model is picked: if this computer has a graphics card that can hold a model's
+    layers, say so and ask whether to use it. Only then is the model chosen, for the memory
+    it really has. Saves the choice."""
     if hw.gpu == "metal" or not hw.gpu_name:
         return                      # Apple Silicon always uses its graphics; no card: nothing to say
     name, vram = hw.gpu_name, hw.gpu_vram_gb
@@ -390,6 +408,9 @@ def _decide_gpu(hw, args) -> None:
     if not hw.offload_capable:
         if hw.gpu_kind == "integrated":
             why = "built in: it shares this PC's RAM and isn't faster than the processor, so Tlav doesn't use it"
+        elif vram <= 0:
+            why = ("Tlav couldn't read how much memory it has. Install the card maker's driver "
+                   "(for NVIDIA it includes nvidia-smi), then run `tlav setup` again")
         elif vram < 1.9:
             why = f"{vram:.1f} GB of its own memory is too little to hold part of a model"
         else:
@@ -399,25 +420,16 @@ def _decide_gpu(hw, args) -> None:
         config.save_state(gpu_offload=False)
         hw.gpu_offload = False
         return
-    import dataclasses
-    gbps = benchmark.cached_or_run()["effective_gbps"]
-    with ui.quiet():
-        cpu = planner.candidates(dataclasses.replace(hw, gpu_offload=False), gbps, task=args.task,
-                                 min_tps=args.min_tps, min_quant=_min_quant(args), kv=args.kv)
-        gpu = planner.candidates(dataclasses.replace(hw, gpu_offload=True), gbps, task=args.task,
-                                 min_tps=args.min_tps, min_quant=_min_quant(args), kv=args.kv)
-    c, g = (cpu[0] if cpu else None), (gpu[0] if gpu else None)
-    # The card always helps: the layers it holds are read much faster and no longer take up RAM.
-    reason = "the model's layers go into its memory: faster answers, and far less of your RAM is used"
-    if g and (c is None or (g.model.id != c.model.id and g.quality >= c.quality + 2)):
-        reason = (f"it lets Tlav run {g.model.name} (~{g.est_tps:.1f} tokens/s)"
-                  + (f" instead of {c.model.name}" if c else "") + ", and less of your RAM is used")
-    elif g and c and g.est_tps >= c.est_tps * 1.15:
-        reason = (f"{g.model.name} answers at ~{g.est_tps:.1f} tokens/s instead of ~{c.est_tps:.1f}, "
-                  "and less of your RAM is used")
     print(mark + f"{name} · {vram:.0f} GB of its own memory")
-    ui.detail("recommended: " + reason)
-    use = True if args.yes else ui.ask("Use your graphics card too?")
+    if getattr(args, "no_gpu", False):
+        use = False
+    elif getattr(args, "use_gpu", False) or args.yes:
+        use = True
+    elif getattr(args, "_rechecked", False):
+        use = bool(config.load_state().get("gpu_offload"))     # already asked in this setup
+    else:
+        ui.detail("it can hold all or part of the model: faster answers, and less of your RAM used")
+        use = ui.ask("Use your graphics card for the AI?")
     config.save_state(gpu_offload=use, gpu_choice="asked")
     hw.gpu_offload = use
     print()
@@ -479,6 +491,9 @@ def cmd_setup(args):
             ui.detail("also considered: " + ", ".join(f"{p.model.name} ({p.est_tps:.1f} tokens/s)" for p in others))
     if plan.draft:
         ui.detail(f"plus {plan.draft.name} as a helper: same answers, usually faster")
+    gpu_note = _gpu_note(plan, hw)
+    if gpu_note:
+        ui.detail(gpu_note)
     faster = _faster_alternative(plan, args, nodes) if (args.model or args.hf) else None
     if faster:
         ui.detail(f"tip: {faster.model.name} is about as good ({faster.quality:.0f} vs {plan.quality:.0f}) and runs "
@@ -663,12 +678,15 @@ def cmd_open(args):
 def _speed_check(plan, path, hw, nodes):
     """Measure the installed model once (no extra download) and learn this PC's real speed."""
     print("  Measuring its real speed on this PC (about a minute)...")
-    r = benchmark.real_benchmark(str(path), hw.physical_cores, runtime.require("llama-bench"))
+    card = hw.uses_gpu and hw.gpu != "metal"
+    ngl = None if hw.gpu == "metal" else (plan.gpu_layers if card else 0)
+    r = benchmark.real_benchmark(str(path), hw.physical_cores, runtime.require("llama-bench"), ngl)
     if not r or not r.get("gen_tps"):
         print("  (speed test skipped: llama-bench did not run)")
         return
     measured, predicted = r["gen_tps"], plan.est_tps
-    benchmark.calibrate(measured, predicted)
+    if not card:
+        benchmark.calibrate(measured, predicted)   # learns this PC's memory speed (a card would skew it)
     print(f"  measured {measured:.1f} tokens/s (estimated {predicted:.1f}); future picks use this PC's real speed")
     plan.est_tps = round(measured, 1)
     return measured
@@ -791,9 +809,8 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
     args = tuner.server_args(str(model_path), s, host=host, port=port,
                              draft_path=str(draft) if draft else None, web_path=str(webdir) if webdir else None)
-    print(f"Loading {Path(model_path).name}"
-          + (f" across {len(s['rpc']) + 1} computers" if s.get("rpc") else "")
-          + " (first load can take a few minutes on old disks/networks)...")
+    print(f"Loading {Path(model_path).name}" + (f" across {len(s['rpc']) + 1} computers" if s.get("rpc") else "") + "...")
+    print(ui.c(ui.DIM, "  the first load can take a few minutes on old disks" + (" and networks" if s.get("rpc") else "")))
     if s.get("rpc"):
         # the layers travel to each worker: show it, one moving link per computer
         saved_w = cluster.saved_workers()
@@ -871,6 +888,12 @@ def cmd_status(args):
             print(f"  memory in use: {mem['used']:.2f} GB{extra}")
         if st.get("model_path"):
             print(f"  model: {Path(st['model_path']).name}   context: {st.get('ctx')}")
+        g = config.load_state().get("gpu_report") or {}
+        if g.get("layers"):
+            a, b = g["layers"]
+            print(f"  graphics card: {a} of {b} layers in its memory" + ("" if a == b else ", the rest in RAM"))
+        elif g.get("no_device"):
+            print("  graphics card: not reachable by the AI engine (update its driver); running on the processor")
     act = st.get("active")
     if act:
         p = act["plan"]
@@ -1422,6 +1445,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="context cache precision (q8_0 halves its memory)")
         s.add_argument("--cluster", action="store_true", help="also use saved `tlav worker` computers")
         s.add_argument("--no-draft", action="store_true", help="disable speculative decoding")
+        if not simulate:
+            gp = s.add_mutually_exclusive_group()
+            gp.add_argument("--use-gpu", action="store_true", help="use the graphics card without asking")
+            gp.add_argument("--no-gpu", action="store_true", help="don't use the graphics card")
         if simulate:
             g = s.add_argument_group("simulate machines (repeat --ram for a cluster: --ram 16 --ram 16)")
             g.add_argument("--ram", type=float, action="append", help="RAM in GB")

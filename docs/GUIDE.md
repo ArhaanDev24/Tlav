@@ -178,16 +178,22 @@ tlav setup --hf unsloth/gemma-4-12b-it-GGUF
 
 ## Memory and graphics cards
 
+**Speed counts:** the pick is the best quality *for its speed*. Every doubling of tokens/s up to 10 is worth about 4 quality points, and every halving below reading speed (5 tokens/s) costs 6. A short chat memory (under 4,096 tokens) also counts against a model. So a model a point or two better that answers five times slower doesn't win. A dense 27B at 3 tokens/s loses to a mixture-of-experts 35B at 18. On an old PC, where everything is slow, the clearly better model still wins: Qwen3.5 9B at 3 tokens/s beats Qwen3.5 4B at 5.
+
 **RAM:** Tlav never takes all of it. It keeps room for the system and your apps (a quarter of the RAM, at least 2 GB; a bit more on macOS, a bit less on tiny 2-4 GB machines) and sizes the model to the rest. Setup shows the numbers, e.g. *"Tlav may use up to 12.0 GB of the RAM and keeps 4.0 GB free for Windows and your apps"*.
 
 **Graphics cards:** during setup Tlav looks for one and tells you what it found:
 
-- **A graphics card with its own memory** (NVIDIA, AMD or Intel Arc, 2 GB or more, on Windows or Linux): Tlav recommends it and asks. The layers in the card's memory are read much faster and no longer take up RAM:
+- **A graphics card with its own memory** (NVIDIA, AMD or Intel Arc, 2 GB or more, on Windows or Linux): **before** picking a model, Tlav asks whether to use it. Only then does it pick the model, for the card's memory and speed, and it shows how much of the model the card holds:
   ```
-  ■ Graphics card        NVIDIA GeForce GTX 960 · 4 GB of its own memory
-                         recommended: it lets Tlav run Gemma 4 26B-A4B (~8.6 tokens/s) instead of Qwen3.5 9B
-  ? Use your graphics card too? [Y/n]
+  ■ Graphics card        NVIDIA GeForce RTX 3060 · 12 GB of its own memory
+                         it can hold all or part of the model: faster answers, and less of your RAM used
+  ? Use your graphics card for the AI? [Y/n] y
+  ■ Memory speed         38.0 GB/s usable
+  ■ Best model           Qwen3.6 35B-A3B · Q6_K_L · 29.8 GB · ~19.9 tokens/s
+                         graphics card: 13 of 41 layers (9.0 GB) in its memory, the other 28 (20.0 GB) in RAM
   ```
+  `tlav setup --use-gpu` or `--no-gpu` answers without asking. `tlav recommend` shows the split per model (`card 13/41 + RAM`), and `tlav status` shows what the engine really did.
   Say yes and Tlav installs the graphics (Vulkan) version of the AI engine. Each time the model starts, the engine measures the card's free memory and fills it with as many layers as fit, keeping some room for the screen. With mixture-of-experts models it keeps the large expert weights in RAM and the rest on the card. The model file is then read straight into the card instead of being mapped into RAM, so the RAM in use drops too. After starting, Tlav says how many layers went to the card (`Graphics card: 33 of 33 layers in its memory`). If the engine can't reach the card, Tlav says so: usually the graphics driver needs updating.
 
   If an older Tlav switched your card off without asking, the next `tlav` asks once.

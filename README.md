@@ -94,11 +94,11 @@ The strongest model that still runs smoothly on **your** machine:
 | 4 GB | Qwen3.5 2B | ~8 tok/s |
 | 8 GB | Qwen3.5 4B | ~5 tok/s |
 | 16 GB | Qwen3.5 9B | ~3 tok/s |
-| **2 × 16 GB** | **Qwen3.6 35B, split across both** | ~7 tok/s |
+| **2 × 16 GB** | **Gemma 4 26B-A4B, split across both** | ~5 tok/s |
 
 <sub>Typical picks for a 2013 iMac. Try yours: <code>tlav recommend</code></sub>
 
-Have a graphics card? Tlav asks once, then puts as much of the model on it as fits: faster answers and less RAM used. Models that ship their own prediction layers (Qwen3.5, Qwen3.6) also get them switched on: up to ~1.4× faster.
+Have a graphics card? Setup asks first whether to use it, then picks the model for the card's memory and shows how much of it fits there: faster answers and less RAM used. Models that ship their own prediction layers (Qwen3.5, Qwen3.6) also get them switched on: up to ~1.4× faster.
 
 ## Cluster
 

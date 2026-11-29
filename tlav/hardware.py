@@ -216,11 +216,16 @@ _INTEGRATED = re.compile(r"intel.*\b(hd|uhd|iris)\b|intel\(r\) graphics|microsof
                          r"mali|adreno|vmware|virtualbox|llvmpipe|parallels", re.I)
 
 
+_DISCRETE = re.compile(r"geforce|quadro|\brtx\b|\bgtx\b|tesla|radeon\s+(rx|pro)\b|\barc\b|nvidia", re.I)
+
+
 def classify_gpu(name: str, vram_gb: float) -> str:
     if not name:
         return ""
     if _INTEGRATED.search(name) and "arc" not in name.lower():
         return "integrated"
+    if _DISCRETE.search(name):
+        return "discrete"           # a real card even when its memory couldn't be read
     return "discrete" if vram_gb >= 0.9 else "integrated"
 
 
@@ -269,7 +274,9 @@ def _linux_gpus() -> List[tuple]:
         label = name[5] if len(name) > 5 else {"0x1002": "AMD graphics", "0x10de": "NVIDIA graphics",
                                                  "0x8086": "Intel graphics"}.get(vendor, "graphics")
         if vendor == "0x10de":
-            continue                      # NVIDIA: nvidia-smi below knows its memory
+            if shutil.which("nvidia-smi"):
+                continue                  # NVIDIA: nvidia-smi knows its memory
+            vram = 0.0                    # no NVIDIA driver tools: the card is there, its memory unknown
         if vendor == "0x8086" and "arc" not in label.lower():
             vram = 0.0                    # Intel built-in graphics
         found.append((label, vram))

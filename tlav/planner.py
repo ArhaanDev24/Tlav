@@ -13,6 +13,8 @@ the time per token is the *sum* of each machine's share plus network delay.
 Clustering lets you run a bigger model; it does not make a model faster.
 """
 
+import math
+import re
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -34,11 +36,47 @@ DEFAULT_KV = "q8_0"            # halves context memory; quality impact is neglig
 
 
 GPU_VRAM_USE = 0.85            # share of a graphics card's memory for the model (the screen keeps the rest)
-GPU_GBPS = 100.0               # conservative for old GTX 900/RX 400-class cards
+GPU_GBPS = 100.0               # an old GTX 900/RX 400-class card (the slowest Tlav plans for)
+
+# Usable memory speed of a graphics card (GB/s, about 70% of its rated figure), by how much memory
+# it has: cards with more memory have wider, faster memory. Old generations and laptop chips are slower.
+_GPU_SPEED_BY_VRAM = ((2, 70), (4, 110), (6, 190), (8, 260), (12, 300), (16, 400), (20, 500), (24, 650))
+_OLD_GPU = re.compile(r"\bgtx\s*(9\d\d|7\d\d|6\d\d)\b|\bgt\s*\d|radeon\s+(r[579]|hd)\b|rx\s*(4|5)\d\d\b", re.I)
+_LAPTOP_GPU = re.compile(r"laptop|mobile|max-?q|\bm\b|notebook", re.I)
+
+
+def gpu_gbps(hw: Hardware) -> float:
+    """How fast the graphics card reads a model's weights (a cautious estimate from its name and memory)."""
+    v = hw.gpu_vram_gb
+    speed = GPU_GBPS
+    for vram, gbps in _GPU_SPEED_BY_VRAM:
+        if v >= vram - 0.3:
+            speed = gbps
+    name = hw.gpu_name or ""
+    if _OLD_GPU.search(name):
+        speed = min(speed, 160.0)
+    if _LAPTOP_GPU.search(name):
+        speed *= 0.7
+    return max(GPU_GBPS * 0.7, speed)
+
+
+GPU_BUFFERS_GB = 0.35         # the engine's working buffers on the card
 
 
 def gpu_budget_gb(hw: Hardware) -> float:
     return hw.gpu_vram_gb * GPU_VRAM_USE if hw.uses_gpu else 0.0
+
+
+def gpu_layers_fit(model: Model, quant: Quant, ctx: int, kv: str, hw: Hardware) -> int:
+    """How many of the model's layers the graphics card's memory holds. Each layer brings its
+    weights and its part of the chat memory (context cache); the engine's buffers come first."""
+    if not hw.uses_gpu or not model.layers:
+        return 0
+    if hw.gpu == "metal":
+        return model.layers                  # Apple Silicon: one shared memory
+    per_layer = (model.weights_gb(quant) + model.kv_cache_gb(ctx, KV_BYTES.get(kv, 1.0))) / model.layers
+    room = gpu_budget_gb(hw) - GPU_BUFFERS_GB
+    return max(0, min(model.layers, int(room / per_layer))) if per_layer > 0 else 0
 
 
 def system_ram_budget_gb(hw: Hardware) -> float:
@@ -85,6 +123,12 @@ class Plan:
     nodes: List[Node] = field(default_factory=list)
     split: List[int] = field(default_factory=list)   # layers per node, same order as nodes
     draft: Optional[Model] = None
+    gpu_layers: int = 0              # layers in this PC's graphics card memory (the rest stay in RAM)
+
+    @property
+    def gpu_gb(self) -> float:
+        """Model weights held by the graphics card."""
+        return self.model.weights_gb(self.quant) * self.gpu_layers / self.model.layers if self.model.layers else 0.0
 
     @property
     def is_cluster(self) -> bool:
@@ -104,6 +148,8 @@ class Plan:
             d["split"] = self.split
         if self.draft:
             d["draft"] = self.draft.id
+        if self.gpu_layers:
+            d["gpu_layers"] = self.gpu_layers
         return d
 
 
@@ -116,12 +162,14 @@ def _node_gbps(node: Node, model: Model, quant: Quant, weights_here_gb: float) -
     return gbps
 
 
-def estimate_tps(model: Model, quant: Quant, effective_gbps: float, hw: Hardware) -> float:
+def estimate_tps(model: Model, quant: Quant, effective_gbps: float, hw: Hardware, ctx: int = 4096,
+                 kv: str = DEFAULT_KV) -> float:
     node = Node(hw, effective_gbps)
-    return _cluster_tps(model, quant, [node], [1.0])
+    return _cluster_tps(model, quant, [node], [1.0], ctx, kv)
 
 
-def _cluster_tps(model: Model, quant: Quant, nodes: List[Node], shares: List[float]) -> float:
+def _cluster_tps(model: Model, quant: Quant, nodes: List[Node], shares: List[float], ctx: int = 4096,
+                 kv: str = DEFAULT_KV) -> float:
     per_token_gb = model.active_gb(quant) * 1.074  # GiB -> GB
     t = 0.0
     for node, share in zip(nodes, shares):
@@ -129,9 +177,11 @@ def _cluster_tps(model: Model, quant: Quant, nodes: List[Node], shares: List[flo
             continue
         here = model.weights_gb(quant) * share
         gbps = _node_gbps(node, model, quant, here)
-        on_gpu = min(1.0, gpu_budget_gb(node.hw) / here) if here > 0 and node.hw.uses_gpu else 0.0
+        on_gpu = 0.0
+        if here > 0 and node.hw.uses_gpu and node.hw.gpu != "metal" and len(nodes) == 1:
+            on_gpu = min(1.0, gpu_layers_fit(model, quant, ctx, kv, node.hw) / max(1, model.layers) / share)
         # layers in the graphics card's memory are read at its speed, the rest from RAM
-        t += per_token_gb * share * (on_gpu / max(GPU_GBPS, gbps) + (1 - on_gpu) / gbps)
+        t += per_token_gb * share * (on_gpu / max(gpu_gbps(node.hw), gbps) + (1 - on_gpu) / gbps)
         if node.endpoint:
             t += (RPC_ROUNDTRIPS_PER_TOKEN * max(node.latency_ms, 0.5) + RPC_FIXED_MS_PER_TOKEN) / 1000
     return 1.0 / t if t else 0.0
@@ -160,18 +210,21 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
         if len(nodes) == 1:
             mem = need + overhead_gb(model)
             if mem <= main.budget:
-                tps = _cluster_tps(model, quant, nodes, [1.0])
+                tps = _cluster_tps(model, quant, nodes, [1.0], ctx, kv)
+                gl = gpu_layers_fit(model, quant, ctx, kv, main.hw) if main.hw.gpu != "metal" else 0
                 return Plan(model, quant, ctx, mem, tps, model.score(task) * quant.retention, kv,
-                            nodes=list(nodes), split=[model.layers])
+                            nodes=list(nodes), split=[model.layers], gpu_layers=gl)
             continue
-        caps = [max(0.0, n.budget - RUNTIME_OVERHEAD_GB) for n in nodes]
+        # a cluster runs from RAM: the layers are split across the computers' memory (llama.cpp's
+        # network backend), so graphics cards don't add room here
+        caps = [max(0.0, system_ram_budget_gb(n.hw) - RUNTIME_OVERHEAD_GB) for n in nodes]
         if sum(caps) < need:
             continue
         split = _split_layers(model.layers, caps)
         shares = [s / model.layers for s in split]
         if any(need * sh > cap + 1e-9 for sh, cap in zip(shares, caps)):
             continue  # rounding pushed one machine over its budget
-        tps = _cluster_tps(model, quant, nodes, shares)
+        tps = _cluster_tps(model, quant, nodes, shares, ctx, kv)
         # A helper that gets no layers would only be one more machine that has to be online.
         keep = [i for i, n in enumerate(split) if n > 0 or i == 0]
         used = [nodes[i] for i in keep]
@@ -223,7 +276,11 @@ def plan_for_model(model: Model, nodes: List[Node], task: str = "chat", min_tps:
         if not usable:
             return None
         comfy = [p for p in usable if p.est_tps >= COMFORTABLE_TPS]
-        return comfy[0] if comfy else usable[-1]
+        best = comfy[0] if comfy else usable[-1]
+        # A level at least twice as fast that is worth more overall wins: typically the one that
+        # fits entirely in a graphics card's memory instead of spilling into RAM.
+        jump = [p for p in usable if p.est_tps >= best.est_tps * 2 and worth(p) > worth(best)]
+        return max(jump, key=worth) if jump else best
 
     local = best_on(nodes[:1])
     if local or len(nodes) == 1:
@@ -295,9 +352,29 @@ def shortlist(plans: List[Plan], n: int = 5) -> List[Plan]:
     return out[:n]
 
 
+SPEED_WEIGHT = 4.0    # quality points per doubling of speed, between too slow and plenty
+SLOW_WEIGHT = 6.0     # ... and per halving below reading speed (waiting for every word)
+SPEED_ENOUGH = 10.0   # faster than this no longer counts: quality decides
+
+
+def worth(p: Plan) -> float:
+    """Quality, adjusted for speed and chat memory. Each doubling of tokens/s up to 10 is worth
+    4 quality points, each halving below reading speed (5) costs 6. So a model a few points better
+    that answers five times slower doesn't win (a dense 27B at 3 tokens/s against a mixture-of-experts
+    35B at 18), while on an old PC the clearly better model still does (Qwen3.5 9B at 3 tokens/s
+    beats Qwen3.5 4B at 5)."""
+    tps = min(max(p.est_tps, 0.1), SPEED_ENOUGH)
+    # a short chat memory (context) counts against a model too: 2 points per halving below 4096
+    short = 2.0 * math.log2(4096 / p.ctx) if 0 < p.ctx < 4096 else 0.0
+    gain = math.log2(tps / COMFORTABLE_TPS)
+    weight = SPEED_WEIGHT if gain >= 0 else SLOW_WEIGHT      # slower than reading speed hurts more
+    guess = 2.0 if p.model.estimated else 0.0     # quality only estimated (found on Hugging Face): no close calls
+    return p.quality + weight * gain - short - guess
+
+
 def rank(plans: List[Plan]) -> List[Plan]:
-    """Quality first; prefer faster when quality is within 1 point, then more free RAM."""
-    return sorted(plans, key=lambda p: (round(p.quality), p.est_tps, -p.memory_gb), reverse=True)
+    """Best first: quality adjusted for speed; faster when within 1 point, then more free RAM."""
+    return sorted(plans, key=lambda p: (round(worth(p)), p.est_tps, -p.memory_gb), reverse=True)
 
 
 def best(hw: Hardware, effective_gbps: float, **kw) -> Optional[Plan]:

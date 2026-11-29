@@ -90,46 +90,42 @@ header, form { position: relative; z-index: 2; }
 .error { color: var(--danger); font-size: 14px; }
 .note { max-width: 780px; margin: 0 auto; padding: 0 16px; font-size: 13px; color: var(--muted); }
 
-form { background: linear-gradient(to top, var(--bg) 70%, transparent); padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+form { background: linear-gradient(to top, var(--bg) 75%, transparent); padding: 8px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-/* the message box: one card holding the text, a small footer and the send button */
-.compose { position: relative; max-width: 780px; margin: 0 auto; display: flex; align-items: stretch; gap: 0;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px -18px rgba(19, 23, 15, .35);
-  transition: border-color .25s, box-shadow .35s, transform .35s var(--ease); }
-.compose:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pixel) 22%, transparent), 0 16px 36px -20px rgba(19, 23, 15, .45); transform: translateY(-1px); }
+/* the message box: one slim row (paperclip, text, send); it grows only as you type */
+.compose { position: relative; max-width: 720px; margin: 0 auto; display: flex; align-items: flex-end; gap: 2px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px -14px rgba(19, 23, 15, .35);
+  transition: border-color .2s, box-shadow .3s; }
+.compose:focus-within { border-color: color-mix(in srgb, var(--ink) 55%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pixel) 16%, transparent), 0 8px 24px -16px rgba(19, 23, 15, .4); }
 .field { position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-textarea { grid-area: 1 / 1; resize: none; min-height: 52px; max-height: 40vh; padding: 15px 18px 6px; border: 0; background: transparent; border-radius: 0; line-height: 1.5; outline: none; }
+textarea { grid-area: 1 / 1; resize: none; min-height: 46px; max-height: 38vh; padding: 12px 6px; border: 0; background: transparent; border-radius: 0; font-size: 15px; line-height: 1.45; outline: none; }
 textarea::placeholder { color: transparent; }
-textarea:focus-visible { outline: none; }   /* the whole card shows focus instead */
-.ghost { grid-area: 1 / 1; pointer-events: none; padding: 15px 18px 6px; line-height: 1.5; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .45s, transform .45s var(--ease); }
-.ghost.out { opacity: 0; transform: translateY(-6px); }
+textarea:focus-visible { outline: none; }   /* the whole box shows focus instead */
+.ghost { grid-area: 1 / 1; pointer-events: none; padding: 12px 6px; font-size: 15px; line-height: 1.45; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .45s, transform .45s var(--ease); }
+.ghost.out { opacity: 0; transform: translateY(-5px); }
 .ghost.hide { display: none; }
-.bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 18px 10px; font-size: 12px; color: var(--muted); }
-.bar kbd { font: 11px var(--mono); padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--bg); color: var(--ink); }
-.count { font: 11.5px var(--mono); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .3s; }
+.hint kbd { font: 10.5px var(--mono); padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--ink); }
+.count { font: 11px var(--mono); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .3s; }
 .count.on { opacity: 1; }
-.send { position: relative; flex: none; align-self: flex-end; width: 64px; height: 62px; margin: 8px; border: 0; border-radius: 11px; display: grid; place-items: center; gap: 2px;
-  background: var(--soft); color: var(--muted); font: 600 11px var(--sans); letter-spacing: .02em; cursor: default;
-  transition: background-color .25s, color .25s, transform .2s var(--ease); }
-.send svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.send { position: relative; flex: none; width: 34px; height: 34px; margin: 0 6px 6px 0; border: 0; border-radius: 9px; display: grid; place-items: center;
+  background: var(--soft); color: var(--muted); cursor: default; transition: background-color .2s, color .2s, transform .2s var(--ease); }
+.send .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.send svg { width: 14px; height: 14px; shape-rendering: crispEdges; }
 .send .stopmark { display: none; }
 .send.ready { background: var(--ink); color: var(--bg); cursor: pointer; }
-.send.ready:hover { transform: translateY(-2px); }
-.send.ready .arrow { animation: nudge 1.6s var(--ease) infinite; }
-@keyframes nudge { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-2px); } }
+.send.ready:hover { transform: translateY(-1px); }
 .send.stop { background: var(--pixel); color: #13170f; cursor: pointer; }
 .send.stop .arrow { display: none; }
 .send.stop .stopmark { display: block; }
 .send.stop .stopmark .q { animation: orbit .64s steps(1) infinite; }
-.send:active { transform: scale(.96); }
+.send:active { transform: scale(.94); }
 /* attached files: chips above the text, a paperclip on the left, drop anywhere on the page */
-.attach { flex: none; align-self: flex-end; width: 40px; height: 40px; margin: 0 0 8px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--muted);
+.attach { flex: none; width: 34px; height: 34px; margin: 0 0 6px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--muted);
   display: grid; place-items: center; transition: background-color .2s, color .2s; }
 .attach:hover, .attach:focus-visible { background: var(--soft); color: var(--ink); }
-.attach svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.attach svg { width: 15px; height: 15px; shape-rendering: crispEdges; }
 .field > textarea, .field > .ghost { grid-area: 2 / 1; }
-.field > .bar { grid-row: 3; }
-.chips { grid-row: 1; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0 10px; }
+.chips { grid-row: 1; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 6px 0 2px; }
 .chips:empty { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; min-height: 30px; padding: 4px 4px 4px 9px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--bg); font-size: 13px; }
@@ -146,13 +142,14 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
 .chip .x { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; }
 .chip .x:hover { background: var(--soft); color: var(--ink); }
 .compose.drop { border-color: var(--pixel); border-style: dashed; }
-.compose.drop::after { content: "Drop files to attach"; position: absolute; inset: 0; display: grid; place-items: center; border-radius: 16px;
+.compose.drop::after { content: "Drop files to attach"; position: absolute; inset: 0; display: grid; place-items: center; border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--ink); font-weight: 600; pointer-events: none; }
 .me .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .me .files:last-child { margin-bottom: 0; }
 .me .chip { background: transparent; border-color: color-mix(in srgb, var(--bg) 30%, transparent); color: var(--bg); animation: none; padding-right: 9px; }
 .me .chip .sz { color: color-mix(in srgb, var(--bg) 70%, transparent); }
-.hint { max-width: 780px; margin: 8px auto 0; font-size: 12px; color: var(--muted); display: flex; justify-content: center; gap: 12px; }
+.hint { max-width: 720px; margin: 6px auto 0; padding: 0 4px; font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hint .right { display: flex; gap: 12px; align-items: center; }
 /* messages arrive with a little motion */
 .me { animation: inR .45s var(--ease) both; }
 .ai { animation: inUp .5s var(--ease) both; }
@@ -167,13 +164,14 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
 
 @media (max-width: 560px) {
   .keys { display: none; }
-  .send { width: 52px; height: 58px; margin: 6px; }
-  .attach { width: 44px; height: 44px; margin: 0 0 6px 6px; }
+  .send { width: 40px; height: 40px; margin: 0 4px 4px 0; }
+  .attach { width: 40px; height: 40px; margin: 0 0 4px 4px; }
+  textarea, .ghost { font-size: 16px; padding: 12px 4px; }   /* 16px: phones don't zoom in while typing */
   .chip .nm { max-width: 14ch; }
   .model { display: none; }
   .me { max-width: 92%; }
-  .hint span:last-child { display: none; }
-  .btn, .send { min-height: 44px; }
+  .hint .files-note { display: none; }
+  .btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .moving .q, .send .q, .send .arrow, .me, .ai, .empty *, .compose, .ghost { animation: none !important; transition: none !important; }
@@ -203,11 +201,10 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
       <div class="chips" id="chips" aria-live="polite"></div>
       <textarea id="input" rows="1" placeholder="Ask anything"></textarea>
       <div class="ghost" id="ghost" aria-hidden="true"></div>
-      <div class="bar"><span class="keys"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span><span class="count" id="count"></span></div>
     </div>
     <button class="send" id="send" type="submit" aria-label="Send"><svg class="arrow" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg><svg class="stopmark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="#fbfcf9"/></svg><span class="label">Send</span></button>
   </div>
-  <div class="hint"><span id="where">Offline · on this computer</span><span>Attached files stay here too</span></div>
+  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span></span><span class="right"><span class="count" id="count"></span><span class="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
 </form>
 <script>
 (() => {
