@@ -185,3 +185,13 @@ def test_clusters_plan_with_ram_only():
     if p and p.is_cluster:
         assert p.gpu_layers == 0
         assert p.memory_gb <= 2 * planner.system_ram_budget_gb(card) + 0.01
+
+
+def test_with_a_card_the_part_left_in_ram_still_fits_the_ram_budget():
+    hw = _pc(name="RTX 3060", vram=12, kind="discrete", ram=16)
+    for mid in ("qwen3.6-35b-a3b", "qwen3.5-27b", "gemma-4-26b-a4b"):
+        p = _plan_for(mid, hw, 20.0)
+        if p and p.gpu_layers < p.model.layers:
+            on_card = (p.model.weights_gb(p.quant) + p.model.kv_cache_gb(p.ctx, catalog.KV_BYTES[p.kv])) \
+                * p.gpu_layers / p.model.layers
+            assert p.memory_gb - on_card <= planner.system_ram_budget_gb(hw) + 1e-6

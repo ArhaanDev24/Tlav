@@ -103,11 +103,15 @@ class GGUFInfo:
     tensor_types: Dict[str, int] = field(default_factory=dict)
     n_lookup_params: int = 0     # embedding tables: only one row is read per token
     n_mtp_params: int = 0        # built-in multi-token prediction layers (a free speculative draft)
+    n_mtp_expert_params: int = 0  # ...of which mixture-of-experts weights (only a few are read per word)
 
     @property
     def stream_params(self) -> int:
         """Weights read from memory for every generated token (decides speed on a CPU)."""
-        return max(1, self.active_params - self.n_lookup_params - self.n_mtp_params)
+        mtp_dense = self.n_mtp_params - self.n_mtp_expert_params
+        mtp_active = mtp_dense + (self.n_mtp_expert_params * self.expert_used / self.expert_count
+                                  if self.expert_count and self.expert_used else self.n_mtp_expert_params)
+        return max(1, self.active_params - self.n_lookup_params - int(mtp_active))
 
     @property
     def has_mtp(self) -> bool:
@@ -192,7 +196,7 @@ def read(path_or_url: str) -> GGUFInfo:
             key = _str(s)
             vtype = _u32(s)
             meta[key] = _value(s, vtype, keep_arrays=False)
-        n_params = n_expert = n_mtp = 0
+        n_params = n_expert = n_mtp = n_mtp_exp = 0
         arch0 = meta.get("general.architecture", "")
         nextn = int(meta.get(f"{arch0}.nextn_predict_layers", 0) or 0)
         first_mtp = int(meta.get(f"{arch0}.block_count", 0) or 0) - nextn if nextn else 1 << 30
@@ -213,6 +217,8 @@ def read(path_or_url: str) -> GGUFInfo:
             if ".nextn." in tname or (tname.startswith("blk.") and tname.split(".")[1].isdigit()
                                       and int(tname.split(".")[1]) >= first_mtp):
                 n_mtp += count
+                if "_exps" in tname:
+                    n_mtp_exp += count
             if tname == "token_embd.weight":
                 embed = count
             elif tname.startswith("per_layer_token_embd"):
@@ -227,7 +233,7 @@ def read(path_or_url: str) -> GGUFInfo:
     lookup = per_layer + (embed if has_output else 0)
     return GGUFInfo(arch=arch, name=meta.get("general.name", ""), metadata=meta, n_params=n_params,
                     n_expert_params=n_expert, tensor_types=types, n_lookup_params=lookup,
-                    n_mtp_params=n_mtp)
+                    n_mtp_params=n_mtp, n_mtp_expert_params=n_mtp_exp)
 
 
 def hf_url(repo: str, filename: str) -> str:

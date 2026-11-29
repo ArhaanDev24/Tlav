@@ -41,6 +41,9 @@ MAX_PARAMS_B = 130          # bigger than any cluster of old PCs can hold
 REFRESH_DAYS = 7
 
 
+FORMAT = 2     # 2: helper files skipped, MoE speed-up layers counted right
+
+
 def _get(url: str):
     with urllib.request.urlopen(_request(url), timeout=15) as r:
         return json.load(r)
@@ -123,8 +126,8 @@ def measure(entry: dict) -> Optional[dict]:
     except Exception:
         return None
     pb = info.n_params / 1e9
-    if pb > MAX_PARAMS_B or not info.layers:
-        return None
+    if pb > MAX_PARAMS_B or info.layers < 8 or info.stream_params < 0.05e9:
+        return None          # not a whole model (a helper file or one part of a split model)
     moe = bool(info.expert_count)
     ab = info.active_params / 1e9 if moe else None
     q = catalog.estimate_quality(ab if moe else pb, moe_total_b=pb if moe else None, released=entry["created"])
@@ -159,7 +162,7 @@ def update(progress=print) -> List[dict]:
             out.append(m)
     path = config.home() / "discovered.json"
     tmp = path.with_name(".discovered.json.tmp")
-    tmp.write_text(json.dumps({"updated": time.time(), "models": out}, indent=1))
+    tmp.write_text(json.dumps({"updated": time.time(), "version": FORMAT, "models": out}, indent=1))
     os.replace(tmp, path)
     return out
 
@@ -169,7 +172,10 @@ def age_days() -> Optional[float]:
     if not path.exists():
         return None
     try:
-        return (time.time() - json.loads(path.read_text()).get("updated", 0)) / 86400
+        data = json.loads(path.read_text())
+        if data.get("version", 1) < FORMAT:
+            return None          # made by an older Tlav that could misread some models: find them again
+        return (time.time() - data.get("updated", 0)) / 86400
     except (OSError, ValueError):
         return None
 

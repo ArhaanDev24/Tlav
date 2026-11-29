@@ -29,6 +29,15 @@ def list_files(repo: str) -> List[str]:
     return [s["rfilename"] for s in data.get("siblings", [])]
 
 
+SIDECAR = re.compile(r"^(mtp|dspark|dflash\d?|eagle3|draft|lilicorr)[-_]|mmproj", re.I)
+
+
+def is_sidecar(filename: str) -> bool:
+    """Files that go with a model but aren't one: speed-up drafters (mtp-, dspark-, dflash-, eagle3-)
+    and vision projectors. Never offered or downloaded as the model itself."""
+    return bool(SIDECAR.search(filename.rsplit("/", 1)[-1]))
+
+
 def find_quant_file(files: List[str], quant: str) -> Optional[str]:
     """Pick the single-file GGUF for a quant, e.g. 'X-Q4_K_M.gguf' (not 'X-Q4_K_M-fp16.gguf')."""
     pat = re.compile(r"^(.*)[-.]" + re.escape(quant) + r"\.gguf$", re.I)
@@ -37,7 +46,7 @@ def find_quant_file(files: List[str], quant: str) -> Optional[str]:
     hits = []
     for f in files:
         m = pat.match(f)
-        if m and "/" not in f and not other_quant.search(m.group(1)):
+        if m and "/" not in f and not other_quant.search(m.group(1)) and not is_sidecar(f):
             hits.append(f)
     if not hits:
         return None

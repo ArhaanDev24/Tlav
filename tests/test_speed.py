@@ -83,3 +83,41 @@ def test_the_squeeze_animation_shows_progress_size_and_time(monkeypatch):
     info = sq.info()
     assert "50%" in info and "layer 32 of 64" in info and "16.0 → ~4.8 GB" in info
     assert "16.0 GB" in sq.summary("Q4_K_M") and "(Q4_K_M)" in sq.summary("Q4_K_M")
+
+
+def test_speed_up_helper_files_are_never_taken_for_the_model():
+    from tlav import finder, hub
+    tree = [{"type": "file", "path": p, "size": s} for p, s in [
+        ("mtp-Qwen_Qwen3.6-35B-A3B-Q8_0.gguf", 2), ("Qwen_Qwen3.6-35B-A3B-Q8_0.gguf", 35),
+        ("dspark-DeepSeek-V4-Flash-0731-Q4_K_M.gguf", 10), ("mmproj-model-f16.gguf", 1)]]
+    files = finder.parse_tree(tree)
+    assert files == {"Q8_0": ("Qwen_Qwen3.6-35B-A3B-Q8_0.gguf", 35)}
+    names = [t["path"] for t in tree]
+    assert hub.find_quant_file(names, "Q8_0") == "Qwen_Qwen3.6-35B-A3B-Q8_0.gguf"
+    assert hub.find_quant_file(["dspark-X-Q4_K_M.gguf"], "Q4_K_M") is None
+
+
+def test_prediction_layers_of_a_mixture_of_experts_model_count_only_their_active_part(tmp_path):
+    path = tmp_path / "moe.gguf"
+    meta = {"qwen35moe.block_count": 2, "qwen35moe.nextn_predict_layers": 1,
+            "qwen35moe.expert_count": 8, "qwen35moe.expert_used_count": 1}
+    tensors = [("blk.0.attn_norm.weight", [1000], 0), ("blk.0.ffn_up_exps.weight", [1000, 8], 0),
+               ("blk.1.attn_norm.weight", [1000], 0), ("blk.1.ffn_up_exps.weight", [1000, 8], 0),
+               ("blk.1.nextn.eh_proj.weight", [1000], 0)]
+    gguf.write_minimal(str(path), "qwen35moe", meta, tensors)
+    info = gguf.read(str(path))
+    # main model per word: 1000 dense + 1000 of 8000 experts; the prediction layer isn't read for every word
+    assert info.stream_params == 2000
+
+
+def test_broken_discovered_entries_are_ignored(tmp_path, monkeypatch):
+    import json
+    from tlav import catalog, config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    good = {"id": "x-9b", "name": "X 9B", "repo": "a/x", "params_b": 9, "layers": 32, "kv_heads": 8, "head_dim": 128,
+            "max_ctx": 8192, "quality": {"chat": 70, "code": 67}, "tags": ["chat"], "stream_params_b": 8.0, "estimated": True}
+    helper = dict(good, id="helper", base="b/helper", layers=3)
+    zero = dict(good, id="zero", base="c/zero", stream_params_b=0.0)
+    (config.home() / "discovered.json").write_text(json.dumps({"updated": 0, "version": 2, "models": [good, helper, zero]}))
+    ids = {m.id for m in catalog.load()}
+    assert "x-9b" in ids and "helper" not in ids and "zero" not in ids

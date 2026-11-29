@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-from . import catalog, gguf, planner
+from . import hub, catalog, gguf, planner
 from .hub import HF, _request
 
 QUANT_RE = re.compile(r"[-.](I?Q\d[A-Z0-9_]*|MXFP4[A-Z0-9_]*|NVFP4[A-Z0-9_]*|F16|BF16)\.gguf$", re.I)
@@ -65,7 +65,7 @@ def parse_tree(tree: list) -> Dict[str, tuple]:
     for item in tree:
         path = item.get("path", "")
         if (item.get("type") != "file" or "/" in path or re.search(r"-\d{5}-of-\d{5}", path)
-                or "mmproj" in path.lower()):  # skip split files and vision projectors
+                or hub.is_sidecar(path)):  # skip split files, vision projectors and speed-up helpers
             continue
         m = QUANT_RE.search(path)
         if not m:

@@ -243,6 +243,8 @@ def load(include_discovered: bool = True) -> List[Model]:
         for m in extra:
             if not isinstance(m, dict) or m.get("id") in ids or (m.get("base") or "").lower() in bases:
                 continue
+            if (m.get("layers") or 0) < 8 or (m.get("stream_params_b") is not None and m["stream_params_b"] < 0.05):
+                continue           # misread by an older Tlav (a helper file, or no weights read per word)
             try:
                 models.append(Model(**{k: v for k, v in m.items() if k in fields}))
             except TypeError:      # written by an older Tlav without a field this version needs

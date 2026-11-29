@@ -214,6 +214,29 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--muted); margin-top: -12px; }
 .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; background: var(--c); box-shadow: inset 0 0 0 1px var(--line); }
 .note { font-size: 13px; color: var(--muted); }
+/* what it's for + graphics card: small square choices like the OS tabs */
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.seg button { font: 500 14px/1.2 var(--sans); padding: 9px 10px; min-height: 40px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; text-align: left; transition: background-color .2s, color .2s, border-color .2s; }
+.seg.four button { text-align: center; }
+.seg button:hover { border-color: var(--ink); color: var(--ink); }
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.seg button:focus-visible { outline: 2px solid var(--pixel); outline-offset: 2px; }
+.picker .eyebrow + .seg { margin-top: -8px; }
+.why { font-size: 15px; color: var(--muted); margin-top: -16px; }
+.gpuline { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink); margin-top: -12px; }
+.gpuline[hidden] { display: none; }
+.gpubar { flex: 0 0 120px; height: 8px; box-shadow: inset 0 0 0 1px var(--line); position: relative; }
+.gpubar i { position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); background: var(--pixel); transition: width .5s var(--ease); }
+/* what's new */
+.feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 3vw, 40px) clamp(24px, 4vw, 56px); }
+.feat { display: grid; gap: 12px; align-content: start; padding-top: 24px; border-top: 1px solid var(--ink); min-width: 0; }
+.feat .ic { width: 22px; height: 22px; shape-rendering: crispEdges; }
+.feat h3 { font-size: 24px; }
+.feat p { color: var(--muted); max-width: 34ch; }
+.feat .out { font: 12.5px/1.5 var(--mono); padding: 10px 12px; background: var(--ink); color: #dfe6d8; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.feat .out b { color: var(--pixel); font-weight: 500; }
+.feat .out i { font-style: normal; color: #8fc79c; }
 
 /* ---------- steps ---------- */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); counter-reset: s; }
@@ -405,6 +428,7 @@ footer a:hover { color: var(--ink); }
   .split-head h2, .split-head p { grid-column: 1 / -1; }
   .picker, .answer { grid-column: 1 / -1; }
   .steps, .nums { grid-template-columns: minmax(0, 1fr); }
+  .feats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prompts, .chatwrap { grid-column: 1 / -1; }
   .final-intro, .isteps { grid-column: 1 / -1; }
   .isteps { margin-top: 24px; }
@@ -427,6 +451,9 @@ footer a:hover { color: var(--ink); }
   .hero { min-height: 0; padding-block: 56px 110px; }
   .hero h1 { font-size: 15vw; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feats { grid-template-columns: minmax(0, 1fr); }
+  .seg button { min-height: 44px; }
+  .gpubar { flex-basis: 64px; }
   .cells { grid-template-columns: repeat(16, minmax(0, 1fr)); }
   .wsteps { grid-template-columns: minmax(0, 1fr); }
   .msg { max-width: 92%; font-size: 14px; }
@@ -468,14 +495,14 @@ footer a:hover { color: var(--ink); }
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Tlav home">
       <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</a>
-    <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a></nav>
+    <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">What's new</a></nav>
     <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
   </div>
 </header>
-<div class="mobile-menu" id="mobileMenu" hidden><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#install">Get Tlav</a></div>
+<div class="mobile-menu" id="mobileMenu" hidden><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">What's new</a><a href="#install">Get Tlav</a></div>
 
 <main id="top">
   <section class="hero" id="hero" aria-labelledby="hero-title">
@@ -492,7 +519,7 @@ footer a:hover { color: var(--ink); }
           <ul class="trust"><li>Works offline</li><li>macOS, Linux, Windows</li><li>MIT licensed</li></ul>
         </div>
       </div>
-      <figure class="term" id="term" aria-label="Tlav in a terminal: it measures a 16 GB machine, checks 51 models, picks Qwen3.5 9B, compresses it from 16.7 to 5.7 GB keeping 97.5% of its quality, and answers a question offline.">
+      <figure class="term" id="term" aria-label="Tlav in a terminal: it measures a 16 GB machine, asks what the AI is for, checks 51 models, picks Qwen3.5 9B, compresses it from 16.7 to 5.7 GB keeping 97.5% of its quality, and answers a question offline.">
         <canvas class="sculpt" id="morph" role="img" aria-label="Pixels assembling into a chip, an upward arrow and the letters AI"></canvas>
         <div class="term-bar"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg><span aria-hidden="true" class="mach" id="termMach">tlav · 2013 iMac, 16 GB</span><span class="cap"><b id="morphCap">your old hardware</b><span class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i></span></span></div>
         <div class="term-body" id="termBody" aria-hidden="true"></div>
@@ -523,7 +550,7 @@ footer a:hover { color: var(--ink); }
           </div>
         </article>
         <article class="wcard">
-          <span class="wnum">02</span><h3>Chooses</h3><p>The strongest model your RAM can hold, at a speed you can read.</p>
+          <span class="wnum">02</span><h3>Chooses</h3><p>Asks what you need, then picks the strongest model for it that runs well here.</p>
           <div class="viz vchoose" aria-label="Checked 51 models. Qwen3.5 9B chosen: fits 11 GB at 2.9 tokens per second. Qwen3.5 27B too big, Qwen3.5 4B less capable.">
             <div class="vcount" aria-hidden="true">Checked <b data-count="51">51</b> models</div>
             <div class="vfit" style="--b:.61" aria-hidden="true">
@@ -532,7 +559,7 @@ footer a:hover { color: var(--ink); }
               <div class="vfrow win" style="--r:1"><span>Qwen3.5 9B</span><em>6.7 GB · 2.9 t/s</em><i class="vbar" style="--w:37%"></i></div>
               <div class="vfrow out" style="--r:2"><span>Qwen3.5 4B</span><em>3.9 GB · less capable</em><i class="vbar" style="--w:22%"></i></div>
             </div>
-            <div class="vwhy">Biggest that fits, at reading speed.</div>
+            <div class="vwhy">Everyday chat: biggest that fits, at reading speed.</div>
           </div>
         </article>
         <article class="wcard">
@@ -559,7 +586,7 @@ footer a:hover { color: var(--ink); }
     <div class="wrap">
       <div class="split-head reveal">
         <h2 id="fit-title">What can your computer run?</h2>
-        <p>Set your memory. Tlav picks the strongest model that still runs smoothly.</p>
+        <p>Set your memory, what it's for and your graphics card. Tlav picks the strongest model that runs smoothly.</p>
       </div>
       <div class="tool reveal">
         <div class="picker">
@@ -567,18 +594,34 @@ footer a:hover { color: var(--ink); }
           <div class="ram" id="ramval" aria-hidden="true">8<small>GB</small></div>
           <input type="range" id="ram" min="0" max="10" step="1" value="4" aria-valuetext="8 GB">
           <div class="ticks" aria-hidden="true"><span style="--at:0%">2</span><span style="--at:40%">8</span><span style="--at:60%">16</span><span style="--at:80%">32</span><span style="--at:100%">64</span></div>
+          <span class="eyebrow" id="purpose-label">What it's for</span>
+          <div class="seg" id="purpose" role="radiogroup" aria-labelledby="purpose-label">
+            <button type="button" role="radio" data-v="everyday" aria-checked="true">Everyday chat</button>
+            <button type="button" role="radio" data-v="fast" aria-checked="false" tabindex="-1">Fast answers</button>
+            <button type="button" role="radio" data-v="thinking" aria-checked="false" tabindex="-1">Deep thinking</button>
+            <button type="button" role="radio" data-v="code" aria-checked="false" tabindex="-1">Coding</button>
+          </div>
+          <span class="eyebrow" id="card-label">Graphics card memory</span>
+          <div class="seg four" id="card" role="radiogroup" aria-labelledby="card-label">
+            <button type="button" role="radio" data-v="0" aria-checked="true">None</button>
+            <button type="button" role="radio" data-v="6" aria-checked="false" tabindex="-1">6 GB</button>
+            <button type="button" role="radio" data-v="12" aria-checked="false" tabindex="-1">12 GB</button>
+            <button type="button" role="radio" data-v="24" aria-checked="false" tabindex="-1">24 GB</button>
+          </div>
         </div>
         <div class="answer" aria-live="polite">
           <span class="eyebrow">Tlav would run</span>
-          <div class="model" id="model">Qwen3 8B</div>
+          <div class="model" id="model">Qwen3.5 4B</div>
+          <p class="why" id="why">A good balance of smart and quick.</p>
+          <div class="gpuline" id="gpuline" hidden><span class="gpubar"><i id="gpubar"></i></span><span id="gputext"></span></div>
           <div class="specs">
             <div><b id="speed">2.6</b><span>tokens per second</span></div>
             <div><b id="mem">5.7 GB</b><span>memory used</span></div>
             <div><b id="keep">97.5%</b><span>quality kept</span></div>
           </div>
           <div class="cells" id="cells" aria-hidden="true"></div>
-          <div class="legend"><span style="--c:var(--sys)">System</span><span style="--c:var(--deep)">Model</span><span style="--c:var(--pixel)">Conversation</span><span style="--c:transparent">Free</span></div>
-          <p class="note">Estimate for a typical machine. Tlav measures yours.</p>
+          <div class="legend"><span style="--c:var(--sys)">System</span><span style="--c:var(--deep)">Model in RAM</span><span style="--c:var(--pixel)">Conversation</span><span style="--c:transparent">Free</span></div>
+          <p class="note">RAM shown. Estimates for a typical Windows PC of that size. Tlav measures yours.</p>
         </div>
       </div>
     </div>
@@ -661,6 +704,53 @@ footer a:hover { color: var(--ink); }
     </div>
   </section>
 
+  <section class="sec" id="new" aria-labelledby="new-title">
+    <div class="wrap">
+      <div class="split-head reveal">
+        <h2 id="new-title">New in Tlav.</h2>
+        <p>Everything below is in the version you install today, and Tlav updates itself to the next one.</p>
+      </div>
+      <div class="feats">
+        <article class="feat reveal">
+          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--pixel)" d="M2 0h4v1H2zM1 1h1v2H1zM6 1h1v2H6zM5 3h1v1H5zM4 4h1v2H3V4zM3 7h2v1H3z"/></svg>
+          <h3>Asks what you need</h3>
+          <p>Everyday chat, fast answers, deep thinking or coding. The model it picks follows your answer.</p>
+          <div class="out"><b>?</b> What do you want your AI for? <i>Deep thinking</i></div>
+        </article>
+        <article class="feat reveal" style="transition-delay:.06s">
+          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--deep)" d="M0 1h8v6H0zM1 2v4h6V2z"/><path fill="var(--pixel)" d="M2 3h2v2H2zM5 3h1v2H5z"/></svg>
+          <h3>Uses your graphics card</h3>
+          <p>It asks first, picks the model for the card's memory and tells you how much fits. Faster answers, less RAM used.</p>
+          <div class="out">graphics card: <i>19 of 41 layers</i> in its memory</div>
+        </article>
+        <article class="feat reveal" style="transition-delay:.12s">
+          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--pixel)" d="M4 0h2v1H5v2h2v1H6v1H5v1H4v1H3V5H1V4h1V3h1V2h1z"/></svg>
+          <h3>Built-in speed boost</h3>
+          <p>Models like Qwen3.5 draft a few words ahead with their own prediction layers. Same model, same quality.</p>
+          <div class="out">Qwen3.5 9B: 4.3 <b>→</b> <i>6.0 tokens/s</i></div>
+        </article>
+        <article class="feat reveal">
+          <svg class="ic" viewBox="0 0 6 8" aria-hidden="true"><path fill="var(--deep)" d="M0 0h4v1H1v6h4V3h1v5H0zM4 1h1v1H4zM5 2h1v1H5z"/><path fill="var(--pixel)" d="M2 3h2v1H2zM2 5h2v1H2z"/></svg>
+          <h3>Reads your files</h3>
+          <p>Attach PDFs, Word, PowerPoint, text or code in the web chat. Long files are compressed to the parts your question needs. They never leave your computer.</p>
+          <div class="out">report.pdf · <i>compressed to fit</i></div>
+        </article>
+        <article class="feat reveal" style="transition-delay:.06s">
+          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--deep)" d="M2 1h4v1H2zM1 2h1v4H1zM6 2h1v2H6zM2 6h4v1H2z"/><path fill="var(--pixel)" d="M5 3h3v1H5zM6 4h1v1H6z"/></svg>
+          <h3>Updates itself</h3>
+          <p>Every time you open it, Tlav checks for a newer version and installs it. Your models and settings stay.</p>
+          <div class="out">Updated to Tlav <i>0.5.1</i>. Your models are kept.</div>
+        </article>
+        <article class="feat reveal" style="transition-delay:.12s">
+          <svg class="ic" viewBox="0 0 8 8" aria-hidden="true"><path fill="var(--deep)" d="M1 1h6v1H1zM3 0h2v1H3zM2 2h4v6H2z"/><path fill="var(--surface)" d="M3 3h1v4H3zM5 3h1v4H5z"/></svg>
+          <h3>Easy to clean up</h3>
+          <p>Delete models you no longer use, or remove Tlav completely. Type <code>tlav help</code> to see how.</p>
+          <div class="out"><b>$</b> tlav remove · tlav uninstall</div>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <section class="sec final" id="install" aria-labelledby="install-title">
     <canvas class="ffield" id="ffield" aria-hidden="true"></canvas>
     <div class="wrap final-grid reveal">
@@ -679,7 +769,7 @@ footer a:hover { color: var(--ink); }
             <div class="cmd"><code>curl -fsSL https://www.tlav.online/install.sh | bash</code><button class="copy" type="button">Copy</button></div></div>
           <div id="cmd-win" role="tabpanel" aria-labelledby="os-win" hidden><p>Paste into PowerShell. No git needed, and it offers to install Python if it's missing.</p>
             <div class="cmd ps"><code>irm https://www.tlav.online/install.ps1 | iex</code><button class="copy" type="button">Copy</button></div></div></li>
-        <li><span class="n" aria-hidden="true">2</span><b>Start</b><p>Measures your machine, picks the best model and compresses it to fit.</p>
+        <li><span class="n" aria-hidden="true">2</span><b>Start</b><p>Measures your machine, asks what you need, picks the best model for it and compresses it to fit.</p>
           <div class="cmd"><code>tlav</code><button class="copy" type="button">Copy</button></div></li>
         <li><span class="n" aria-hidden="true">3</span><b>Chat</b><p>In your terminal or your browser, your choice each time. Nothing leaves your computer. Next time, just type <code>tlav</code>: it keeps itself up to date.</p></li>
       </ol>
@@ -778,30 +868,44 @@ footer a:hover { color: var(--ink); }
     { mach: "2013 iMac, 16 GB", tps: 2.9, steps: [
       { cmd: "tlav" },
       { busy: "Measuring your machine", done: ["16 GB", " · 4 cores"], ms: 900 },
+      { ask: "What's it for?", pick: "everyday chat" },
       { busy: "Checking 51 models", done: ["Qwen3.5 9B", " fits"], ms: 1100 },
       { busy: "Compressing", done: ["16.7 → 5.7 GB", " · 97.5% kept"], ms: 1000 },
       { ask: "Terminal or web?", pick: "terminal" },
       { you: "Why do old computers feel slow?" },
       { think: ["Spinning up the 5,400 RPM drive", "Counting to 640K"], ms: 1500 },
       { answer: "Mostly memory. For every word, the model reads its weights from RAM, and older RAM is slow. Tlav picks a model sized so yours keeps up." } ] },
-    { mach: "ThinkPad T430, 8 GB", tps: 2.6, steps: [
+    { mach: "Gaming PC, 16 GB + RTX 3060", tps: 18.3, steps: [
+      { cmd: "tlav" },
+      { busy: "Measuring your machine", done: ["16 GB", " · RTX 3060, 12 GB"], ms: 900 },
+      { ask: "Use the graphics card?", pick: "yes" },
+      { ask: "What's it for?", pick: "coding" },
+      { busy: "Checking 51 models", done: ["Qwen3.6 35B-A3B", " · 19 of 41 layers on the card"], ms: 1100 },
+      { busy: "Compressing", done: ["66.1 → 21.1 GB", " · 97.8% kept"], ms: 1000 },
+      { ask: "Terminal or web?", pick: "web" },
+      { you: "Write a Python one-liner that reverses a string." },
+      { think: ["Checking the turbo button", "Asking the paperclip for help"], ms: 1200 },
+      { answer: "Use slicing: reversed_text = text[::-1]. It steps through the string backwards, one character at a time." } ] },
+    { mach: "ThinkPad T430, 8 GB", tps: 10.2, steps: [
       { cmd: "tlav" },
       { busy: "Measuring your machine", done: ["8 GB", " · 2 cores"], ms: 900 },
-      { busy: "Checking 51 models", done: ["Qwen3 8B", " fits"], ms: 1100 },
-      { busy: "Compressing", done: ["16.4 → 5.0 GB", " · 97.5% kept"], ms: 1000 },
+      { ask: "What's it for?", pick: "fast answers" },
+      { busy: "Checking 51 models", done: ["Qwen3.5 2B", " fits"], ms: 1100 },
+      { busy: "Compressing", done: ["3.6 → 1.5 GB", " · 99.0% kept"], ms: 1000 },
       { ask: "Terminal or web?", pick: "terminal" },
       { you: "Write a birthday line for my sister." },
-      { think: ["Rewinding the cassette with a pencil", "Defragmenting the C: drive"], ms: 1500 },
+      { think: ["Rewinding the cassette with a pencil", "Defragmenting the C: drive"], ms: 1200 },
       { answer: "Happy birthday! May this year bring you as much joy as you bring everyone around you." } ] },
-    { mach: "Netbook, 4 GB", tps: 2.8, steps: [
+    { mach: "Netbook, 4 GB", tps: 5.8, steps: [
       { cmd: "tlav" },
       { busy: "Measuring your machine", done: ["4 GB", " · 2 cores"], ms: 900 },
-      { busy: "Checking 51 models", done: ["Qwen3 4B", " fits"], ms: 1100 },
-      { busy: "Compressing", done: ["8.0 → 2.5 GB", " · 97.5% kept"], ms: 1000 },
+      { ask: "What's it for?", pick: "deep thinking" },
+      { busy: "Checking 51 models", done: ["Qwen3.5 2B", " fits · it can reason"], ms: 1100 },
+      { busy: "Compressing", done: ["3.6 → 1.9 GB", " · 99.9% kept"], ms: 1000 },
       { ask: "Terminal or web?", pick: "terminal" },
       { you: "Is my 4 GB laptop too old for AI?" },
-      { think: ["Blowing on the cartridge", "Waiting for the dial-up tone"], ms: 1500 },
-      { answer: "Not at all. A small model like this one fits in under 3 GB and answers offline, at a steady reading pace." } ] },
+      { think: ["Thinking it through", "Blowing on the cartridge"], ms: 1800 },
+      { answer: "Not at all. A small model like this one fits in about 2 GB, thinks before it answers and works offline, at a steady reading pace." } ] },
   ];
   const tline = (html) => { const l = document.createElement("span"); l.className = "l"; l.innerHTML = html; termBody.appendChild(l); return l; };
   const tesc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -929,34 +1033,69 @@ footer a:hover { color: var(--ink); }
   if (!reduced && "IntersectionObserver" in window) new IntersectionObserver((e) => { running = e[0].isIntersecting; if (running) requestAnimationFrame(loop); }).observe(canvas);
   else draw(0);
 
-  /* fit tool — picks computed by Tlav's own planner (tlav recommend --ram N, real file sizes,
-     a typical Windows PC and memory speed for its age). Tlav measures the real machine. */
+  /* fit tool: picks computed by Tlav's own planner for each memory size, purpose and graphics card
+     (real file sizes from Hugging Face, a typical Windows PC and memory speed for its age).
+     Tlav measures the real machine. */
   const RAMS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
-  const PICKS = {2:{"name":"Qwen2.5 1.5B Instruct","q":"Q4_K_M","tps":5.1,"mem":1.3,"weights":0.92,"keep":0.975,"reserve":0.7},3:{"name":"Qwen3.5 2B","q":"Q4_K_M","tps":3.6,"mem":1.8,"weights":1.3,"keep":0.975,"reserve":0.9},4:{"name":"Qwen3 4B","q":"Q4_K_M","tps":2.8,"mem":2.8,"weights":2.33,"keep":0.975,"reserve":1.2},6:{"name":"Qwen3.5 4B","q":"Q4_K_M","tps":4.0,"mem":3.7,"weights":2.81,"keep":0.975,"reserve":2.0},8:{"name":"Qwen3 8B","q":"Q4_K_M","tps":2.6,"mem":5.7,"weights":4.68,"keep":0.975,"reserve":2.0},12:{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":2.9,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":3.0},16:{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":2.9,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":4.0},24:{"name":"Gemma 4 26B-A4B","q":"Q5_K_S","tps":7.3,"mem":17.8,"weights":16.89,"keep":0.987,"reserve":6.0},32:{"name":"Qwen3.6 35B-A3B","q":"Q5_K_S","tps":9.4,"mem":23.9,"weights":23.32,"keep":0.987,"reserve":8.0},48:{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":7.8,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0},64:{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":7.8,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0}};
-  const pick = (ram) => { const b = PICKS[ram]; return { best: b, reserve: b ? b.reserve : ram * .3 }; };
+  const PICKS = {"everyday|0|2":{"name":"LFM2.5 1.2B","q":"Q6_K_L","tps":8.0,"mem":1.3,"weights":0.93,"keep":0.997,"reserve":0.7,"gl":0,"layers":16,"gpu_gb":0.0,"think":false},"everyday|0|3":{"name":"Qwen3.5 2B","q":"Q6_K_L","tps":5.5,"mem":2.0,"weights":1.7,"keep":0.997,"reserve":0.9,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"everyday|0|4":{"name":"Qwen3.5 2B","q":"Q8_0","tps":5.8,"mem":2.4,"weights":1.94,"keep":0.999,"reserve":1.2,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"everyday|0|6":{"name":"Qwen3.5 4B","q":"Q4_K_M","tps":4.6,"mem":3.7,"weights":2.81,"keep":0.975,"reserve":2.0,"gl":0,"layers":33,"gpu_gb":0.0,"think":true},"everyday|0|8":{"name":"Qwen3.5 4B","q":"Q4_K_L","tps":5.1,"mem":3.9,"weights":2.95,"keep":0.978,"reserve":2.0,"gl":0,"layers":33,"gpu_gb":0.0,"think":true},"everyday|0|12":{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":3.3,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":3.0,"gl":0,"layers":32,"gpu_gb":0.0,"think":true},"everyday|0|16":{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":3.7,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":4.0,"gl":0,"layers":32,"gpu_gb":0.0,"think":true},"everyday|0|24":{"name":"Gemma 4 26B-A4B","q":"Q5_K_S","tps":9.5,"mem":17.8,"weights":16.89,"keep":0.987,"reserve":6.0,"gl":0,"layers":30,"gpu_gb":0.0,"think":true},"everyday|0|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_S","tps":15.1,"mem":23.9,"weights":23.32,"keep":0.987,"reserve":8.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"everyday|0|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":12.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"everyday|0|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":14.0,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"everyday|6|8":{"name":"Qwen3.5 9B","q":"Q5_K_L","tps":5.1,"mem":8.1,"weights":7.21,"keep":0.992,"reserve":2.0,"gl":19,"layers":32,"gpu_gb":4.3,"think":true},"everyday|6|12":{"name":"Qwen3.5 9B","q":"Q6_K","tps":5.5,"mem":8.3,"weights":7.41,"keep":0.996,"reserve":3.0,"gl":19,"layers":32,"gpu_gb":4.4,"think":true},"everyday|6|16":{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":11.1,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":4.0,"gl":24,"layers":32,"gpu_gb":4.3,"think":true},"everyday|6|24":{"name":"Qwen3.6 35B-A3B","q":"Q4_K_L","tps":16.7,"mem":21.9,"weights":21.12,"keep":0.978,"reserve":6.0,"gl":9,"layers":41,"gpu_gb":4.6,"think":true},"everyday|6|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":16.8,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":8.0,"gl":7,"layers":41,"gpu_gb":4.2,"think":true},"everyday|6|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":13.8,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"everyday|6|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":15.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"everyday|12|8":{"name":"Qwen3.5 9B","q":"Q8_0","tps":34.5,"mem":10.1,"weights":9.13,"keep":0.999,"reserve":2.0,"gl":32,"layers":32,"gpu_gb":9.1,"think":true},"everyday|12|12":{"name":"Qwen3.5 9B","q":"Q8_0","tps":34.5,"mem":10.1,"weights":9.13,"keep":0.999,"reserve":3.0,"gl":32,"layers":32,"gpu_gb":9.1,"think":true},"everyday|12|16":{"name":"Gemma 4 26B-A4B","q":"Q5_K_L","tps":12.0,"mem":20.5,"weights":18.15,"keep":0.992,"reserve":4.0,"gl":14,"layers":30,"gpu_gb":8.5,"think":true},"everyday|12|24":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":18.2,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":6.0,"gl":16,"layers":41,"gpu_gb":9.5,"think":true},"everyday|12|32":{"name":"Qwen3.6 35B-A3B","q":"Q6_K_L","tps":16.9,"mem":29.8,"weights":29.06,"keep":0.997,"reserve":8.0,"gl":13,"layers":41,"gpu_gb":9.2,"think":true},"everyday|12|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":16.2,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":11,"layers":41,"gpu_gb":9.4,"think":true},"everyday|12|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":18.2,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":11,"layers":41,"gpu_gb":9.4,"think":true},"everyday|24|8":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":9.4,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":2.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"everyday|24|12":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":10.2,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":3.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"everyday|24|16":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":10.9,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":4.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"everyday|24|24":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":13.0,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":6.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"everyday|24|32":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":14.7,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":8.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"everyday|24|48":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":16.6,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":12.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"everyday|24|64":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":17.6,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":16.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"fast|0|2":{"name":"LFM2.5 1.2B","q":"Q4_K_L","tps":10.5,"mem":1.1,"weights":0.71,"keep":0.978,"reserve":0.7,"gl":0,"layers":16,"gpu_gb":0.0,"think":false},"fast|0|3":{"name":"Qwen3.5 2B","q":"Q4_K_M","tps":7.1,"mem":1.8,"weights":1.3,"keep":0.975,"reserve":0.9,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"fast|0|4":{"name":"Qwen3.5 2B","q":"Q4_K_M","tps":8.6,"mem":1.8,"weights":1.3,"keep":0.975,"reserve":1.2,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"fast|0|6":{"name":"Qwen3.5 2B","q":"Q4_K_M","tps":10.0,"mem":1.8,"weights":1.3,"keep":0.975,"reserve":2.0,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"fast|0|8":{"name":"Qwen3.5 2B","q":"Q5_K_M","tps":10.2,"mem":1.9,"weights":1.46,"keep":0.99,"reserve":2.0,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"fast|0|12":{"name":"Qwen3.5 2B","q":"Q6_K","tps":10.6,"mem":2.0,"weights":1.58,"keep":0.996,"reserve":3.0,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"fast|0|16":{"name":"Qwen3.5 4B","q":"Q4_K_M","tps":6.6,"mem":3.7,"weights":2.81,"keep":0.975,"reserve":4.0,"gl":0,"layers":33,"gpu_gb":0.0,"think":true},"fast|0|24":{"name":"Qwen3 30B-A3B (MoE)","q":"Q4_K_M","tps":14.0,"mem":18.0,"weights":17.36,"keep":0.975,"reserve":6.0,"gl":0,"layers":48,"gpu_gb":0.0,"think":true},"fast|0|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_S","tps":15.1,"mem":23.9,"weights":23.32,"keep":0.987,"reserve":8.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"fast|0|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":12.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"fast|0|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":14.0,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"fast|6|8":{"name":"Qwen3.5 4B","q":"Q8_0","tps":30.9,"mem":5.2,"weights":4.3,"keep":0.999,"reserve":2.0,"gl":32,"layers":33,"gpu_gb":4.2,"think":true},"fast|6|12":{"name":"Qwen3.5 4B","q":"Q8_0","tps":31.9,"mem":5.2,"weights":4.3,"keep":0.999,"reserve":3.0,"gl":32,"layers":33,"gpu_gb":4.2,"think":true},"fast|6|16":{"name":"Qwen3.5 4B","q":"Q8_0","tps":32.7,"mem":5.2,"weights":4.3,"keep":0.999,"reserve":4.0,"gl":32,"layers":33,"gpu_gb":4.2,"think":true},"fast|6|24":{"name":"Qwen3.6 35B-A3B","q":"Q4_K_L","tps":16.7,"mem":21.9,"weights":21.12,"keep":0.978,"reserve":6.0,"gl":9,"layers":41,"gpu_gb":4.6,"think":true},"fast|6|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":16.8,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":8.0,"gl":7,"layers":41,"gpu_gb":4.2,"think":true},"fast|6|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":13.8,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"fast|6|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":15.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"fast|12|8":{"name":"Qwen3.5 9B","q":"Q8_0","tps":34.5,"mem":10.1,"weights":9.13,"keep":0.999,"reserve":2.0,"gl":32,"layers":32,"gpu_gb":9.1,"think":true},"fast|12|12":{"name":"Qwen3.5 9B","q":"Q8_0","tps":34.5,"mem":10.1,"weights":9.13,"keep":0.999,"reserve":3.0,"gl":32,"layers":32,"gpu_gb":9.1,"think":true},"fast|12|16":{"name":"Qwen3.5 9B","q":"Q8_0","tps":34.5,"mem":10.1,"weights":9.13,"keep":0.999,"reserve":4.0,"gl":32,"layers":32,"gpu_gb":9.1,"think":true},"fast|12|24":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":18.2,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":6.0,"gl":16,"layers":41,"gpu_gb":9.5,"think":true},"fast|12|32":{"name":"Gemma 4 26B-A4B","q":"Q4_K_L","tps":23.4,"mem":18.4,"weights":16.04,"keep":0.978,"reserve":8.0,"gl":16,"layers":30,"gpu_gb":8.6,"think":true},"fast|12|48":{"name":"Qwen3.6 35B-A3B","q":"Q4_K_L","tps":33.6,"mem":21.9,"weights":21.12,"keep":0.978,"reserve":12.0,"gl":18,"layers":41,"gpu_gb":9.3,"think":true},"fast|12|64":{"name":"Qwen3.6 35B-A3B","q":"Q4_K_L","tps":37.3,"mem":21.9,"weights":21.12,"keep":0.978,"reserve":16.0,"gl":18,"layers":41,"gpu_gb":9.3,"think":true},"fast|24|8":{"name":"Qwen3.8 27B","q":"Q5_K_S","tps":35.4,"mem":19.7,"weights":18.22,"keep":0.987,"reserve":2.0,"gl":65,"layers":65,"gpu_gb":18.2,"think":true},"fast|24|12":{"name":"Qwen3.8 27B","q":"Q5_K_S","tps":35.4,"mem":19.7,"weights":18.22,"keep":0.987,"reserve":3.0,"gl":65,"layers":65,"gpu_gb":18.2,"think":true},"fast|24|16":{"name":"Qwen3.8 27B","q":"Q5_K_S","tps":35.4,"mem":19.7,"weights":18.22,"keep":0.987,"reserve":4.0,"gl":65,"layers":65,"gpu_gb":18.2,"think":true},"fast|24|24":{"name":"Qwen3.8 27B","q":"Q5_K_S","tps":35.4,"mem":19.7,"weights":18.22,"keep":0.987,"reserve":6.0,"gl":65,"layers":65,"gpu_gb":18.2,"think":true},"fast|24|32":{"name":"Qwen3.8 27B","q":"Q5_K_S","tps":35.4,"mem":19.7,"weights":18.22,"keep":0.987,"reserve":8.0,"gl":65,"layers":65,"gpu_gb":18.2,"think":true},"fast|24|48":{"name":"Qwen3.8 27B","q":"Q5_K_S","tps":35.4,"mem":19.7,"weights":18.22,"keep":0.987,"reserve":12.0,"gl":65,"layers":65,"gpu_gb":18.2,"think":true},"fast|24|64":{"name":"Qwen3.8 27B","q":"Q5_K_S","tps":35.4,"mem":19.7,"weights":18.22,"keep":0.987,"reserve":16.0,"gl":65,"layers":65,"gpu_gb":18.2,"think":true},"thinking|0|2":{"name":"LFM3 1.7B","q":"Q4_K_M","tps":7.3,"mem":1.3,"weights":1.02,"keep":0.975,"reserve":0.7,"gl":0,"layers":24,"gpu_gb":0.0,"think":true},"thinking|0|3":{"name":"Qwen3.5 2B","q":"Q6_K_L","tps":5.5,"mem":2.0,"weights":1.7,"keep":0.997,"reserve":0.9,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"thinking|0|4":{"name":"Qwen3.5 2B","q":"Q8_0","tps":5.8,"mem":2.4,"weights":1.94,"keep":0.999,"reserve":1.2,"gl":0,"layers":25,"gpu_gb":0.0,"think":true},"thinking|0|6":{"name":"Qwen3.5 4B","q":"Q5_K_M","tps":4.1,"mem":3.8,"weights":3.21,"keep":0.99,"reserve":2.0,"gl":0,"layers":33,"gpu_gb":0.0,"think":true},"thinking|0|8":{"name":"Qwen3.5 4B","q":"Q6_K_L","tps":4.0,"mem":4.6,"weights":3.69,"keep":0.997,"reserve":2.0,"gl":0,"layers":33,"gpu_gb":0.0,"think":true},"thinking|0|12":{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":3.3,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":3.0,"gl":0,"layers":32,"gpu_gb":0.0,"think":true},"thinking|0|16":{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":3.7,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":4.0,"gl":0,"layers":32,"gpu_gb":0.0,"think":true},"thinking|0|24":{"name":"Gemma 4 26B-A4B","q":"Q5_K_S","tps":9.5,"mem":17.8,"weights":16.89,"keep":0.987,"reserve":6.0,"gl":0,"layers":30,"gpu_gb":0.0,"think":true},"thinking|0|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_S","tps":15.1,"mem":23.9,"weights":23.32,"keep":0.987,"reserve":8.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"thinking|0|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":12.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"thinking|0|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":14.0,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"thinking|6|8":{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":9.3,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":2.0,"gl":24,"layers":32,"gpu_gb":4.3,"think":true},"thinking|6|12":{"name":"Qwen3.5 9B","q":"Q4_K_M","tps":10.3,"mem":6.7,"weights":5.74,"keep":0.975,"reserve":3.0,"gl":24,"layers":32,"gpu_gb":4.3,"think":true},"thinking|6|16":{"name":"Qwen3.5 9B","q":"Q6_K_L","tps":5.4,"mem":8.8,"weights":7.87,"keep":0.997,"reserve":4.0,"gl":18,"layers":32,"gpu_gb":4.4,"think":true},"thinking|6|24":{"name":"Qwen3.6 35B-A3B","q":"Q4_K_L","tps":16.7,"mem":21.9,"weights":21.12,"keep":0.978,"reserve":6.0,"gl":9,"layers":41,"gpu_gb":4.6,"think":true},"thinking|6|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":16.8,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":8.0,"gl":7,"layers":41,"gpu_gb":4.2,"think":true},"thinking|6|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":13.8,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"thinking|6|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":15.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"thinking|12|8":{"name":"Qwen3.5 9B","q":"Q8_0","tps":34.5,"mem":10.1,"weights":9.13,"keep":0.999,"reserve":2.0,"gl":32,"layers":32,"gpu_gb":9.1,"think":true},"thinking|12|12":{"name":"Qwen3.5 9B","q":"Q8_0","tps":34.5,"mem":10.1,"weights":9.13,"keep":0.999,"reserve":3.0,"gl":32,"layers":32,"gpu_gb":9.1,"think":true},"thinking|12|16":{"name":"Gemma 4 26B-A4B","q":"Q5_K_L","tps":12.0,"mem":20.5,"weights":18.15,"keep":0.992,"reserve":4.0,"gl":14,"layers":30,"gpu_gb":8.5,"think":true},"thinking|12|24":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":18.2,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":6.0,"gl":16,"layers":41,"gpu_gb":9.5,"think":true},"thinking|12|32":{"name":"Qwen3.6 35B-A3B","q":"Q6_K_L","tps":16.9,"mem":29.8,"weights":29.06,"keep":0.997,"reserve":8.0,"gl":13,"layers":41,"gpu_gb":9.2,"think":true},"thinking|12|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":16.2,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":11,"layers":41,"gpu_gb":9.4,"think":true},"thinking|12|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":18.2,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":11,"layers":41,"gpu_gb":9.4,"think":true},"thinking|24|8":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":9.4,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":2.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"thinking|24|12":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":10.2,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":3.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"thinking|24|16":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":10.9,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":4.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"thinking|24|24":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":13.0,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":6.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"thinking|24|32":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":14.7,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":8.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"thinking|24|48":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":16.6,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":12.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"thinking|24|64":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":17.6,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":16.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"code|0|2":{"name":"Qwen2.5 Coder 1.5B","q":"Q5_K_M","tps":7.1,"mem":1.3,"weights":1.05,"keep":0.99,"reserve":0.7,"gl":0,"layers":28,"gpu_gb":0.0,"think":false},"code|0|3":{"name":"Qwen2.5 Coder 1.5B","q":"Q8_0","tps":6.1,"mem":1.9,"weights":1.53,"keep":0.999,"reserve":0.9,"gl":0,"layers":28,"gpu_gb":0.0,"think":false},"code|0|4":{"name":"Qwen2.5 Coder 1.5B","q":"Q8_0","tps":7.3,"mem":1.9,"weights":1.53,"keep":0.999,"reserve":1.2,"gl":0,"layers":28,"gpu_gb":0.0,"think":false},"code|0|6":{"name":"Qwen3.5 4B","q":"Q4_K_M","tps":4.6,"mem":3.7,"weights":2.81,"keep":0.975,"reserve":2.0,"gl":0,"layers":33,"gpu_gb":0.0,"think":true},"code|0|8":{"name":"Qwen2.5 Coder 7B","q":"Q4_K_M","tps":3.7,"mem":5.0,"weights":4.36,"keep":0.975,"reserve":2.0,"gl":0,"layers":28,"gpu_gb":0.0,"think":false},"code|0|12":{"name":"Qwen2.5 Coder 7B","q":"Q4_K_M","tps":4.1,"mem":5.0,"weights":4.36,"keep":0.975,"reserve":3.0,"gl":0,"layers":28,"gpu_gb":0.0,"think":false},"code|0|16":{"name":"Qwen2.5 Coder 7B","q":"Q4_K_M","tps":4.6,"mem":5.0,"weights":4.36,"keep":0.975,"reserve":4.0,"gl":0,"layers":28,"gpu_gb":0.0,"think":false},"code|0|24":{"name":"Qwen3 30B-A3B (MoE)","q":"Q4_K_M","tps":14.0,"mem":18.0,"weights":17.36,"keep":0.975,"reserve":6.0,"gl":0,"layers":48,"gpu_gb":0.0,"think":true},"code|0|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_S","tps":15.1,"mem":23.9,"weights":23.32,"keep":0.987,"reserve":8.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"code|0|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":12.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"code|0|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":14.0,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":0,"layers":41,"gpu_gb":0.0,"think":true},"code|6|8":{"name":"Qwen2.5 Coder 7B","q":"Q5_K_M","tps":17.4,"mem":5.7,"weights":5.07,"keep":0.99,"reserve":2.0,"gl":25,"layers":28,"gpu_gb":4.5,"think":false},"code|6|12":{"name":"Qwen2.5 Coder 7B","q":"Q5_K_L","tps":13.1,"mem":6.0,"weights":5.38,"keep":0.992,"reserve":3.0,"gl":23,"layers":28,"gpu_gb":4.4,"think":false},"code|6|16":{"name":"Qwen2.5 Coder 7B","q":"Q5_K_L","tps":14.1,"mem":6.0,"weights":5.38,"keep":0.992,"reserve":4.0,"gl":23,"layers":28,"gpu_gb":4.4,"think":false},"code|6|24":{"name":"Qwen3.6 35B-A3B","q":"Q4_K_L","tps":16.7,"mem":21.9,"weights":21.12,"keep":0.978,"reserve":6.0,"gl":9,"layers":41,"gpu_gb":4.6,"think":true},"code|6|32":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":16.8,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":8.0,"gl":7,"layers":41,"gpu_gb":4.2,"think":true},"code|6|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":13.8,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"code|6|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":15.5,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":5,"layers":41,"gpu_gb":4.3,"think":true},"code|12|8":{"name":"Qwen2.5 Coder 7B","q":"Q8_0","tps":39.9,"mem":8.2,"weights":7.54,"keep":0.999,"reserve":2.0,"gl":28,"layers":28,"gpu_gb":7.5,"think":false},"code|12|12":{"name":"Qwen2.5 Coder 7B","q":"Q8_0","tps":39.9,"mem":8.2,"weights":7.54,"keep":0.999,"reserve":3.0,"gl":28,"layers":28,"gpu_gb":7.5,"think":false},"code|12|16":{"name":"Qwen3.6 35B-A3B","q":"Q4_K_L","tps":18.3,"mem":21.6,"weights":21.12,"keep":0.978,"reserve":4.0,"gl":19,"layers":41,"gpu_gb":9.8,"think":true},"code|12|24":{"name":"Qwen3.6 35B-A3B","q":"Q5_K_L","tps":18.2,"mem":25.2,"weights":24.43,"keep":0.992,"reserve":6.0,"gl":16,"layers":41,"gpu_gb":9.5,"think":true},"code|12|32":{"name":"Qwen3.6 35B-A3B","q":"Q6_K_L","tps":16.9,"mem":29.8,"weights":29.06,"keep":0.997,"reserve":8.0,"gl":13,"layers":41,"gpu_gb":9.2,"think":true},"code|12|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":16.2,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":11,"layers":41,"gpu_gb":9.4,"think":true},"code|12|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":18.2,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":11,"layers":41,"gpu_gb":9.4,"think":true},"code|24|8":{"name":"Qwen3.5 27B","q":"Q5_K_S","tps":34.2,"mem":20.0,"weights":18.54,"keep":0.987,"reserve":2.0,"gl":65,"layers":65,"gpu_gb":18.5,"think":true},"code|24|12":{"name":"Qwen3.8 27B","q":"Q5_K_L","tps":10.2,"mem":21.5,"weights":20.07,"keep":0.992,"reserve":3.0,"gl":61,"layers":65,"gpu_gb":18.8,"think":true},"code|24|16":{"name":"Qwen3.6 35B-A3B","q":"Q6_K_L","tps":20.9,"mem":29.8,"weights":29.06,"keep":0.997,"reserve":4.0,"gl":27,"layers":41,"gpu_gb":19.1,"think":true},"code|24|24":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":17.6,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":6.0,"gl":23,"layers":41,"gpu_gb":19.8,"think":true},"code|24|32":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":21.4,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":8.0,"gl":23,"layers":41,"gpu_gb":19.8,"think":true},"code|24|48":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":26.3,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":12.0,"gl":23,"layers":41,"gpu_gb":19.8,"think":true},"code|24|64":{"name":"Qwen3.6 35B-A3B","q":"Q8_0","tps":29.4,"mem":36.0,"weights":35.22,"keep":0.999,"reserve":16.0,"gl":23,"layers":41,"gpu_gb":19.8,"think":true}};
+  const WHY = { everyday: "A good balance of smart and quick.", fast: "Replies appear quickly: speed counts most.",
+                thinking: "Thinks hard questions through step by step; a little slower.", code: "Writes, fixes and explains code." };
+  let purpose = "everyday", card = 0;
+  const pick = (ram) => {
+    const b = PICKS[`${purpose}|${card}|${ram}`] || PICKS[`${purpose}|0|${ram}`];
+    return { best: b, reserve: b ? b.reserve : ram * .3, noCard: card && !PICKS[`${purpose}|${card}|${ram}`] };
+  };
   const cellsEl = $("cells");
   for (let i = 0; i < 32; i++) { const c = document.createElement("i"); c.style.setProperty("--i", i); cellsEl.appendChild(c); }
   const short = (n) => n.replace(/ Instruct$/, "").replace(" (MoE)", "");
   let lastModel = "";
   const render = () => {
-    const idx = +$("ram").value, ram = RAMS[idx], { best, reserve } = pick(ram);
+    const idx = +$("ram").value, ram = RAMS[idx], { best, reserve, noCard } = pick(ram);
     $("ram").style.setProperty("--fill", (idx / ($("ram").max) * 100) + "%");
     $("ram").setAttribute("aria-valuetext", ram + " GB");
     $("ramval").innerHTML = `${ram}<small>GB</small>`;
     const per = ram / 32, cells = cellsEl.children;
     if (!best) {
       $("model").textContent = "Needs a little more memory"; ["speed", "mem", "keep"].forEach((k) => ($(k).textContent = "—"));
+      $("gpuline").hidden = true;
       [...cells].forEach((c, i) => (c.className = (i + .5) * per < reserve ? "sys" : ""));
       return;
     }
     const name = short(best.name);
     if (name !== lastModel) { const m = $("model"); m.textContent = name; m.classList.remove("swap"); void m.offsetWidth; m.classList.add("swap"); lastModel = name; }
+    $("why").textContent = (best.think && purpose === "thinking" ? "It can reason step by step. " : "") + WHY[purpose];
     $("speed").textContent = best.tps.toFixed(1);
-    $("mem").textContent = best.mem.toFixed(1) + " GB";
+    const onCard = best.gpu_gb || 0, inRam = Math.max(0, best.mem - onCard);
+    $("mem").textContent = inRam.toFixed(1) + " GB";
     $("keep").textContent = best.keep >= .995 ? "99.9%" : (best.keep * 100).toFixed(1) + "%";
-    const sysEnd = reserve, modEnd = sysEnd + best.weights, ctxEnd = sysEnd + best.mem;
+    const g = $("gpuline");
+    if (card && noCard) {
+      g.hidden = false; $("gpubar").style.setProperty("--w", "0%");
+      $("gputext").textContent = "PCs with this little memory rarely have a separate graphics card";
+    } else if (card && best.gl) {
+      g.hidden = false; $("gpubar").style.setProperty("--w", (best.gl / best.layers * 100) + "%");
+      $("gputext").textContent = best.gl >= best.layers ? `The whole model fits on the graphics card (${onCard.toFixed(1)} GB)`
+        : `Graphics card holds ${best.gl} of ${best.layers} layers (${onCard.toFixed(1)} GB), the rest runs from RAM`;
+    } else g.hidden = true;
+    const sysEnd = reserve, modEnd = sysEnd + Math.max(0, best.weights - onCard), ctxEnd = sysEnd + inRam;
     [...cells].forEach((c, i) => { const v = (i + .5) * per; c.className = v < sysEnd ? "sys" : v < modEnd ? "mod" : v < ctxEnd ? "ctx" : ""; });
   };
+  const segs = (id, set) => {
+    const group = $(id), btns = [...group.querySelectorAll("button")];
+    const choose = (b, focus) => {
+      btns.forEach((x) => { const on = x === b; x.setAttribute("aria-checked", on); x.tabIndex = on ? 0 : -1; });
+      if (focus) b.focus();
+      set(b.dataset.v); render();
+    };
+    btns.forEach((b) => b.addEventListener("click", () => choose(b)));
+    group.addEventListener("keydown", (e) => {
+      const i = btns.findIndex((x) => x.getAttribute("aria-checked") === "true");
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (d) { e.preventDefault(); choose(btns[(i + d + btns.length) % btns.length], true); }
+    });
+  };
+  segs("purpose", (v) => (purpose = v));
+  segs("card", (v) => (card = +v));
   $("ram").addEventListener("input", render);
   render();
 
