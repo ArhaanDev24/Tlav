@@ -111,7 +111,7 @@ def test_the_page_knows_its_model_and_cannot_be_broken_by_a_name(tmp_path, monke
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
     info = media.page_info(media.by_id("sd-turbo"), _hw())
     info["about"] = "evil </script><script>alert(1)</script>"
-    page = web.prepare_studio(info).read_text()
+    page = web.prepare_studio(info).read_text(encoding="utf-8")
     assert "/*TLAV_INFO*/" not in page and "</script><script>alert" not in page
     raw = page.split('<script id="tlav" type="application/json">', 1)[1].split("</script>", 1)[0]
     data = json.loads(raw)
