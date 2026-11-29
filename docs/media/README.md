@@ -10,7 +10,7 @@ Everything here was captured from real runs, not mock-ups.
 | `web-chat.gif` / `.mp4` | Tlav's web chat served by llama-server, with Qwen2.5 3B answering at 3.8 tokens/s. |
 | `web-light.png`, `web-dark.png`, `web-phone.png` | The web chat in both themes and on a phone. |
 | `website.png`, `site-fit.png`, `site-cluster.png` | The website in `site/`. |
-| `banner.svg`, `icons/*.svg` | Pixel artwork matching the terminal welcome logo. The banner animates. |
+| `banner.svg`, `icons/*.svg` | Pixel artwork matching the terminal welcome logo. The banner and the "Fresh tricks" icons (`purpose`, `gpu`, `boost`, `files`, `update`, `clean`) animate, and hold still for reduced motion. |
 | `social.png` | 1280×640 social preview card. |
 
 GIFs are 880 px wide at 10–12 fps; MP4s are H.264 at 1600 px.

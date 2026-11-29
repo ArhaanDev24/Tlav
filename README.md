@@ -22,6 +22,7 @@
   <a href="#chat"><img src="docs/media/nav/chat.svg" alt="Chat" height="40"></a>
   <a href="#how-it-picks"><img src="docs/media/nav/picks.svg" alt="How it picks" height="40"></a>
   <a href="#cluster"><img src="docs/media/nav/cluster.svg" alt="Cluster" height="40"></a>
+  <a href="#fresh-tricks"><img src="docs/media/nav/tricks.svg" alt="New tricks" height="40"></a>
   <a href="#commands"><img src="docs/media/nav/commands.svg" alt="Commands" height="40"></a>
   <a href="docs/GUIDE.md"><img src="docs/media/nav/guide.svg" alt="Full guide" height="40"></a>
 </p>
@@ -43,6 +44,21 @@
     <td valign="top"><img src="docs/media/icons/speed.svg" width="40" alt=""><br><b>Makes it faster</b><br><sub>Same answers, more words per second.</sub></td>
     <td valign="top"><img src="docs/media/icons/chat.svg" width="40" alt=""><br><b>Opens a chat</b><br><sub>In your terminal or your browser.</sub></td>
     <td valign="top"><img src="docs/media/icons/cluster.svg" width="40" alt=""><br><b>Pools old PCs</b><br><sub>Several computers, one bigger model.</sub></td>
+  </tr>
+</table>
+
+## Fresh tricks
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/media/icons/purpose.svg" width="40" alt=""><br><b>Asks what you need</b><br><sub>Everyday chat, fast answers, deep thinking or coding. The pick follows your answer.</sub></td>
+    <td width="33%" valign="top"><img src="docs/media/icons/gpu.svg" width="40" alt=""><br><b>Uses your graphics card</b><br><sub>Asks first, picks for the card's memory and shows how much of the model fits on it.</sub></td>
+    <td width="33%" valign="top"><img src="docs/media/icons/boost.svg" width="40" alt=""><br><b>Built-in speed boost</b><br><sub>Qwen3.5 and 3.6 draft words ahead with their own layers: 4.3 → 6.0 tok/s measured.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/media/icons/files.svg" width="40" alt=""><br><b>Reads your files</b><br><sub>PDF, Word, PowerPoint, text and code in the web chat. Long files are compressed to fit.</sub></td>
+    <td valign="top"><img src="docs/media/icons/update.svg" width="40" alt=""><br><b>Updates itself</b><br><sub>Every time you open it. Your models and settings stay.</sub></td>
+    <td valign="top"><img src="docs/media/icons/clean.svg" width="40" alt=""><br><b>Easy to clean up</b><br><sub><code>tlav remove</code> for models, <code>tlav uninstall</code> for everything.</sub></td>
   </tr>
 </table>
 
@@ -81,13 +97,24 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 ## Chat
 
-Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer. In the browser you can also attach files (PDF, Word, text, code, CSV) and ask about them; files too long for the model are compressed to the parts that matter for your question.
+Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer.
+
+**Attach files** in the browser with the paperclip, by dragging them in or pasting: PDF, Word (.docx), PowerPoint (.pptx), text, code, CSV and JSON. They're read on your computer, never uploaded. A file too long for the model is compressed to the parts that matter for your question, and a follow-up question compresses it again for the new one.
 
 `/new` fresh chat · `/think on` smarter, slower · `/save` keep it · `/stats` speed and memory · `/web` open the browser
 
 ## How it picks
 
-First Tlav asks what the AI is for: **everyday chat**, **fast answers**, **deep thinking** or **coding**. Then it picks the strongest model for that which runs smoothly on **your** machine:
+First Tlav asks what the AI is for. Then it picks the strongest model for that which runs smoothly on **your** machine:
+
+| You choose | Tlav goes for |
+|---|---|
+| **Everyday chat** | The best balance of smart and quick |
+| **Fast answers** | At least 6 tokens/s; reasoning off in the chat |
+| **Deep thinking** | Models that reason step by step; reasoning on in the chat |
+| **Coding** | The best coding scores |
+
+Everyday picks on a 2013 iMac:
 
 | Your RAM | Tlav picks | Speed |
 |---|---|---|
@@ -96,9 +123,19 @@ First Tlav asks what the AI is for: **everyday chat**, **fast answers**, **deep 
 | 16 GB | Qwen3.5 9B | ~3 tok/s |
 | **2 × 16 GB** | **Gemma 4 26B-A4B, split across both** | ~5 tok/s |
 
-<sub>Typical everyday picks for a 2013 iMac. Try yours: <code>tlav recommend --for thinking</code> (or fast, code)</sub>
+<sub>Try yours: <code>tlav recommend</code>, or <code>tlav recommend --for thinking</code> (fast, code)</sub>
 
-Have a graphics card? Setup asks first whether to use it, then picks the model for the card's memory and shows how much of it fits there: faster answers and less RAM used. Models that ship their own prediction layers (Qwen3.5, Qwen3.6) also get them switched on: up to ~1.4× faster.
+**Have a graphics card?** Setup asks first, only when the card can hold part of a model. Then it picks for the card's memory and tells you how much fits:
+
+```
+■ Graphics card        NVIDIA GeForce RTX 3060 · 12 GB of its own memory
+? Use your graphics card for the AI? [Y/n] y
+? What do you want your AI for?  4  Coding
+■ Best model           Qwen3.6 35B-A3B · Q4_K_L · ~18 tokens/s
+                       graphics card: 19 of 41 layers (9.8 GB) in its memory, the other 22 (11.3 GB) in RAM
+```
+
+The card's layers don't take up RAM, and a model that's only a little better but much slower never wins the pick. Models that ship their own prediction layers (Qwen3.5, Qwen3.6) get them switched on too: up to ~1.4× faster, same quality.
 
 ## Cluster
 
@@ -116,7 +153,8 @@ Type `tlav worker` on each spare computer, then `tlav cluster` on your main one.
 |---|---|
 | `tlav help` | Every command, in plain words |
 | `tlav` | Set up, or start chatting |
-| `tlav recommend` | What this PC can run |
+| `tlav setup --for thinking` | Pick again for everyday, fast, thinking or code (`--use-gpu` / `--no-gpu` answer the card question) |
+| `tlav recommend` | What this PC can run (`--for fast` and so on) |
 | `tlav chat` | Terminal chat |
 | `tlav run` | Web chat + OpenAI-compatible API |
 | `tlav worker` | Lend this PC to a cluster |
