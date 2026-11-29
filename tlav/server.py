@@ -40,6 +40,11 @@ def pick_port(host: str, port: int, tries: int = 20) -> int:
     raise RuntimeError(f"Ports {port}-{port + tries - 1} are all in use; pass --port with a free one.")
 
 
+def log_path():
+    """The model server's log (its own error messages end up here)."""
+    return config.home() / "server.log"
+
+
 def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool = False) -> subprocess.Popen:
     exe = runtime.require("llama-server")
     args = list(args)

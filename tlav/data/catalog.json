@@ -21,7 +21,15 @@
    ],
    "base": "Qwen/Qwen3.5-0.8B",
    "released": "2026-02",
-   "stream_params_b": 0.7728
+   "stream_params_b": 0.7728,
+   "kv_groups": [
+    [
+     6,
+     2,
+     256,
+     0
+    ]
+   ]
   },
   {
    "id": "qwen3.5-2b",
@@ -42,7 +50,15 @@
    ],
    "base": "Qwen/Qwen3.5-2B",
    "released": "2026-02",
-   "stream_params_b": 1.9427
+   "stream_params_b": 1.9427,
+   "kv_groups": [
+    [
+     6,
+     2,
+     256,
+     0
+    ]
+   ]
   },
   {
    "id": "qwen3.5-4b",
@@ -64,7 +80,15 @@
    ],
    "base": "Qwen/Qwen3.5-4B",
    "released": "2026-02",
-   "stream_params_b": 4.3264
+   "stream_params_b": 4.3264,
+   "kv_groups": [
+    [
+     8,
+     4,
+     256,
+     0
+    ]
+   ]
   },
   {
    "id": "qwen3.5-9b",
@@ -86,7 +110,15 @@
    ],
    "base": "Qwen/Qwen3.5-9B",
    "released": "2026-02",
-   "stream_params_b": 7.9367
+   "stream_params_b": 7.9367,
+   "kv_groups": [
+    [
+     8,
+     4,
+     256,
+     0
+    ]
+   ]
   },
   {
    "id": "qwen3.5-27b",
@@ -108,7 +140,15 @@
    ],
    "base": "Qwen/Qwen3.5-27B",
    "released": "2026-02",
-   "stream_params_b": 26.0493
+   "stream_params_b": 26.0493,
+   "kv_groups": [
+    [
+     16,
+     4,
+     256,
+     0
+    ]
+   ]
   },
   {
    "id": "qwen3.6-35b-a3b",
@@ -131,7 +171,15 @@
    "active_params_b": 3.52,
    "base": "Qwen/Qwen3.6-35B-A3B",
    "released": "2026-04",
-   "stream_params_b": 3.0109
+   "stream_params_b": 3.0109,
+   "kv_groups": [
+    [
+     10,
+     2,
+     256,
+     0
+    ]
+   ]
   },
   {
    "id": "gemma-4-e2b",
@@ -152,7 +200,21 @@
    ],
    "base": "google/gemma-4-E2B-it",
    "released": "2026-03",
-   "stream_params_b": 2.2986
+   "stream_params_b": 2.2986,
+   "kv_groups": [
+    [
+     28,
+     1,
+     256,
+     512
+    ],
+    [
+     7,
+     1,
+     512,
+     0
+    ]
+   ]
   },
   {
    "id": "gemma-4-e4b",
@@ -173,7 +235,21 @@
    ],
    "base": "google/gemma-4-E4B-it",
    "released": "2026-03",
-   "stream_params_b": 4.6995
+   "stream_params_b": 4.6995,
+   "kv_groups": [
+    [
+     35,
+     2,
+     256,
+     512
+    ],
+    [
+     7,
+     2,
+     512,
+     0
+    ]
+   ]
   },
   {
    "id": "gemma-4-12b",
@@ -194,7 +270,21 @@
    ],
    "base": "google/gemma-4-12B-it",
    "released": "2026-05",
-   "stream_params_b": 11.9074
+   "stream_params_b": 11.9074,
+   "kv_groups": [
+    [
+     8,
+     1,
+     512,
+     0
+    ],
+    [
+     40,
+     8,
+     256,
+     1024
+    ]
+   ]
   },
   {
    "id": "gemma-4-26b-a4b",
@@ -216,7 +306,21 @@
    "active_params_b": 3.82,
    "base": "google/gemma-4-26B-A4B-it",
    "released": "2026-03",
-   "stream_params_b": 3.8225
+   "stream_params_b": 3.8225,
+   "kv_groups": [
+    [
+     5,
+     2,
+     512,
+     0
+    ],
+    [
+     25,
+     8,
+     256,
+     1024
+    ]
+   ]
   },
   {
    "id": "lfm2.5-1.2b",
@@ -237,7 +341,15 @@
    ],
    "base": "LiquidAI/LFM2.5-1.2B-Instruct",
    "released": "2026-01",
-   "stream_params_b": 1.1703
+   "stream_params_b": 1.1703,
+   "kv_groups": [
+    [
+     6,
+     8,
+     64,
+     0
+    ]
+   ]
   },
   {
    "id": "phi-4-mini",
@@ -320,7 +432,21 @@
    ],
    "base": "google/gemma-3-1b-it",
    "released": "2025-03",
-   "stream_params_b": 0.9999
+   "stream_params_b": 0.9999,
+   "kv_groups": [
+    [
+     4,
+     1,
+     256,
+     0
+    ],
+    [
+     22,
+     1,
+     256,
+     512
+    ]
+   ]
   },
   {
    "id": "smollm2-1.7b",

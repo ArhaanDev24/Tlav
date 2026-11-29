@@ -485,7 +485,7 @@ def cmd_setup(args):
     """The whole first run: one tidy line per stage, details behind --details."""
     show = getattr(args, "details", False)
     if not getattr(args, "_rechecked", False):
-        ui.banner("Setting up the best AI this computer can run.")
+        ui.banner("Setting up the best AI this computer can run.", animate=True)
 
     with ui.Step("Your computer") as st, ui.quiet(show):
         hw = hardware.detect()
@@ -685,7 +685,7 @@ def _open_where(url: str, where: str) -> None:
 
 def cmd_welcome(args):
     """The welcome box the installer shows."""
-    ui.banner("Private AI on the computer you already own.", [
+    ui.banner("Private AI on the computer you already own.", animate=True, lines=[
         "Next, type  tlav  and it measures this computer, picks the best",
         "model, shrinks it to fit and opens a chat. Everything stays offline.",
         "",
@@ -975,7 +975,11 @@ def _start_active(port: int = 8080, host: str = "127.0.0.1") -> str:
 
 def _open_chat(url: str, system=None, info=None, think=None):
     info = info or chat.running_info(server.status())
-    chat.Chat(url, info, system=system, think=think).loop()
+    def restart_model():
+        server.stop()
+        return _start_active()
+    managed = bool(config.load_state().get("active")) and server.status().get("running")
+    chat.Chat(url, info, system=system, think=think, restart=restart_model if managed else None).loop()
 
 
 def cmd_chat(args):

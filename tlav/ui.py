@@ -105,8 +105,41 @@ def wordmark() -> list:
     return [logo[r] + "   " + c(LIGHT, rows[r]) for r in range(5)]
 
 
-def banner(subtitle: str = "", lines: Optional[list] = None) -> None:
-    """A welcome box in the spirit of Claude Code's: the mark, a tagline and what happens next."""
+def _wordmark_cells() -> list:
+    """The wordmark as rows of (text, colour) cells, so it can be drawn a column at a time.
+    Same layout as `wordmark()`: the mark (4 cells), a 3-space gap, then T L A V with 1-cell gaps."""
+    rows = []
+    for r in range(5):
+        cells = [("██", (ORANGE if (r < 2 and k >= 2) else LIGHT)) if r < 4 else ("  ", "") for k in range(4)]
+        cells.append(("   ", ""))
+        for li, ch in enumerate("TLAV"):
+            if li:
+                cells.append(("  ", ""))
+            cells += [("██", LIGHT) if px == "#" else ("  ", "") for px in _LETTERS[ch][r]]
+        rows.append(cells)
+    return rows
+
+
+def _sweep(cells: list, k: int) -> str:
+    """One wordmark row with only its first `k` cells drawn, and an orange scan cell leading."""
+    out = []
+    for i, (txt, col) in enumerate(cells):
+        if i < k:
+            out.append(c(col, txt) if col and txt.strip() else txt)
+        elif i == k and len(txt) == 2:
+            out.append(c(ORANGE, "▐▌") if txt.strip() else c(DIM, "▐▌"))
+        else:
+            out.append(" " * len(txt))
+    return "".join(out)
+
+
+def animations_on() -> bool:
+    return ON and not os.environ.get("TLAV_NO_ANIM") and sys.stdout.isatty()
+
+
+def banner(subtitle: str = "", lines: Optional[list] = None, animate: bool = False) -> None:
+    """A welcome box in the spirit of Claude Code's: the mark, a tagline and what happens next.
+    With `animate`, the wordmark builds up left to right behind a scan line and the tagline types in."""
     from . import __version__
     w = min(width() - 2, 74)
     if not ON or w < 60:
@@ -126,21 +159,54 @@ def banner(subtitle: str = "", lines: Optional[list] = None) -> None:
         n = len(re.sub(r"\033\[[0-9;]*m", "", text)) if visible is None else visible
         return f"{side} {text}{' ' * max(0, inner - n)} {side}"
 
+    mark_w = 8 + 3 + 4 * 10 + 3 * 2              # logo, gap, four 5-pixel letters, letter gaps
+    tag = f"Old PCs. New minds.  v{__version__}"
+    after = [row(), row(c(BOLD, "Old PCs. New minds.") + "  " + c(DIM, "v" + __version__), len(tag))]
+    if subtitle:
+        after.append(row(c(DIM, subtitle), len(subtitle)))
+    if lines:
+        after.append(row())
+        after += [row(ln) for ln in lines]
+    after += [row(), bot]
+    animate = animate and animations_on()
+    out = sys.stdout
     print(top)
     print(row())
-    for ln in wordmark():
-        print(row(ln, 8 + 3 + 4 * 10 + 3 * 2))     # logo, gap, four 5-pixel letters, letter gaps
-    print(row())
-    tag = f"Old PCs. New minds.  v{__version__}"
-    print(row(c(BOLD, "Old PCs. New minds.") + "  " + c(DIM, "v" + __version__), len(tag)))
-    if subtitle:
-        print(row(c(DIM, subtitle), len(subtitle)))
-    if lines:
-        print(row())
-        for ln in lines:
-            print(row(ln))
-    print(row())
-    print(bot)
+    if not animate:
+        for ln in wordmark():
+            print(row(ln, mark_w))
+        for ln in after:
+            print(ln)
+        print()
+        return
+    # draw the empty box, then build the wordmark into it column by column
+    cells = _wordmark_cells()
+    for _ in range(5):
+        print(row("", 0))
+    for ln in after:
+        print(ln)
+    up = 5 + len(after)
+    total = len(cells[0])
+    try:
+        for k in range(0, total + 1):
+            frame = "".join("\r\033[K" + row(_sweep(cr, k), mark_w) + "\n" for cr in cells)
+            out.write(f"\033[{up}A" + frame + f"\033[{up - 5}B")
+            out.flush()
+            time.sleep(0.022)
+        # final, exact wordmark (same as the still version)
+        out.write(f"\033[{up}A" + "".join("\r\033[K" + row(ln, mark_w) + "\n" for ln in wordmark()) + f"\033[{up - 5}B")
+        # the tagline types in
+        out.write(f"\033[{up - 6}A\r")
+        typed = ""
+        for ch in "Old PCs. New minds.":
+            typed += ch
+            out.write("\r\033[K" + row(c(BOLD, typed), len(typed)))
+            out.flush()
+            time.sleep(0.018)
+        out.write("\r\033[K" + after[1] + f"\033[{up - 6}B\r")
+        out.flush()
+    except KeyboardInterrupt:
+        pass
     print()
 
 

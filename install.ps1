@@ -16,6 +16,69 @@ $VersionUrl = if ($env:TLAV_VERSION_URL) { $env:TLAV_VERSION_URL } else { "https
 function Say($text, $color = "Gray") { Write-Host $text -ForegroundColor $color }
 function Fail($text) { Write-Host ""; Write-Host "  $text" -ForegroundColor Red; Write-Host ""; throw "Tlav was not installed." }
 
+# Tlav's look: an orange square that moves while it works, a green one when a step is done.
+# (Characters built from their codes, so the way this script is downloaded can't garble them.)
+$Log = Join-Path ([IO.Path]::GetTempPath()) "tlav-install.log"
+$Square = [string][char]0x25A0
+$Frames = @([string][char]0x259D, [string][char]0x2597, [string][char]0x2596, [string][char]0x2598)
+$Fancy = $true
+try { if ([Console]::IsOutputRedirected) { $Fancy = $false } } catch {}
+
+function Clear-Line {
+  if (-not $Fancy) { return }
+  $w = 80
+  try { $w = [Math]::Max(20, [Console]::WindowWidth - 1) } catch {}
+  Write-Host ("`r" + (" " * $w) + "`r") -NoNewline
+}
+
+function Done($label, $note) {
+  Clear-Line
+  Write-Host "  " -NoNewline
+  Write-Host $Square -ForegroundColor Green -NoNewline
+  Write-Host (" " + $label.PadRight(18) + " ") -NoNewline
+  Write-Host $note -ForegroundColor Gray
+}
+
+function Quote-Arg([string]$a) {
+  if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' }
+  return $a
+}
+
+# Run a program quietly (its output goes to the log) while a square moves and the seconds count.
+# Returns the program's exit code.
+function Run-Step($label, $note, [string]$file, [string[]]$arguments) {
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $file
+  $psi.Arguments = (($arguments | ForEach-Object { Quote-Arg $_ }) -join " ")
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.CreateNoWindow = $true
+  if (-not $Fancy) { Say "  ${label}: $note..." }
+  $p = [System.Diagnostics.Process]::Start($psi)
+  $out = $p.StandardOutput.ReadToEndAsync()
+  $err = $p.StandardError.ReadToEndAsync()
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $i = 0
+  while (-not $p.HasExited) {
+    if ($Fancy) {
+      Write-Host "`r  " -NoNewline
+      Write-Host $Frames[$i % 4] -ForegroundColor DarkYellow -NoNewline
+      Write-Host (" " + $label.PadRight(18) + " ") -NoNewline
+      Write-Host ("$note  " + [int]$sw.Elapsed.TotalSeconds + "s   ") -ForegroundColor DarkGray -NoNewline
+    }
+    Start-Sleep -Milliseconds 140
+    $i++
+  }
+  $p.WaitForExit()
+  try { Add-Content -Path $Log -Value ($out.Result + $err.Result) } catch {}
+  Clear-Line
+  if ($p.ExitCode -ne 0) {
+    try { Get-Content -Path $Log -Tail 15 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray } } catch {}
+  }
+  return $p.ExitCode
+}
+
 # A real Python 3.8+ (not the Microsoft Store shortcut, which only opens the Store).
 function Find-Python {
   foreach ($cmd in @(@("py", "-3"), @("python"), @("python3"))) {
@@ -59,6 +122,12 @@ function Latest-Version {
 }
 
 function Install-Tlav {
+  try { Set-Content -Path $Log -Value "" } catch {}
+  Say ""
+  Write-Host "  " -NoNewline
+  Write-Host $Square -ForegroundColor DarkYellow -NoNewline
+  Write-Host " Tlav" -ForegroundColor White -NoNewline
+  Write-Host "  old PCs, new minds" -ForegroundColor DarkGray
   Say ""
   $venv = Join-Path $TlavHome "venv"
   $scripts = Scripts-Dir $venv
@@ -72,7 +141,7 @@ function Install-Tlav {
     $have = $null
     try { $have = (& $vpy -c "import tlav; print(tlav.__version__)" 2>$null) } catch {}
     if ($LASTEXITCODE -eq 0 -and $have) {
-      Say "  Tlav $have is already installed. Checking for updates..." "White"
+      Done "Installed" "Tlav $have"
       $latest = Latest-Version
       Add-ToPath $scripts
       if (-not $latest) {
@@ -80,16 +149,14 @@ function Install-Tlav {
         return
       }
       if ([version]$latest -le [version]$have) {
-        Say "  That's the newest version. Just type  tlav" "White"
+        Done "Up to date" "that's the newest version. Just type  tlav"
         return
       }
-      Say "  Tlav $latest is out. Updating..." "White"
       $updating = $true
     }
   }
 
   if (-not $updating) {
-    Say "  Tlav: old PCs, new minds. Installing..." "White"
     $py = Find-Python
     if (-not $py -and (Get-Command winget -ErrorAction SilentlyContinue)) {
       Say "  Tlav needs Python 3.8 or newer, and it isn't installed yet."
@@ -105,34 +172,36 @@ function Install-Tlav {
             "  (tick 'Add python.exe to PATH' in the installer), then run this command again.")
     }
     $pyExe = $py[0]; $pyPre = @($py | Select-Object -Skip 1)
-    Say ("  Python:  " + (& $pyExe @pyPre -c "import sys; print(sys.version.split()[0])"))
+    Done "Python" (& $pyExe @pyPre -c "import sys; print(sys.version.split()[0])")
     New-Item -ItemType Directory -Force -Path $TlavHome | Out-Null
-    & $pyExe @pyPre -m venv $venv
-    if ($LASTEXITCODE -ne 0) { Fail "Could not create Tlav's Python environment in $venv." }
+    $code = Run-Step "Tlav's space" "making a private Python environment" $pyExe (@($pyPre) + @("-m", "venv", $venv))
+    if ($code -ne 0) { Fail "Could not create Tlav's Python environment in $venv (details: $Log)." }
+    Done "Tlav's space" $TlavHome
     $scripts = Scripts-Dir $venv
     $vpy = First-Existing $scripts @("python.exe", "python")
   }
 
-  Say "  Getting Tlav..."
-  & $vpy -m pip install --quiet --disable-pip-version-check --upgrade --force-reinstall $target
-  if ($LASTEXITCODE -ne 0) {
+  $what = if ($updating) { "updating to $latest" } else { "downloading and installing" }
+  $code = Run-Step "Getting Tlav" $what $vpy @("-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade", "--force-reinstall", $target)
+  if ($code -ne 0) {
     if ($updating) {
       Fail ("The update didn't finish. If Tlav is open in another window, close it (and run  tlav stop ),`n" +
             "  then run this command again. Otherwise check your internet connection.")
     }
-    Fail "Downloading or installing Tlav failed (see the message above). Check your internet connection and try again."
+    Fail "Downloading or installing Tlav failed (details: $Log). Check your internet connection and try again."
   }
+  Done "Getting Tlav" ("Tlav " + (& $vpy -c "import tlav; print(tlav.__version__)"))
 
   $tlav = First-Existing $scripts @("tlav.exe", "tlav")
   if (-not $tlav) { Fail "Tlav installed, but its command was not found in $scripts." }
   Add-ToPath $scripts
+  Done "Command" "tlav is ready in this window and in new ones"
 
   Say ""
   if ($updating) {
     # the new version may use another AI engine build (computers in a cluster must match)
     & $tlav install-runtime --if-changed
-    $now = (& $vpy -c "import tlav; print(tlav.__version__)")
-    Say "  Updated to Tlav $now. Your models and settings are kept. Just type  tlav" "White"
+    Done "Updated" "your models and settings are kept. Just type  tlav"
     return
   }
   & $tlav welcome

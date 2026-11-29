@@ -59,6 +59,7 @@ class Model:
     active_params_b: Optional[float] = None
     draft: Optional[str] = None   # small same-tokenizer model for speculative decoding
     stream_params_b: Optional[float] = None  # weights read per token (no embedding lookups, active experts)
+    kv_groups: Optional[List[List[int]]] = None   # per attention kind: [layers, kv heads, head size, window or 0]
     released: Optional[str] = None           # YYYY-MM, used to estimate quality of new models
     base: Optional[str] = None               # original model on Hugging Face (org/name)
     estimated: bool = False                  # quality score estimated, not curated
@@ -76,12 +77,22 @@ class Model:
         return p * 1e9 * quant.bpw / 8 / 1024 ** 3
 
     def kv_cache_gb(self, ctx: int, bytes_per_elem: float = 2) -> float:
-        """K+V cache size. 2 bytes = f16, ~1.06 bytes = q8_0 (Tlav's default)."""
+        """K+V cache size. 2 bytes = f16, ~1.06 bytes = q8_0 (Tlav's default).
+
+        Models with sliding-window attention (Gemma 3/4, ...) keep only the last `window` tokens in
+        most layers (`kv_groups`: [layers, kv heads, head size, window or 0]); llama.cpp sizes those
+        layers' cache to the window plus one batch."""
+        if self.kv_groups:
+            elems = sum(2 * n * heads * dim * (min(ctx, window + SWA_BATCH) if window else ctx)
+                        for n, heads, dim, window in self.kv_groups)
+            return elems * bytes_per_elem / 1024 ** 3
         return 2 * self.layers * self.kv_heads * self.head_dim * ctx * bytes_per_elem / 1024 ** 3
 
     def score(self, task: str) -> int:
         return self.quality.get(task, self.quality.get("chat", 50))
 
+
+SWA_BATCH = 512      # llama.cpp keeps a sliding window's cache at window + one batch
 
 # Bytes per KV-cache element: f16 vs q8_0 (34 bytes per 32 values).
 KV_BYTES = {"f16": 2.0, "q8_0": 34 / 32}

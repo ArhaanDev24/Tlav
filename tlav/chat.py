@@ -531,9 +531,22 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
 
 # ------------------------------------------------------------------ the chat session
 
+def server_error(e) -> str:
+    """The engine's own error message from an HTTP error (llama-server sends JSON)."""
+    try:
+        body = e.read().decode("utf-8", "replace")
+        msg = json.loads(body).get("error", {})
+        msg = msg.get("message", "") if isinstance(msg, dict) else str(msg)
+    except Exception:  # noqa: BLE001
+        msg = ""
+    return " ".join(msg.split())[:160]
+
+
 class Chat:
-    def __init__(self, url: str, info: Dict, system: Optional[str] = None, think: Optional[bool] = None):
+    def __init__(self, url: str, info: Dict, system: Optional[str] = None, think: Optional[bool] = None,
+                 restart=None):
         self.url = url
+        self.restart = restart               # starts the model again (returns its URL), when Tlav runs it
         self.info = info                      # model, quant, ctx, where, est_tps
         self.messages: List[dict] = [{"role": "system", "content": system}] if system else []
         self.temperature = 0.7
@@ -585,7 +598,7 @@ class Chat:
         print(soft(f"    {i.get('where', 'this PC')} · {self.ctx} tokens of memory · offline{extra}"))
         print(dim("    /help commands · Ctrl+C stops an answer · tlav help for everything else\n"))
 
-    def ask(self, text: str) -> None:
+    def ask(self, text: str, _retried: bool = False) -> None:
         self.messages.append({"role": "user", "content": text})
         # thinking needs room for the reasoning *and* the answer
         budget = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
@@ -631,8 +644,22 @@ class Chat:
         except urllib.error.HTTPError as e:
             mark.stop()
             self.messages.pop()
-            print("\n  " + ("That message is too long for this model's memory. Shorten it or send it in parts."
-                            if e.code == 400 else f"The model returned an error ({e.code})."))
+            if e.code == 400:
+                print("\n  That message is too long for this model's memory. Shorten it or send it in parts.")
+                return
+            why = server_error(e)
+            print("\n  " + accent("!") + f" The model ran into a problem ({e.code}{': ' + why if why else ''}).")
+            if self.restart and not _retried:
+                # a stuck model (out of memory on the graphics card, a crashed request...) usually
+                # works again after a fresh start: restart it and send the message once more
+                print(dim("  Restarting the model and trying again..."))
+                try:
+                    self.url = self.restart()
+                except Exception as err:  # noqa: BLE001
+                    print("  Couldn't restart it (" + str(err)[:80] + "). " + self._restart_hint())
+                    return
+                return self.ask(text, _retried=True)
+            print("  " + self._restart_hint() + dim(f"  Details: {server.log_path()}"))
             return
         except (urllib.error.URLError, ConnectionError, OSError) as e:
             mark.stop()

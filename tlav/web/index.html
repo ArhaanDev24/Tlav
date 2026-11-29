@@ -555,7 +555,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const fullText = new Map();   // message -> its files' full text (this page only; re-compressed for each question)
   const ripples = [];   // {x, y, t0, k}: a ring of brighter pixels spreading through the background
   const fxRipple = (x, y, k) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) ripples.push({ x, y, t0: performance.now(), k }); };
-  let restartHint = "Type `tlav` in a terminal to start it again.";
+  let restartHint = "In a terminal, type `tlav stop` and then `tlav` to start it fresh; the details are in Tlav's server.log.";
 
   // Each browser tab keeps its own conversation (two tabs never overwrite each other); a new tab
   // starts from a copy of the most recent one. Only the 10 most recent tab conversations are kept.
@@ -772,7 +772,10 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
         res = await post();
         if (res.status === 400) throw new Error("that message is too long for this model's memory. Shorten it or send it in parts");
       }
-      if (!res.ok || !res.body) throw new Error(`the model answered ${res.status}`);
+      if (!res.ok || !res.body) {
+        let why = ""; try { const j = await res.json(); why = (j.error && (j.error.message || j.error)) || ""; } catch (e) {}
+        throw new Error(`error ${res.status}${why ? ": " + String(why).slice(0, 160) : ""}`);
+      }
       const reader = res.body.getReader(), dec = new TextDecoder();
       let rest = "";
       for (;;) {
@@ -805,7 +808,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       }
     } catch (e) {
       if (e.name !== "AbortError") error = /too long/.test(e.message || "") ? "That message is too long for this model's memory. Shorten it or send it in parts."
-        : "The model isn't answering (" + (e.message || e) + "). " + restartHint;
+        : "The model ran into a problem (" + (e.message || e) + "). " + restartHint;
     }
     if (!error && !finished && !ctrl.signal.aborted && (answer || reasoning)) error = "The answer was cut off: the model stopped responding. " + restartHint;
     else if (!error && hitLimit && answer) a.meta.appendChild(el("span", null, "reached its length limit; ask it to continue"));

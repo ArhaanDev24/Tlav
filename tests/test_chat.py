@@ -162,3 +162,25 @@ def test_live_speed_on_bottom_row(capsys):
     assert "\033[30;1H" in out and "tokens/s" in out        # speed drawn on row 30
     assert "4 tokens" in out or "3 tokens" in out
     assert out.rstrip().endswith("\0338") and "\033[r" in out   # region released and row cleared at the end
+
+
+def test_a_stuck_model_is_restarted_and_the_message_sent_again(monkeypatch, capsys):
+    import io, urllib.error
+    from tlav import chat
+    calls = []
+
+    def fake_stream(url, prompt, *a, **k):
+        calls.append(url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(url, 500, "err", {}, io.BytesIO(b'{"error":{"message":"decode failed"}}'))
+        return chat.Answer(text="Hello!", tokens=2, tps=5.0, seconds=0.4) if hasattr(chat, "Answer") else None
+
+    monkeypatch.setattr(chat, "stream", fake_stream)
+    c = chat.Chat("http://127.0.0.1:8080", {"model": "M", "ctx": 4096}, restart=lambda: "http://127.0.0.1:8081")
+    try:
+        c.ask("hi")
+    except Exception:
+        pass
+    out = capsys.readouterr().out
+    assert "decode failed" in out and "Restarting the model" in out
+    assert calls == ["http://127.0.0.1:8080", "http://127.0.0.1:8081"]

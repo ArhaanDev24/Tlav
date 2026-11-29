@@ -63,3 +63,31 @@ def test_finder_parses_repo_tree():
             {"type": "file", "path": "README.md", "size": 1}]
     files = finder.parse_tree(tree)
     assert files == {"Q4_K_M": ("M-Q4_K_M.gguf", 100), "Q8_0": ("M-Q8_0.gguf", 200)}
+
+
+def test_sliding_window_and_hybrid_models_need_far_less_chat_memory(tmp_path):
+    from tlav import catalog, gguf
+    # Gemma 4 26B-A4B: 25 layers only keep the last 1,024 tokens, 5 keep everything
+    g = catalog.get("gemma-4-26b-a4b")
+    assert g.kv_groups and g.kv_cache_gb(8192, catalog.KV_BYTES["q8_0"]) < 0.4
+    plain = catalog.Model(**{**g.__dict__, "kv_groups": None})
+    assert plain.kv_cache_gb(8192) > 4 * g.kv_cache_gb(8192)
+    # Qwen3.5: only every 4th layer has attention
+    q = catalog.get("qwen3.5-9b")
+    assert q.kv_groups == [[8, 4, 256, 0]]
+    # read from a file header the same way
+    path = tmp_path / "swa.gguf"
+    gguf.write_minimal(str(path), "gemma4", {"gemma4.block_count": 6, "gemma4.attention.sliding_window": 1024,
+                                             "gemma4.attention.head_count_kv": [8, 8, 8, 8, 8, 2],
+                                             "gemma4.attention.key_length": 512, "gemma4.attention.key_length_swa": 256,
+                                             "gemma4.attention.sliding_window_pattern": [1, 1, 1, 1, 1, 0]}, [])
+    assert gguf.read(str(path)).kv_groups == [[1, 2, 512, 0], [5, 8, 256, 1024]]
+
+
+def test_a_compression_level_never_squeezes_the_chat_memory_when_another_fits():
+    import dataclasses
+    from tlav import catalog, hardware, planner
+    hw = dataclasses.replace(hardware.simulated(24, os_name="Windows", cores=8), disk_free_gb=500)
+    p = planner.plan_for_model(catalog.get("gemma-4-26b-a4b"), [planner.Node(hw, 30.0)], "chat", 2.5,
+                               catalog.DEFAULT_MIN_QUANT, "q8_0")
+    assert p.ctx >= 4096

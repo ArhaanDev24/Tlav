@@ -41,7 +41,7 @@ MAX_PARAMS_B = 130          # bigger than any cluster of old PCs can hold
 REFRESH_DAYS = 7
 
 
-FORMAT = 2     # 2: helper files skipped, MoE speed-up layers counted right
+FORMAT = 3     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches
 
 
 def _get(url: str):
@@ -140,6 +140,7 @@ def measure(entry: dict) -> Optional[dict]:
             "quality": {"chat": q - (6 if "code" in tags else 0), "code": q if "code" in tags else q - 3},
             "tags": tags, "active_params_b": round(ab, 3) if ab else None,
             "stream_params_b": round(info.stream_params / 1e9, 4), "released": entry["created"],
+            "kv_groups": info.kv_groups,
             "base": entry["base"], "estimated": True, "downloads": entry["downloads"]}
 
 

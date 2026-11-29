@@ -10,18 +10,55 @@ SOURCE="${TLAV_SOURCE:-https://github.com/ArhaanDev24/Tlav/archive/refs/heads/ma
 VERSION_URL="${TLAV_VERSION_URL:-https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/tlav/__init__.py}"
 TLAV_HOME="${TLAV_HOME:-$HOME/.tlav}"
 BIN_DIR="$HOME/.local/bin"
+LOG="${TMPDIR:-/tmp}/tlav-install.log"
+
+# Tlav's look in the terminal: an orange square that moves while it works, a green one when done.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != "dumb" ]; then
+  O=$'\033[38;5;209m'; G=$'\033[38;5;114m'; D=$'\033[38;5;246m'; B=$'\033[1m'; R=$'\033[0m'; FANCY=1
+else
+  O=""; G=""; D=""; B=""; R=""; FANCY=""
+fi
+LABEL_W=18
+say()  { printf '%s\n' "$*"; }
+done_() { printf '\r\033[K  %s■%s %-*s %s\n' "$G" "$R" "$LABEL_W" "$1" "$2"; }
+fail() { printf '\r\033[K  %s✗%s %-*s %s\n' "$O" "$R" "$LABEL_W" "$1" "$2" >&2; }
+
+# step "Label" "what it's doing" command args...: runs the command quietly (output in $LOG) with a
+# moving square and a seconds counter; on failure shows the end of the log.
+step() {
+  local label="$1" note="$2"; shift 2
+  if [ -z "$FANCY" ]; then
+    say "  $label: $note..."
+    "$@" >>"$LOG" 2>&1 || { tail -n 15 "$LOG" >&2; return 1; }
+    return 0
+  fi
+  "$@" >>"$LOG" 2>&1 &
+  local pid=$! i=0 t0=$SECONDS frames=("▝" "▗" "▖" "▘")
+  while kill -0 "$pid" 2>/dev/null; do
+    printf '\r\033[K  %s%s%s %-*s %s%s  %ss%s' "$O" "${frames[i % 4]}" "$R" "$LABEL_W" "$label" "$D" "$note" "$((SECONDS - t0))" "$R"
+    i=$((i + 1)); sleep 0.14
+  done
+  if wait "$pid"; then return 0; fi
+  fail "$label" "didn't finish (details: $LOG)"; tail -n 15 "$LOG" >&2; return 1
+}
+
+: >"$LOG"
+say ""
+say "  ${O}■${R} ${B}Tlav${R}  ${D}old PCs, new minds${R}"
+say ""
 
 PY="$(command -v python3 || true)"
 if [ -z "$PY" ]; then
-  echo "Python 3.8+ is required. On macOS: https://www.python.org/downloads/macos/" >&2
+  fail "Python" "Python 3.8 or newer is needed. On macOS: https://www.python.org/downloads/macos/"
   exit 1
 fi
 "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || {
-  echo "Python 3.8+ is required (found $("$PY" --version))." >&2; exit 1; }
+  fail "Python" "3.8 or newer is needed (found $("$PY" --version 2>&1))."; exit 1; }
+done_ "Python" "$("$PY" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])')"
 
 if [ "$(uname)" = "Darwin" ] && [ "$(uname -m)" = "x86_64" ] && ! xcode-select -p >/dev/null 2>&1; then
-  echo "Intel Mac detected: Apple's command line tools are needed to build the AI engine."
-  echo "Starting their installer; re-run this script when it finishes."
+  say "  Intel Mac: Apple's command line tools are needed to build the AI engine."
+  say "  Starting their installer; run this command again when it finishes."
   xcode-select --install || true
   exit 0
 fi
@@ -38,46 +75,44 @@ VPY="$TLAV_HOME/venv/bin/python"
 UPDATING=""
 # Already installed? Say so, and only download when there's a newer version.
 if [ "$TARGET" = "$SOURCE" ] && [ -x "$VPY" ] && HAVE="$("$VPY" -c 'import tlav; print(tlav.__version__)' 2>/dev/null)"; then
-  echo "Tlav $HAVE is already installed. Checking for updates..."
+  done_ "Installed" "Tlav $HAVE"
   LATEST="$( (curl -fsSL --max-time 10 "$VERSION_URL" 2>/dev/null || true) | sed -n 's/^__version__ *= *"\([0-9][0-9.]*\)".*/\1/p' | head -1)"
   if [ -z "$LATEST" ]; then
-    echo "Couldn't check for updates right now (no internet?). Your Tlav still works: just type  tlav"
+    say "  Couldn't check for updates right now (no internet?). Your Tlav still works: just type  ${B}tlav${R}"
     exit 0
   fi
   if "$VPY" -c 'import sys; v = lambda s: tuple(int(x) for x in s.split(".")); sys.exit(0 if v(sys.argv[1]) > v(sys.argv[2]) else 1)' "$LATEST" "$HAVE"; then
-    echo "Tlav $LATEST is out. Updating..."
     UPDATING=1
   else
     mkdir -p "$BIN_DIR"
     ln -sf "$TLAV_HOME/venv/bin/tlav" "$BIN_DIR/tlav"
-    echo "That's the newest version. Just type  tlav"
+    done_ "Up to date" "that's the newest version. Just type  ${B}tlav${R}"
     exit 0
   fi
 fi
 
 mkdir -p "$TLAV_HOME" "$BIN_DIR"
 if [ -z "$UPDATING" ]; then
-  "$PY" -m venv "$TLAV_HOME/venv" || {
-    echo "Could not create a Python environment. On Ubuntu/Debian run: sudo apt install python3-venv" >&2; exit 1; }
+  step "Tlav's space" "making a private Python environment" "$PY" -m venv "$TLAV_HOME/venv" || {
+    say "  On Ubuntu/Debian run:  sudo apt install python3-venv   then this command again." >&2; exit 1; }
+  done_ "Tlav's space" "$TLAV_HOME"
 fi
-echo "Getting Tlav..."
-"$VPY" -m pip install --quiet --disable-pip-version-check --upgrade --force-reinstall "$TARGET"
+step "Getting Tlav" "$([ -n "$UPDATING" ] && echo "updating to $LATEST" || echo "downloading and installing")" \
+  "$VPY" -m pip install --quiet --disable-pip-version-check --upgrade --force-reinstall "$TARGET" || {
+  say "  Check your internet connection and run this command again." >&2; exit 1; }
 ln -sf "$TLAV_HOME/venv/bin/tlav" "$BIN_DIR/tlav"
+NOW="$("$VPY" -c 'import tlav; print(tlav.__version__)')"
+done_ "Getting Tlav" "Tlav $NOW"
 
-echo
 if [ -n "$UPDATING" ]; then
   # the new version may use another AI engine build (computers in a cluster must match)
   "$TLAV_HOME/venv/bin/tlav" install-runtime --if-changed || true
-  echo "Updated to Tlav $("$VPY" -c 'import tlav; print(tlav.__version__)'). Your models and settings are kept. Type  tlav"
-else
-  "$TLAV_HOME/venv/bin/tlav" welcome 2>/dev/null || {
-    echo "Tlav installed. Next, just type:"
-    echo "  tlav          # picks, installs and runs the best model for this computer, then opens the chat"
-  }
+  done_ "Updated" "your models and settings are kept. Just type  ${B}tlav${R}"
 fi
+
 # Make sure `tlav` is found in new terminals.
 case ":$PATH:" in
-  *":$BIN_DIR:"*) ;;
+  *":$BIN_DIR:"*) PATH_NOTE="" ;;
   *)
     case "$(basename "${SHELL:-sh}")" in
       zsh) RC="$HOME/.zshrc" ;;
@@ -86,8 +121,15 @@ case ":$PATH:" in
     esac
     LINE="export PATH=\"$BIN_DIR:\$PATH\""
     if ! grep -qsF "$LINE" "$RC"; then printf '\n# Added by the Tlav installer\n%s\n' "$LINE" >> "$RC"; fi
-    echo
-    echo "Added $BIN_DIR to your PATH in $RC. Open a new terminal, or run this once now:"
-    echo "  $LINE"
+    done_ "Command" "tlav added to your PATH in $RC"
+    PATH_NOTE="Open a new terminal (or run:  $LINE ), then type  tlav"
     ;;
 esac
+
+if [ -z "$UPDATING" ]; then
+  echo
+  "$TLAV_HOME/venv/bin/tlav" welcome 2>/dev/null || {
+    say "  Tlav is installed. Next, just type:  ${B}tlav${R}"
+  }
+fi
+if [ -n "${PATH_NOTE:-}" ]; then say "  $PATH_NOTE"; fi

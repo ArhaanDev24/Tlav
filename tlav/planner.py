@@ -280,6 +280,10 @@ def plan_for_model(model: Model, nodes: List[Node], task: str = "chat", min_tps:
                 usable.append(plan)
         if not usable:
             return None
+        # a compression level that squeezes the chat memory below 4,096 tokens (too short for a
+        # file or a long chat) only when no level leaves that much
+        roomy = [p for p in usable if p.ctx >= 4096]
+        usable = roomy or usable
         comfy = [p for p in usable if p.est_tps >= _purpose.comfortable]
         best = comfy[0] if comfy else usable[-1]
         # A level at least twice as fast that is worth more overall wins: typically the one that

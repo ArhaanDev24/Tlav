@@ -168,6 +168,35 @@ class GGUFInfo:
             return int(dense + self.n_expert_params * self.expert_used / self.expert_count)
         return self.n_params
 
+    @property
+    def kv_groups(self):
+        """Attention layers grouped by cache shape: [[layers, kv heads, head size, window or 0], ...].
+        None for plain models (every layer the same, full context)."""
+        n = self.layers - int(self._a("nextn_predict_layers", 0) or 0)
+        heads = self._a("attention.head_count_kv", self._a("attention.head_count", 1))
+        pattern = self._a("attention.sliding_window_pattern")
+        window = int(self._a("attention.sliding_window", 0) or 0)
+        interval = int(self._a("full_attention_interval", 0) or 0)
+        if window and not isinstance(pattern, list) and self.arch == "gemma3":
+            pattern = [(il + 1) % 6 != 0 for il in range(n)]        # llama.cpp: 5 window layers, then 1 full
+        if interval > 1 and not isinstance(heads, list):
+            # hybrid (Qwen3.5/3.6): only every `interval`-th layer has attention; the rest keep a small
+            # fixed state that doesn't grow with the conversation
+            heads = [heads if (il + 1) % interval == 0 else 0 for il in range(n)]
+        if n <= 0 or (not isinstance(heads, list) and not (window and isinstance(pattern, list))):
+            return None
+        full_dim = int(self._a("attention.key_length", 0) or self.head_dim)
+        swa_dim = int(self._a("attention.key_length_swa", 0) or full_dim)
+        groups = {}
+        for il in range(n):
+            h = heads[il] if isinstance(heads, list) and il < len(heads) else (max(heads) if isinstance(heads, list) else heads)
+            if not h:
+                continue                                    # layer without attention (recurrent/SSM)
+            swa = bool(window and isinstance(pattern, list) and il < len(pattern) and pattern[il])
+            key = (int(h), swa_dim if swa else full_dim, window if swa else 0)
+            groups[key] = groups.get(key, 0) + 1
+        return [[cnt, h, d, w] for (h, d, w), cnt in sorted(groups.items())] or None
+
     def to_model(self, model_id: str, repo: str = ""):
         """Turn header info into a catalog.Model the planner understands."""
         from .catalog import Model, estimate_quality
@@ -178,7 +207,7 @@ class GGUFInfo:
                      layers=self.layers, kv_heads=self.kv_heads, head_dim=self.head_dim,
                      max_ctx=self.context_length, quality={"chat": q, "code": q - 3},
                      tags=["chat"] + (["reasoning"] if self.reasons else []),
-                     active_params_b=round(ab, 6) if self.expert_count else None,
+                     active_params_b=round(ab, 6) if self.expert_count else None, kv_groups=self.kv_groups,
                      stream_params_b=round(self.stream_params / 1e9, 4))
 
 
