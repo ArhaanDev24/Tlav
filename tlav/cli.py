@@ -49,7 +49,15 @@ def _where(p: planner.Plan) -> str:
         if p.gpu_layers:
             return "graphics card" if p.gpu_layers >= p.model.layers else f"card {p.gpu_layers}/{p.model.layers} + RAM"
         return "this PC"
-    return " + ".join(f"{n.name.split('.')[0]}:{s}L" for n, s in zip(p.nodes, p.split))
+    return " + ".join(f"{_node_label(n, p.nodes)}:{s}L" for n, s in zip(p.nodes, p.split))
+
+
+def _node_label(n, nodes) -> str:
+    """A computer's short name; with its port when two helpers share a name (two on one PC)."""
+    name = n.name.split(".")[0]
+    if n.endpoint and sum(1 for m in nodes if m.name.split(".")[0] == name) > 1:
+        return f"{name} :{n.endpoint.rsplit(':', 1)[1]}"
+    return name
 
 
 def _print_plans(plans, top):
@@ -70,7 +78,42 @@ def _cluster_notes(plan: planner.Plan) -> None:
     print("  each machine in turn: this runs a BIGGER model, not a faster one. Use Ethernet if you can.")
     for n, s in zip(plan.nodes, plan.split):
         lat = f", {n.latency_ms:.1f} ms, {cluster.network_advice(n.latency_ms)}" if n.endpoint else ""
-        print(f"    {n.name:<22} {s:>3} layers  budget {n.budget:.1f} GB{lat}")
+        print(f"    {_node_label(n, plan.nodes):<22} {s:>3} layers  budget {n.budget:.1f} GB{lat}")
+
+
+def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
+    """What the AI is for: from --for, --task code, the person's answer (setup), or the last choice."""
+    key = getattr(args, "purpose", None)
+    if not key and getattr(args, "task", "chat") == "code":
+        key = "code"
+    if not key and ask:
+        key = _ask_purpose(config.load_state().get("purpose") or "everyday")
+    key = key or config.load_state().get("purpose") or "everyday"
+    u = planner.use_purpose(key)
+    args.purpose = u.key
+    args.task = u.task
+    if getattr(args, "min_tps", None) is None:
+        args.min_tps = u.min_tps
+    return u
+
+
+def _ask_purpose(default: str = "everyday") -> str:
+    """Asked before any model is picked: the pick depends on it."""
+    keys = list(planner.PURPOSES)
+    print(f"  {ui.c(ui.ORANGE, '?')} What do you want your AI for?")
+    for i, k in enumerate(keys, 1):
+        u = planner.PURPOSES[k]
+        print(f"    {ui.c(ui.BOLD, str(i))}  {u.label:<15} {ui.c(ui.DIM, u.hint)}")
+    d = keys.index(default) + 1 if default in keys else 1
+    try:
+        ans = input(f"  Choose 1-{len(keys)} {ui.c(ui.DIM, f'[{d}]')}: ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        sys.exit(0)
+    for i, k in enumerate(keys, 1):
+        if ans in (str(i), k, planner.PURPOSES[k].label.lower()) or (ans and k.startswith(ans)):
+            return k
+    return keys[d - 1]
 
 
 def _choose(args, nodes, show: int = 5):
@@ -197,6 +240,7 @@ def cmd_models(args):
 
 
 def cmd_recommend(args):
+    u = _apply_purpose(args)
     nodes = _nodes(args)
     total = sum(n.budget for n in nodes)
     hw = nodes[0].hw
@@ -204,6 +248,7 @@ def cmd_recommend(args):
     if not args.json:
         print(f"Machine: {who}, {hw.simd.upper()}, {hw.gpu}; model budget {total:.1f} GB, "
               f"~{nodes[0].gbps:.1f} GB/s usable bandwidth, context cache {args.kv}")
+        print(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking or code")
     plans = _choose(args, nodes, max(5, args.top)) if not args.json else planner.candidates(
         nodes[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps, min_quant=_min_quant(args),
         kv=args.kv, workers=nodes[1:])
@@ -224,6 +269,7 @@ def cmd_recommend(args):
 
 
 def cmd_search(args):
+    _apply_purpose(args)
     nodes = _nodes(args)
     print(f"Searching Hugging Face for '{args.query}' and checking each model against your "
           f"{'cluster' if len(nodes) > 1 else 'machine'}...\n")
@@ -450,6 +496,12 @@ def cmd_setup(args):
     ui.detail(f"Tlav may use up to {planner.system_ram_budget_gb(hw):.1f} GB of the RAM and keeps {keep:.1f} GB free "
               f"for {hw.os_name} and your apps")
     _decide_gpu(hw, args)
+    interactive = sys.stdin.isatty() and not args.yes and not getattr(args, "_rechecked", False)
+    asking = interactive and not (args.model or args.hf or getattr(args, "purpose", None) or args.task == "code")
+    u = _apply_purpose(args, ask=asking)
+    config.save_state(purpose=u.key)
+    if asking:
+        print()
     with ui.Step("Memory speed") as st, ui.quiet(show):
         if not args.skip_bench:
             benchmark.quick_benchmark()
@@ -475,7 +527,7 @@ def cmd_setup(args):
             print()
 
     with ui.Step("Best model") as st:
-        st.status("ranking every model for this computer")
+        st.status(f"ranking every model for {u.label.lower()} on this computer")
         with ui.quiet(show) as q:
             plan, files = _resolve_plan(args, nodes)
             if not args.no_draft and not files:
@@ -500,7 +552,7 @@ def cmd_setup(args):
                   f"~{faster.est_tps:.1f} tokens/s here instead of ~{plan.est_tps:.1f}: "
                   f"tlav setup --model {faster.model.id}")
     if plan.is_cluster:
-        ui.detail("layers split: " + ", ".join(f"{n.name.split('.')[0]} {s}" for n, s in zip(plan.nodes, plan.split)))
+        ui.detail("layers split: " + ", ".join(f"{_node_label(n, plan.nodes)} {s}" for n, s in zip(plan.nodes, plan.split)))
     tip = q.text.split("tip: ", 1)[1].strip() if "tip: " in q.text else ""
     if tip:
         ui.detail("tip: " + tip.replace("\n", " "))
@@ -1073,6 +1125,7 @@ def cmd_cluster_connect(args):
                 by_name[w["hostname"]] = i            # it may come back at a new address
     deadline = _time.time() + (args.wait if interactive else args.timeout)
     tried = set()                                 # helpers already checked (firewalled ones aren't re-tried)
+    first_seen = []                               # line index -> (computer name, port) of found helpers
     while True:
         for w in cluster.scan(timeout=1.2, token=args.token, port=args.discovery_port):
             cands = w.get("candidates") or [w["endpoint"]]
@@ -1084,9 +1137,20 @@ def cmd_cluster_connect(args):
                 i = by_name.pop(w.get("hostname"), None)
             if i is None:
                 name = w.get("hostname") or w["endpoint"]
-                label = f"{name} :{w['endpoint'].rsplit(':', 1)[1]}" if name in shown else name
+                port = w["endpoint"].rsplit(":", 1)[1]
+                if name in shown:
+                    # two helpers with the same computer name: show both ports so they can be told apart
+                    for j, (n0, ep0) in enumerate(first_seen):
+                        if n0 == name and ep0:
+                            links.rename(j, f"{name} :{ep0}")
+                    label = f"{name} :{port}"
+                else:
+                    label = name
                 shown.append(name)
                 i = links.add("this PC", label, "connecting")
+                while len(first_seen) < i:
+                    first_seen.append(("", ""))
+                first_seen.append((name, port))
             for k in cands:
                 lines[k] = i
             if _probe_worker(w, links, i, notes, args):
@@ -1436,8 +1500,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_help)
 
     def plan_opts(s, simulate=False):
+        s.add_argument("--for", dest="purpose", choices=list(planner.PURPOSES),
+                       help="what the AI is for: everyday, fast, thinking or code (setup asks when not given)")
         s.add_argument("--task", choices=["chat", "code"], default="chat")
-        s.add_argument("--min-tps", type=float, default=2.5, help="slowest acceptable tokens/second")
+        s.add_argument("--min-tps", type=float, default=None,
+                       help="slowest acceptable tokens/second (default: depends on --for, usually 2.5)")
         s.add_argument("--aggressive", action="store_true", help="allow Q3_K_M compression to fit bigger models")
         s.add_argument("--max-quality", action="store_true",
                        help="only near-lossless compression (Q6_K/Q8_0, <0.5%% measured change)")
@@ -1669,6 +1736,10 @@ def main(argv=None):
     if not argv:  # just `tlav`: chat if a model is set up, otherwise set one up
         argv = ["open"] if config.load_state().get("active") else ["setup"]
     args = build_parser().parse_args(argv)
+    try:
+        planner.use_purpose(config.load_state().get("purpose"))    # the last "what is it for?" answer
+    except Exception:  # noqa: BLE001 - an unreadable state file just means everyday chat
+        pass
     if args.cmd in AUTO_UPDATE:
         from . import update
         update.auto_update(argv)       # newer version out? install it and restart with this same command

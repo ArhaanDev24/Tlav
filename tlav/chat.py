@@ -838,6 +838,13 @@ def default_think(info: Dict) -> bool:
     well (tiny models can spend minutes second-guessing a greeting)."""
     if not info.get("reasons", True):
         return False
+    try:
+        from . import config
+        wanted = {"thinking": True, "fast": False}.get(config.load_state().get("purpose"))
+    except Exception:  # noqa: BLE001
+        wanted = None
+    if wanted is not None:
+        return wanted                    # what the person chose in setup ("deep thinking" / "fast answers")
     params = info.get("params_b")
     return float(info.get("est_tps") or 0) >= 8 and (params is None or params >= 3)
 

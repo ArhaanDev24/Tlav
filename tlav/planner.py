@@ -275,7 +275,7 @@ def plan_for_model(model: Model, nodes: List[Node], task: str = "chat", min_tps:
                 usable.append(plan)
         if not usable:
             return None
-        comfy = [p for p in usable if p.est_tps >= COMFORTABLE_TPS]
+        comfy = [p for p in usable if p.est_tps >= _purpose.comfortable]
         best = comfy[0] if comfy else usable[-1]
         # A level at least twice as fast that is worth more overall wins: typically the one that
         # fits entirely in a graphics card's memory instead of spilling into RAM.
@@ -352,24 +352,61 @@ def shortlist(plans: List[Plan], n: int = 5) -> List[Plan]:
     return out[:n]
 
 
-SPEED_WEIGHT = 4.0    # quality points per doubling of speed, between too slow and plenty
-SLOW_WEIGHT = 6.0     # ... and per halving below reading speed (waiting for every word)
-SPEED_ENOUGH = 10.0   # faster than this no longer counts: quality decides
+@dataclass(frozen=True)
+class Purpose:
+    """What the person wants the AI for: it changes how speed is weighed against quality."""
+    key: str
+    label: str
+    hint: str
+    task: str = "chat"
+    min_tps: float = 2.5          # slower than this is never picked
+    comfortable: float = 5.0      # reading speed: below it, every halving costs `slow_weight`
+    enough: float = 10.0          # faster than this no longer counts: quality decides
+    speed_weight: float = 4.0     # quality points per doubling of speed, between comfortable and enough
+    slow_weight: float = 6.0
+    thinking_bonus: float = 0.0   # for models that can reason step by step before answering
+    think: Optional[bool] = None  # reasoning on in the chat (None: Tlav decides from the speed)
+
+
+PURPOSES = {
+    "everyday": Purpose("everyday", "Everyday chat", "a good balance of smart and quick"),
+    "fast": Purpose("fast", "Fast answers", "replies appear quickly; a lighter model",
+                    min_tps=6.0, comfortable=10.0, enough=25.0, speed_weight=7.0, slow_weight=10.0, think=False),
+    "thinking": Purpose("thinking", "Deep thinking", "thinks hard questions through step by step; slower",
+                        min_tps=2.0, comfortable=4.0, enough=8.0, speed_weight=2.5, slow_weight=5.0,
+                        thinking_bonus=6.0, think=True),
+    "code": Purpose("code", "Coding", "writes, fixes and explains code", task="code"),
+}
+_purpose = PURPOSES["everyday"]
+
+
+def use_purpose(key: Optional[str]) -> Purpose:
+    """Set what the picks are for (stays until changed). Unknown or None: everyday chat."""
+    global _purpose
+    _purpose = PURPOSES.get(key or "everyday", PURPOSES["everyday"])
+    return _purpose
+
+
+def purpose() -> Purpose:
+    return _purpose
 
 
 def worth(p: Plan) -> float:
-    """Quality, adjusted for speed and chat memory. Each doubling of tokens/s up to 10 is worth
-    4 quality points, each halving below reading speed (5) costs 6. So a model a few points better
-    that answers five times slower doesn't win (a dense 27B at 3 tokens/s against a mixture-of-experts
-    35B at 18), while on an old PC the clearly better model still does (Qwen3.5 9B at 3 tokens/s
-    beats Qwen3.5 4B at 5)."""
-    tps = min(max(p.est_tps, 0.1), SPEED_ENOUGH)
+    """Quality, adjusted for speed and chat memory, for what the person wants (`use_purpose`).
+    Everyday chat: each doubling of tokens/s up to 10 is worth 4 quality points, each halving below
+    reading speed (5) costs 6. So a model a few points better that answers five times slower doesn't
+    win (a dense 27B at 3 tokens/s against a mixture-of-experts 35B at 18), while on an old PC the
+    clearly better model still does (Qwen3.5 9B at 3 tokens/s beats Qwen3.5 4B at 5). Fast answers
+    weigh speed far more; deep thinking weighs it less and prefers models that can reason."""
+    u = _purpose
+    tps = min(max(p.est_tps, 0.1), u.enough)
     # a short chat memory (context) counts against a model too: 2 points per halving below 4096
     short = 2.0 * math.log2(4096 / p.ctx) if 0 < p.ctx < 4096 else 0.0
-    gain = math.log2(tps / COMFORTABLE_TPS)
-    weight = SPEED_WEIGHT if gain >= 0 else SLOW_WEIGHT      # slower than reading speed hurts more
+    gain = math.log2(tps / u.comfortable)
+    weight = u.speed_weight if gain >= 0 else u.slow_weight     # slower than reading speed hurts more
     guess = 2.0 if p.model.estimated else 0.0     # quality only estimated (found on Hugging Face): no close calls
-    return p.quality + weight * gain - short - guess
+    thinks = u.thinking_bonus if "reasoning" in p.model.tags else 0.0
+    return p.quality + weight * gain - short - guess + thinks
 
 
 def rank(plans: List[Plan]) -> List[Plan]:

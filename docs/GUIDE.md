@@ -4,13 +4,14 @@ Everything Tlav does, in detail. For the short version, see the [README](../READ
 
 ## What `tlav` does, step by step
 
-1. **Detects** your hardware: RAM, CPU cores, AVX/AVX2/AVX-512, GPU, disk.
-2. **Benchmarks** memory bandwidth, which decides how fast a model can talk on a CPU, and self-calibrates against real runs.
-3. **Finds the best model** for *this* PC: it ranks the catalog by your specs, then checks the top five against the files that really exist on Hugging Face (exact sizes, no weights downloaded) and tells you why the winner won. Any GGUF on Hugging Face works too (`tlav search`).
-4. **Makes it use less RAM** with measured, near-lossless compression and a compressed context cache, then **verifies the quality**.
-5. **Speeds it up** with speculative decoding, which gives exactly the same answers, faster.
-6. **Measures it**: one quick speed test on the installed model; if your PC is slower than expected, Tlav offers a faster pick.
-7. **Opens the Tlav chat** in your terminal. A web chat and an OpenAI-compatible API run too, and it can start at boot as an always-on AI box.
+1. **Detects** your hardware: RAM, CPU cores, AVX/AVX2/AVX-512, GPU, disk. If there's a graphics card that can hold a model, it asks whether to use it.
+2. **Asks what the AI is for**: everyday chat, fast answers, deep thinking (step-by-step reasoning, slower) or coding. The pick depends on it.
+3. **Benchmarks** memory bandwidth, which decides how fast a model can talk on a CPU, and self-calibrates against real runs.
+4. **Finds the best model** for *this* PC: it ranks the catalog by your specs, then checks the top five against the files that really exist on Hugging Face (exact sizes, no weights downloaded) and tells you why the winner won. Any GGUF on Hugging Face works too (`tlav search`).
+5. **Makes it use less RAM** with measured, near-lossless compression and a compressed context cache, then **verifies the quality**.
+6. **Speeds it up** with speculative decoding, which gives exactly the same answers, faster.
+7. **Measures it**: one quick speed test on the installed model; if your PC is slower than expected, Tlav offers a faster pick.
+8. **Opens the Tlav chat** in your terminal. A web chat and an OpenAI-compatible API run too, and it can start at boot as an always-on AI box.
 
 ## Install
 
@@ -177,6 +178,17 @@ tlav setup --hf unsloth/gemma-4-12b-it-GGUF
 ```
 
 ## Memory and graphics cards
+
+**What it's for:** setup asks first, and `--for` answers without asking (`tlav setup --for thinking`, `tlav recommend --for fast`):
+
+| Choice | What changes |
+|---|---|
+| **Everyday chat** | A balance of smart and quick (the rules below) |
+| **Fast answers** | Speed weighs much more; nothing slower than 6 tokens/s; reasoning off in the chat |
+| **Deep thinking** | Speed weighs less; models that can reason step by step get a clear bonus; reasoning on in the chat |
+| **Coding** | Ranked by coding scores |
+
+Tlav remembers the answer for `tlav recommend`, `tlav search` and the chat; run `tlav setup` again to change it.
 
 **Speed counts:** the pick is the best quality *for its speed*. Every doubling of tokens/s up to 10 is worth about 4 quality points, and every halving below reading speed (5 tokens/s) costs 6. A short chat memory (under 4,096 tokens) also counts against a model. So a model a point or two better that answers five times slower doesn't win. A dense 27B at 3 tokens/s loses to a mixture-of-experts 35B at 18. On an old PC, where everything is slow, the clearly better model still wins: Qwen3.5 9B at 3 tokens/s beats Qwen3.5 4B at 5.
 

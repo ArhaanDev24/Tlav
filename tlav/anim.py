@@ -136,6 +136,13 @@ class Links:
                 self._draw()
             return len(self.lines) - 1
 
+    def rename(self, index: int, right: str) -> None:
+        """Change a line's computer name (e.g. add its port once a second helper with the same name joins)."""
+        with self.lock:
+            self.lines[index].right = right
+            self.rw = max(self.rw, len(right))
+            self.track = max(6, min(TRACK, self.width - self.lw - self.rw - 46))
+
     def cursor_moved(self, rows: int = 1) -> None:
         """The terminal moved the cursor down (it echoed the Enter key); keep the redraw aligned."""
         with self.lock:

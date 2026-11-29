@@ -162,8 +162,13 @@ def refine(plans: List[planner.Plan], nodes: List[planner.Node], task: str = "ch
 def why(plan: planner.Plan, runner_up: Optional[planner.Plan], min_tps: float) -> str:
     """One plain sentence on why this model won."""
     where = f"{len(plan.nodes)} computers" if plan.is_cluster else "this PC"
-    s = (f"best quality for its speed on {where} (at least {min_tps:g} tokens/s); "
-         f"{plan.quant.name} keeps ~{plan.quant.retention * 100:.1f}% of the original")
+    u = planner.purpose()
+    lead = {"fast": f"the smartest model that still answers quickly on {where} (at least {min_tps:g} tokens/s)",
+            "thinking": f"the best at thinking things through on {where}"
+                        + (" (it can reason step by step)" if "reasoning" in plan.model.tags else ""),
+            "code": f"the best at code for its speed on {where}"}.get(
+        u.key, f"best quality for its speed on {where} (at least {min_tps:g} tokens/s)")
+    s = f"{lead}; {plan.quant.name} keeps ~{plan.quant.retention * 100:.1f}% of the original"
     if runner_up and round(runner_up.quality) == round(plan.quality):
         s += f"; as good as {runner_up.model.name} but faster"
     elif runner_up and runner_up.quality > plan.quality and runner_up.est_tps < plan.est_tps:
