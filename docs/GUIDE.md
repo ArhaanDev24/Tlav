@@ -102,6 +102,8 @@ Old turns are left out automatically when a long chat no longer fits the model's
 
 Choose **web** and Tlav opens its own chat page, served by your own computer: it works with no internet, and on phones too (`tlav run --host 0.0.0.0`, then open the address it prints). It shows the same status lines and Tlav square as the terminal, with the speed after each answer. Reasoning sits in a collapsed "Thought for 12s" section, and there's a Stop button. Conversations stay in that browser.
 
+**Attach files** with the paperclip, by dragging them onto the page or by pasting them: text, code, CSV, JSON, PDF, Word (.docx) and PowerPoint (.pptx). Tlav reads them in the browser, so they never leave your computer, and gives their text to the model with your question. The models read text, so pictures, scanned PDFs (no text inside) and password-protected PDFs get a short message instead. A file longer than the model's memory is cut to its start and end, and the chip on it says so.
+
 If the usual port (8080) is taken by another program, Tlav starts on the next free one and tells you, so it never ends up talking to someone else's model.
 
 ## Combine computers (cluster mode)

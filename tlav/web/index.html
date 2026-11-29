@@ -97,7 +97,7 @@ form { background: linear-gradient(to top, var(--bg) 70%, transparent); padding:
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px -18px rgba(19, 23, 15, .35);
   transition: border-color .25s, box-shadow .35s, transform .35s var(--ease); }
 .compose:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pixel) 22%, transparent), 0 16px 36px -20px rgba(19, 23, 15, .45); transform: translateY(-1px); }
-.field { position: relative; flex: 1; min-width: 0; display: grid; }
+.field { position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 textarea { grid-area: 1 / 1; resize: none; min-height: 52px; max-height: 40vh; padding: 15px 18px 6px; border: 0; background: transparent; border-radius: 0; line-height: 1.5; outline: none; }
 textarea::placeholder { color: transparent; }
 textarea:focus-visible { outline: none; }   /* the whole card shows focus instead */
@@ -108,7 +108,7 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
 .bar kbd { font: 11px var(--mono); padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--bg); color: var(--ink); }
 .count { font: 11.5px var(--mono); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .3s; }
 .count.on { opacity: 1; }
-.send { position: relative; flex: none; width: 64px; margin: 8px; border: 0; border-radius: 11px; display: grid; place-items: center; gap: 2px;
+.send { position: relative; flex: none; align-self: flex-end; width: 64px; height: 62px; margin: 8px; border: 0; border-radius: 11px; display: grid; place-items: center; gap: 2px;
   background: var(--soft); color: var(--muted); font: 600 11px var(--sans); letter-spacing: .02em; cursor: default;
   transition: background-color .25s, color .25s, transform .2s var(--ease); }
 .send svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
@@ -122,6 +122,36 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
 .send.stop .stopmark { display: block; }
 .send.stop .stopmark .q { animation: orbit .64s steps(1) infinite; }
 .send:active { transform: scale(.96); }
+/* attached files: chips above the text, a paperclip on the left, drop anywhere on the page */
+.attach { flex: none; align-self: flex-end; width: 40px; height: 40px; margin: 0 0 8px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--muted);
+  display: grid; place-items: center; transition: background-color .2s, color .2s; }
+.attach:hover, .attach:focus-visible { background: var(--soft); color: var(--ink); }
+.attach svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.field > textarea, .field > .ghost { grid-area: 2 / 1; }
+.field > .bar { grid-row: 3; }
+.chips { grid-row: 1; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0 10px; }
+.chips:empty { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; min-height: 30px; padding: 4px 4px 4px 9px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); font-size: 13px; }
+.chip.new { animation: inUp .35s var(--ease) both; }
+.chip svg { width: 12px; height: 12px; flex: none; shape-rendering: crispEdges; color: var(--pixel); }
+.chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
+.chip .sz { color: var(--muted); font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip.bad { flex-basis: 100%; }
+.chip .nm, .chip svg, .chip .x { flex: none; }
+.chip.warn .sz { color: var(--pixel); }
+.chip.bad { border-color: color-mix(in srgb, var(--danger) 50%, var(--line)); }
+.chip.bad .sz, .chip.bad svg { color: var(--danger); }
+.chip.reading .sz::after { content: "…"; }
+.chip .x { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; }
+.chip .x:hover { background: var(--soft); color: var(--ink); }
+.compose.drop { border-color: var(--pixel); border-style: dashed; }
+.compose.drop::after { content: "Drop files to attach"; position: absolute; inset: 0; display: grid; place-items: center; border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--ink); font-weight: 600; pointer-events: none; }
+.me .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.me .files:last-child { margin-bottom: 0; }
+.me .chip { background: transparent; border-color: color-mix(in srgb, var(--bg) 30%, transparent); color: var(--bg); animation: none; padding-right: 9px; }
+.me .chip .sz { color: color-mix(in srgb, var(--bg) 70%, transparent); }
 .hint { max-width: 780px; margin: 8px auto 0; font-size: 12px; color: var(--muted); display: flex; justify-content: center; gap: 12px; }
 /* messages arrive with a little motion */
 .me { animation: inR .45s var(--ease) both; }
@@ -137,7 +167,9 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
 
 @media (max-width: 560px) {
   .keys { display: none; }
-  .send { width: 52px; margin: 6px; }
+  .send { width: 52px; height: 58px; margin: 6px; }
+  .attach { width: 44px; height: 44px; margin: 0 0 6px 6px; }
+  .chip .nm { max-width: 14ch; }
   .model { display: none; }
   .me { max-width: 92%; }
   .hint span:last-child { display: none; }
@@ -165,14 +197,17 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
 <form id="form" autocomplete="off">
   <div class="compose" id="compose">
     <label for="input" class="sr">Message</label>
+    <button class="attach" id="attach" type="button" aria-label="Attach files" title="Attach files (text, PDF, Word, code…)"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v5H2zM6 1h1v5H6zM4 2h1v4H4zM3 6h1v1H3zM5 6h1v1H5zM3 7h3v1H3z"/></svg></button>
+    <input type="file" id="files" multiple hidden>
     <div class="field">
+      <div class="chips" id="chips" aria-live="polite"></div>
       <textarea id="input" rows="1" placeholder="Ask anything"></textarea>
       <div class="ghost" id="ghost" aria-hidden="true"></div>
       <div class="bar"><span class="keys"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span><span class="count" id="count"></span></div>
     </div>
     <button class="send" id="send" type="submit" aria-label="Send"><svg class="arrow" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg><svg class="stopmark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="#fbfcf9"/></svg><span class="label">Send</span></button>
   </div>
-  <div class="hint"><span id="where">Offline · on this computer</span></div>
+  <div class="hint"><span id="where">Offline · on this computer</span><span>Attached files stay here too</span></div>
 </form>
 <script>
 (() => {
@@ -189,11 +224,260 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
     .replace(/`([^`\n]+)`/g, "<code>$1</code>");
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
+  // ---------- attached files. Read right here in the browser (nothing is uploaded anywhere) and
+  // given to the model as text: plain text and code, PDF, Word and PowerPoint. The models Tlav runs
+  // read text, so pictures get a clear message instead.
+  const MAX_FILE = 25 * 1024 * 1024, MAX_CHARS = 2000000;
+  const FILE_ICON = '<svg viewBox="0 0 6 8" aria-hidden="true"><path fill="currentColor" d="M0 0h4v1H1v6h4V3h1v5H0zM4 1h1v1H4zM5 2h1v1H5z"/></svg>';
+  const kb = (n) => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
+  const ents = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => e[0] === "#"
+    ? String.fromCodePoint(parseInt(e[1] === "x" || e[1] === "X" ? e.slice(2) : e.slice(1), e[1] === "x" || e[1] === "X" ? 16 : 10))
+    : { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[e.toLowerCase()]);
+  // unpack deflated data; keeps what was unpacked even if junk follows the end (common in PDFs)
+  const inflate = async (bytes, fmt) => {
+    const r = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt)).getReader(), parts = [];
+    let n = 0;
+    try { for (;;) { const { value, done } = await r.read(); if (done) break; parts.push(value); n += value.length; } }
+    catch (e) { if (!n) throw e; }
+    const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  };
+  // a .docx/.pptx is a zip: list its files and unpack the ones asked for
+  const unzip = async (buf, want) => {
+    const v = new DataView(buf), u = new Uint8Array(buf), out = {};
+    let e = u.length - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error("bad");
+    let p = v.getUint32(e + 16, true);
+    for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+      const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true);
+      const name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)), off = v.getUint32(p + 42, true);
+      if (want(name)) {
+        const at = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true), data = u.subarray(at, at + size);
+        out[name] = new TextDecoder().decode(method === 0 ? data : await inflate(data, "deflate-raw"));
+      }
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    return out;
+  };
+  const xmlText = (x, para, run) => ents(x.replace(/<w:tab\/>/g, "\t").replace(/<(w:br|a:br)\b[^>]*\/>/g, "\n")
+    .replace(para, "\n").replace(run || /$^/, "").replace(/<[^>]+>/g, "")).replace(/\n{3,}/g, "\n\n").trim();
+  const docxText = async (buf) => {
+    const f = await unzip(buf, (n) => n === "word/document.xml");
+    if (!f["word/document.xml"]) throw new Error("bad");
+    return xmlText(f["word/document.xml"], /<\/w:p>/g);
+  };
+  const pptxText = async (buf) => {
+    const f = await unzip(buf, (n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
+    const names = Object.keys(f).sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+    if (!names.length) throw new Error("bad");
+    return names.map((n, i) => `Slide ${i + 1}\n` + xmlText(f[n], /<\/a:p>/g)).join("\n\n");
+  };
+  // PDF: walk the pages in order, unpack their content streams and read the text drawing commands
+  // (Tj, TJ, ', "). Each font's ToUnicode table turns its private codes back into letters.
+  const pdfText = async (buf) => {
+    const u = new Uint8Array(buf), raw = new TextDecoder("latin1").decode(u);
+    if (!raw.startsWith("%PDF")) throw new Error("bad");
+    if (/\/Encrypt\s/.test(raw)) throw new Error("locked");
+    const lat = (b) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; };
+    const objs = new Map();                                    // number -> {dict, data?}
+    const a85 = (b) => {
+      const s = lat(b).replace(/\s+/g, "").replace(/^<~/, "").replace(/~>.*$/, ""), out = [];
+      for (let i = 0; i < s.length;) {
+        if (s[i] === "z") { out.push(0, 0, 0, 0); i++; continue; }
+        const g = s.slice(i, i + 5), n = g.length; i += 5;
+        let v = 0; for (let k = 0; k < 5; k++) v = v * 85 + ((k < n ? g.charCodeAt(k) : 117) - 33);
+        out.push(...[v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255].slice(0, n - 1));
+      }
+      return new Uint8Array(out);
+    };
+    const ahx = (b) => { const h = lat(b).replace(/[^0-9a-fA-F]/g, ""); return new Uint8Array((h.match(/.{1,2}/g) || []).map((x) => parseInt(x.padEnd(2, "0"), 16))); };
+    const unpack = async (dict, bytes) => {
+      if (/\/Subtype\s*\/Image|\/FontFile|\/Length1\s/.test(dict)) return null;
+      const fv = (dict.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/) || [])[1] || "";
+      try {
+        for (const [, f] of fv.matchAll(/\/(\w+)/g)) {
+          if (f === "FlateDecode" || f === "Fl") bytes = await inflate(bytes, "deflate");
+          else if (f === "ASCII85Decode" || f === "A85") bytes = a85(bytes);
+          else if (f === "ASCIIHexDecode" || f === "AHx") bytes = ahx(bytes);
+          else return null;                                    // pictures and rare old encodings
+        }
+      } catch (e) { return null; }
+      return lat(bytes);
+    };
+    const head = /(\d+)\s+\d+\s+obj\b/g;
+    let m;
+    while ((m = head.exec(raw))) {
+      const at = m.index + m[0].length, endobj = raw.indexOf("endobj", at), st = raw.slice(at, endobj < 0 ? raw.length : endobj).search(/\bstream\r?\n/);
+      if (st >= 0) {
+        const s0 = raw.indexOf("\n", at + st) + 1, s1 = raw.indexOf("endstream", s0);
+        const dict = raw.slice(at, at + st), len = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/);
+        let e = s1 < 0 ? u.length : s1;
+        if (len && s0 + +len[1] <= e) e = s0 + +len[1];
+        objs.set(+m[1], { dict, data: await unpack(dict, u.subarray(s0, e)) });
+        head.lastIndex = s1 < 0 ? raw.length : s1;
+      } else objs.set(+m[1], { dict: raw.slice(at, endobj < 0 ? at + 4000 : endobj) });
+    }
+    for (const [, o] of [...objs]) {                         // objects packed inside compressed object streams
+      if (!/\/Type\s*\/ObjStm/.test(o.dict) || !o.data) continue;
+      const first = +(o.dict.match(/\/First\s+(\d+)/) || [])[1], n = +(o.dict.match(/\/N\s+(\d+)/) || [])[1];
+      const nums = o.data.slice(0, first).trim().split(/\s+/).map(Number);
+      for (let i = 0; i < n; i++) {
+        const a = first + nums[2 * i + 1], b = i + 1 < n ? first + nums[2 * i + 3] : o.data.length;
+        if (!objs.has(nums[2 * i])) objs.set(nums[2 * i], { dict: o.data.slice(a, b) });
+      }
+    }
+    // the value of /Key in a dictionary: a reference, a << dictionary >>, an [array] or a plain token
+    const val = (d, key) => {
+      const k = d.search(new RegExp("/" + key + "(?![A-Za-z0-9])"));
+      if (k < 0) return null;
+      let i = k + key.length + 1; while (/\s/.test(d[i])) i++;
+      const ref = d.slice(i).match(/^(\d+)\s+\d+\s+R/);
+      if (ref) return { ref: +ref[1] };
+      const open = d.startsWith("<<", i) ? ["<<", ">>"] : d[i] === "[" ? ["[", "]"] : null;
+      if (!open) return { text: (d.slice(i).match(/^[^\s/<>\[\]]+/) || [""])[0] };
+      let depth = 0, j = i;
+      for (; j < d.length; j++) {
+        if (d.startsWith(open[0], j)) { depth++; j += open[0].length - 1; }
+        else if (d.startsWith(open[1], j)) { depth--; j += open[1].length - 1; if (!depth) break; }
+      }
+      return { text: d.slice(i, j + 1) };
+    };
+    const deref = (v) => v ? (v.ref != null ? (objs.get(v.ref) || {}).dict || "" : v.text) : "";
+    // fonts: their code tables, cached by object number
+    const fontCache = new Map();
+    const hex = (h) => { let s = ""; for (let i = 0; i + 4 <= h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return s; };
+    const fontOf = (ref, inline) => {
+      if (ref != null && fontCache.has(ref)) return fontCache.get(ref);
+      const d = ref != null ? (objs.get(ref) || {}).dict || "" : inline || "";
+      const f = { two: /\/Subtype\s*\/Type0/.test(d), map: new Map() };
+      const tu = val(d, "ToUnicode"), cm = tu && tu.ref != null ? (objs.get(tu.ref) || {}).data : null;
+      if (cm) {
+        for (const b of cm.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
+          for (const [, a, t] of b[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g)) f.map.set(parseInt(a, 16), hex(t));
+        for (const b of cm.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))
+          for (const [, lo, hi, t] of b[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]*>|\[[^\]]*\])/g)) {
+            const a = parseInt(lo, 16), z = Math.min(parseInt(hi, 16), a + 65535);
+            const list = t[0] === "[" ? [...t.matchAll(/<([0-9a-fA-F]*)>/g)].map((x) => hex(x[1])) : null;
+            const base = list ? "" : hex(t.slice(1, -1));
+            for (let c = a; c <= z; c++) f.map.set(c, list ? (list[c - a] || "")
+              : base.slice(0, -1) + String.fromCharCode(base.charCodeAt(base.length - 1) + c - a));
+          }
+      }
+      if (ref != null) fontCache.set(ref, f);
+      return f;
+    };
+    const fontsIn = (res) => {
+      const out = {}, fd = deref(val(res, "Font"));
+      for (const [, name] of fd.matchAll(/\/([^\s/<>\[\]()]+)\s*(?=\d+\s+\d+\s+R|<<)/g)) {
+        const v = val(fd, name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        if (v) out[name] = v.ref != null ? fontOf(v.ref) : fontOf(null, v.text);
+      }
+      return out;
+    };
+    // pages in reading order (resources are inherited down the page tree)
+    const pages = [], seen = new Set();
+    const walk = (num, res) => {
+      if (seen.has(num) || pages.length > 5000) return; seen.add(num);
+      const d = (objs.get(num) || {}).dict || "";
+      const r = val(d, "Resources") ? deref(val(d, "Resources")) : res;
+      if (/\/Type\s*\/Pages/.test(d)) { for (const [, k] of (deref(val(d, "Kids")) || "").matchAll(/(\d+)\s+\d+\s+R/g)) walk(+k, r); return; }
+      const c = val(d, "Contents");
+      const refs = c ? (c.ref != null && !/\/Length/.test((objs.get(c.ref) || {}).dict || "") ? deref(c) : c.ref != null ? `${c.ref} 0 R` : c.text) : "";
+      pages.push({ fonts: fontsIn(r || ""), streams: [...refs.matchAll(/(\d+)\s+\d+\s+R/g)].map(([, n]) => (objs.get(+n) || {}).data || "") });
+    };
+    const root = [...raw.matchAll(/\/Root\s+(\d+)\s+\d+\s+R/g)].pop();
+    const catalog = root ? (objs.get(+root[1]) || {}).dict || "" : "";
+    const top = val(catalog, "Pages");
+    if (top && top.ref != null) walk(top.ref, "");
+    if (!pages.length) throw new Error("bad");
+    const bytesOf = (t) => t[0] === "<"
+      ? (t.slice(1, -1).replace(/\s+/g, "").match(/.{1,2}/g) || []).map((h) => parseInt(h.padEnd(2, "0"), 16))
+      : [...t.slice(1, -1).replace(/\\(\d{1,3}|[\s\S])/g, (x, c) => /\d/.test(c) ? String.fromCharCode(parseInt(c, 8) & 255)
+          : ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" })[c] ?? (c === "\n" || c === "\r" ? "" : c))].map((ch) => ch.charCodeAt(0) & 255);
+    const decode = (t, f) => {
+      const b = bytesOf(t); let s = "";
+      if (f && f.two) { for (let i = 0; i + 1 < b.length; i += 2) { const c = (b[i] << 8) | b[i + 1]; s += f.map.get(c) ?? (f.map.size ? "" : String.fromCharCode(c)); } }
+      else for (const c of b) s += (f && f.map.get(c)) ?? String.fromCharCode(c);
+      return s;
+    };
+    const tok = /\((?:\\[\s\S]|[^\\)])*\)|<[0-9a-fA-F\s]*>|<<|>>|\[|\]|-?\d*\.?\d+|\/[^\s/<>\[\]()]+|[A-Za-z'"*]+[01]?/g;
+    const out = [];
+    for (const pg of pages) {
+      for (const s of pg.streams) {
+        if (!/\bBT\b/.test(s)) continue;
+        let line = "", arr = null, args = [], font = null, lastY = null, size = 10, run = 0;
+        const flush = () => { if (line.trim()) out.push(line.replace(/\s+$/, "")); line = ""; };
+        const show = (parts) => { const t = parts.join(""); line += t; run += t.length; };
+        for (const [t] of s.matchAll(tok)) {
+          if (t[0] === "(" || (t[0] === "<" && t !== "<<")) { const txt = decode(t, font); if (arr) arr.push(txt); else args.push(txt); }
+          else if (t === "[") arr = [];
+          else if (t === "]") { args.push(arr || []); arr = null; }
+          else if (/^-?\d*\.?\d+$/.test(t)) { if (arr) { if (parseFloat(t) < -180) arr.push(" "); } else args.push(parseFloat(t)); }
+          else if (t[0] === "/") args.push(t.slice(1));
+          else if (arr) continue;
+          else {
+            if (t === "Tf") { font = pg.fonts[args[args.length - 2]] || null; size = Math.abs(args[args.length - 1]) || size; }
+            else if (t === "Tj") show(args.filter((x) => typeof x === "string"));
+            else if (t === "TJ") show((args.find(Array.isArray) || []));
+            else if (t === "'" || t === '"') { flush(); show(args.filter((x) => typeof x === "string")); }
+            else if (t === "T*") flush();
+            else if (t === "Td" || t === "TD") {
+              const [x, y] = args.slice(-2);
+              // same line: a space only when the jump is wider than the text just drawn (some PDFs split words)
+              if (Math.abs(y) > .5) flush(); else if (x > run * size * .6 + size * .2 && line && !/\s$/.test(line)) line += " ";
+              run = 0;
+            } else if (t === "Tm") {
+              const y = args[args.length - 1];
+              if (lastY == null || Math.abs(y - lastY) > .5) flush(); else if (line && !/\s$/.test(line)) line += " ";
+              lastY = y; run = 0;
+            } else if (t === "ET") { /* keep the line open: the next BT may continue it */ }
+            args = [];
+          }
+        }
+        flush();
+      }
+      out.push("");
+    }
+    const text = out.join("\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f�]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    const good = (text.match(/[\p{L}\p{N}\p{P}\p{S}\s]/gu) || []).length;
+    if (text.replace(/\s/g, "").length < 4 || good / text.length < .9) throw new Error("scanned");
+    return text;
+  };
+  const READS = "text, code, CSV, JSON, PDF, Word (.docx) or PowerPoint (.pptx)";
+  const readFile = async (f) => {
+    const name = f.name.toLowerCase(), ext = (name.match(/\.([a-z0-9]+)$/) || [])[1] || "";
+    if (f.size > MAX_FILE) throw new Error("too big (over 25 MB)");
+    if (/^(image|video|audio)\//.test(f.type) || /^(png|jpe?g|gif|webp|bmp|heic|tiff?|svgz|mp[34]|mov|avi|mkv|wav|m4a|flac|ogg)$/.test(ext))
+      throw new Error(f.type.startsWith("image") || /^(png|jpe?g|gif|webp|bmp|heic|tiff?)$/.test(ext) ? "pictures can't be read: this model reads text only" : "sound and video can't be read: this model reads text only");
+    if (/^(xlsx|xls|ods)$/.test(ext)) throw new Error("save the spreadsheet as CSV, then attach that");
+    if (/^(doc|ppt|pages|key|numbers|odt|odp|rtfd)$/.test(ext)) throw new Error("save it as .docx, .pptx or PDF, then attach that");
+    const buf = await f.arrayBuffer(), u = new Uint8Array(buf);
+    try {
+      if (ext === "pdf" || f.type === "application/pdf") return await pdfText(buf);
+      if (ext === "docx") return await docxText(buf);
+      if (ext === "pptx") return await pptxText(buf);
+    } catch (e) {
+      throw new Error(e.message === "locked" ? "this PDF is password-protected"
+        : e.message === "scanned" ? "no readable text inside (a scanned PDF?). Copy the text and paste it instead"
+        : "this file couldn't be opened. It may be damaged");
+    }
+    if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder("utf-16le").decode(u);
+    if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder("utf-16be").decode(u);
+    if (u.subarray(0, 8192).includes(0) || (u[0] === 0x50 && u[1] === 0x4b && u[2] === 3)) throw new Error("not a file Tlav can read. It reads " + READS);
+    let text = new TextDecoder("utf-8").decode(u);
+    if ((text.match(/�/g) || []).length > text.length / 50) text = new TextDecoder("windows-1252").decode(u);
+    return ext === "rtf" ? text.replace(/\\par[d]?\b/g, "\n").replace(/\{\\\*[^}]*\}|\\[a-z]+-?\d* ?|[{}]/g, "").trim() : text;
+  };
+  const withFiles = (text, files) => files.map((f) => `Attached file: ${f.name}\n<<<\n${f.text}\n>>>`).join("\n\n")
+    + "\n\n" + (text.trim() || (files.length > 1 ? "Read the attached files and summarise each one briefly." : "Read the attached file and summarise it briefly."));
+
   // Settings Tlav writes next to this page (tlav.json); sensible defaults if it is missing.
   let cfg = { model: "", quant: "", ctx: 4096, est_tps: 0, reasons: false, where: "this computer",
               verbs: ["Defragmenting the C: drive", "Warming up the CRT", "Counting to 640K", "Tlaving"] };
   const KEY = "tlav.chat.v1";
   let messages = [], busy = null, think = false, temperature = 0.7, fxBusy = false;
+  let attached = [];   // files waiting to be sent: {name, size, text?, reading?, error?}
   const ripples = [];   // {x, y, t0, k}: a ring of brighter pixels spreading through the background
   const fxRipple = (x, y, k) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) ripples.push({ x, y, t0: performance.now(), k }); };
   let restartHint = "Type `tlav` in a terminal to start it again.";
@@ -205,7 +489,9 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
   const TABKEY = KEY + "." + TAB;
   const save = () => {
     try {
-      const data = JSON.stringify(messages);
+      let data = JSON.stringify(messages);
+      if (data.length > 3500000)   // big attachments: keep the chat, not the whole files (browser storage is small)
+        data = JSON.stringify(messages.map((m) => m.files ? { ...m, content: withFiles(m.text, m.files.map((f) => ({ name: f.name, text: "[the file's text isn't kept after the page reloads; attach it again to ask more]" }))) } : m));
       localStorage.setItem(TABKEY, data); localStorage.setItem(KEY, data);
       const idx = JSON.parse(localStorage.getItem(KEY + ".tabs") || "{}"); idx[TAB] = Date.now();
       const keep = Object.entries(idx).sort((a, b) => b[1] - a[1]);
@@ -239,7 +525,17 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
     d.appendChild(el("p", null, `${cfg.model || "Your model"} runs here, offline. Nothing you type leaves ${cfg.where}.`));
     return d;
   };
-  const meBubble = (text) => el("div", "me", text);
+  const chip = (f, cls) => {
+    const c = el("span", "chip" + (cls ? " " + cls : "")); c.innerHTML = FILE_ICON;
+    c.append(el("span", "nm", f.name), el("span", "sz", f.note || kb(f.size)));
+    c.title = f.name; return c;
+  };
+  const meBubble = (text, files) => {
+    const b = el("div", "me");
+    if (files && files.length) { const row = el("div", "files"); files.forEach((f) => row.appendChild(chip(f))); b.appendChild(row); }
+    if (text) b.appendChild(document.createTextNode(text));
+    return b;
+  };
   const aiBlock = () => {
     const wrap = el("div", "ai");
     const head = el("div", "head");
@@ -271,7 +567,7 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
     const shown = messages.filter((m) => m.role !== "system");
     if (!shown.length) { log.appendChild(empty()); return; }
     for (const m of shown) {
-      if (m.role === "user") { log.appendChild(meBubble(m.content)); continue; }
+      if (m.role === "user") { log.appendChild(meBubble(m.files ? m.text : m.content, m.files)); continue; }
       const a = aiBlock();
       a.text.innerHTML = md(m.content);
       if (m.stats) a.meta.appendChild(el("span", null, m.stats));
@@ -311,12 +607,14 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
   };
 
   // ---------- ask
-  const send = async (text) => {
-    if (!text.trim() || busy) return;
+  const send = async (text, files) => {
+    files = files || [];
+    if ((!text.trim() && !files.length) || busy) return;
     if (!messages.some((m) => m.role !== "system")) log.textContent = "";
-    messages.push({ role: "user", content: text });
+    const shown = files.map((f) => ({ name: f.name, size: f.size }));
+    messages.push(files.length ? { role: "user", content: withFiles(text, files), text, files: shown } : { role: "user", content: text });
     save();
-    log.appendChild(meBubble(text));
+    log.appendChild(meBubble(text, shown));
     const a = aiBlock();
     log.appendChild(a.wrap);
     toBottom(true);
@@ -342,7 +640,9 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
     const room = cfg.ctx - reserve - tokens(prompt.slice(0, -1)) - 16;
     if (tokens(prompt.slice(-1)) > room) {
       prompt[prompt.length - 1] = { role: "user", content: shorten(prompt[prompt.length - 1].content, room, 3) };
-      a.meta.appendChild(el("span", null, "your message was longer than the model can hold; Tlav kept its start and end"));
+      messages[messages.length - 1].content = prompt[prompt.length - 1].content;   // follow-ups reuse what the model saw
+      a.meta.appendChild(el("span", null, files.length ? "the file is longer than the model can hold at once; Tlav gave it the start and the end"
+        : "your message was longer than the model can hold; Tlav kept its start and end"));
     }
 
     let writeAt = 0, liveTimer = null;
@@ -457,10 +757,10 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
   // the box reacts as you type: send lights up, a rough token count appears, examples step aside
   const ghost = $("ghost"), count = $("count");
   const refresh = () => {
-    const v = input.value.trim();
-    btn.classList.toggle("ready", !!v && !busy);
-    count.textContent = v ? `~${Math.max(1, Math.ceil(v.length / 3.5))} tokens` : "";
-    count.classList.toggle("on", !!v);
+    const v = input.value.trim(), chars = v.length + attached.reduce((n, f) => n + (f.text ? f.text.length : 0), 0);
+    btn.classList.toggle("ready", (!!v || attached.some((f) => f.text)) && !busy && !attached.some((f) => f.reading));
+    count.textContent = chars ? `~${Math.max(1, Math.ceil(chars / 3.5)).toLocaleString()} tokens` : "";
+    count.classList.toggle("on", !!chars);
     ghost.classList.toggle("hide", !!input.value);
   };
   const EXAMPLES = ["Ask anything", "Explain RAM like I'm ten", "Give me three dinner ideas", "Summarise a long email", "Why do old computers feel slow?", "Write a short birthday message"];
@@ -476,13 +776,57 @@ textarea:focus-visible { outline: none; }   /* the whole card shows focus instea
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); }
   });
   $("form").addEventListener("submit", (e) => {
-    e.preventDefault(); if (busy || !input.value.trim()) return;
-    const t = input.value; input.value = ""; grow(); refresh();
+    e.preventDefault();
+    const ready = attached.filter((f) => f.text);
+    if (busy || attached.some((f) => f.reading) || (!input.value.trim() && !ready.length)) return;
+    const t = input.value; input.value = ""; attached = []; showChips(); grow(); refresh();
     const r = $("compose").getBoundingClientRect(); fxRipple(r.left + r.width / 2, r.top, 1);
-    send(t);
+    send(t, ready);
   });
+
+  // ---------- attaching: the paperclip, drag and drop anywhere, or paste
+  const chipsEl = $("chips"), picker = $("files");
+  const showChips = () => {
+    chipsEl.textContent = "";
+    const room = Math.max(256, cfg.ctx - Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2))) - 64);
+    for (const f of attached) {
+      const toks = f.text ? Math.ceil(f.text.length / 3.5) : 0;
+      const note = f.reading ? "reading" : f.error ? f.error : `~${toks.toLocaleString()} tokens` + (toks > room ? " · only start and end fit" : "");
+      const c = chip({ name: f.name, size: f.size, note }, (f.reading ? "reading" : f.error ? "bad" : toks > room ? "warn" : "") + (f.shown ? "" : " new"));
+      f.shown = true; c.title = f.name + (f.error ? ": " + f.error : "");
+      const x = el("button", "x"); x.type = "button"; x.setAttribute("aria-label", "Remove " + f.name); x.title = "Remove";
+      x.innerHTML = '<svg viewBox="0 0 5 5" aria-hidden="true" style="width:9px;height:9px;color:currentColor"><path fill="currentColor" d="M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z"/></svg>';
+      x.addEventListener("click", () => { attached = attached.filter((a) => a !== f); showChips(); refresh(); input.focus(); });
+      c.appendChild(x); chipsEl.appendChild(c);
+    }
+    refresh();
+  };
+  const addFiles = (list) => {
+    for (const file of Array.from(list || [])) {
+      if (attached.length >= 10) break;
+      const f = { name: file.name || "pasted file", size: file.size, reading: true };
+      attached.push(f);
+      readFile(file).then((text) => {
+        text = text.replace(/\r\n?/g, "\n").trim();
+        if (!text) throw new Error("it's empty");
+        if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS);
+        f.text = text;
+      }).catch((e) => { f.error = e.message || "couldn't be read"; })
+        .finally(() => { f.reading = false; showChips(); });
+    }
+    showChips();
+  };
+  $("attach").addEventListener("click", () => picker.click());
+  picker.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; input.focus(); });
+  input.addEventListener("paste", (e) => { const fl = e.clipboardData && e.clipboardData.files; if (fl && fl.length) { e.preventDefault(); addFiles(fl); } });
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $("compose").classList.add("drop"); });
+  addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("compose").classList.remove("drop"); } });
+  addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; $("compose").classList.remove("drop"); addFiles(e.dataTransfer.files); input.focus(); });
   btn.addEventListener("click", () => { if (busy) busy.abort(); });
-  $("newChat").addEventListener("click", () => { if (busy) busy.abort(); messages = messages.filter((m) => m.role === "system"); save(); render(); input.focus(); });
+  $("newChat").addEventListener("click", () => { if (busy) busy.abort(); messages = messages.filter((m) => m.role === "system"); attached = []; showChips(); save(); render(); input.focus(); });
   $("think").addEventListener("change", (e) => { think = e.target.checked; try { localStorage.setItem("tlav.think", think ? "1" : "0"); } catch (x) {} });
 
   // ---------- white or dark: follows the system until the button picks one (remembered)

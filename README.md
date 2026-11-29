@@ -81,7 +81,7 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 ## Chat
 
-Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer.
+Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer. In the browser you can also attach files (PDF, Word, text, code, CSV) and ask about them.
 
 `/new` fresh chat · `/think on` smarter, slower · `/save` keep it · `/stats` speed and memory · `/web` open the browser
 
