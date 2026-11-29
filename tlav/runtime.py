@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -201,8 +202,13 @@ def _fetch_source(dest: Path) -> Path:
         shutil.rmtree(src, ignore_errors=True)      # another version (or a half-finished download)
     if shutil.which("git"):
         cmd = ["git", "clone", "--quiet", "--depth", "1"] + ([] if tag == "latest" else ["--branch", tag])
-        subprocess.check_call(cmd + [f"https://github.com/{REPO}", str(src)],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.check_call(cmd + [f"https://github.com/{REPO}", str(src)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            shutil.rmtree(src, ignore_errors=True)
+            raise ConnectionError("Couldn't download the AI engine (no internet?). Tlav needs the internet once to get "
+                                  "it; check the connection and run the same command again.") from None
     else:
         ref = "heads/master" if tag == "latest" else f"tags/{tag}"
         tgz = dest / "llama.tar.gz"
@@ -327,7 +333,8 @@ def install(hw: Hardware, prefer: str = "auto") -> Path:
             if p:
                 return p
         except Exception as e:  # network/API problems: fall back to building
-            _say(f"the ready-made engine isn't available ({str(e)[:40]}); building it instead")
+            why = "no connection" if isinstance(e, (OSError, urllib.error.URLError)) else str(e)[:60]
+            _say(f"couldn't get the ready-made engine ({why}); building it here instead")
         if prefer == "prebuilt":
             raise RuntimeMissing("No prebuilt llama.cpp for this platform.")
     return build_from_source(hw)

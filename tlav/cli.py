@@ -5,6 +5,7 @@ import json
 import os
 import re
 import struct
+import subprocess
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -60,7 +61,23 @@ def _node_label(n, nodes) -> str:
     return name
 
 
+def _say(text: str, indent: str = "") -> None:
+    """print(), but a long line in a narrow terminal breaks between words, not inside them."""
+    if sys.stdout.isatty() and len(text) > ui.width():
+        import textwrap
+        text = "\n".join(textwrap.wrap(text, ui.width() - 1, subsequent_indent=indent or "  "))
+    print(text)
+
+
 def _print_plans(plans, top):
+    if sys.stdout.isatty() and ui.width() < 92:            # a narrow window: two short lines per model
+        for i, p in enumerate(plans[:top], 1):
+            q = ("~" if p.model.estimated else "") + f"{p.quality:.0f}"
+            print(f"{i:<3}{p.model.name} · {p.quant.name}{' +draft' if p.draft else ''}")
+            _say(f"   {p.memory_gb:.1f} GB · {p.est_tps:.1f} t/s · quality {q} · {_where(p)}", "   ")
+        if any(p.model.estimated for p in plans[:top]):
+            print("~ quality estimated from size and release date")
+        return
     print(f"{'#':<3}{'Model':<30}{'Compression':<13}{'RAM use':>8}{'Speed':>12}{'Quality':>9}  {'Context':<8}Where")
     for i, p in enumerate(plans[:top], 1):
         extra = " +draft" if p.draft else ""
@@ -105,15 +122,18 @@ def _ask_purpose(default: str = "everyday") -> str:
         u = planner.PURPOSES[k]
         print(f"    {ui.c(ui.BOLD, str(i))}  {u.label:<15} {ui.c(ui.DIM, u.hint)}")
     d = keys.index(default) + 1 if default in keys else 1
-    try:
-        ans = input(f"  Choose 1-{len(keys)} {ui.c(ui.DIM, f'[{d}]')}: ").strip().lower()
-    except (EOFError, KeyboardInterrupt):
-        print()
-        sys.exit(0)
-    for i, k in enumerate(keys, 1):
-        if ans in (str(i), k, planner.PURPOSES[k].label.lower()) or (ans and k.startswith(ans)):
-            return k
-    return keys[d - 1]
+    while True:
+        try:
+            ans = input(f"  Choose 1-{len(keys)} {ui.c(ui.DIM, f'[{d}]')}: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            sys.exit(0)
+        if not ans:
+            return keys[d - 1]
+        for i, k in enumerate(keys, 1):
+            if ans in (str(i), k, planner.PURPOSES[k].label.lower()) or k.startswith(ans):
+                return k
+        print(f"  {ui.c(ui.DIM, f'Type a number from 1 to {len(keys)}, or press Enter for {d}.')}")
 
 
 def _choose(args, nodes, show: int = 5):
@@ -127,16 +147,16 @@ def _choose(args, nodes, show: int = 5):
         return []
     short = planner.shortlist(plans, show)
     if getattr(args, "offline", False):
-        print(f"  Ranked {len(plans)} models by their specs (offline: sizes are estimates).")
+        _say(f"  Ranked {len(plans)} models by their specs (offline: sizes are estimates).")
         return plans
     checked = finder.refine(short, nodes, args.task, args.min_tps, _min_quant(args), args.kv)
     if all(c.plan is None and c.note.startswith("could not check") for c in checked):
-        print(f"  Ranked {len(plans)} models by their specs (Hugging Face unreachable: sizes are estimates).")
+        _say(f"  Ranked {len(plans)} models by their specs (Hugging Face unreachable: sizes are estimates).")
         return plans
     good = planner.rank([c.plan for c in checked if c.plan])
     dropped = [c for c in checked if c.plan is None]
-    print(f"  Ranked {len(plans)} models by your PC's specs, then checked the top {len(short)} "
-          f"against their real files:")
+    _say(f"  Ranked {len(plans)} models by your PC's specs, then checked the top {len(short)} "
+         f"against their real files:")
     for c in dropped:
         print(f"    - {c.estimate.model.name}: {c.note}")
     if not good:  # every shortlisted model failed the real check; fall back to the rest of the ranking
@@ -247,9 +267,9 @@ def cmd_recommend(args):
     who = f"{len(nodes)} computers" if len(nodes) > 1 else f"{hw.ram_total_gb:.0f} GB RAM, {hw.physical_cores} cores"
     if not args.json:
         card = (f"graphics card {hw.gpu_name or hw.gpu}" if hw.uses_gpu or hw.gpu == "metal" else "no graphics card used")
-        print(f"Machine: {who}, {hw.simd.upper()}, {card}; model budget {total:.1f} GB, "
-              f"~{nodes[0].gbps:.1f} GB/s usable bandwidth, context cache {args.kv}")
-        print(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking or code")
+        _say(f"Machine: {who}, {hw.simd.upper()}, {card}; model budget {total:.1f} GB, "
+             f"~{nodes[0].gbps:.1f} GB/s usable bandwidth, context cache {args.kv}")
+        _say(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking or code")
     plans = _choose(args, nodes, max(5, args.top)) if not args.json else planner.candidates(
         nodes[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps, min_quant=_min_quant(args),
         kv=args.kv, workers=nodes[1:])
@@ -264,8 +284,9 @@ def cmd_recommend(args):
         return
     _print_plans(plans, args.top)
     best = plans[0]
-    print(f"\nBest pick: {best.label}  ->  `tlav setup{' --cluster' if best.is_cluster else ''}`")
-    print(f"  why: {finder.why(best, plans[1] if len(plans) > 1 else None, args.min_tps)}")
+    print()
+    _say(f"Best pick: {best.label}  ->  `tlav setup{' --cluster' if best.is_cluster else ''}`")
+    _say(f"  why: {finder.why(best, plans[1] if len(plans) > 1 else None, args.min_tps)}", "       ")
     _cluster_notes(best)
 
 
@@ -397,8 +418,8 @@ def _custom_tip(plan, args):
         bpw = fit[0] * 8 * 1024 ** 3 / (plan.model.params_b * 1e9)
         q = catalog.Quant("FIT", bpw, catalog.retention_for("", bpw), "")
         tps = planner.estimate_tps(plan.model, q, plan.nodes[0].gbps, plan.nodes[0].hw)
-        print(f"  tip: `tlav setup --custom` builds a {fit[0]:.1f} GB version of {plan.model.name} sized exactly for "
-              f"this PC ({bpw:.1f} bits/weight vs {plan.quant.bpw:.1f}, ~{tps:.1f} tokens/s); it downloads the "
+        print(f"  tip: `tlav setup --custom` builds a version of {plan.model.name} sized exactly for "
+              f"this PC ({fit[0]:.1f} GB, {bpw:.1f} bits/weight vs {plan.quant.bpw:.1f}, ~{tps:.1f} tokens/s); it downloads the "
               f"original weights first.")
 
 
@@ -534,7 +555,7 @@ def cmd_setup(args):
             if not args.no_draft and not files:
                 plan = planner.attach_draft(plan)
         where = f"across {len(plan.nodes)} computers" if plan.is_cluster else ""
-        st.done(f"{ui.c(ui.BOLD, plan.model.name)} · {plan.quant.name} · {plan.memory_gb:.1f} GB · "
+        st.done(f"{ui.c(ui.BOLD, plan.model.name)} · {plan.quant.name} · uses {plan.memory_gb:.1f} GB of memory · "
                 f"~{plan.est_tps:.1f} tokens/s {where}".rstrip())
     ranked = getattr(args, "_ranked", None) or []
     if not (args.model or args.hf) and ranked:
@@ -667,12 +688,18 @@ def _ask_where(default: str = "terminal") -> str:
     print(f"    {ui.c(ui.BOLD, '1')}  Here in the terminal")
     print(f"    {ui.c(ui.BOLD, '2')}  In your web browser")
     print(ui.c(ui.DIM, "    (tlav help: delete models, update, uninstall and more)"))
-    try:
-        ans = input(f"  Choose 1 or 2 {ui.c(ui.DIM, '[1]')}: ").strip().lower()
-    except (EOFError, KeyboardInterrupt):
-        print()
-        sys.exit(0)
-    return "web" if ans in ("2", "w", "web", "b", "browser") else "terminal"
+    d = "2" if default == "web" else "1"
+    while True:
+        try:
+            ans = input(f"  Choose 1 or 2 {ui.c(ui.DIM, f'[{d}]')}: ").strip().lower() or d
+        except (EOFError, KeyboardInterrupt):
+            print()
+            sys.exit(0)
+        if ans in ("2", "w", "web", "b", "browser"):
+            return "web"
+        if ans in ("1", "t", "terminal", "here"):
+            return "terminal"
+        print(f"  {ui.c(ui.DIM, f'Type 1 or 2, or press Enter for {d}.')}")
 
 
 def _open_where(url: str, where: str) -> None:
@@ -862,7 +889,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
     args = tuner.server_args(str(model_path), s, host=host, port=port,
                              draft_path=str(draft) if draft else None, web_path=str(webdir) if webdir else None)
-    print(f"Loading {Path(model_path).name}" + (f" across {len(s['rpc']) + 1} computers" if s.get("rpc") else "") + "...")
+    print(f"  Loading {Path(model_path).name}" + (f" across {len(s['rpc']) + 1} computers" if s.get("rpc") else "") + "...")
     print(ui.c(ui.DIM, "  the first load can take a few minutes on old disks" + (" and networks" if s.get("rpc") else "")))
     if s.get("rpc"):
         # the layers travel to each worker: show it, one moving link per computer
@@ -1765,7 +1792,7 @@ def main(argv=None):
         args.func(args)
     except KeyboardInterrupt:
         sys.exit(130)
-    except (RuntimeError, ConnectionError, KeyError, OSError, ValueError) as e:
+    except (RuntimeError, ConnectionError, KeyError, OSError, ValueError, subprocess.SubprocessError) as e:
         if os.environ.get("TLAV_DEBUG"):
             raise
         sys.exit(friendly_error(e))

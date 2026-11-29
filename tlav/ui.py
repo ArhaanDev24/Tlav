@@ -337,13 +337,19 @@ def ask(question: str, default: str = "y") -> bool:
     """A yes/no question styled like the steps; Enter takes the default."""
     hint = "[Y/n]" if default == "y" else "[y/N]"
     prompt = f"  {c(ORANGE, '?')} {question} {c(DIM, hint)} " if ON else f"  ? {question} {hint} "
-    try:
-        ans = input(prompt).strip().lower()
-    except EOFError:
-        ans = ""
-    if not ans:
-        return default == "y"
-    return ans in ("y", "yes")
+    while True:
+        try:
+            ans = input(prompt).strip().lower()
+        except EOFError:
+            ans = ""
+        if not ans:
+            return default == "y"
+        if ans in ("y", "yes"):
+            return True
+        if ans in ("n", "no"):
+            return False
+        print(f"  {c(DIM, 'Type y or n, or press Enter for the default.')}" if ON
+              else "  Type y or n, or press Enter for the default.")
 
 
 def enter_pressed() -> bool:
@@ -398,6 +404,6 @@ def bar_line(name: str, done: int, total: int, speed: float) -> str:
     full = int(frac * n)
     bar = "█" * full + "░" * (n - full)
     left = (total - done) / speed if speed > 0 else 0
-    eta = ("less than a minute left" if left < 60 else f"about {left / 60:.0f} min left") if speed > 0 and done < total else ""
+    eta = ("under a min left" if left < 60 else f"~{left / 60:.0f} min left") if speed > 0 and done < total else ""
     head = f"  {c(ORANGE, '▕' + bar + '▏')} {frac * 100:3.0f}%  {_fmt(done)} / {_fmt(total)}  {_fmt(speed)}/s"
     return head + (f"  {c(DIM, eta)}" if eta else "")

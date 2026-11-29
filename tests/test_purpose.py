@@ -55,3 +55,31 @@ def test_the_chat_follows_the_choice(tmp_path, monkeypatch):
     config.save_state(purpose="fast")
     assert chat.default_think(dict(info, est_tps=30)) is False
     assert chat.default_think({"reasons": False}) is False   # a model that can't reason never does
+
+
+def test_a_wrong_answer_is_asked_again_not_taken_as_the_default(monkeypatch, capsys):
+    from tlav import cli, ui
+    answers = iter(["banana", "9", "2"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    assert cli._ask_purpose() == list(cli.planner.PURPOSES)[1]
+    assert capsys.readouterr().out.count("Type a number") == 2
+    answers = iter(["", ])
+    assert cli._ask_purpose("code") == "code"                          # Enter keeps the default
+    answers = iter(["maybe", "yse", "n"])
+    assert ui.ask("Delete?") is False
+    answers = iter(["3", "web"])
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    assert cli._ask_where() == "web"
+
+
+def test_a_narrow_terminal_gets_short_lines_broken_between_words(monkeypatch, capsys):
+    from tlav import cli, hardware, planner
+    monkeypatch.setattr(cli.sys.stdout, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cli.ui, "width", lambda: 40)
+    hw = hardware.simulated(16)
+    plans = planner.candidates(hw, 20.0)
+    cli._print_plans(plans, 3)
+    cli._say("why: best quality for its speed on this PC (at least 2.5 tokens/s); Q4_K_M keeps most", "     ")
+    out = capsys.readouterr().out.splitlines()
+    assert out and all(len(line) <= 40 for line in out)
+    assert not any(line.startswith(("ality", "eps")) for line in out)          # no word cut in two

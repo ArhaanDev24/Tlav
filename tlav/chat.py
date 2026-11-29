@@ -481,6 +481,23 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
     req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     ans, split, t0, first = Answer(), ThinkSplitter(), time.time(), None
+    # Ctrl+C must never land in the middle of drawing a piece of the answer: Python would drop the
+    # text it was writing (the answer's first line vanished). While a piece is drawn, a Ctrl+C is
+    # only noted, and it stops the answer right after.
+    guard = {"busy": False, "pending": False}
+
+    def _interrupt(signum, frame):
+        if guard["busy"]:
+            guard["pending"] = True
+        else:
+            raise KeyboardInterrupt
+
+    old_int = None
+    if threading.current_thread() is threading.main_thread():
+        try:
+            old_int = signal.signal(signal.SIGINT, _interrupt)
+        except (ValueError, OSError):
+            old_int = None
     try:
         with urllib.request.urlopen(req, timeout=3600) as r:
             for raw in r:
@@ -519,9 +536,18 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
                         ans.text += text
                     if not ans.tps:
                         ans.tokens += 1   # rough count until the server reports timings
-                    on_text(kind, text)
+                    guard["busy"] = True
+                    try:
+                        on_text(kind, text)
+                    finally:
+                        guard["busy"] = False
+                    if guard["pending"]:
+                        raise KeyboardInterrupt
     except KeyboardInterrupt:
         ans.stopped = True
+    finally:
+        if old_int is not None:
+            signal.signal(signal.SIGINT, old_int)
     ans.seconds = time.time() - t0
     if not ans.tps and first and ans.tokens:
         ans.tps = ans.tokens / max(0.01, time.time() - first)
@@ -609,6 +635,9 @@ class Chat:
         if estimate_tokens(prompt[-1:]) > room:
             prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], room))
             print(dim("  (your message is longer than this model can hold at once; Tlav kept its start and end)"))
+        if estimate_tokens(prompt) > 2500:
+            print(dim("  (a long message: the model reads all of it before the first word, which can take a few "
+                      "minutes on an older PC)"))
         state = {"kind": None}
         mark = Mark()
 
@@ -630,6 +659,7 @@ class Chat:
         if _COLOR:
             print()        # a little air between your message and the answer
         mark.start("  ")   # the square starts moving the moment you press Enter
+        echo_back = _quiet_keys()
         try:
             try:
                 ans = stream(self.url, prompt, self.temperature, budget,
@@ -649,29 +679,33 @@ class Chat:
                 return
             why = server_error(e)
             print("\n  " + accent("!") + f" The model ran into a problem ({e.code}{': ' + why if why else ''}).")
-            if self.restart and not _retried:
-                # a stuck model (out of memory on the graphics card, a crashed request...) usually
-                # works again after a fresh start: restart it and send the message once more
-                print(dim("  Restarting the model and trying again..."))
-                try:
-                    self.url = self.restart()
-                except Exception as err:  # noqa: BLE001
-                    print("  Couldn't restart it (" + str(err)[:80] + "). " + self._restart_hint())
-                    return
-                return self.ask(text, _retried=True)
+            # a stuck model (out of memory on the graphics card, a crashed request...) usually
+            # works again after a fresh start: restart it and send the message once more
+            if self._recover(text, _retried):
+                return
             print("  " + self._restart_hint() + dim(f"  Details: {server.log_path()}"))
             return
         except (urllib.error.URLError, ConnectionError, OSError) as e:
             mark.stop()
             self.messages.pop()
             gone = not server.healthy(self.url)
-            print("\n  " + ("The model isn't running any more. " if gone else f"The model isn't answering ({e}). ")
-                  + self._restart_hint())
+            print("\n  " + ("The model isn't running any more." if gone else f"The model isn't answering ({e})."))
+            if gone and self._recover(text, _retried):
+                return
+            print("  " + self._restart_hint())
             return
         finally:
             mark.stop()
+            echo_back()
         print()
         if ans.cut and (ans.text or ans.reasoning or ans.tokens):
+            if not server.healthy(self.url):
+                print("  " + accent("!") + " The model stopped in the middle of this answer.")
+                self.messages.pop()
+                if self._recover(text, _retried):
+                    return
+                print("  " + self._restart_hint() + "\n")
+                return
             print("  " + accent("!") + " The answer was cut off: the model stopped responding. " + self._restart_hint())
         elif ans.hit_limit and ans.text:
             print(dim("  (the answer reached its length limit; ask it to continue)"))
@@ -686,8 +720,25 @@ class Chat:
         if ans.tps:
             self.speeds.append(ans.tps)
         stop = " · stopped" if ans.stopped else ""
+        if ans.stopped and not ans.tokens:
+            print("  " + dim("stopped") + "\n")
+            return
         print("  " + dim(f"{ans.tokens} tokens · ") + accent(f"{ans.tps:.1f} tokens/s")
               + dim(f" · {ans.seconds:.1f}s{stop}") + "\n")
+
+    def _recover(self, text: str, retried: bool) -> bool:
+        """Start the model again and send the message once more (only once: a model that keeps
+        failing is left alone). False when Tlav can't restart it here (not started by Tlav)."""
+        if not self.restart or retried:
+            return False
+        print(dim("  Starting the model again and asking once more..."))
+        try:
+            self.url = self.restart()
+        except Exception as err:  # noqa: BLE001
+            print("  Couldn't restart it (" + str(err)[:80] + "). " + self._restart_hint())
+            return True
+        self.ask(text, _retried=True)
+        return True
 
     def _restart_hint(self) -> str:
         if str(self.info.get("where", "")).endswith("computers"):
@@ -721,8 +772,10 @@ class Chat:
             print(dim(f"  Reasoning {'on: better answers, slower' if self.think else 'off: faster answers'}."))
         elif name in ("temp", "temperature"):
             try:
-                self.temperature = max(0.0, min(2.0, float(arg)))
-                print(dim(f"  Temperature {self.temperature}."))
+                want = float(arg)
+                self.temperature = max(0.0, min(2.0, want)) if want == want else self.temperature
+                note = "" if self.temperature == want else " (it goes from 0 to 2)"
+                print(dim(f"  Temperature {self.temperature}{note}."))
             except ValueError:
                 print(dim(f"  Usage: /temp 0.7 (now {self.temperature})"))
         elif name == "save":
@@ -799,6 +852,16 @@ class Chat:
     def loop(self) -> None:
         self.header()
         _setup_readline()
+        if hasattr(signal, "SIGHUP"):
+            # The terminal was closed (or the SSH link dropped): save and quit, even under nohup,
+            # instead of spinning on a terminal that's gone and taking the model's processor time.
+            def _hangup(*_):
+                raise EOFError
+            try:
+                signal.signal(signal.SIGHUP, _hangup)
+                _watch_terminal(self.autosave)
+            except (ValueError, OSError):
+                pass
         while True:
             try:
                 line = self.read()
@@ -811,11 +874,14 @@ class Chat:
             if not line:
                 continue
             name, arg = parse_command(line)
-            if name:
-                if not self.command(name, arg):
-                    break
-                continue
-            self.ask(arg)
+            try:
+                if name:
+                    if not self.command(name, arg):
+                        break
+                    continue
+                self.ask(arg)
+            except EOFError:             # hung up mid-answer
+                break
         self.autosave()
         if not self.stopped:
             if server.healthy(self.url):
@@ -836,6 +902,55 @@ def copy_text(text: str) -> bool:
             except (OSError, subprocess.SubprocessError):
                 continue
     return False
+
+
+def _quiet_keys() -> Callable[[], None]:
+    """While an answer is written, keys pressed are not drawn over it (the terminal's own '^C'
+    left stray characters inside the answer). Returns the function that turns echo back on."""
+    try:
+        import termios
+        fd = sys.stdin.fileno()
+        if not sys.stdin.isatty():
+            return lambda: None
+        old = termios.tcgetattr(fd)
+        new = termios.tcgetattr(fd)
+        new[3] &= ~(termios.ECHO | getattr(termios, "ECHOCTL", 0))
+        termios.tcsetattr(fd, termios.TCSANOW, new)
+    except Exception:  # noqa: BLE001 - Windows, or not a terminal
+        return lambda: None
+
+    def restore() -> None:
+        try:
+            termios.tcsetattr(fd, termios.TCSANOW, old)
+        except Exception:  # noqa: BLE001
+            pass
+    return restore
+
+
+def _watch_terminal(on_gone: Callable[[], None]) -> None:
+    """When the terminal goes away (window closed, SSH dropped), the line editor can spin on it at
+    full speed, stealing the model's processor, and never return to Python. A quiet background check
+    saves the conversation and ends the chat instead (the model itself keeps running, as with /exit)."""
+    try:
+        import termios
+        fd = sys.stdin.fileno()
+        termios.tcgetattr(fd)
+    except (ImportError, OSError, ValueError, AttributeError):
+        return                               # Windows, or not a terminal: nothing to watch
+    import os
+
+    def check():
+        while True:
+            time.sleep(2)
+            try:
+                termios.tcgetattr(fd)
+            except (OSError, termios.error):
+                try:
+                    on_gone()
+                finally:
+                    os._exit(0)
+
+    threading.Thread(target=check, daemon=True).start()
 
 
 def _setup_readline() -> None:

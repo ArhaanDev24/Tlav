@@ -121,3 +121,19 @@ def test_broken_discovered_entries_are_ignored(tmp_path, monkeypatch):
     (config.home() / "discovered.json").write_text(json.dumps({"updated": 0, "version": 2, "models": [good, helper, zero]}))
     ids = {m.id for m in catalog.load()}
     assert "x-9b" in ids and "helper" not in ids and "zero" not in ids
+
+
+def test_no_internet_while_getting_the_engine_is_a_plain_message(tmp_path, monkeypatch):
+    import subprocess
+    from tlav import runtime
+    monkeypatch.setattr(runtime.shutil, "which", lambda name: "/usr/bin/git")
+    def fail(*a, **k):
+        raise subprocess.CalledProcessError(128, a[0])
+    monkeypatch.setattr(runtime.subprocess, "check_call", fail)
+    try:
+        runtime._fetch_source(tmp_path)
+    except ConnectionError as e:
+        assert "no internet" in str(e) and "Traceback" not in cli.friendly_error(e)
+    else:
+        raise AssertionError("expected a ConnectionError")
+    assert not (tmp_path / "llama.cpp").exists()

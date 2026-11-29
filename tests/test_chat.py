@@ -182,5 +182,84 @@ def test_a_stuck_model_is_restarted_and_the_message_sent_again(monkeypatch, caps
     except Exception:
         pass
     out = capsys.readouterr().out
-    assert "decode failed" in out and "Restarting the model" in out
+    assert "decode failed" in out and "Starting the model again" in out
     assert calls == ["http://127.0.0.1:8080", "http://127.0.0.1:8081"]
+
+
+def test_a_closed_terminal_saves_the_chat_and_quits_instead_of_spinning(monkeypatch):
+    import os
+    import threading
+    termios = __import__("pytest").importorskip("termios")
+    from tlav import chat
+    calls = iter([None])                        # the first check works, then the terminal is gone
+
+    def tcgetattr(fd):
+        try:
+            return next(calls)
+        except StopIteration:
+            raise termios.error(5, "Input/output error")
+    monkeypatch.setattr(termios, "tcgetattr", tcgetattr)
+    monkeypatch.setattr(chat.sys.stdin, "fileno", lambda: 0, raising=False)
+    monkeypatch.setattr(chat.time, "sleep", lambda s: None)
+    done, saved = threading.Event(), []
+    def fake_exit(code):
+        done.set()
+        threading.Event().wait()                 # the real exit never returns
+    monkeypatch.setattr(os, "_exit", fake_exit)
+    chat._watch_terminal(lambda: saved.append(True))
+    assert done.wait(5) and saved == [True]
+
+
+def test_ctrl_c_while_a_piece_is_drawn_finishes_drawing_it_then_stops(monkeypatch):
+    import io
+    import json as _json
+    import os
+    import signal as _signal
+    from tlav import chat
+    lines = [("data: " + _json.dumps({"choices": [{"delta": {"content": w}}]}) + "\n").encode()
+             for w in ["# The ", "history ", "of ", "trees", "\n\nTrees ", "grew"]]
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(chat.urllib.request, "urlopen", lambda *a, **k: Resp(b"".join(lines)))
+    drawn = []
+
+    def on_text(kind, text):
+        if text == "of ":
+            os.kill(os.getpid(), _signal.SIGINT)      # Ctrl+C right in the middle of drawing
+        drawn.append(text)                            # ...the drawing still finishes
+    ans = chat.stream("http://x", [], 0.7, 64, None, on_text)
+    assert ans.stopped and drawn == ["# The ", "history ", "of "]
+    assert _signal.getsignal(_signal.SIGINT) is _signal.default_int_handler   # Ctrl+C is normal again
+
+
+def test_a_model_that_dies_mid_answer_is_started_again_and_asked_once_more(monkeypatch, capsys):
+    from tlav import chat
+    calls, alive = [], {"ok": False}
+
+    def fake_stream(url, prompt, temperature, budget, think, on_text):
+        calls.append(url)
+        a = chat.Answer()
+        if len(calls) == 1:                      # the model dies after a few words: never finished
+            on_text("answer", "1, 2, 3")
+            a.text, a.tokens = "1, 2, 3", 3
+            return a
+        on_text("answer", "Bonjour")
+        a.text, a.finished, a.tokens, a.tps = "Bonjour", True, 1, 5.0
+        return a
+    monkeypatch.setattr(chat, "stream", fake_stream)
+    monkeypatch.setattr(chat.server, "healthy", lambda url: alive["ok"])
+
+    def restart():
+        alive["ok"] = True
+        return "http://127.0.0.1:8081"
+    c = chat.Chat("http://127.0.0.1:8080", {"model": "M", "ctx": 4096}, restart=restart)
+    c.ask("Say hello in French.")
+    out = capsys.readouterr().out
+    assert "stopped in the middle" in out and "Starting the model again" in out
+    assert calls == ["http://127.0.0.1:8080", "http://127.0.0.1:8081"]
+    assert [m["content"] for m in c.messages] == ["Say hello in French.", "Bonjour"]   # asked once, answered once
