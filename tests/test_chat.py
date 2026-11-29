@@ -213,7 +213,6 @@ def test_a_closed_terminal_saves_the_chat_and_quits_instead_of_spinning(monkeypa
 def test_ctrl_c_while_a_piece_is_drawn_finishes_drawing_it_then_stops(monkeypatch):
     import io
     import json as _json
-    import os
     import signal as _signal
     from tlav import chat
     lines = [("data: " + _json.dumps({"choices": [{"delta": {"content": w}}]}) + "\n").encode()
@@ -230,7 +229,7 @@ def test_ctrl_c_while_a_piece_is_drawn_finishes_drawing_it_then_stops(monkeypatc
 
     def on_text(kind, text):
         if text == "of ":
-            os.kill(os.getpid(), _signal.SIGINT)      # Ctrl+C right in the middle of drawing
+            _signal.raise_signal(_signal.SIGINT)      # Ctrl+C right in the middle of drawing (on every OS)
         drawn.append(text)                            # ...the drawing still finishes
     ans = chat.stream("http://x", [], 0.7, 64, None, on_text)
     assert ans.stopped and drawn == ["# The ", "history ", "of "]
