@@ -246,7 +246,8 @@ def cmd_recommend(args):
     hw = nodes[0].hw
     who = f"{len(nodes)} computers" if len(nodes) > 1 else f"{hw.ram_total_gb:.0f} GB RAM, {hw.physical_cores} cores"
     if not args.json:
-        print(f"Machine: {who}, {hw.simd.upper()}, {hw.gpu}; model budget {total:.1f} GB, "
+        card = (f"graphics card {hw.gpu_name or hw.gpu}" if hw.uses_gpu or hw.gpu == "metal" else "no graphics card used")
+        print(f"Machine: {who}, {hw.simd.upper()}, {card}; model budget {total:.1f} GB, "
               f"~{nodes[0].gbps:.1f} GB/s usable bandwidth, context cache {args.kv}")
         print(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking or code")
     plans = _choose(args, nodes, max(5, args.top)) if not args.json else planner.candidates(
@@ -1409,6 +1410,19 @@ def cmd_uninstall(args):
 
 # ------------------------------------------------------------------ parser
 
+def _number(low: float, high: float, kind=float, what: str = "number"):
+    """An argparse type that refuses nonsense (negative RAM, zero cores...) with a plain message."""
+    def parse(v: str):
+        try:
+            x = kind(v)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"'{v}' isn't a {what}")
+        if not (low <= x <= high):
+            raise argparse.ArgumentTypeError(f"{v} is out of range ({low:g} to {high:g})")
+        return x
+    return parse
+
+
 def _port(v: str) -> int:
     p = int(v)
     if not 1 <= p <= 65535:
@@ -1507,7 +1521,7 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--for", dest="purpose", choices=list(planner.PURPOSES),
                        help="what the AI is for: everyday, fast, thinking or code (setup asks when not given)")
         s.add_argument("--task", choices=["chat", "code"], default="chat")
-        s.add_argument("--min-tps", type=float, default=None,
+        s.add_argument("--min-tps", type=_number(0, 1000), default=None,
                        help="slowest acceptable tokens/second (default: depends on --for, usually 2.5)")
         s.add_argument("--aggressive", action="store_true", help="allow Q3_K_M compression to fit bigger models")
         s.add_argument("--max-quality", action="store_true",
@@ -1522,12 +1536,12 @@ def build_parser() -> argparse.ArgumentParser:
             gp.add_argument("--no-gpu", action="store_true", help="don't use the graphics card")
         if simulate:
             g = s.add_argument_group("simulate machines (repeat --ram for a cluster: --ram 16 --ram 16)")
-            g.add_argument("--ram", type=float, action="append", help="RAM in GB")
-            g.add_argument("--cores", type=int, default=4)
+            g.add_argument("--ram", type=_number(0.25, 4096, what="number of GB"), action="append", help="RAM in GB")
+            g.add_argument("--cores", type=_number(1, 1024, int, "whole number"), default=4)
             g.add_argument("--simd", default="avx2", choices=["baseline", "avx", "avx2", "avx512f", "neon"])
             g.add_argument("--gpu", default="none", choices=["none", "vulkan", "cuda", "metal"])
-            g.add_argument("--vram", type=float, default=0.0)
-            g.add_argument("--bandwidth", type=float, help="usable GB/s (default 16, dual-channel DDR3)")
+            g.add_argument("--vram", type=_number(0, 1024, what="number of GB"), default=0.0)
+            g.add_argument("--bandwidth", type=_number(0.1, 10000), help="usable GB/s (default 16, dual-channel DDR3)")
 
     def run_opts(s):
         s.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to use it from other devices on your network")
@@ -1551,7 +1565,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("recommend", help="rank models for this machine, a cluster, or a simulated setup")
     plan_opts(s, simulate=True)
-    s.add_argument("--top", type=int, default=5)
+    s.add_argument("--top", type=_number(1, 500, int, "whole number"), default=5)
     s.add_argument("--json", action="store_true")
     s.add_argument("--offline", action="store_true", help="don't check real file sizes on Hugging Face")
     s.set_defaults(func=cmd_recommend)
@@ -1559,7 +1573,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("search", help="find GGUF models on Hugging Face that fit this machine")
     s.add_argument("query")
     plan_opts(s, simulate=True)
-    s.add_argument("--top", type=int, default=10)
+    s.add_argument("--top", type=_number(1, 500, int, "whole number"), default=10)
     s.set_defaults(func=cmd_search)
 
     s = sub.add_parser("install-runtime", help="install llama.cpp tuned for this CPU")

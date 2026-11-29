@@ -1616,7 +1616,7 @@ footer a:hover { color: var(--ink); }
   });
 
   /* corner pixels: the hero's dots, swelling in a slow green-to-orange wave, in one corner of a section */
-  [["how", "br"], ["try", "bl"], ["results", "br"]].forEach(([id, corner]) => {
+  [["how", "br"], ["try", "bl"], ["results", "tr"]].forEach(([id, corner]) => {
     const sec = $(id); if (!sec) return;
     sec.classList.add("has-px");
     const cv = document.createElement("canvas"); cv.className = "cpx-field " + corner; cv.setAttribute("aria-hidden", "true");

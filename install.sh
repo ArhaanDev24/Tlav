@@ -19,9 +19,10 @@ else
   O=""; G=""; D=""; B=""; R=""; FANCY=""
 fi
 LABEL_W=18
+CL=""; if [ -n "$FANCY" ]; then CL=$'\r\033[K'; fi     # clear the spinner line (terminals only)
 say()  { printf '%s\n' "$*"; }
-done_() { printf '\r\033[K  %s■%s %-*s %s\n' "$G" "$R" "$LABEL_W" "$1" "$2"; }
-fail() { printf '\r\033[K  %s✗%s %-*s %s\n' "$O" "$R" "$LABEL_W" "$1" "$2" >&2; }
+done_() { printf '%s  %s■%s %-*s %s\n' "$CL" "$G" "$R" "$LABEL_W" "$1" "$2"; }
+fail() { printf '%s  %s✗%s %-*s %s\n' "$CL" "$O" "$R" "$LABEL_W" "$1" "$2" >&2; }
 
 # step "Label" "what it's doing" command args...: runs the command quietly (output in $LOG) with a
 # moving square and a seconds counter; on failure shows the end of the log.
