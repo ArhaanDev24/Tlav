@@ -40,7 +40,7 @@ def test_a_long_file_keeps_the_part_that_answers_the_question():
     nums = [int(n) for n in __import__("re").findall(r"Section (\d+)\.", summary)]
     assert nums[0] == 0 and max(nums) > 2500 and any(1000 < n < 2000 for n in nums)    # start, middle and end
     pages = "".join(f"ACME Confidential\nReal content on page {p}.\n{p} / 5\n\f" for p in range(1, 6))
-    assert "ACME Confidential" not in chat.tidy(pages) and "Real content on page 3." in chat.tidy(pages)
+    assert chat.tidy(pages).count("ACME Confidential") == 1 and "Real content on page 3." in chat.tidy(pages)
 
 
 def test_files_are_compressed_to_the_room_the_model_has_and_too_big_files_are_named(monkeypatch, capsys):
@@ -53,3 +53,23 @@ def test_files_are_compressed_to_the_room_the_model_has_and_too_big_files_are_na
     assert "too big for Qwen3.5 2B" in said and "tlav setup" in said
     small = c._fit_files([{"name": "note.txt", "text": "short note"}], "summary")
     assert small[0]["text"] == "short note" and capsys.readouterr().out == ""
+
+
+def test_numbers_ids_and_dates_are_searchable_like_words():
+    assert chat._terms("CGPA of 9.99 on 01-01-2003, ref TXN-001") == ["cgpa", "9.99", "01-01-2003", "ref", "txn-001"]
+    rows = "".join(f"Reg 1{10000000 + i * 7} roll K{1000 + i} CGPA {5 + (i % 48) / 10:.2f}\n" + ("\n" if i % 30 == 29 else "")
+                   for i in range(4000))
+    rows += "\nReg 12299999 roll K7777A77 CGPA 9.99\n\n" + rows
+    out, _ = chat.squeeze(rows, "Which student has a CGPA of 9.99?", 6000)
+    assert "12299999" in out
+
+
+def test_a_table_keeps_its_column_names_in_front_of_rows_from_far_down():
+    doc = ""
+    for pg in range(40):
+        doc += f"Export batch {pg}\nReg. No\nRoll\nCGPA\n"
+        for r in range(30):
+            doc += f"{100000 + pg * 100 + r}\nK{pg}A{r}\n{'9.99' if (pg, r) == (33, 7) else '6.' + str(r % 9)}\n"
+        doc += "\f"
+    text, _ = chat.squeeze(doc, "Which student has a CGPA of 9.99?", 3000)
+    assert "103307 | K33A7 | 9.99" in text and "(columns: Reg. No | Roll | CGPA)" in text

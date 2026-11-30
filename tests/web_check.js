@@ -38,7 +38,12 @@ assert(secs[0] === 1 && secs[secs.length - 1] > 380 && secs.some((n) => n > 150 
 let pdf = "";
 for (let p = 1; p <= 5; p++) pdf += `ACME Confidential\nReal content on page ${p}.\n${p} / 5\n\f`;
 const t = lib.tidy(pdf);
-assert(!t.includes("ACME Confidential") && !/^\d \/ 5$/m.test(t) && t.includes("Real content on page 3."));
+assert(t.split("ACME Confidential").length === 2 && !/^\d \/ 5$/m.test(t) && t.includes("Real content on page 3."));   // a repeated heading: kept once
+// a PDF table (one cell per line) repeats its column names on every page: kept once, and put in front of rows picked from far down
+{ let doc = ""; for (let pg = 0; pg < 40; pg++) { doc += `Export batch ${pg}\nReg. No\nRoll\nCGPA\n`;
+    for (let r = 0; r < 30; r++) doc += `${100000 + pg * 100 + r}\nK${pg}A${r}\n${pg === 33 && r === 7 ? "9.99" : "6." + (r % 9)}\n`; doc += "\f"; }
+  const sq = lib.squeeze(doc, "Which student has a CGPA of 9.99?", 3000).text;
+  assert(sq.includes("103307 | K33A7 | 9.99") && sq.includes("(columns: Reg. No | Roll | CGPA)"), sq.slice(0, 400)); }
 
 // small files are left exactly as they are
 const small = [{ name: "a.txt", text: "hello" }];
@@ -61,3 +66,14 @@ console.log("web chat checks passed");
   assert(h.includes("Lemon cake") && h.includes("Bake at 180 °C") && !h.includes("<") && !h.includes("var x"), "web pages are read as text");
   console.log("real-world file checks passed");
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// numbers and IDs count as words: a question about "9.99" finds the row with 9.99
+{
+  const lib3 = new Function(page.slice(a, b) + "; return { squeeze, terms };")();
+  assert(lib3.terms("CGPA of 9.99 on 01-01-2003, ref TXN-001").join(" ") === "cgpa 9.99 01-01-2003 ref txn-001", "numbers and codes are terms");
+  let rows = "";
+  for (let i = 0; i < 4000; i++) rows += `Reg 1${String(10000000 + i * 7)} roll K${1000 + i}A${i % 90} CGPA ${(5 + (i % 48) / 10).toFixed(2)}\n${i % 30 === 29 ? "\n" : ""}`;
+  rows += "\nReg 12299999 roll K7777A77 CGPA 9.99\n\n";
+  for (let i = 0; i < 2000; i++) rows += `Reg 1${String(20000000 + i)} roll K${2000 + i}A10 CGPA 7.10\n${i % 30 === 29 ? "\n" : ""}`;
+  assert(lib3.squeeze(rows, "Which student has a CGPA of 9.99?", 6000).text.includes("12299999"), "the 9.99 row is kept");
+}

@@ -108,7 +108,7 @@ Type `tlav` and choose **terminal** or **browser**. Everything stays on your com
 
 **Your chats stay listed** on the left of the web chat (in the browser, on your computer): open an older one any time, or delete it. **New chat** stops the answer being written and starts fresh.
 
-When a file is far bigger than your model can read, the chat box says so ("This file is too big for Qwen3.5 2B: only ~1% of it fits…") and what to do. Tlav measures a file with the model's own tokenizer, so tables, numbers and IDs (which take 2-3× more room than plain English) are compressed to really fit, and it shows **Reading the file · 45%** while the model reads. Follow-up questions that aren't about the file don't make the model read it again.
+When a file is far bigger than your model can read, the chat box says so ("This file is too big for Qwen3.5 2B: only ~1% of it fits…") and what to do. Tlav measures a file with the model's own tokenizer, so tables, numbers and IDs (which take 2-3× more room than plain English) are compressed to really fit, and it shows **Reading the file · 45%** while the model reads. Follow-up questions that aren't about the file don't make the model read it again. Tables keep their column names: a PDF table that comes out one cell per line is put back into rows, and rows picked from deep in a long table get the column names in front, so the model doesn't mix up two number columns.
 
 **Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
 

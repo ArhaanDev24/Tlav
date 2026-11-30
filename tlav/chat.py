@@ -393,13 +393,52 @@ _STOP = set(("the a an and or but if of to in on at by for with from as is are w
 
 def _terms(s: str) -> List[str]:
     out = []
-    for w in re.findall(r"[^\W_]{3,}", s.lower()):
-        if w not in _STOP:
-            out.append(re.sub(r"(ingly|edly|ing|ed|es|s)$", "", w) or w)
+    for w in re.findall(r"[^\W_]+(?:[.,:/-][^\W_]+)*", s.lower()):
+        digit = any(ch.isdigit() for ch in w)
+        if (len(w) >= 3 or digit and len(w) >= 2) and w not in _STOP:
+            out.append(w if digit else (re.sub(r"(ingly|edly|ing|ed|es|s)$", "", w) or w))
     return out
 
 
+def _shape(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"\d+", "9", re.sub(r"[^\W\d_]+", "a", s)))
+
+
+def _rebuild_rows(page: str) -> str:
+    """PDFs often give a table one cell per line. When the cells under the column names repeat in a
+    steady pattern, put each row back on one line: "12299999 | K7777A77 | ... | 9.99"."""
+    L = [x.strip() for x in page.split("\n")]
+
+    def word(k):
+        return bool(k) and len(k) <= 40 and not re.search(r"\d", k)
+    i = 0
+    while i < len(L):
+        if not word(L[i]):
+            i += 1
+            continue
+        j = i
+        while j < len(L) and word(L[j]):
+            j += 1
+        n = j - i
+        rows = (len(L) - j) // n
+        if 3 <= n <= 30 and rows >= 3 and re.search(r"\d", L[j]):
+            same = 0
+            for c in range(n):
+                count: Dict[str, int] = {}
+                for r in range(rows):
+                    sh = _shape(L[j + r * n + c])
+                    count[sh] = count.get(sh, 0) + 1
+                same += max(count.values())
+            if same >= .85 * n * rows:
+                out = L[:i] + [" | ".join(L[i:j])]
+                out += [" | ".join(L[j + r * n:j + r * n + n]) for r in range(rows)]
+                return "\n".join(out + L[j + rows * n:])
+        i = j
+    return page
+
+
 def tidy(text: str) -> str:
+    text = "\f".join(_rebuild_rows(pg) for pg in text.split("\f"))
     lines = text.split("\n")
     seen: Dict[str, int] = {}
     for line in lines:
@@ -407,13 +446,16 @@ def tidy(text: str) -> str:
         if k and len(k) < 90:
             seen[k] = seen.get(k, 0) + 1
     pages = text.count("\f")
-    keep = []
+    keep, once = [], set()
     for line in lines:
         k = line.strip()
         if re.fullmatch(r"(page\s*)?\d{1,4}(\s*(of|/)\s*\d{1,4})?", k, re.I):
             continue                                  # page numbers
         if pages >= 3 and k and seen.get(k, 0) >= max(3, pages * .5) and not re.search(r"[.!?:]$", k):
-            continue                                  # running headers and footers
+            # a line on every page: a running header or footer (dropped), or a table's column names (kept once)
+            if re.search(r"\d", k) or k in once:
+                continue
+            once.add(k)
         keep.append(line)
     t = "\n".join(keep).replace("\f", "\n\n")
     t = re.sub(r"[ \t]+", " ", t)
@@ -440,6 +482,27 @@ def _chunks(text: str) -> List[str]:
     if cur:
         out.append(cur)
     return out
+
+
+def _table_header(lines):
+    """A table's column names: one line of 3+ words, or 3+ short word-only lines in a row (a PDF
+    table, one cell per line), with numbers on the next two lines."""
+    def words(k):
+        return bool(k) and not re.search(r"\d", k) and len(k) <= 160
+    n = len(lines)
+    for i in range(n - 2):
+        k = lines[i].strip()
+        if not words(k):
+            continue
+        j = i
+        while j < n and words(lines[j].strip()) and len(lines[j].strip()) <= 40:
+            j += 1
+        if j - i >= 3 and j + 1 < n and re.search(r"\d", lines[j]) and re.search(r"\d", lines[j + 1]):
+            return " | ".join(x.strip() for x in lines[i:j])
+        if len(k) >= 6 and len(re.split(r"[\s,;|\t]+", k)) >= 3 and re.search(r"\d", lines[i + 1]) \
+                and re.search(r"\d", lines[i + 2]):
+            return k
+    return ""
 
 
 def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
@@ -485,11 +548,13 @@ def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
             continue
         pick.add(i)
         used += len(ch[i]) + 8
+    header = _table_header(clean.split("\n"))
     out, last = [], -1
     for i in sorted(pick):
-        if i != last + 1:
+        gap = i != last + 1
+        if gap:
             out.append("[…]")
-        out.append(ch[i])
+        out.append((f"(columns: {header})\n" if header and i > 0 and gap and header not in ch[i] else "") + ch[i])
         last = i
     if last != len(ch) - 1:
         out.append("[…]")
@@ -902,7 +967,7 @@ class Chat:
         """Files longer than the model can read at once, compressed to what matters for the question
         (measured with the model's own tokenizer). Says so, and says when a file is too big for it."""
         budget = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
-        history = min(estimate_tokens(self.messages), int(self.ctx * .15))
+        history = max(min(estimate_tokens(self.messages), int(self.ctx * .15)), int(self.ctx * .1))
         room = max(200, self.ctx - budget - history - int(len(question) / CHARS_PER_TOKEN) - 96)
         for f in docs:
             f.setdefault("cpt", chars_per_token(self.url, f["text"]))

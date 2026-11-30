@@ -729,15 +729,49 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   // the question (or, to summarise, passages spread evenly through the file), in their original order.
   const STOP = new Set("the a an and or but if of to in on at by for with from as is are was were be been being it its this that these those there here what which who whom whose when where why how all any both each few more most other some such no nor not only own same so than too very can will just do does did done have has had having i me my we our you your he him his she her they them their about into over under again further then once also please could would should tell give make read file files attached document summarise summarize summary explain".split(" "));
   const stem = (w) => w.replace(/(ingly|edly|ing|ed|es|s)$/, "") || w;
-  const terms = (s) => (s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).filter((w) => !STOP.has(w)).map(stem);
+  // words, and also numbers, IDs, dates and codes as one piece ("9.99", "01-01-2003", "TXN-001"):
+  // in files people ask about exactly those
+  const terms = (s) => (s.toLowerCase().match(/[\p{L}\p{N}]+(?:[.,:\/-][\p{L}\p{N}]+)*/gu) || [])
+    .filter((w) => (w.length >= 3 || /\d/.test(w) && w.length >= 2) && !STOP.has(w)).map((w) => /\d/.test(w) ? w : stem(w));
+  // PDFs often give a table one cell per line: "Reg. No", "Roll", …, then "12299999", "K7777A77", …
+  // When the cells under the column names repeat in a steady pattern, put each row back on one line
+  const shape = (s) => s.replace(/\p{L}+/gu, "a").replace(/\d+/g, "9").replace(/\s+/g, " ");
+  const rebuildRows = (page) => {
+    const L = page.split("\n").map((l) => l.trim());
+    const word = (k) => k && k.length <= 40 && !/\d/.test(k);
+    for (let i = 0; i < L.length; i++) {
+      if (!word(L[i])) continue;
+      let j = i; while (j < L.length && word(L[j])) j++;
+      const n = j - i, rows = Math.floor((L.length - j) / n);
+      if (n >= 3 && n <= 30 && rows >= 3 && /\d/.test(L[j])) {
+        let same = 0;
+        for (let c = 0; c < n; c++) {
+          const count = new Map();
+          for (let r = 0; r < rows; r++) { const sh = shape(L[j + r * n + c]); count.set(sh, (count.get(sh) || 0) + 1); }
+          same += Math.max(...count.values());
+        }
+        if (same >= .85 * n * rows) {
+          const out = [...L.slice(0, i), L.slice(i, j).join(" | ")];
+          for (let r = 0; r < rows; r++) out.push(L.slice(j + r * n, j + r * n + n).join(" | "));
+          return out.concat(L.slice(j + rows * n)).join("\n");
+        }
+      }
+      i = j;
+    }
+    return page;
+  };
   const tidy = (text) => {
+    text = text.split("\f").map(rebuildRows).join("\f");
     const lines = text.split("\n"), seen = new Map();
     for (const l of lines) { const k = l.trim(); if (k && k.length < 90) seen.set(k, (seen.get(k) || 0) + 1); }
-    const pages = (text.match(/\f/g) || []).length;
+    const pages = (text.match(/\f/g) || []).length, once = new Set();
     return lines.filter((l) => {
       const k = l.trim();
       if (/^(page\s*)?\d{1,4}(\s*(of|\/)\s*\d{1,4})?$/i.test(k)) return false;            // page numbers
-      return !(pages >= 3 && k && (seen.get(k) || 0) >= Math.max(3, pages * .5) && !/[.!?:]$/.test(k));  // running headers/footers
+      if (!(pages >= 3 && k && (seen.get(k) || 0) >= Math.max(3, pages * .5) && !/[.!?:]$/.test(k))) return true;
+      // a line on every page: a running header or footer (dropped), or a table's column names (kept once)
+      if (/\d/.test(k) || once.has(k)) return false;
+      once.add(k); return true;
     }).join("\n").replace(/\f/g, "\n\n").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   };
   const chunksOf = (text) => {
@@ -754,6 +788,19 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     }
     if (cur) out.push(cur);
     return out;
+  };
+  // column names: one line of 3+ words, or 3+ short word-only lines in a row (a PDF table, one cell per line),
+  // with numbers on the next two lines
+  const tableHeader = (lines) => {
+    const words = (l) => l && !/\d/.test(l) && l.length <= 160;
+    for (let i = 0; i < lines.length - 2; i++) {
+      const k = lines[i].trim();
+      if (!words(k)) continue;
+      let j = i; while (j < lines.length && words(lines[j].trim()) && lines[j].trim().length <= 40) j++;
+      if (j - i >= 3 && /\d/.test(lines[j] || "") && /\d/.test(lines[j + 1] || "")) return lines.slice(i, j).map((l) => l.trim()).join(" | ");
+      if (k.length >= 6 && k.split(/[\s,;|\t]+/).length >= 3 && /\d/.test(lines[i + 1]) && /\d/.test(lines[i + 2])) return k;
+    }
+    return "";
   };
   const squeeze = (text, question, maxChars) => {
     const clean = tidy(text);
@@ -780,8 +827,16 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       pick.add(i); used += ch[i].length + 8;
     }
     const keep = [...pick].sort((a, b) => a - b);
+    // a table's column names (a line of words above lines of numbers): repeated in front of rows picked
+    // from further down, or the model can't tell one number column from another
+    const lines = clean.split("\n");
+    const header = tableHeader(lines);
     let out = "", last = -1;
-    for (const i of keep) { if (i !== last + 1) out += (out ? "\n\n" : "") + "[…]"; out += (out ? "\n\n" : "") + ch[i]; last = i; }
+    for (const i of keep) {
+      if (i !== last + 1) out += (out ? "\n\n" : "") + "[…]";
+      out += (out ? "\n\n" : "") + (header && i > 0 && i !== last + 1 && !ch[i].includes(header) ? `(columns: ${header})\n` : "") + ch[i];
+      last = i;
+    }
     if (last < ch.length - 1) out += "\n\n[…]";
     return { text: out, kept: used / clean.length };
   };
@@ -1074,7 +1129,9 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     const pack = () => {
       const ask = (fm === msg ? "" : text + " ") + (fm.text || "");
       const history = tokens(messages.filter((m) => m !== fm && m.role !== "system"));
-      const budget = cfg.ctx - reserve - 96 - tokens([{ content: fm.text || "" }]) - Math.min(history, Math.floor(cfg.ctx * .15))
+      // keep room for the conversation that follows (at least 10% of the model's memory), so a follow-up
+      // question doesn't push the file over the limit and make the model read it all again
+      const budget = cfg.ctx - reserve - 96 - tokens([{ content: fm.text || "" }]) - Math.max(Math.min(history, Math.floor(cfg.ctx * .15)), Math.floor(cfg.ctx * .1))
         - tokens(messages.filter((m) => m.role === "system"));
       const r = packFiles(fullText.get(fm), ask, Math.max(200, budget) * (fm.scale || 1));
       fm.content = withFiles(fm.text || "", r.files); fm.packed = true;
@@ -1273,7 +1330,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   // a share for the conversation so far
   const fileRoom = () => {
     const reserve = Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2)));
-    const history = Math.min(tokens(messages.filter((m) => m.role !== "system")), Math.floor(cfg.ctx * .15));
+    const history = Math.max(Math.min(tokens(messages.filter((m) => m.role !== "system")), Math.floor(cfg.ctx * .15)), Math.floor(cfg.ctx * .1));
     return Math.max(200, cfg.ctx - reserve - 96 - history);
   };
   const modelName = () => cfg.model || "this model";
