@@ -294,6 +294,7 @@ class Step:
         if self.on:
             self.out.write(f"  {mark} {self.label:<{self.LABEL}} {text}\n")
         else:
+            text = "" if text == "failed" and not self.ok else text       # not "failed: X - failed"
             self.out.write(f"  {'done' if self.ok else 'failed'}: {self.label}" + (f" - {text}" if text else "") + "\n")
         self.out.flush()
         return False

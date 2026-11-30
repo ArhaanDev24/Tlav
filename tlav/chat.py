@@ -6,6 +6,7 @@ without leaving the chat. Standard library only.
 """
 
 import json
+import os
 import re
 import shutil
 import signal
@@ -931,7 +932,7 @@ class Chat:
         self.max_tokens = max(256, min(2048, self.ctx // 2))
         # Reasoning makes answers better but on a slow PC it can take minutes: default it on
         # only when the machine is quick enough.
-        self.reasons = info.get("reasons", True)   # model can think before answering (Qwen3/3.5...)
+        self.reasons = bool(info.get("reasons", False))   # model can think before answering (Qwen3/3.5...)
         self.think = think if think is not None else default_think(info)
         self.show_thoughts = False   # reasoning runs quietly behind the status line unless asked
         self.speeds: List[float] = []
@@ -970,6 +971,17 @@ class Chat:
         return True
 
     # -- output
+    def check_reasons(self) -> None:
+        """Ask the running engine whether its model can reason (its chat template says so): a model
+        that can't gets no reasoning on/off, whatever Tlav guessed from the file name."""
+        props = server.get_json(self.url + "/props") or {}
+        tpl = props.get("chat_template")
+        if isinstance(tpl, str) and tpl:
+            from .gguf import template_reasons
+            self.reasons = template_reasons(tpl)
+            if not self.reasons:
+                self.think = False
+
     def header(self) -> None:
         i = self.info
         print()
@@ -1019,7 +1031,7 @@ class Chat:
             self._sees = bool((props.get("modalities") or {}).get("vision"))
         return self._sees
 
-    def ask(self, text: str, _retried: bool = False) -> None:
+    def ask(self, text: str, _retried: bool = False, _direct: bool = False) -> None:
         files, self.pending = self.pending, []
         if files:
             docs = [f for f in files if "text" in f]
@@ -1126,6 +1138,17 @@ class Chat:
             self.last = ans.text
         else:
             self.messages.pop()
+            if ans.reasoning and not ans.stopped and self.think and self.reasons and not _direct:
+                # it thought until it ran out of room (small models go round in circles): ask again
+                # with reasoning off, so there is an answer
+                print(dim("  It thought for too long without an answer: asking again with reasoning off..."))
+                self.pending = [{"name": "picture", "image": x} for x in self._sent_pictures]
+                self.think = False
+                try:
+                    self.ask(text, _retried=_retried, _direct=True)
+                finally:
+                    self.think = True
+                return
             if ans.reasoning and not ans.stopped:
                 print(dim("  It used all its room thinking and never got to the answer. /think off answers "
                           "directly; /thoughts shows the reasoning."))
@@ -1266,7 +1289,14 @@ class Chat:
         # the final space: readline drops a code at the very end, which left typed text orange.
         line = input("\001\033[38;5;209m\002›\001\033[0m\002 " if _COLOR else "› ")
         if line.strip() != '"""':
-            return line.strip()
+            # a pasted email or list arrives as several lines at once: one message, not one per line
+            lines = [line]
+            while not line.lstrip().startswith("/") and _more_waiting():    # a /command stays on its own
+                try:
+                    lines.append(input(""))
+                except EOFError:
+                    break
+            return "\n".join(lines).strip()
         lines = []
         while True:
             more = input("\001\033[38;5;246m\002·\001\033[0m\002 " if _COLOR else "· ")
@@ -1275,6 +1305,7 @@ class Chat:
             lines.append(more)
 
     def loop(self) -> None:
+        self.check_reasons()
         self.header()
         _setup_readline()
         if hasattr(signal, "SIGHUP"):
@@ -1360,9 +1391,8 @@ def _watch_terminal(on_gone: Callable[[], None]) -> None:
         import termios
         fd = sys.stdin.fileno()
         termios.tcgetattr(fd)
-    except (ImportError, OSError, ValueError, AttributeError):
-        return                               # Windows, or not a terminal: nothing to watch
-    import os
+    except Exception:  # noqa: BLE001 - Windows, or not a terminal (termios.error isn't an OSError)
+        return                               # nothing to watch
 
     def check():
         while True:
@@ -1376,6 +1406,23 @@ def _watch_terminal(on_gone: Callable[[], None]) -> None:
                     os._exit(0)
 
     threading.Thread(target=check, daemon=True).start()
+
+
+def _more_waiting(wait: float = 0.04) -> bool:
+    """More typed input is already there (the rest of a paste), not a person typing the next line."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            end = time.time() + wait
+            while time.time() < end:
+                if msvcrt.kbhit():
+                    return True
+                time.sleep(0.005)
+            return False
+        import select
+        return bool(select.select([sys.stdin], [], [], wait)[0])
+    except (OSError, ValueError, ImportError):
+        return False
 
 
 def _setup_readline() -> None:
@@ -1403,7 +1450,7 @@ def _write_history(readline, hist: Path) -> None:
 def default_think(info: Dict) -> bool:
     """Reason before answering only where it pays: a fast PC and a model big enough to reason
     well (tiny models can spend minutes second-guessing a greeting)."""
-    if not info.get("reasons", True):
+    if not info.get("reasons", False):
         return False
     try:
         from . import config
@@ -1432,7 +1479,7 @@ def file_info(path: str, ctx: Optional[int] = None, est_tps: Optional[float] = N
         g = gguf.read(path)
         info.update(reasons=g.reasons, params_b=g.n_params / 1e9)
     except (ValueError, OSError, EOFError):
-        info.update(reasons=True)
+        info.update(reasons=False)          # unknown: no Reasoning switch (the running engine is asked too)
     return info
 
 
@@ -1465,6 +1512,6 @@ def model_info(active: Optional[dict]) -> Dict:
         m = catalog.get(p.get("model", ""))
         reasons, params = "reasoning" in m.tags, m.params_b
     except KeyError:
-        reasons, params = True, None
+        reasons, params = False, None
     return {"model": name, "quant": p.get("quant", ""), "reasons": reasons, "params_b": params, "ctx": active.get("settings", {}).get("ctx") or p.get("ctx"),
             "where": f"{len(nodes)} computers" if nodes else "this PC", "est_tps": p.get("est_tps")}

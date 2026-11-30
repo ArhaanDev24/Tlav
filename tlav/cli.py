@@ -1028,8 +1028,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     if info is None:
         active = config.load_state().get("active") or {}
         same = active.get("path") and Path(active["path"]) == Path(model_path)
-        info = chat.model_info(active) if same else {"model": Path(model_path).stem, "ctx": s.get("ctx"),
-                                                     "reasons": True}
+        info = chat.model_info(active) if same else chat.file_info(str(model_path), ctx=s.get("ctx"))
     # one model in memory at a time: whatever Tlav started before (a chat model, a picture or video
     # engine) stops first, or both would share the memory and the computer could run out of it
     server.stop()

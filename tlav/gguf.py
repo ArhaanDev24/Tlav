@@ -18,6 +18,12 @@ _SCALARS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<
 _STRING, _ARRAY = 8, 9
 
 
+def template_reasons(tpl) -> bool:
+    """Does a chat template have a thinking mode? (Qwen3-style <think>, enable_thinking, Gemma 4's
+    <|think|>.) Models without one get no Reasoning switch."""
+    return isinstance(tpl, str) and any(k in tpl for k in ("<think>", "enable_thinking", "<|think|>", "reasoning_content"))
+
+
 class _Source:
     """Byte source that reads lazily from a file or URL."""
 
@@ -122,8 +128,7 @@ class GGUFInfo:
     @property
     def reasons(self) -> bool:
         """The chat template has a thinking mode (Qwen3-style <think> or enable_thinking)."""
-        tpl = self.metadata.get("tokenizer.chat_template") or ""
-        return isinstance(tpl, str) and ("<think>" in tpl or "enable_thinking" in tpl)
+        return template_reasons(self.metadata.get("tokenizer.chat_template") or "")
 
     def _a(self, key: str, default=None):
         return self.metadata.get(f"{self.arch}.{key}", default)

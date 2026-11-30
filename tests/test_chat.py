@@ -45,10 +45,28 @@ def test_save_and_load(tmp_path, monkeypatch):
 
 
 def test_think_default_follows_speed():
-    assert chat.Chat("u", {"est_tps": 2.7}).think is False
-    assert chat.Chat("u", {"est_tps": 20}).think is True
-    assert chat.Chat("u", {"est_tps": 37, "params_b": 0.8}).think is False   # tiny models over-think
+    assert chat.Chat("u", {"est_tps": 2.7, "reasons": True}).think is False
+    assert chat.Chat("u", {"est_tps": 20, "reasons": True}).think is True
+    assert chat.Chat("u", {"est_tps": 37, "params_b": 0.8, "reasons": True}).think is False   # tiny models over-think
     assert chat.Chat("u", {"est_tps": 20, "reasons": False}).think is False
+    assert chat.Chat("u", {"est_tps": 20}).think is False                    # unknown model: no reasoning
+
+
+def test_the_running_engine_decides_whether_there_is_reasoning(monkeypatch):
+    from tlav import gguf
+    assert gguf.template_reasons("{% if enable_thinking %}<think>{% endif %}")
+    assert gguf.template_reasons("<|turn>system\n<|think|>") and not gguf.template_reasons("<|im_start|>{{ m }}")
+    c = chat.Chat("u", {"est_tps": 20, "reasons": True})
+    monkeypatch.setattr(chat.server, "get_json", lambda url: {"chat_template": "<|im_start|>{{ content }}<|im_end|>"})
+    c.check_reasons()
+    assert c.reasons is False and c.think is False                         # the file name said yes, the model says no
+    c2 = chat.Chat("u", {"est_tps": 20})
+    monkeypatch.setattr(chat.server, "get_json", lambda url: {"chat_template": "{%- if enable_thinking %}"})
+    c2.check_reasons()
+    assert c2.reasons is True
+    monkeypatch.setattr(chat.server, "get_json", lambda url: None)        # an engine that won't say: keep the guess
+    c2.check_reasons()
+    assert c2.reasons is True
 
 
 def test_mark_cursor_circles_and_cleans_up(capsys):
@@ -297,3 +315,42 @@ def test_files_given_in_the_terminal_go_with_the_next_question(tmp_path, monkeyp
     assert got is None and "can't look at pictures" in why
     path = c.save("with pictures")
     assert "base64" not in path.read_text()                     # saved chats don't carry the pictures
+
+
+def test_thinking_that_never_answers_is_asked_again_without_reasoning(monkeypatch, capsys):
+    seen = []
+
+    def fake_stream(url, prompt, temperature, budget, think, on_text):
+        seen.append((think, prompt[-1]["content"]))
+        a = chat.Answer()
+        a.finished, a.tokens, a.tps = True, 40, 5.0
+        if think:                                   # round in circles until the room is used up
+            on_text("think", "Hmm, wait, let me think again...")
+            a.reasoning, a.hit_limit = "Hmm, wait, let me think again...", True
+            return a
+        on_text("answer", "5 cents.")
+        a.text = "5 cents."
+        return a
+    monkeypatch.setattr(chat, "stream", fake_stream)
+    c = chat.Chat("http://127.0.0.1:9", {"model": "M", "ctx": 4096, "reasons": True}, think=True)
+    c.ask("How much is the ball?")
+    out = capsys.readouterr().out
+    assert [t for t, _ in seen] == [True, False] and seen[0][1] == seen[1][1]
+    assert "asking again with reasoning off" in out and "5 cents." in out
+    assert c.think is True and [m["role"] for m in c.messages] == ["user", "assistant"]
+
+
+def test_no_terminal_is_no_crash_and_a_paste_is_one_message(monkeypatch):
+    import os
+    import sys
+    if os.name == "nt":
+        return
+    r, w = os.pipe()
+    stdin = os.fdopen(r)
+    monkeypatch.setattr(sys, "stdin", stdin)
+    chat._watch_terminal(lambda: None)                 # a pipe, not a terminal: no termios.error
+    assert chat._more_waiting(0.01) is False
+    os.write(w, b"second line\n")
+    assert chat._more_waiting(0.2) is True             # the rest of a paste is already waiting
+    os.close(w)
+    stdin.close()

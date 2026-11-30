@@ -377,6 +377,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     if (!r.ok) {
       let msg = "";
       try { const j = await r.json(); msg = (j.error && (j.error.message || j.error)) || j.message || ""; } catch (e) {}
+      if (r.status === 503) throw new Error("The model is still starting (it loads into memory first). Try again in a moment.");
       throw new Error(`The engine couldn't do that (${r.status}${msg ? ": " + msg : ""}).`);
     }
     return r;
