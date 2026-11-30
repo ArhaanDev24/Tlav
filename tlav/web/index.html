@@ -125,8 +125,13 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   display: grid; place-items: center; transition: background-color .2s, color .2s; }
 .attach:hover, .attach:focus-visible { background: var(--soft); color: var(--ink); }
 .attach svg { width: 15px; height: 15px; shape-rendering: crispEdges; }
-.field > textarea, .field > .ghost { grid-area: 2 / 1; }
-.chips { grid-row: 1; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 6px 0 2px; }
+.field > textarea, .field > .ghost { grid-area: 3 / 1; }
+.notice { grid-row: 1; margin: 8px 6px 0 2px; padding: 8px 10px; border-radius: 9px; font-size: 13px; line-height: 1.45;
+  background: color-mix(in srgb, var(--pixel) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--pixel) 45%, var(--line)); color: var(--ink);
+  animation: inUp .35s var(--ease) both; }
+.notice b { font-weight: 650; }
+.notice code { font: 12px var(--mono); }
+.chips { grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 6px 0 2px; }
 .chips:empty { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; min-height: 30px; padding: 4px 4px 4px 9px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--bg); font-size: 13px; }
@@ -244,6 +249,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     <button class="attach" id="attach" type="button" aria-label="Attach files" title="Attach files (text, PDF, Word, code…)"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v5H2zM6 1h1v5H6zM4 2h1v4H4zM3 6h1v1H3zM5 6h1v1H5zM3 7h3v1H3z"/></svg></button>
     <input type="file" id="files" multiple hidden>
     <div class="field">
+      <div class="notice" id="notice" role="status" hidden></div>
       <div class="chips" id="chips" aria-live="polite"></div>
       <textarea id="input" rows="1" placeholder="Ask anything"></textarea>
       <div class="ghost" id="ghost" aria-hidden="true"></div>
@@ -272,7 +278,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   // ---------- attached files. Read right here in the browser (nothing is uploaded anywhere) and
   // given to the model as text: plain text and code, PDF, Word and PowerPoint. The models Tlav runs
   // read text, so pictures get a clear message instead.
-  const MAX_FILE = 25 * 1024 * 1024, MAX_CHARS = 2000000;
+  const MAX_FILE = 25 * 1024 * 1024, MAX_CHARS = 12000000;
   const FILE_ICON = '<svg viewBox="0 0 6 8" aria-hidden="true"><path fill="currentColor" d="M0 0h4v1H1v6h4V3h1v5H0zM4 1h1v1H4zM5 2h1v1H5z"/></svg>';
   const kb = (n) => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
   const ents = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => e[0] === "#"
@@ -310,8 +316,43 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const docxText = async (buf) => {
     const f = await unzip(buf, (n) => n === "word/document.xml");
     if (!f["word/document.xml"]) throw new Error("bad");
-    return xmlText(f["word/document.xml"], /<\/w:p>/g);
+    // tables: one row per line, cells separated by " | "
+    const x = f["word/document.xml"].replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, (t) =>
+      t.replace(/<\/w:p>(?=[\s\S]*?<\/w:tc>)/g, " ").replace(/<\/w:tc>/g, " | ").replace(/<\/w:tr>/g, "</w:p>"));
+    return xmlText(x, /<\/w:p>/g).replace(/ \| *\n/g, "\n").replace(/ +\| *$/gm, "");
   };
+  // Excel: every sheet with its name, a row per line, cells in their columns (the last value Excel
+  // calculated for a formula, or the formula itself when none was saved)
+  const xlsxText = async (buf) => {
+    const f = await unzip(buf, (n) => n === "xl/sharedStrings.xml" || n === "xl/workbook.xml" || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+    const shared = [...(f["xl/sharedStrings.xml"] || "").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => ents(m[1].replace(/<rPh[\s\S]*?<\/rPh>/g, "").replace(/<[^>]+>/g, "")));
+    const names = [...(f["xl/workbook.xml"] || "").matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map((m) => ents(m[1]));
+    const sheets = Object.keys(f).filter((n) => /sheet\d+\.xml$/.test(n)).sort((a, b) => +a.match(/(\d+)\.xml/)[1] - +b.match(/(\d+)\.xml/)[1]);
+    if (!sheets.length) throw new Error("bad");
+    const col = (ref) => { let n = 0; for (const ch of (ref.match(/^[A-Z]+/) || ["A"])[0]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+    return sheets.map((n, i) => {
+      const rows = [...f[n].matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map((r) => {
+        const cells = [];
+        let next = 0;
+        for (const c of r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+          const attrs = c[1], body = c[2] || "", t = (attrs.match(/\bt="(\w+)"/) || [])[1], ref = (attrs.match(/\br="([A-Z]+)\d*"/) || [])[1];
+          const at = ref ? col(ref) : next; next = at + 1;
+          const v = (body.match(/<v>([\s\S]*?)<\/v>/) || [])[1], fx = (body.match(/<f[^>]*>([\s\S]*?)<\/f>/) || [])[1];
+          cells[at] = t === "s" ? shared[+v] ?? "" : t === "inlineStr" ? ents((body.match(/<t[^>]*>([\s\S]*?)<\/t>/) || [])[1] || "")
+            : v ? ents(v) : fx ? "=" + ents(fx) : "";
+        }
+        return Array.from(cells, (x) => x ?? "").join(", ").replace(/(, )+$/, "");
+      }).filter((r) => r.replace(/[, ]/g, ""));
+      return `Sheet: ${names[i] || "Sheet " + (i + 1)}\n` + rows.join("\n");
+    }).join("\n\n");
+  };
+  // a web page: its words, without scripts, styles and tags
+  const NAMED = { nbsp: " ", deg: "°", copy: "©", reg: "®", trade: "™", euro: "€", pound: "£", yen: "¥", cent: "¢", hellip: "…", mdash: "—",
+    ndash: "–", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", bull: "•", middot: "·", times: "×", divide: "÷", laquo: "«", raquo: "»",
+    eacute: "é", egrave: "è", agrave: "à", aacute: "á", ccedil: "ç", uuml: "ü", ouml: "ö", auml: "ä", szlig: "ß", ntilde: "ñ", rupee: "₹" };
+  const htmlText = (h) => ents(h.replace(/&([a-z]+);/gi, (m, n) => NAMED[n.toLowerCase()] ?? m).replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<br\s*\/?>/gi, "\n").replace(/<li\b[^>]*>/gi, "\n• ").replace(/<\/(p|div|h[1-6]|li|tr|section|article|header|footer|table|ul|ol|title)>/gi, "\n")
+    .replace(/<\/t[dh]>/gi, " | ").replace(/<[^>]+>/g, "")).replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const pptxText = async (buf) => {
     const f = await unzip(buf, (n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
     const names = Object.keys(f).sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
@@ -320,10 +361,141 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   };
   // PDF: walk the pages in order, unpack their content streams and read the text drawing commands
   // (Tj, TJ, ', "). Each font's ToUnicode table turns its private codes back into letters.
+  // ---------- PDFs that are "encrypted" with an empty password (they open without asking: bank
+  // statements, official forms, ID documents) are decrypted like a PDF viewer does; only a PDF that
+  // really needs a password is refused. Standard security handler: RC4 40/128, AES-128, AES-256.
+  const md5 = (b) => {
+    const K = new Uint32Array(64), S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+    const n = (((b.length + 8) >> 6) + 1) * 64, m = new Uint8Array(n);
+    m.set(b); m[b.length] = 0x80;
+    const bits = b.length * 8, dv = new DataView(m.buffer);
+    dv.setUint32(n - 8, bits >>> 0, true); dv.setUint32(n - 4, Math.floor(bits / 4294967296), true);
+    let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    for (let o = 0; o < n; o += 64) {
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) { F = (B & C) | (~B & D); g = i; } else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; } else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+        const t = D; D = C; C = B;
+        const x = (A + F + K[i] + dv.getUint32(o + g * 4, true)) >>> 0, r = S[(i >> 4) * 4 + (i % 4)];
+        B = (B + ((x << r) | (x >>> (32 - r)))) >>> 0; A = t;
+      }
+      a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+    }
+    const out = new Uint8Array(16), ov = new DataView(out.buffer);
+    [a0, b0, c0, d0].forEach((v, i) => ov.setUint32(i * 4, v, true));
+    return out;
+  };
+  const rc4 = (key, data) => {
+    const s = new Uint8Array(256); for (let i = 0; i < 256; i++) s[i] = i;
+    for (let i = 0, j = 0; i < 256; i++) { j = (j + s[i] + key[i % key.length]) & 255; const t = s[i]; s[i] = s[j]; s[j] = t; }
+    const out = new Uint8Array(data.length);
+    for (let k = 0, i = 0, j = 0; k < data.length; k++) { i = (i + 1) & 255; j = (j + s[i]) & 255; const t = s[i]; s[i] = s[j]; s[j] = t; out[k] = data[k] ^ s[(s[i] + s[j]) & 255]; }
+    return out;
+  };
+  const cat = (...parts) => { const n = parts.reduce((k, p) => k + p.length, 0), o = new Uint8Array(n); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o; };
+  const subtle = () => (globalThis.crypto && crypto.subtle) || null;
+  // AES-CBC without trusting the padding: WebCrypto insists on PKCS#7, so a block that decrypts to
+  // valid padding is added at the end, and any padding is then removed by hand
+  const aesRaw = async (key, iv, data) => {
+    const k = await subtle().importKey("raw", key, "AES-CBC", false, ["encrypt", "decrypt"]);
+    if (!data.length || data.length % 16) data = data.subarray(0, data.length - (data.length % 16));
+    if (!data.length) return new Uint8Array(0);
+    const last = data.subarray(data.length - 16);
+    const extra = new Uint8Array(await subtle().encrypt({ name: "AES-CBC", iv: last }, k, new Uint8Array(16).fill(16))).subarray(0, 16);
+    return new Uint8Array(await subtle().decrypt({ name: "AES-CBC", iv }, k, cat(data, extra)));
+  };
+  const unpad = (b) => { const p = b[b.length - 1]; return p > 0 && p <= 16 && b.length >= p ? b.subarray(0, b.length - p) : b; };
+  const PAD = new Uint8Array([0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08,
+    0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a]);
+  const pdfString = (t) => {                                   // <hex> or (literal) -> bytes
+    t = t.trim();
+    if (t[0] === "<") { const h = t.slice(1, t.indexOf(">")).replace(/\s/g, ""); return new Uint8Array((h.match(/.{1,2}/g) || []).map((x) => parseInt(x.padEnd(2, "0"), 16))); }
+    const out = []; let depth = 0;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (c === "(") { if (depth++ === 0) continue; } else if (c === ")") { if (--depth === 0) break; }
+      if (c === "\\") {
+        const d = t[++i];
+        if (/[0-7]/.test(d)) { let o = d; while (o.length < 3 && /[0-7]/.test(t[i + 1])) o += t[++i]; out.push(parseInt(o, 8) & 255); }
+        else if (d === "\r") { if (t[i + 1] === "\n") i++; } else if (d === "\n") {}
+        else out.push({ n: 10, r: 13, t: 9, b: 8, f: 12 }[d] ?? d.charCodeAt(0));
+        continue;
+      }
+      out.push(c.charCodeAt(0) & 255);
+    }
+    return new Uint8Array(out);
+  };
+  const sha = async (algo, b) => new Uint8Array(await subtle().digest(algo, b));
+  const hash2B = async (pw, salt, udata) => {                  // ISO 32000-2, algorithm 2.B (AES-256, R6)
+    let K = await sha("SHA-256", cat(pw, salt, udata)), E = null;
+    for (let round = 0; round < 64 || E[E.length - 1] > round - 32; round++) {
+      const one = cat(pw, K, udata), K1 = new Uint8Array(one.length * 64);
+      for (let i = 0; i < 64; i++) K1.set(one, i * one.length);
+      const k = await subtle().importKey("raw", K.subarray(0, 16), "AES-CBC", false, ["encrypt"]);
+      E = new Uint8Array(await subtle().encrypt({ name: "AES-CBC", iv: K.subarray(16, 32) }, k, K1)).subarray(0, K1.length);
+      let sum = 0; for (let i = 0; i < 16; i++) sum += E[i];
+      K = await sha(["SHA-256", "SHA-384", "SHA-512"][sum % 3], E);
+    }
+    return K.subarray(0, 32);
+  };
+  // returns a function (bytes, objectNumber, generation) -> decrypted bytes, or throws "locked"
+  const pdfDecryptor = async (raw, objText) => {
+    const ref = raw.match(/\/Encrypt\s+(\d+)\s+(\d+)\s+R/);
+    const d = ref ? objText(+ref[1]) : (raw.match(/\/Encrypt\s*(<<[\s\S]*?>>)/) || [])[1];
+    if (!d || !subtle()) throw new Error("locked");
+    const num = (k, dflt) => { const m = d.match(new RegExp("/" + k + "\\s+(-?\\d+)")); return m ? +m[1] : dflt; };
+    const str = (k) => { const m = d.match(new RegExp("/" + k + "\\s*(<[0-9a-fA-F\\s]*>|\\((?:\\\\[\\s\\S]|[^\\\\])*?\\))")); return m ? pdfString(m[1]) : new Uint8Array(0); };
+    const V = num("V", 0), R = num("R", 2), P = num("P", -1), O = str("O"), U = str("U");
+    const idm = raw.match(/\/ID\s*\[\s*(<[0-9a-fA-F\s]*>|\((?:\\[\s\S]|[^\\])*?\))/);
+    const ID = idm ? pdfString(idm[1]) : new Uint8Array(0);
+    const cfm = (d.match(/\/CFM\s*\/(\w+)/) || [])[1] || (V >= 4 ? "V2" : "V2");
+    const aes = cfm === "AESV2" || cfm === "AESV3", identity = /\/StmF\s*\/Identity/.test(d);
+    const meta = !/\/EncryptMetadata\s+false/.test(d);
+    if (identity) return null;
+    if (R >= 5) {                                            // AES-256: the key is unlocked from /UE
+      const UE = str("UE"), empty = new Uint8Array(0);
+      const ok = R === 5 ? await sha("SHA-256", cat(empty, U.subarray(32, 40))) : await hash2B(empty, U.subarray(32, 40), empty);
+      if (ok.subarray(0, 32).some((x, i) => x !== U[i])) throw new Error("locked");
+      const kk = R === 5 ? await sha("SHA-256", cat(empty, U.subarray(40, 48))) : await hash2B(empty, U.subarray(40, 48), empty);
+      const key = (await aesRaw(kk, new Uint8Array(16), UE)).subarray(0, 32);
+      return { meta, run: async (b) => b.length < 32 ? b : unpad(await aesRaw(key, b.subarray(0, 16), b.subarray(16))) };
+    }
+    const n = R === 2 ? 5 : Math.max(5, Math.min(16, num("Length", 40) / 8 | 0));
+    const p4 = new Uint8Array(4); new DataView(p4.buffer).setInt32(0, P, true);
+    let h = md5(cat(PAD, O.subarray(0, 32), p4, ID, R >= 4 && !meta ? new Uint8Array([255, 255, 255, 255]) : new Uint8Array(0)));
+    if (R >= 3) for (let i = 0; i < 50; i++) h = md5(h.subarray(0, n));
+    const key = h.subarray(0, n);
+    // the empty password is right when it reproduces /U
+    let check;
+    if (R === 2) check = rc4(key, PAD).every((x, i) => x === U[i]);
+    else {
+      let x = rc4(key, md5(cat(PAD, ID)));
+      for (let i = 1; i <= 19; i++) x = rc4(key.map((k) => k ^ i), x);
+      check = x.every((v, i) => v === U[i]);
+    }
+    if (!check) throw new Error("locked");
+    return { meta, run: async (b, obj, gen) => {
+      const ok = md5(cat(key, new Uint8Array([obj & 255, (obj >> 8) & 255, (obj >> 16) & 255, gen & 255, (gen >> 8) & 255]),
+        aes ? new Uint8Array([0x73, 0x41, 0x6c, 0x54]) : new Uint8Array(0))).subarray(0, Math.min(n + 5, 16));
+      if (!aes) return rc4(ok, b);
+      return b.length < 32 ? b : unpad(await aesRaw(ok, b.subarray(0, 16), b.subarray(16)));
+    } };
+  };
+  // the 0x80-0x9F range of the standard PDF text fonts (WinAnsi): quotes, dashes, the euro sign...
+  const WIN = { 0x80: "€", 0x82: "‚", 0x83: "ƒ", 0x84: "„", 0x85: "…", 0x86: "†", 0x87: "‡", 0x88: "ˆ", 0x89: "‰", 0x8a: "Š", 0x8b: "‹",
+    0x8c: "Œ", 0x8e: "Ž", 0x91: "‘", 0x92: "’", 0x93: "“", 0x94: "”", 0x95: "•", 0x96: "–", 0x97: "—", 0x98: "˜", 0x99: "™",
+    0x9a: "š", 0x9b: "›", 0x9c: "œ", 0x9e: "ž", 0x9f: "Ÿ" };
   const pdfText = async (buf) => {
     const u = new Uint8Array(buf), raw = new TextDecoder("latin1").decode(u);
     if (!raw.startsWith("%PDF")) throw new Error("bad");
-    if (/\/Encrypt\s/.test(raw)) throw new Error("locked");
+    let crypt = null;
+    if (/\/Encrypt[\s<]/.test(raw)) {
+      const objText = (n) => { const m = new RegExp("(?:^|\\s)" + n + "\\s+\\d+\\s+obj\\b").exec(raw); return m ? raw.slice(m.index, raw.indexOf("endobj", m.index)) : ""; };
+      crypt = await pdfDecryptor(raw, objText);
+    }
     const lat = (b) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; };
     const objs = new Map();                                    // number -> {dict, data?}
     const a85 = (b) => {
@@ -350,7 +522,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       } catch (e) { return null; }
       return lat(bytes);
     };
-    const head = /(\d+)\s+\d+\s+obj\b/g;
+    const head = /(\d+)\s+(\d+)\s+obj\b/g;
     let m;
     while ((m = head.exec(raw))) {
       const at = m.index + m[0].length, endobj = raw.indexOf("endobj", at), st = raw.slice(at, endobj < 0 ? raw.length : endobj).search(/\bstream\r?\n/);
@@ -359,7 +531,11 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
         const dict = raw.slice(at, at + st), len = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/);
         let e = s1 < 0 ? u.length : s1;
         if (len && s0 + +len[1] <= e) e = s0 + +len[1];
-        objs.set(+m[1], { dict, data: await unpack(dict, u.subarray(s0, e)) });
+        let bytes = u.subarray(s0, e);
+        if (crypt && !/\/Type\s*\/XRef/.test(dict) && (crypt.meta || !/\/Type\s*\/Metadata/.test(dict))) {
+          try { bytes = await crypt.run(bytes, +m[1], +m[2]); } catch (err) { bytes = new Uint8Array(0); }
+        }
+        objs.set(+m[1], { dict, data: await unpack(dict, bytes) });
         head.lastIndex = s1 < 0 ? raw.length : s1;
       } else objs.set(+m[1], { dict: raw.slice(at, endobj < 0 ? at + 4000 : endobj) });
     }
@@ -443,7 +619,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     const decode = (t, f) => {
       const b = bytesOf(t); let s = "";
       if (f && f.two) { for (let i = 0; i + 1 < b.length; i += 2) { const c = (b[i] << 8) | b[i + 1]; s += f.map.get(c) ?? (f.map.size ? "" : String.fromCharCode(c)); } }
-      else for (const c of b) s += (f && f.map.get(c)) ?? String.fromCharCode(c);
+      else for (const c of b) s += (f && f.map.get(c)) ?? WIN[c] ?? String.fromCharCode(c);
       return s;
     };
     const tok = /\((?:\\[\s\S]|[^\\)])*\)|<[0-9a-fA-F\s]*>|<<|>>|\[|\]|-?\d*\.?\d+|\/[^\s/<>\[\]()]+|[A-Za-z'"*]+[01]?/g;
@@ -491,7 +667,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     if (text.replace(/\s/g, "").length < 4 || good / text.length < .9) throw new Error("scanned");
     return text;
   };
-  const READS = "text, code, CSV, JSON, PDF, Word (.docx) or PowerPoint (.pptx)";
+  const READS = "text, code, CSV, JSON, web pages, PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx)";
   const isPicture = (f) => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name || "");
   const isSound = (f) => /^audio\//.test(f.type) || /\.(wav|mp3|m4a|ogg|oga|flac|opus|aac)$/i.test(f.name || "");
   // a picture for the model: at most 1024 px on its longest side (more costs memory and time, not insight)
@@ -526,16 +702,18 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     if (f.size > MAX_FILE) throw new Error("too big (over 25 MB)");
     if (/^(image|video|audio)\//.test(f.type) || /^(png|jpe?g|gif|webp|bmp|heic|tiff?|svgz|mp[34]|mov|avi|mkv|wav|m4a|flac|ogg)$/.test(ext))
       throw new Error(f.type.startsWith("image") || /^(png|jpe?g|gif|webp|bmp|heic|tiff?)$/.test(ext) ? "pictures can't be read: this model reads text only" : "sound and video can't be read: this model reads text only");
-    if (/^(xlsx|xls|ods)$/.test(ext)) throw new Error("save the spreadsheet as CSV, then attach that");
+    if (/^(xls|ods)$/.test(ext)) throw new Error("save the spreadsheet as .xlsx or CSV, then attach that");
     if (/^(doc|ppt|pages|key|numbers|odt|odp|rtfd)$/.test(ext)) throw new Error("save it as .docx, .pptx or PDF, then attach that");
     const buf = await f.arrayBuffer(), u = new Uint8Array(buf);
     try {
       if (ext === "pdf" || f.type === "application/pdf") return await pdfText(buf);
       if (ext === "docx") return await docxText(buf);
       if (ext === "pptx") return await pptxText(buf);
+      if (ext === "xlsx" || ext === "xlsm") return await xlsxText(buf);
     } catch (e) {
       throw new Error(e.message === "locked" ? "this PDF is password-protected"
-        : e.message === "scanned" ? "no readable text inside (a scanned PDF?). Copy the text and paste it instead"
+        : e.message === "scanned" ? (typeof caps !== "undefined" && caps.vision ? "no text inside, only pictures (a scan?). This model can look at pictures: attach a screenshot or photo of the page instead"
+          : "no text inside, only pictures (a scan?). Copy the text and paste it, or use a model that can look at pictures (tlav setup)")
         : "this file couldn't be opened. It may be damaged");
     }
     if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder("utf-16le").decode(u);
@@ -543,6 +721,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     if (u.subarray(0, 8192).includes(0) || (u[0] === 0x50 && u[1] === 0x4b && u[2] === 3)) throw new Error("not a file Tlav can read. It reads " + READS);
     let text = new TextDecoder("utf-8").decode(u);
     if ((text.match(/�/g) || []).length > text.length / 50) text = new TextDecoder("windows-1252").decode(u);
+    if (/^(html?|xhtml)$/.test(ext) || f.type === "text/html") return htmlText(text);
     return ext === "rtf" ? text.replace(/\\par[d]?\b/g, "\n").replace(/\{\\\*[^}]*\}|\\[a-z]+-?\d* ?|[{}]/g, "").trim() : text;
   };
   // ---------- files too long for the model's memory are compressed, not cut: repeated page
@@ -915,7 +1094,9 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       pack();
       ({ prompt, dropped } = fit(messages, reserve));
     }
-    if (squeezed) a.meta.appendChild(el("span", null, `the file was too long for the model's memory, so Tlav compressed it to the ${Math.max(1, Math.round((1 - squeezed) * 100))}% that matters most for your question`));
+    if (squeezed) a.meta.appendChild(el("span", null, (1 - squeezed) < .05
+      ? `the file is too big for ${cfg.model || "this model"}: Tlav gave it the ~${Math.max(1, Math.round((1 - squeezed) * 100))}% that matters most for your question`
+      : `the file was too long for the model's memory, so Tlav compressed it to the ${Math.max(1, Math.round((1 - squeezed) * 100))}% that matters most for your question`));
     if (dropped) a.meta.appendChild(el("span", null, `oldest ${dropped} messages left out to make room`));
     // a single message bigger than the model's memory: keep its start and end
     const shorten = (s, maxTok, cpt) => { const keep = Math.max(200, Math.floor(maxTok * cpt)); if (s.length <= keep) return s; const h = Math.floor(keep * .7); return s.slice(0, h) + "\n\n[… the middle of this message was left out to fit the model's memory …]\n\n" + s.slice(s.length - (keep - h)); };
@@ -1060,7 +1241,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const refresh = () => {
     const v = input.value.trim(), chars = v.length + attached.reduce((n, f) => n + (f.text ? f.text.length : 0), 0);
     btn.classList.toggle("ready", (!!v || attached.some((f) => f.text || f.image || f.audio)) && !busy && !attached.some((f) => f.reading));
-    count.textContent = chars ? `~${Math.max(1, Math.ceil(chars / 3.5)).toLocaleString()} tokens` : "";
+    const toks = v.length / 3.5 + attached.reduce((n, f) => n + (f.text ? f.text.length / (f.cpt || 3.5) : 0), 0);
+    count.textContent = chars ? `~${Math.max(1, Math.ceil(toks)).toLocaleString()} tokens` : "";
     count.classList.toggle("on", !!chars);
     ghost.classList.toggle("hide", !!input.value);
   };
@@ -1087,13 +1269,34 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 
   // ---------- attaching: the paperclip, drag and drop anywhere, or paste
   const chipsEl = $("chips"), picker = $("files");
+  // how much of the attached files the model can read at once: the room left after its answer and
+  // a share for the conversation so far
+  const fileRoom = () => {
+    const reserve = Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2)));
+    const history = Math.min(tokens(messages.filter((m) => m.role !== "system")), Math.floor(cfg.ctx * .15));
+    return Math.max(200, cfg.ctx - reserve - 96 - history);
+  };
+  const modelName = () => cfg.model || "this model";
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const showNotice = (total, room) => {
+    const box = $("notice"), share = room / Math.max(1, total);
+    if (!total || share >= .15) { box.hidden = true; box.textContent = ""; return; }
+    const pct = Math.max(1, Math.round(share * 100));
+    box.hidden = false;
+    box.innerHTML = share < .05
+      ? `<b>This file is too big for ${esc(modelName())}.</b> The model can read about ${room.toLocaleString()} tokens at a time and the file is about ${total.toLocaleString()}, so only ~${pct}% of it fits. Tlav will use the parts that match your question, but it can't read the whole file: ask about one specific thing, attach a smaller part of the file, or choose a model with more memory (<code>tlav setup</code>).`
+      : `<b>This file is large for ${esc(modelName())}:</b> only about ${pct}% of it fits at once (${room.toLocaleString()} of ~${total.toLocaleString()} tokens). Tlav keeps the parts that match your question, so ask about something specific for the best answers.`;
+  };
   const showChips = () => {
     chipsEl.textContent = "";
-    const room = Math.max(256, cfg.ctx - Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2))) - 64);
+    const room = fileRoom();
+    const total = attached.reduce((n, f) => n + (f.text ? Math.ceil(f.text.length / (f.cpt || 3.5)) : 0), 0);
+    showNotice(total, room);
     for (const f of attached) {
       const toks = f.text ? Math.ceil(f.text.length / (f.cpt || 3.5)) : 0;
       const note = f.reading ? "reading" : f.error ? f.error : f.image ? "picture" : f.audio ? "recording"
-        : `~${toks.toLocaleString()} tokens` + (toks > room ? " · Tlav will compress it to fit" : "");
+        : `~${toks.toLocaleString()} tokens` + (toks > room ? " · Tlav will compress it to fit" : "")
+          + (f.cut ? " · only its first 12 million characters were read" : "");
       const c = chip({ name: f.name, size: f.size, note }, (f.reading ? "reading" : f.error ? "bad" : toks > room ? "warn" : "") + (f.shown ? "" : " new"));
       f.shown = true; c.title = f.name + (f.error ? ": " + f.error : "");
       const x = el("button", "x"); x.type = "button"; x.setAttribute("aria-label", "Remove " + f.name); x.title = "Remove";
@@ -1105,7 +1308,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   };
   const addFiles = (list) => {
     for (const file of Array.from(list || [])) {
-      if (attached.length >= 10) break;
+      if (attached.length >= 10) { attached.push({ name: file.name || "file", size: file.size, error: "up to 10 files at a time" }); continue; }
+      if (attached.some((a) => a.name === file.name && a.size === file.size && !a.error)) continue;   // already attached
       const f = { name: file.name || "pasted file", size: file.size, reading: true };
       attached.push(f);
       if (caps.vision && isPicture(file)) {
@@ -1119,7 +1323,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       readFile(file).then((text) => {
         text = text.replace(/\r\n?/g, "\n").trim();
         if (!text) throw new Error("it's empty");
-        if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS);
+        if (text.length > MAX_CHARS) { text = text.slice(0, MAX_CHARS); f.cut = true; }
         f.text = text;
         return measure(text).then((cpt) => { f.cpt = cpt; });
       }).catch((e) => { f.error = e.message || "couldn't be read"; })
@@ -1129,7 +1333,18 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   };
   $("attach").addEventListener("click", () => picker.click());
   picker.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; input.focus(); });
-  input.addEventListener("paste", (e) => { const fl = e.clipboardData && e.clipboardData.files; if (fl && fl.length) { e.preventDefault(); addFiles(fl); } });
+  input.addEventListener("paste", (e) => {
+    const fl = e.clipboardData && e.clipboardData.files;
+    if (fl && fl.length) { e.preventDefault(); addFiles(fl); return; }
+    // a whole document pasted in: attach it as a file (compressed to fit like one), keep the box for the question
+    const t = e.clipboardData && e.clipboardData.getData("text/plain");
+    if (t && t.length > 12000) {
+      e.preventDefault();
+      const n = attached.filter((f) => /^pasted text/.test(f.name)).length;
+      addFiles([new File([t], n ? `pasted text ${n + 1}.txt` : "pasted text.txt", { type: "text/plain" })]);
+      input.placeholder = "Ask about the pasted text"; input.focus();
+    }
+  });
   let dragDepth = 0;
   const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
   addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $("compose").classList.add("drop"); });

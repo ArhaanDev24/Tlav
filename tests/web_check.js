@@ -44,3 +44,20 @@ assert(!t.includes("ACME Confidential") && !/^\d \/ 5$/m.test(t) && t.includes("
 const small = [{ name: "a.txt", text: "hello" }];
 assert.strictEqual(lib.packFiles(small, "q", 4000).files[0].text, "hello");
 console.log("web chat checks passed");
+
+// real-world files: PDFs that open without a password (RC4 / AES) are read, Excel and web pages too
+(async () => {
+  const lib2 = new Function(page.slice(a, b) + "; return { readFile };")();
+  const asFile = (name, bytes, type) => ({ name, size: bytes.length, type: type || "", arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) });
+  const dir = path.join(__dirname, "files");
+  for (const name of ["rc4-40.pdf", "rc4-128.pdf", "aes-128.pdf", "aes-256.pdf"]) {
+    const t = await lib2.readFile(asFile(name, fs.readFileSync(path.join(dir, name)), "application/pdf"));
+    assert(t.includes("Registration number: 12215873") && t.includes("Document — Lovely"), name + " is read like an open PDF");
+  }
+  await assert.rejects(lib2.readFile(asFile("locked.pdf", fs.readFileSync(path.join(dir, "locked.pdf")), "application/pdf")), /password-protected/);
+  const x = await lib2.readFile(asFile("sales.xlsx", fs.readFileSync(path.join(dir, "sales.xlsx"))));
+  assert(x.includes("Sheet: Sales") && x.includes("South, 98, 143.5") && x.includes("Sheet: Notes"), "Excel sheets are read");
+  const h = await lib2.readFile(asFile("page.html", Buffer.from("<html><script>var x=1</script><h1>Lemon cake</h1><p>Bake at <b>180 &deg;C</b>.</p></html>"), "text/html"));
+  assert(h.includes("Lemon cake") && h.includes("Bake at 180 °C") && !h.includes("<") && !h.includes("var x"), "web pages are read as text");
+  console.log("real-world file checks passed");
+})().catch((e) => { console.error(e); process.exit(1); });

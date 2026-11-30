@@ -377,6 +377,145 @@ def estimate_tokens(messages: List[dict]) -> int:
                for m in messages)
 
 
+# ------------------------------------------------------------------ long files (the web chat's method)
+# A file longer than the model can read at once is compressed, not cut: repeated page headers,
+# footers and page numbers go first, then Tlav keeps the passages that matter most for the question
+# (or, to summarise, passages spread through the whole file), in their original order, with [...]
+# where parts were left out.
+
+_STOP = set(("the a an and or but if of to in on at by for with from as is are was were be been being it its this that "
+             "these those there here what which who whom whose when where why how all any both each few more most other "
+             "some such no nor not only own same so than too very can will just do does did done have has had having i me "
+             "my we our you your he him his she her they them their about into over under again further then once also "
+             "please could would should tell give make read file files attached document summarise summarize summary "
+             "explain").split())
+
+
+def _terms(s: str) -> List[str]:
+    out = []
+    for w in re.findall(r"[^\W_]{3,}", s.lower()):
+        if w not in _STOP:
+            out.append(re.sub(r"(ingly|edly|ing|ed|es|s)$", "", w) or w)
+    return out
+
+
+def tidy(text: str) -> str:
+    lines = text.split("\n")
+    seen: Dict[str, int] = {}
+    for line in lines:
+        k = line.strip()
+        if k and len(k) < 90:
+            seen[k] = seen.get(k, 0) + 1
+    pages = text.count("\f")
+    keep = []
+    for line in lines:
+        k = line.strip()
+        if re.fullmatch(r"(page\s*)?\d{1,4}(\s*(of|/)\s*\d{1,4})?", k, re.I):
+            continue                                  # page numbers
+        if pages >= 3 and k and seen.get(k, 0) >= max(3, pages * .5) and not re.search(r"[.!?:]$", k):
+            continue                                  # running headers and footers
+        keep.append(line)
+    t = "\n".join(keep).replace("\f", "\n\n")
+    t = re.sub(r"[ \t]+", " ", t)
+    t = re.sub(r" ?\n ?", "\n", t)
+    return re.sub(r"\n{3,}", "\n\n", t).strip()
+
+
+def _chunks(text: str) -> List[str]:
+    out, cur = [], ""
+    for para in re.split(r"\n\s*\n", text):
+        while len(para) > 1400:                       # very long paragraphs: split at a sentence end
+            cut = para.rfind(". ", 0, 1000)
+            if cut < 400:
+                cut = 1000
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(para[:cut + 1])
+            para = para[cut + 1:].strip()
+        if cur and len(cur) + len(para) > 900:
+            out.append(cur)
+            cur = ""
+        cur = cur + "\n\n" + para if cur else para
+    if cur:
+        out.append(cur)
+    return out
+
+
+def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
+    """The parts of `text` that matter most for `question`, in order, within max_chars.
+    Returns (text, the fraction of the file kept)."""
+    import math
+    clean = tidy(text)
+    if len(clean) <= max_chars:
+        return clean, 1.0
+    ch = _chunks(clean)
+    q = set(_terms(question))
+    tf = []
+    for c in ch:
+        m: Dict[str, int] = {}
+        for t in _terms(c):
+            m[t] = m.get(t, 0) + 1
+        tf.append(m)
+    avg = sum(len(c) for c in ch) / len(ch)
+    if q:                                             # BM25: passages sharing rare words with the question
+        df = {t: sum(1 for m in tf if t in m) for t in q}
+        score = []
+        for c, m in zip(ch, tf):
+            sc = 0.0
+            for t in q:
+                f = m.get(t, 0)
+                if f:
+                    idf = math.log(1 + (len(ch) - df[t] + .5) / (df[t] + .5))
+                    sc += idf * f * 2.2 / (f + 1.2 * (.25 + .75 * len(c) / avg))
+            score.append(sc)
+        order = sorted(range(len(ch)), key=lambda i: -score[i])
+    else:                                             # no question: spread evenly, plus the start and the end
+        score = [1 + len(set(_terms(c))) / 200 + (5 if i in (0, len(ch) - 1) else 0) for i, c in enumerate(ch)]
+        k = max(2, int(max_chars / avg))
+        order = [len(ch) - 1] + [round(j * (len(ch) - 1) / max(1, k - 1)) for j in range(k)]
+        order += sorted(range(len(ch)), key=lambda i: -score[i])
+    pick, used = {0}, len(ch[0])
+    for i in order:
+        if i in pick:
+            continue
+        if q and score[i] <= 0 and used > max_chars * .6:
+            break
+        if used + len(ch[i]) + 8 > max_chars:
+            continue
+        pick.add(i)
+        used += len(ch[i]) + 8
+    out, last = [], -1
+    for i in sorted(pick):
+        if i != last + 1:
+            out.append("[…]")
+        out.append(ch[i])
+        last = i
+    if last != len(ch) - 1:
+        out.append("[…]")
+    kept = sum(len(ch[i]) for i in pick) / max(1, len(clean))
+    return "\n\n".join(out), kept
+
+
+def count_tokens(url: str, text: str) -> Optional[int]:
+    """Tokens in `text` as the running model counts them (None when the engine can't say)."""
+    req = urllib.request.Request(url + "/tokenize", data=json.dumps({"content": text}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            toks = json.load(r).get("tokens")
+        return len(toks) if isinstance(toks, list) else None
+    except (OSError, ValueError, urllib.error.URLError):
+        return None
+
+
+def chars_per_token(url: str, text: str) -> float:
+    half = len(text) // 2
+    sample = text if len(text) <= 16000 else text[:8000] + "\n" + text[half:half + 8000]
+    n = count_tokens(url, sample)
+    return min(6.0, max(0.8, len(sample) / n)) if n else CHARS_PER_TOKEN
+
+
 def wire(messages: List[dict]) -> List[dict]:
     """Messages as the engine takes them: a picture becomes an image part next to the text."""
     out = []
@@ -391,8 +530,69 @@ def wire(messages: List[dict]) -> List[dict]:
 
 
 PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
-TEXTLIKE = (".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".log",
+TEXTLIKE = (".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".htm", ".css", ".xml", ".yaml", ".yml", ".log",
             ".ini", ".toml", ".c", ".h", ".cpp", ".java", ".go", ".rs", ".rb", ".php", ".sh", ".sql", ".tsv", ".srt")
+
+
+def _xml_text(x: str) -> str:
+    import html as _html
+    x = re.sub(r"<(w:tab|a:tab)\b[^>]*/>", "\t", x)
+    x = re.sub(r"<(w:br|a:br)\b[^>]*/>", "\n", x)
+    x = re.sub(r"</(w:p|a:p)>", "\n", x)
+    return re.sub(r"\n{3,}", "\n\n", _html.unescape(re.sub(r"<[^>]+>", "", x))).strip()
+
+
+def office_text(path: Path) -> str:
+    """The text of a Word, PowerPoint or Excel file (they are zip files of XML)."""
+    import html as _html
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        read = lambda n: z.read(n).decode("utf-8", "replace")
+        ext = path.suffix.lower()
+        if ext == ".docx":
+            x = re.sub(r"<w:tbl>[\s\S]*?</w:tbl>", lambda m: re.sub(r"</w:tr>", "</w:p>", re.sub(r"</w:tc>", " | ",
+                       re.sub(r"</w:p>(?=[\s\S]*?</w:tc>)", " ", m.group(0)))), read("word/document.xml"))
+            return re.sub(r" \| *(\n|$)", r"\1", _xml_text(x))
+        if ext == ".pptx":
+            slides = sorted((n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
+                            key=lambda n: int(re.search(r"\d+", n).group()))
+            return "\n\n".join(f"Slide {i}\n" + _xml_text(read(n)) for i, n in enumerate(slides, 1))
+        shared = [_html.unescape(re.sub(r"<[^>]+>", "", m)) for m in
+                  re.findall(r"<si>([\s\S]*?)</si>", read("xl/sharedStrings.xml") if "xl/sharedStrings.xml" in names else "")]
+        titles = re.findall(r'<sheet\b[^>]*\bname="([^"]*)"', read("xl/workbook.xml")) if "xl/workbook.xml" in names else []
+        sheets = sorted((n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)),
+                        key=lambda n: int(re.search(r"(\d+)\.xml", n).group(1)))
+        out = []
+        for i, n in enumerate(sheets):
+            rows = []
+            for row in re.findall(r"<row\b[^>]*>([\s\S]*?)</row>", read(n)):
+                cells: Dict[int, str] = {}
+                nxt = 0
+                for attrs, body in re.findall(r"<c\b([^>]*?)(?:/>|>([\s\S]*?)</c>)", row):
+                    ref = re.search(r'\br="([A-Z]+)', attrs)
+                    col = nxt
+                    if ref:
+                        col = 0
+                        for ch in ref.group(1):
+                            col = col * 26 + ord(ch) - 64
+                        col -= 1
+                    nxt = col + 1
+                    t = re.search(r'\bt="(\w+)"', attrs)
+                    v = re.search(r"<v>([\s\S]*?)</v>", body or "")
+                    fx = re.search(r"<f[^>]*>([\s\S]*?)</f>", body or "")
+                    if t and t.group(1) == "s" and v:
+                        val = shared[int(v.group(1))] if int(v.group(1)) < len(shared) else ""
+                    elif t and t.group(1) == "inlineStr":
+                        val = _html.unescape(re.sub(r"<[^>]+>", "", body or ""))
+                    else:
+                        val = _html.unescape(v.group(1)) if v and v.group(1) else ("=" + _html.unescape(fx.group(1)) if fx else "")
+                    cells[col] = val
+                line = ", ".join(cells.get(c, "") for c in range(max(cells) + 1)) if cells else ""
+                if line.replace(",", "").strip():
+                    rows.append(line.rstrip(", "))
+            out.append(f"Sheet: {titles[i] if i < len(titles) else i + 1}\n" + "\n".join(rows))
+        return "\n\n".join(out)
 
 
 def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict], str]:
@@ -414,15 +614,36 @@ def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict]
         mime = {".jpg": "jpeg", ".jpeg": "jpeg"}.get(ext, ext[1:])
         return {"name": path.name, "image": f"data:image/{mime};base64,"
                 + base64.b64encode(path.read_bytes()).decode()}, ""
-    if ext in (".pdf", ".docx", ".pptx", ".doc"):
-        return None, "PDF and Word files are read by the web chat: type /web and attach it there."
-    data = path.read_bytes()[: 2 * 1024 ** 2]
-    if b"\0" in data[:8192] and ext not in TEXTLIKE:
+    if ext in (".docx", ".pptx", ".xlsx", ".xlsm"):
+        try:
+            text = office_text(path)
+        except Exception:  # noqa: BLE001 - a damaged or unusual file
+            return None, "This file couldn't be opened. It may be damaged; try the web chat (/web)."
+        return ({"name": path.name, "text": text}, "") if text.strip() else (None, "That file has no text in it.")
+    if ext in (".pdf", ".doc", ".ppt", ".xls"):
+        return None, ("PDFs are read by the web chat: type /web and attach it there." if ext == ".pdf"
+                      else "Save it as .docx, .pptx or .xlsx (or PDF), then give it again.")
+    limit = 12 * 1024 ** 2
+    data = path.read_bytes()[:limit]
+    if b"\0" in data[:8192] and ext not in TEXTLIKE and data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
         return None, "That isn't a text file. /file takes text, code, CSV, JSON" + (" or a picture." if sees_pictures else ".")
-    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = data.decode("utf-16", errors="replace")
+    else:
+        text = data.decode("utf-8-sig", errors="replace")
+        if text.count("\ufffd") > len(text) / 50:          # not UTF-8: most likely Windows' own encoding
+            text = data.decode("cp1252", errors="replace")
+    text = text.replace("\r\n", "\n").strip()
+    if ext in (".html", ".htm", ".xhtml"):
+        import html as _html
+        text = re.sub(r"<(script|style|noscript)\b[\s\S]*?</\1>", " ", text, flags=re.I)
+        text = re.sub(r"</(p|div|h[1-6]|li|tr|title)>|<br\s*/?>", "\n", text, flags=re.I)
+        text = re.sub(r"[ \t]+", " ", _html.unescape(re.sub(r"<[^>]+>", "", text)))
+        text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
     if not text:
         return None, "That file is empty."
-    return {"name": path.name, "text": text}, ""
+    cut = path.stat().st_size > limit
+    return {"name": path.name, "text": text, "cut": cut}, ""
 
 
 def trim_history(messages: List[dict], ctx: int, reserve: int) -> Tuple[List[dict], int]:
@@ -677,6 +898,40 @@ class Chat:
         print(soft(f"    {i.get('where', 'this PC')} · {self.ctx} tokens of memory · offline{extra}"))
         print(dim("    /help commands · Ctrl+C stops an answer · tlav help for everything else\n"))
 
+    def _fit_files(self, docs: List[dict], question: str) -> List[dict]:
+        """Files longer than the model can read at once, compressed to what matters for the question
+        (measured with the model's own tokenizer). Says so, and says when a file is too big for it."""
+        budget = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
+        history = min(estimate_tokens(self.messages), int(self.ctx * .15))
+        room = max(200, self.ctx - budget - history - int(len(question) / CHARS_PER_TOKEN) - 96)
+        for f in docs:
+            f.setdefault("cpt", chars_per_token(self.url, f["text"]))
+        total = sum(len(f["text"]) / f["cpt"] for f in docs)
+        if total <= room:
+            return docs
+        name = self.info.get("model") or "this model"
+        share = room / total
+        out = []
+        for f in docs:
+            want = int(room * (len(f["text"]) / f["cpt"]) / total * f["cpt"] * 0.92)
+            text, kept = squeeze(f["text"], question, max(400, want))
+            out.append(dict(f, text=f"[Tlav compressed this file to fit the model's memory: it kept the parts most "
+                                    f"related to the question, about {max(1, round(kept * 100))}% of the text. \"[…]\" "
+                                    f"marks left-out parts.]\n\n" + text))
+        import textwrap
+        width = max(40, shutil.get_terminal_size((100, 24)).columns - 2)
+        wrap = lambda t, first, rest: "\n".join(textwrap.wrap(t, width, initial_indent=first, subsequent_indent=rest))
+        if share < .05:
+            head = wrap(f"This file is too big for {name}: the model can read about {room:,} tokens at a time and the file "
+                        f"is about {int(total):,}, so only ~{max(1, round(share * 100))}% of it fits.", "  ! ", "    ")
+            print(head.replace("!", accent("!"), 1))
+            print(dim(wrap("Tlav uses the parts that match your question. Ask about one specific thing, give it a smaller "
+                           "part of the file, or choose a model with more memory (tlav setup).", "    ", "    ")))
+        else:
+            print(dim(wrap(f"(the file is longer than {name} can read at once: Tlav kept the ~{max(1, round(share * 100))}% "
+                           f"that matters most for your question)", "  ", "   ")))
+        return out
+
     def sees_pictures(self) -> bool:
         """Does the running model take pictures? (The engine says so in /props.)"""
         if self._sees is None:
@@ -693,6 +948,8 @@ class Chat:
                 text = ("Describe this picture." if pics and not docs else
                         "Read the attached file and summarise it briefly." if len(docs) == 1 else
                         "Read the attached files and summarise each one briefly.")
+            if docs:
+                docs = self._fit_files(docs, text)
             text = "".join(f"Attached file: {f['name']}\n<<<\n{f['text']}\n>>>\n\n" for f in docs) + text
             msg = {"role": "user", "content": text}
             if pics:
@@ -710,7 +967,7 @@ class Chat:
         if estimate_tokens(prompt[-1:]) > room:
             prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], room))
             print(dim("  (your message is longer than this model can hold at once; Tlav kept its start and end)"))
-        if estimate_tokens(prompt) > 2500:
+        if estimate_tokens(prompt[-1:]) > 2500:
             print(dim("  (a long message: the model reads all of it before the first word, which can take a few "
                       "minutes on an older PC)"))
         state = {"kind": None}
@@ -886,7 +1143,10 @@ class Chat:
                 print(dim("  " + why))
             else:
                 self.pending.append(got)
-                what = "picture" if "image" in got else f"~{int(len(got['text']) / CHARS_PER_TOKEN):,} tokens"
+                what = "picture" if "image" in got else \
+                    f"~{int(len(got['text']) / chars_per_token(self.url, got['text'])):,} tokens"
+                if got.get("cut"):
+                    what += ", only its first 12 MB were read"
                 print(dim(f"  Attached {got['name']} ({what}). Now ask about it, or press Enter for a summary."))
         elif name == "copy":
             print(dim("  Copied." if self.last and copy_text(self.last) else

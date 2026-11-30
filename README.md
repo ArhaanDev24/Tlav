@@ -104,15 +104,15 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer.
 
-**Attach files** in the browser with the paperclip, by dragging them in or pasting: PDF, Word (.docx), PowerPoint (.pptx), text, code, CSV and JSON. They're read on your computer, never uploaded. A file too long for the model is compressed to the parts that matter for your question, and a follow-up question compresses it again for the new one.
+**Attach files** in the browser with the paperclip, by dragging them in or pasting: PDF (also the ones that open without a password but are "protected" against printing or copying), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), web pages, text, code, CSV and JSON. Pasting a whole document into the message box attaches it too. They're read on your computer, never uploaded. A file too long for the model is compressed to the parts that matter for your question, and a follow-up question compresses it again for the new one.
 
 **Your chats stay listed** on the left of the web chat (in the browser, on your computer): open an older one any time, or delete it. **New chat** stops the answer being written and starts fresh.
 
-Tlav measures a file with the model's own tokenizer, so tables, numbers and IDs (which take 2-3× more room than plain English) are compressed to really fit, and it shows **Reading the file · 45%** while the model reads. Follow-up questions that aren't about the file don't make the model read it again.
+When a file is far bigger than your model can read, the chat box says so ("This file is too big for Qwen3.5 2B: only ~1% of it fits…") and what to do. Tlav measures a file with the model's own tokenizer, so tables, numbers and IDs (which take 2-3× more room than plain English) are compressed to really fit, and it shows **Reading the file · 45%** while the model reads. Follow-up questions that aren't about the file don't make the model read it again.
 
 **Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
 
-**In the terminal**, `/file PATH` gives the chat a text, code, CSV or JSON file (or a picture); your next question goes with it, and pressing Enter alone asks for a summary.
+**In the terminal**, `/file PATH` gives the chat a text, code, CSV, JSON, Word, Excel, PowerPoint or web page file (or a picture), compressed to fit the same way; your next question goes with it, and pressing Enter alone asks for a summary.
 
 `/new` fresh chat · `/think on` smarter, slower · `/save` keep it · `/stats` speed and memory · `/web` open the browser
 
