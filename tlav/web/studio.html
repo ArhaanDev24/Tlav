@@ -6,11 +6,12 @@
 <title>Tlav Studio</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%2313170f'/%3E%3Crect x='2' width='2' height='2' fill='%23f26b3a'/%3E%3C/svg%3E">
 <style>
-/* Tlav Studio: pictures, videos, speech and music made on this computer. Works fully offline. */
+/* Tlav Studio: pictures, videos, speech and music made on this computer. Same look as Tlav's chat. */
 :root {
   --ease: cubic-bezier(.2, .7, .1, 1);
   --bg: #ffffff; --surface: #ffffff; --ink: #13170f; --muted: #5d6656; --line: #e4e9df;
   --soft: #f1f5ee; --deep: #24402c; --pixel: #f26b3a; --on-deep: #f3f6ee; --danger: #b3412b;
+  --fx-a: #7aa886; --fx-b: #f26b3a;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: light;
@@ -18,107 +19,186 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #11150f; --surface: #171c15; --ink: #e9eee3; --muted: #9aa592; --line: #2a3226;
-    --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; color-scheme: dark;
+    --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; --fx-a: #4f7a5a; --fx-b: #f47a4c; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #11150f; --surface: #171c15; --ink: #e9eee3; --muted: #9aa592; --line: #2a3226;
-  --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; color-scheme: dark;
+  --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; --fx-a: #4f7a5a; --fx-b: #f47a4c; color-scheme: dark;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; min-height: 100%; }
-body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); display: flex; flex-direction: column; }
 button, textarea, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--pixel); outline-offset: 2px; }
 .mark { width: 14px; height: 14px; flex: none; display: block; }
 @keyframes orbit { 0% { transform: translate(0, 0); } 25% { transform: translate(0, 2px); } 50% { transform: translate(-2px, 2px); } 75% { transform: translate(-2px, 0); } }
 .moving .q { animation: orbit .64s steps(1) infinite; }
-@media (prefers-reduced-motion: reduce) { .moving .q { animation: none; } }
 
-header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 3; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 2; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -0.02em; font-size: 18px; }
+.kind { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--on-deep); background: var(--deep); padding: 3px 8px; border-radius: 6px; }
 .model { color: var(--muted); font: 13px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
-.btn { border: 1px solid var(--line); background: var(--surface); padding: 6px 12px; border-radius: 0; font-size: 14px; min-height: 36px; }
+.btn { border: 1px solid var(--line); background: var(--surface); padding: 6px 12px; border-radius: 0; font-size: 14px; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; }
 .btn:hover { border-color: var(--ink); }
-a.btn { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; }
-.btn.icon { width: 36px; padding: 0; display: inline-grid; place-items: center; }
+.btn.icon { width: 36px; padding: 0; justify-content: center; }
 .btn.icon svg { width: 15px; height: 15px; shape-rendering: crispEdges; }
 .btn.icon .sun { display: none; }
 .dark-now .btn.icon .sun { display: block; }
 .dark-now .btn.icon .moon { display: none; }
 
-.wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 22px; }
-h1 { font-size: clamp(26px, 4vw, 34px); line-height: 1.1; letter-spacing: -0.03em; margin: 0; }
-.lede { color: var(--muted); margin: 6px 0 0; max-width: 60ch; }
-.panel { border: 1px solid var(--line); background: var(--surface); padding: 16px; display: grid; gap: 14px; }
-label.f { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
-textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid var(--line); background: var(--bg); padding: 10px 12px; border-radius: 10px; line-height: 1.5; }
-textarea:focus { border-color: var(--ink); outline: none; }
-.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-.row > * { flex: 1 1 140px; }
-select, input[type=number] { width: 100%; border: 1px solid var(--line); background: var(--bg); padding: 8px 10px; min-height: 40px; border-radius: 0; }
-input[type=range] { width: 100%; accent-color: var(--pixel); }
-.drop { border: 1px dashed var(--line); padding: 14px; display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 14px; min-height: 64px; background: var(--bg); }
-.drop.over { border-color: var(--pixel); color: var(--ink); }
-.drop img { width: 56px; height: 56px; object-fit: cover; flex: none; }
-.drop .x { margin-left: auto; }
-.go { background: var(--deep); color: var(--on-deep); border: 0; padding: 0 20px; min-height: 44px; font-weight: 600; display: inline-flex; align-items: center; gap: 10px; justify-self: start; }
-.go:disabled { opacity: .55; cursor: default; }
-.go .mark rect { fill: var(--on-deep); }
-.go .mark .q { fill: var(--pixel); }
-.hint { color: var(--muted); font-size: 13px; }
-.err { color: var(--danger); font-size: 14px; }
+main { flex: 1; overflow-y: auto; position: relative; z-index: 1; }
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; image-rendering: pixelated; }
+.feed { max-width: 860px; margin: 0 auto; padding: 24px 16px 12px; display: grid; gap: 18px; }
 
-.progress { display: none; gap: 10px; }
-.progress.on { display: grid; }
-.bar { height: 10px; background: var(--soft); position: relative; overflow: hidden; }
-.bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--pixel); transition: width .3s var(--ease); }
-.bar.unknown i { width: 30%; animation: slide 1.4s linear infinite; }
-@keyframes slide { from { left: -30%; } to { left: 100%; } }
-.ptext { display: flex; gap: 12px; font-size: 14px; color: var(--muted); align-items: center; }
-.ptext .cancel { margin-left: auto; }
-.preview { max-width: 256px; image-rendering: auto; border: 1px solid var(--line); display: none; }
+/* welcome: the Tlav square builds itself, then the words */
+.empty { text-align: center; color: var(--muted); padding: 9vh 16px 0; }
+.empty .mark { width: 40px; height: 40px; margin: 0 auto 16px; }
+.empty .mark rect { transform-box: fill-box; transform-origin: center; animation: pxin .5s var(--ease) both; }
+.empty h1 { color: var(--ink); font-size: clamp(24px, 4vw, 30px); letter-spacing: -0.03em; margin: 0 0 8px; animation: inUp .7s var(--ease) .25s both; }
+.empty p { margin: 0 auto; max-width: 34em; animation: inUp .7s var(--ease) .4s both; }
+.empty .ideas { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 22px; animation: inUp .7s var(--ease) .55s both; }
+.idea { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-size: 13.5px; color: var(--ink);
+  transition: border-color .2s, transform .2s var(--ease), box-shadow .2s; }
+.idea:hover { border-color: var(--pixel); transform: translateY(-2px); box-shadow: 0 6px 16px -12px rgba(19, 23, 15, .5); }
+@keyframes pxin { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes inUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes inR { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
-.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
-.card { border: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: auto 1fr; }
+/* a request and what Tlav made, like a chat turn */
+.me { justify-self: end; max-width: 85%; background: var(--ink); color: var(--bg); padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; animation: inR .45s var(--ease) both; }
+.me .given { display: flex; align-items: center; gap: 8px; font-size: 13px; opacity: .85; margin-bottom: 6px; }
+.me .given img { width: 34px; height: 34px; object-fit: cover; }
+.out { justify-self: stretch; display: grid; gap: 10px; animation: inUp .5s var(--ease) both; min-width: 0; }
+.out .head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.out .head b { font-weight: 650; }
+.out .verb { color: var(--muted); font-size: 14px; }
+.verb.shimmer { background: linear-gradient(90deg, var(--muted) 30%, var(--ink) 50%, var(--muted) 70%); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 1.8s linear infinite; }
+@keyframes shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.out .secs { color: var(--muted); font: 12px var(--mono); }
+.out .stopbtn { margin-left: auto; min-height: 30px; padding: 3px 10px; font-size: 13px; }
+.work { display: grid; gap: 10px; }
+.pbar { display: grid; grid-template-columns: repeat(32, 1fr); gap: 3px; max-width: 520px; }
+.pbar i { height: 8px; background: var(--soft); transition: background-color .25s; }
+.pbar i.on { background: var(--pixel); }
+.pbar.unknown i { animation: chase 1.6s steps(1) infinite; animation-delay: calc(var(--n) * 50ms); }
+@keyframes chase { 0%, 8% { background: var(--pixel); } 9%, 100% { background: var(--soft); } }
+.stage { font-size: 13.5px; color: var(--muted); }
+.live { max-width: 256px; border: 1px solid var(--line); image-rendering: pixelated; animation: inUp .4s var(--ease) both; }
+.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px; }
+.card { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; overflow: hidden; display: grid; grid-template-rows: auto 1fr;
+  box-shadow: 0 10px 28px -22px rgba(19, 23, 15, .55); animation: pop .5s var(--ease) both; transition: transform .25s var(--ease), box-shadow .25s; }
+.card:hover { transform: translateY(-3px); box-shadow: 0 16px 34px -22px rgba(19, 23, 15, .6); }
+@keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
 .card img, .card video { width: 100%; display: block; background: var(--soft); }
-.card audio { width: 100%; display: block; margin: 12px 0 0; }
-.card .meta { padding: 10px 12px; display: grid; gap: 8px; font-size: 13px; color: var(--muted); align-content: space-between; }
-.card .meta p { margin: 0; color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
-.card .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.card .acts a, .card .acts button { font-size: 13px; }
-.text-out { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); padding: 12px; max-height: 360px; overflow: auto; color: var(--ink); font-size: 15px; }
-.empty { color: var(--muted); font-size: 14px; }
-@media (max-width: 560px) { .model { display: none; } .go { width: 100%; justify-content: center; } }
+.card img.reveal { animation: sharpen 1.2s steps(6) both; }
+@keyframes sharpen { from { filter: blur(14px) saturate(.4); transform: scale(1.04); } to { filter: none; transform: none; } }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px; align-items: end; }
+.acts .btn { min-height: 32px; padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+.acts .btn.main { background: var(--deep); color: var(--on-deep); border-color: var(--deep); }
+.acts .btn.main:hover { filter: brightness(1.12); }
+.wide { grid-column: 1 / -1; }
+
+/* sound: a pixel waveform that fills as it plays */
+.player { display: grid; gap: 10px; padding: 14px; }
+.player .row { display: flex; align-items: center; gap: 12px; }
+.play { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--pixel); color: #13170f; display: grid; place-items: center;
+  transition: transform .2s var(--ease); }
+.play:hover { transform: scale(1.06); }
+.play svg { width: 14px; height: 14px; shape-rendering: crispEdges; }
+.play .pause { display: none; }
+.playing .play .pause { display: block; }
+.playing .play .tri { display: none; }
+.wave { flex: 1; height: 48px; width: 100%; cursor: pointer; image-rendering: pixelated; }
+.player .time { font: 12px var(--mono); color: var(--muted); min-width: 84px; text-align: right; }
+.transcript { white-space: pre-wrap; padding: 14px; max-height: 420px; overflow: auto; font-size: 15px; }
+
+/* the composer, like the chat's */
+form { position: relative; z-index: 2; background: linear-gradient(to top, var(--bg) 75%, transparent);
+  padding: 8px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.dock { max-width: 760px; margin: 0 auto; display: grid; gap: 8px; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 4px 3px 12px;
+  font-size: 13px; color: var(--muted); transition: border-color .2s; }
+.pill:hover, .pill:focus-within { border-color: color-mix(in srgb, var(--ink) 45%, var(--line)); }
+.pill select, .pill input { border: 0; background: transparent; color: var(--ink); font-size: 13px; padding: 4px 8px 4px 2px; min-height: 28px; outline: none; }
+.pill input[type=range] { accent-color: var(--pixel); width: 110px; padding: 0 6px 0 0; }
+.pill input[type=number] { width: 54px; }
+.pill.wide-input { flex: 1 1 240px; padding-right: 12px; }
+.pill.wide-input input { width: 100%; }
+.compose { position: relative; display: flex; align-items: flex-end; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 6px 20px -14px rgba(19, 23, 15, .35); transition: border-color .2s, box-shadow .3s; }
+.compose:focus-within { border-color: color-mix(in srgb, var(--ink) 55%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pixel) 16%, transparent), 0 8px 24px -16px rgba(19, 23, 15, .4); }
+.compose.drop { border-color: var(--pixel); border-style: dashed; }
+.compose.drop::after { content: attr(data-drop); position: absolute; inset: 0; display: grid; place-items: center; border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--ink); font-weight: 600; }
+.compose textarea { flex: 1; min-width: 0; resize: none; min-height: 46px; max-height: 34vh; padding: 12px 6px; border: 0; background: transparent; font-size: 15px; line-height: 1.45; outline: none; }
+.compose .side { display: flex; align-items: flex-end; }
+.attach, .mic { flex: none; width: 34px; height: 34px; margin: 0 0 6px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); display: grid; place-items: center; transition: background-color .2s, color .2s; }
+.attach:hover, .mic:hover { background: var(--soft); color: var(--ink); }
+.attach svg, .mic svg { width: 15px; height: 15px; shape-rendering: crispEdges; }
+.mic.rec { color: #fff; background: #d43d2a; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(212, 61, 42, .45); } 50% { box-shadow: 0 0 0 8px rgba(212, 61, 42, 0); } }
+.send { flex: none; width: 34px; height: 34px; margin: 0 6px 6px 0; border: 0; border-radius: 9px; display: grid; place-items: center;
+  background: var(--soft); color: var(--muted); transition: background-color .2s, color .2s, transform .2s var(--ease); }
+.send svg { width: 14px; height: 14px; shape-rendering: crispEdges; }
+.send.ready { background: var(--ink); color: var(--bg); }
+.send.ready:hover { transform: translateY(-1px); }
+.send:disabled { cursor: default; }
+.listen-box { flex: 1; min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 8px 6px; font-size: 14.5px; color: var(--muted); }
+.meter { display: flex; gap: 2px; align-items: flex-end; height: 22px; }
+.meter i { width: 4px; background: #d43d2a; height: 3px; transition: height .08s; }
+.given-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 4px 4px 4px 4px; font-size: 13px; max-width: 100%;
+  animation: pop .35s var(--ease) both; }
+.given-chip img { width: 30px; height: 30px; object-fit: cover; border-radius: 6px; }
+.given-chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 26ch; }
+.given-chip button { border: 0; background: none; color: var(--muted); width: 26px; height: 26px; border-radius: 6px; }
+.given-chip button:hover { background: var(--soft); color: var(--ink); }
+.hint { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); padding: 0 4px; }
+.hint kbd { font: 10.5px var(--mono); padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--ink); }
+.err { color: var(--danger); font-size: 14px; margin: 0; }
+@media (max-width: 560px) {
+  .model, .hint .keys { display: none; }
+  .compose textarea { font-size: 16px; }
+  .me { max-width: 92%; }
+  .btn { min-height: 44px; }
+  .pill input[type=range] { width: 80px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><svg class="mark" id="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</div>
+  <div class="brand"><svg class="mark" id="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</div>
+  <span class="kind" id="kindTag">Studio</span>
   <div class="model" id="model"></div>
   <div class="tools">
-    <button class="btn icon" id="theme" type="button" aria-label="Switch light or dark"><svg class="moon" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v1H2zM1 2h1v4H1zM2 6h1v1H2zM3 7h3v1H3zM6 6h1v1H6zM4 2h1v3H4zM5 5h2v1H5z"/></svg><svg class="sun" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 2h2v1H3zM2 3h4v2H2zM3 5h2v1H3zM3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7z"/></svg></button>
+    <button class="btn icon" id="theme" type="button" aria-label="Switch light or dark" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
   </div>
 </header>
-<div class="wrap">
-  <div>
-    <h1 id="title">Studio</h1>
-    <p class="lede" id="lede"></p>
+<canvas id="fx" aria-hidden="true"></canvas>
+<main id="scroller"><div class="feed" id="feed" aria-live="polite"></div></main>
+<form id="form" autocomplete="off">
+  <div class="dock">
+    <div class="opts" id="opts"></div>
+    <div id="givenRow" hidden></div>
+    <div class="compose" id="compose" data-drop="Drop it here">
+      <div class="side" id="leftTools"></div>
+      <textarea id="prompt" rows="1"></textarea>
+      <div class="listen-box" id="listenBox" hidden></div>
+      <button class="send" id="go" type="submit" aria-label="Make it" title="Make it"><svg viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg></button>
+    </div>
+    <p class="err" id="err" role="alert" hidden></p>
+    <div class="hint"><span id="where">Offline · made on this computer, nothing leaves it</span><span class="keys"><kbd>Enter</kbd> make · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></div>
   </div>
-  <form class="panel" id="form" autocomplete="off"></form>
-  <div class="panel progress" id="progress" aria-live="polite">
-    <div class="bar" id="bar"><i></i></div>
-    <div class="ptext"><span id="stage">Starting…</span><span id="elapsed"></span><button class="btn cancel" type="button" id="cancel">Stop</button></div>
-    <img class="preview" id="preview" alt="Preview of the picture being made">
-  </div>
-  <section>
-    <div class="results" id="results"></div>
-    <p class="empty" id="empty">What you make appears here. Nothing leaves this computer.</p>
-  </section>
-</div>
+  <input type="file" id="file" hidden>
+</form>
 <script id="tlav" type="application/json">/*TLAV_INFO*/</script>
 <script>
 (() => {
@@ -128,8 +208,14 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
   const kind = INFO.kind || "pictures", D = INFO.defaults || {};
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const form = $("form"), results = $("results");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const html = (s) => { const d = document.createElement("div"); d.innerHTML = s.trim(); return d.firstElementChild; };
+  const feed = $("feed"), scroller = $("scroller"), form = $("form"), prompt = $("prompt"), go = $("go");
+  const MARK = '<rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/>';
+  const markSvg = (cls) => `<svg class="mark ${cls || ""}" viewBox="0 0 4 4" aria-hidden="true">${MARK}</svg>`;
   $("model").textContent = INFO.model ? `${INFO.model} · on this computer` : "";
+  let busy = false, fxBusy = false;
+  const ripples = [];
 
   // ---------- theme (same switch as the chat)
   const root = document.documentElement;
@@ -140,78 +226,149 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
   $("theme").onclick = () => { root.dataset.theme = dark() ? "light" : "dark"; try { localStorage.setItem("tlav-theme", root.dataset.theme); } catch (e) {} paint(); };
 
   // ---------- what this page is for
-  const TEXT = {
-    pictures: ["Make pictures", "Describe a picture and Tlav paints it on this computer. Give it a picture of your own to change it."],
-    video: ["Make videos", "Describe a short scene. Videos take a while on a normal computer: the page shows how far it is."],
-    voice: ["Read aloud", "Type or paste text and hear it spoken. Save it as a sound file."],
-    listen: ["Write down speech", "Give Tlav a recording (or record one) and get the words back as text."],
-    music: ["Make music", "Describe the style and write the lyrics; Tlav makes the song."],
+  const KINDS = {
+    pictures: { tag: "Images", h: "Your old computer can paint.", p: "Describe a picture and Tlav paints it right here. Attach a picture of your own to change it.",
+      ph: "Describe a picture…", ideas: ["A lighthouse on a cliff at sunset, oil painting", "A cozy cabin in the snow at night", "A retro robot reading a newspaper, watercolour"],
+      verbs: ["Mixing the paints", "Sketching the outline", "Adding the light", "Blending the colours", "Letting it dry"] },
+    video: { tag: "Video", h: "Your old computer can film.", p: "Describe a short scene. Videos take a while on a normal computer: Tlav shows how far it is.",
+      ph: "Describe a short scene…", ideas: ["A red fox running through fresh snow", "Waves rolling onto a sunny beach", "A paper boat drifting down a stream"],
+      verbs: ["Setting up the camera", "Rolling film", "Painting the frames", "Checking the takes"] },
+    voice: { tag: "Text to speech", h: "Your old computer can speak.", p: "Type or paste text and hear it read aloud. Save it as a sound file.",
+      ph: "Type or paste the text to read aloud…", ideas: ["Welcome to the morning news.", "Once upon a time, in a quiet village…", "Your meeting starts in five minutes."],
+      verbs: ["Clearing its throat", "Finding the right voice", "Reading aloud", "Taking a breath"] },
+    listen: { tag: "Speech to text", h: "Your old computer can listen.", p: "Give Tlav a recording (or record one with the microphone) and get the words back as text.",
+      ph: "", ideas: [], verbs: ["Listening closely", "Writing it down", "Checking the spelling"] },
+    music: { tag: "Music", h: "Your old computer can sing.", p: "Write the lyrics and describe the style; Tlav makes the song. Songs take a while on a normal computer.",
+      ph: "Write the lyrics…  [Verse] … [Chorus] …", ideas: ["[Verse]\nOld computer humming in the night\nTeach me something new before the light"],
+      verbs: ["Tuning the guitar", "Warming up the voice", "Finding the beat", "Mixing the track"] },
   };
-  const [title, lede] = TEXT[kind] || TEXT.pictures;
-  $("title").textContent = title;
-  $("lede").textContent = lede + (INFO.estimate ? ` On this computer: ${INFO.estimate} for ${INFO.unit}.` : "");
-  document.title = title + " · Tlav";
+  const K = KINDS[kind] || KINDS.pictures;
+  $("kindTag").textContent = K.tag;
+  document.title = K.tag + " · Tlav";
+  prompt.placeholder = K.ph;
 
-  const field = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d.firstElementChild; };
-  const go = (label) => field(`<button class="go" type="submit" id="go"><svg class="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4"/><rect class="q" x="2" width="2" height="2"/></svg><span>${label}</span></button>`);
-  const errBox = field(`<p class="err" id="err" role="alert" hidden></p>`);
-  const showErr = (m) => { errBox.textContent = m; errBox.hidden = !m; };
+  const welcome = () => {
+    const d = el("div", "empty");
+    let px = "";
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const hot = y < 2 && x >= 2;
+      px += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${hot ? "var(--pixel)" : "var(--ink)"}" style="animation-delay:${((x + y) * 45 + (hot ? 260 : 0))}ms"/>`;
+    }
+    d.innerHTML = `<svg class="mark" viewBox="0 0 4 4" aria-hidden="true">${px}</svg>`;
+    d.append(el("h1", null, K.h), el("p", null, K.p + (INFO.estimate ? ` Here, ${INFO.unit} takes ${INFO.estimate.replace(/^about/, "about")}.` : "")));
+    if (K.ideas.length) {
+      const ideas = el("div", "ideas");
+      for (const t of K.ideas) { const b = el("button", "idea", t.split("\n").slice(-1)[0].slice(0, 48) + (t.length > 48 ? "…" : "")); b.type = "button";
+        b.onclick = () => { prompt.value = t; grow(); refresh(); prompt.focus(); }; ideas.appendChild(b); }
+      d.appendChild(ideas);
+    }
+    return d;
+  };
+  feed.appendChild(welcome());
+  const toBottom = () => { scroller.scrollTop = scroller.scrollHeight; };
+  const clearWelcome = () => { const w = feed.querySelector(".empty"); if (w) w.remove(); };
 
-  // A file the person gives (picture or recording): click, or drop it anywhere on the page.
-  let given = null;   // {name, dataUrl, file}
-  let giveFile = null;   // hands a file to the drop zone on the page (also used by "Change this one")
-  function dropZone(accept, label) {
-    const z = field(`<div class="drop" tabindex="0" role="button"><span>${label}</span><input type="file" accept="${accept}" hidden></div>`);
-    const input = z.querySelector("input");
-    const take = async (file) => {
-      if (!file) return;
-      if (accept.startsWith("image") && !file.type.startsWith("image/")) return showErr("That isn't a picture. Use a PNG, JPEG or WebP file.");
-      if (accept.startsWith("audio") && !(file.type.startsWith("audio/") || file.type.startsWith("video/") || /\.(wav|mp3|m4a|ogg|oga|flac|webm|aac|opus|mp4)$/i.test(file.name)))
-        return showErr("That isn't a recording. Use a sound file such as WAV, MP3, M4A or OGG.");
-      showErr("");
-      const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
-      given = { name: file.name, dataUrl, file };
-      const sr = $("strength-row"); if (sr) sr.hidden = INFO.id !== "sd-turbo";
-      z.innerHTML = (accept.startsWith("image") ? `<img src="${dataUrl}" alt="">` : "") +
-        `<span>${esc(file.name)}</span><button class="btn x" type="button">Remove</button>`;
-      z.querySelector(".x").onclick = (e) => { e.stopPropagation(); given = null; const sr = $("strength-row"); if (sr) sr.hidden = true; z.replaceWith(dropZone(accept, label)); };
+  // ---------- composer
+  const errBox = $("err");
+  const showErr = (m) => { errBox.textContent = m || ""; errBox.hidden = !m; };
+  const grow = () => { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight, innerHeight * .34) + "px"; };
+  const opt = (label, inner, cls) => { const p = html(`<label class="pill ${cls || ""}">${label}${inner}</label>`); $("opts").appendChild(p); return p; };
+  let given = null;    // {name, dataUrl, file}
+  const ready = () => kind === "listen" ? !!given : !!prompt.value.trim();
+  const refresh = () => { go.classList.toggle("ready", ready() && !busy); };
+  prompt.addEventListener("input", () => { grow(); refresh(); });
+  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+
+  const ACCEPT = { pictures: "image/*", listen: "audio/*,video/*", voice: "audio/*" }[kind];
+  const fileInput = $("file");
+  if (ACCEPT) fileInput.accept = ACCEPT;
+  const takeFile = async (file) => {
+    if (!file || !ACCEPT) return;
+    if (ACCEPT.startsWith("image") && !file.type.startsWith("image/")) return showErr("That isn't a picture. Use a PNG, JPEG or WebP file.");
+    if (!ACCEPT.startsWith("image") && !(file.type.startsWith("audio/") || file.type.startsWith("video/") || /\.(wav|mp3|m4a|ogg|oga|flac|webm|aac|opus|mp4)$/i.test(file.name)))
+      return showErr("That isn't a recording. Use a sound file such as WAV, MP3, M4A or OGG.");
+    showErr("");
+    const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+    given = { name: file.name, dataUrl, file };
+    const row = $("givenRow"); row.hidden = false; row.textContent = "";
+    const chip = el("span", "given-chip");
+    if (file.type.startsWith("image/")) { const im = el("img"); im.src = dataUrl; im.alt = ""; chip.appendChild(im); }
+    chip.appendChild(el("span", "nm", file.name));
+    const x = el("button"); x.type = "button"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + file.name); x.textContent = "×";
+    x.onclick = () => { given = null; row.hidden = true; row.textContent = ""; syncGiven(); refresh(); };
+    chip.appendChild(x); row.appendChild(chip);
+    syncGiven(); refresh();
+    if (kind === "listen") $("listenBox").firstChild.textContent = "Ready: press the arrow to write it down.";
+  };
+  const syncGiven = () => { const sr = $("strength-row"); if (sr) sr.hidden = !(given && INFO.id === "sd-turbo"); };
+  fileInput.onchange = () => { takeFile(fileInput.files[0]); fileInput.value = ""; };
+  if (ACCEPT) {
+    const a = html(`<button class="attach" type="button" aria-label="Attach" title="${kind === "pictures" ? "Start from your own picture" : kind === "voice" ? "A short recording of the voice to copy" : "Choose a recording"}"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v5H2zM6 1h1v5H6zM4 2h1v4H4zM3 6h1v1H3zM5 6h1v1H5zM3 7h3v1H3z"/></svg></button>`);
+    a.onclick = () => fileInput.click();
+    $("leftTools").appendChild(a);
+    const comp = $("compose"); let depth = 0;
+    comp.dataset.drop = kind === "pictures" ? "Drop a picture to change it" : "Drop a recording";
+    document.addEventListener("dragenter", (e) => { e.preventDefault(); depth++; comp.classList.add("drop"); });
+    document.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; comp.classList.remove("drop"); } });
+    document.addEventListener("dragover", (e) => e.preventDefault());
+    document.addEventListener("drop", (e) => { e.preventDefault(); depth = 0; comp.classList.remove("drop"); takeFile(e.dataTransfer.files[0]); });
+  }
+
+  // ---------- the working block: moving square, shimmering words, pixel progress, live preview
+  const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+  const b64ToUrl = (b64, mime) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: mime })); };
+  let cancelNow = null;
+  function turn(text, givenNow) {
+    clearWelcome();
+    const me = el("div", "me");
+    if (givenNow) { const g = el("div", "given"); if (givenNow.dataUrl.startsWith("data:image")) { const im = el("img"); im.src = givenNow.dataUrl; im.alt = ""; g.appendChild(im); } g.appendChild(el("span", null, givenNow.name)); me.appendChild(g); }
+    if (text) me.appendChild(document.createTextNode(text));
+    feed.appendChild(me);
+    const out = el("div", "out");
+    out.innerHTML = `<div class="head">${markSvg("moving")}<b>Tlav</b><span class="verb shimmer"></span><span class="secs"></span>
+      <button class="btn stopbtn" type="button">Stop</button></div>
+      <div class="work"><div class="pbar unknown">${Array.from({ length: 32 }, (_, i) => `<i style="--n:${i}"></i>`).join("")}</div><div class="stage"></div></div>`;
+    feed.appendChild(out); toBottom();
+    const verb = out.querySelector(".verb"), secs = out.querySelector(".secs"), bar = out.querySelector(".pbar"), stageEl = out.querySelector(".stage");
+    const t0 = Date.now(), verbs = K.verbs.slice().sort(() => Math.random() - .5);
+    verb.textContent = verbs[0] + "…";
+    const tick = setInterval(() => {
+      const s = Math.round((Date.now() - t0) / 1000);
+      secs.textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)} min ${s % 60}s`;
+      verb.textContent = verbs[Math.floor(s / 4) % verbs.length] + "…";
+    }, 500);
+    out.querySelector(".stopbtn").onclick = () => { if (cancelNow) cancelNow(); };
+    busy = true; fxBusy = true; refresh(); $("mark").classList.add("moving");
+    return {
+      out,
+      step(text, done, total) {
+        stageEl.textContent = text;
+        const known = total > 0;
+        bar.classList.toggle("unknown", !known);
+        const n = known ? Math.round(32 * Math.min(1, done / total)) : 0;
+        bar.querySelectorAll("i").forEach((c, i) => c.classList.toggle("on", known && i < n));
+      },
+      preview(src) { let im = out.querySelector(".live"); if (!im) { im = el("img", "live"); im.alt = "What it looks like so far"; out.querySelector(".work").appendChild(im); } im.src = src; },
+      finish() {
+        clearInterval(tick); busy = false; fxBusy = false; cancelNow = null; refresh(); $("mark").classList.remove("moving");
+        out.querySelector(".mark").classList.remove("moving");
+        const w = out.querySelector(".work"); if (w) w.remove();
+        const sb = out.querySelector(".stopbtn"); if (sb) sb.remove();
+        verb.classList.remove("shimmer");
+        verb.textContent = `made in ${secs.textContent || "a moment"}`; secs.textContent = "";
+        const r = out.getBoundingClientRect(); ripples.push({ x: r.left + 30, y: r.top + 14, t0: performance.now(), k: .7 });
+      },
+      fail(msg) { this.finish(); verb.textContent = ""; out.appendChild(el("p", "err", msg)); },
+      results() { let g = out.querySelector(".results"); if (!g) { g = el("div", "results"); out.appendChild(g); } return g; },
     };
-    giveFile = take;
-    z.onclick = () => { if (!given) input.click(); };
-    z.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } };
-    input.onchange = () => take(input.files[0]);
-    document.body.ondragover = (e) => { e.preventDefault(); z.classList.add("over"); };
-    document.body.ondragleave = () => z.classList.remove("over");
-    document.body.ondrop = (e) => { e.preventDefault(); z.classList.remove("over"); take(e.dataTransfer.files[0]); };
-    return z;
   }
-
-  // ---------- progress
-  let busy = false, cancelNow = null, t0 = 0, clock = null;
-  const mark = $("mark");
-  function start(text) {
-    busy = true; t0 = Date.now(); showErr("");
-    $("progress").classList.add("on"); $("bar").classList.add("unknown"); $("bar").firstElementChild.style.width = "";
-    $("stage").textContent = text; $("preview").style.display = "none";
-    mark.classList.add("moving"); const g = $("go"); if (g) { g.disabled = true; g.classList.add("moving"); }
-    clock = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); $("elapsed").textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)} min ${s % 60}s`; }, 500);
-  }
-  function step(text, done, total) {
-    $("stage").textContent = text;
-    const known = total > 0;
-    $("bar").classList.toggle("unknown", !known);
-    $("bar").firstElementChild.style.width = known ? `${Math.min(100, 100 * done / total)}%` : "";
-  }
-  function stop() {
-    busy = false; cancelNow = null; clearInterval(clock);
-    $("progress").classList.remove("on"); mark.classList.remove("moving");
-    const g = $("go"); if (g) { g.disabled = false; g.classList.remove("moving"); }
-  }
-  $("cancel").onclick = () => { if (cancelNow) cancelNow(); };
 
   async function call(path, opts) {
     let r;
-    try { r = await fetch(path, opts); } catch (e) { throw new Error("Tlav's engine isn't answering. Is it still running? Type `tlav` in a terminal to start it again."); }
+    try { r = await fetch(path, opts); } catch (e) {
+      if (e.name === "AbortError") throw e;
+      throw new Error("Tlav's engine isn't answering. Is it still running? Type `tlav` in a terminal to start it again.");
+    }
     if (!r.ok) {
       let msg = "";
       try { const j = await r.json(); msg = (j.error && (j.error.message || j.error)) || j.message || ""; } catch (e) {}
@@ -220,31 +377,15 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
     return r;
   }
 
-  // ---------- results
-  let count = 0;
-  function addResult(html, caption, download, filename, extra) {
-    $("empty").hidden = true;
-    const card = field(`<div class="card">${html}<div class="meta"><p>${esc(caption)}</p><div class="acts"></div></div></div>`);
-    const acts = card.querySelector(".acts");
-    if (download) { const a = field(`<a class="btn" download="${esc(filename)}" href="${download}">Save</a>`); acts.append(a); }
-    (extra || []).forEach((b) => acts.append(b));
-    results.prepend(card);
-    count++;
-    return card;
-  }
-  const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
-  const b64ToUrl = (b64, mime) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: mime })); };
-
   // ---------- pictures and videos (stable-diffusion.cpp)
   const STAGES = { queued: "Waiting its turn", waiting: "Waiting its turn", preparing: "Loading the model (the first time takes longest)",
-    conditioning: "Reading your description", sampling: "Painting", vae_encode: "Reading your picture", vae_decode: "Finishing the details",
+    conditioning: "Reading your description", sampling: "Painting", vae_encode: "Looking at your picture", vae_decode: "Finishing the details",
     encoding: "Saving", upscaling: "Enlarging" };
-  async function sdJob(path, body, what) {
-    start("Sending it to the engine…");
-    const r = await call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const job = await r.json();
+  async function sdJob(t, path, body, what) {
+    t.step("Sending it to the engine…", 0, 0);
+    const job = await (await call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
     let cancelled = false;
-    cancelNow = () => { cancelled = true; fetch(`/sdcpp/v1/jobs/${job.id}/cancel`, { method: "POST" }).catch(() => {}); $("stage").textContent = "Stopping…"; };
+    cancelNow = () => { cancelled = true; fetch(`/sdcpp/v1/jobs/${job.id}/cancel`, { method: "POST" }).catch(() => {}); t.step("Stopping…", 0, 0); };
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 800));
       const s = await (await call(`/sdcpp/v1/jobs/${job.id}`)).json();
@@ -254,87 +395,131 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
       if (s.status === "cancelled") { if (cancelled) return null; throw new Error("It was stopped."); }
       const name = STAGES[p.stage] || "Working";
       const n = p.unit === "steps" && p.total ? ` · step ${p.completed} of ${p.total}` : "";
-      step(`${name}${what && p.stage === "sampling" ? " " + what : ""}${n}`, p.completed || 0, p.unit === "steps" ? p.total : 0);
-      if (s.preview && s.preview.b64_json) { const im = $("preview"); im.src = "data:image/png;base64," + s.preview.b64_json; im.style.display = "block"; }
+      t.step(`${name}${what && p.stage === "sampling" ? " " + what : ""}${n}`, p.completed || 0, p.unit === "steps" ? p.total : 0);
+      if (s.preview && s.preview.b64_json) t.preview("data:image/png;base64," + s.preview.b64_json);
     }
   }
 
-  function pictureForm() {
-    const sizes = [[512, 512, "Square, small (512)"], [768, 768, "Square (768)"], [1024, 1024, "Square, large (1024)"], [768, 512, "Wide (768×512)"], [512, 768, "Tall (512×768)"], [1024, 576, "Wide 16:9 (1024×576)"]];
+  function picturesUI() {
+    const sizes = [[512, 512, "Square 512"], [768, 768, "Square 768"], [1024, 1024, "Square 1024"], [768, 512, "Wide 768×512"], [512, 768, "Tall 512×768"], [1024, 576, "Wide 16:9"]];
     const def = `${D.width || 512}x${D.height || 512}`;
-    form.append(
-      field(`<label class="f">Describe the picture<textarea id="prompt" required placeholder="A lighthouse on a cliff at sunset, oil painting, warm colours"></textarea></label>`),
-      field(`<div class="row"><label class="f">Size<select id="size">${sizes.map(([w, h, l]) => `<option value="${w}x${h}" ${w + "x" + h === def ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label class="f">Detail steps<input type="number" id="steps" min="1" max="50" value="${D.steps || 4}"></label>
-        <label class="f">Pictures at once<input type="number" id="batch" min="1" max="4" value="1"></label></div>`),
-      INFO.can_edit ? dropZone("image/*", "Optional: start from your own picture (click or drop it here)") : field(`<span></span>`),
-      INFO.can_edit ? field(`<label class="f" id="strength-row" hidden>How much to change your picture<input type="range" id="strength" min="0.1" max="1" step="0.05" value="0.5"><span class="hint" style="display:flex;justify-content:space-between"><span>a little</span><span>a lot</span></span></label>`) : field(`<span></span>`),
-      errBox, go("Make the picture"),
-      field(`<p class="hint">Tip: say what is in it, the style and the light. Ctrl+Enter makes it.</p>`));
+    opt("Size", `<select id="size">${sizes.map(([w, h, l]) => `<option value="${w}x${h}" ${w + "x" + h === def ? "selected" : ""}>${l}</option>`).join("")}</select>`);
+    opt("Detail", `<input type="number" id="steps" min="1" max="50" value="${D.steps || 4}" title="Detail steps: more is slower and finer">`);
+    opt("Pictures", `<select id="batch"><option>1</option><option>2</option><option>3</option><option>4</option></select>`);
+    const sr = opt("Change", `<input type="range" id="strength" min="0.1" max="1" step="0.05" value="0.5" title="How much to change your picture: a little to a lot">`);
+    sr.id = "strength-row"; sr.hidden = true;
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (busy) return;
-      const prompt = $("prompt").value.trim();
-      if (!prompt) return showErr("Describe the picture first.");
+      const text = prompt.value.trim();
+      if (!text) return showErr("Describe the picture first.");
+      showErr("");
       const [w, h] = $("size").value.split("x").map(Number);
       const steps = Math.max(1, Math.min(50, +$("steps").value || D.steps || 4));
-      const batch = Math.max(1, Math.min(4, +$("batch").value || 1));
-      const body = { prompt, width: w, height: h, seed: -1, batch_count: batch, preview: "proj", preview_interval: 1,
+      const batch = +$("batch").value || 1;
+      const body = { prompt: text, width: w, height: h, seed: -1, batch_count: batch, preview: "proj", preview_interval: 1,
         output_format: "png", sample_params: { sample_steps: steps, sample_method: D.sampler || "euler", guidance: { txt_cfg: D.cfg_scale || 1 } } };
-      if (given) {
-        if (INFO.id === "sd-turbo") { body.init_image = given.dataUrl; body.strength = +$("strength").value; body.sample_params.sample_steps = Math.max(steps, 2); }
-        else body.ref_images = [given.dataUrl];
+      const g = given;
+      if (g) {
+        if (INFO.id === "sd-turbo") { body.init_image = g.dataUrl; body.strength = +$("strength").value; body.sample_params.sample_steps = Math.max(steps, 2); }
+        else body.ref_images = [g.dataUrl];
       }
+      const t = turn(text, g);
       try {
-        const res = await sdJob("/sdcpp/v1/img_gen", body, "");
-        if (res) for (const im of res.images || []) {
+        const res = await sdJob(t, "/sdcpp/v1/img_gen", body, "");
+        t.finish();
+        if (!res) { t.out.appendChild(el("p", "stage", "Stopped.")); return; }
+        const grid = t.results();
+        (res.images || []).forEach((im, i) => {
           const url = b64ToUrl(im.b64_json, "image/png");
-          const reuse = field(`<button class="btn" type="button">Change this one</button>`);
-          reuse.onclick = async () => { const f = new File([await (await fetch(url)).blob()], `tlav-${stamp()}.png`, { type: "image/png" });
-            if (giveFile) await giveFile(f); $("prompt").focus(); scrollTo({ top: 0, behavior: "smooth" }); };
-          addResult(`<img src="${url}" alt="${esc(prompt)}">`, prompt, url, `tlav-${stamp()}.png`, INFO.can_edit ? [reuse] : []);
-        }
-      } catch (err) { showErr(err.message); }
-      stop();
+          const card = el("div", "card"); card.style.animationDelay = `${i * 90}ms`;
+          const pic = el("img", "reveal"); pic.src = url; pic.alt = text;
+          const acts = el("div", "acts");
+          const save = html(`<a class="btn main" download="tlav-${stamp()}-${i + 1}.png" href="${url}">Save</a>`);
+          const again = el("button", "btn", "Change this one"); again.type = "button";
+          again.onclick = async () => { await takeFile(new File([await (await fetch(url)).blob()], `tlav-${stamp()}.png`, { type: "image/png" })); prompt.focus(); };
+          acts.append(save); if (INFO.can_edit) acts.append(again);
+          card.append(pic, acts); grid.appendChild(card);
+        });
+        toBottom();
+      } catch (err) { t.fail(err.message); }
     };
   }
 
-  function videoForm() {
-    form.append(
-      field(`<label class="f">Describe the scene<textarea id="prompt" required placeholder="A red fox running through fresh snow in a forest, morning light"></textarea></label>`),
-      field(`<div class="row"><label class="f">Length<select id="frames"><option value="17">1 second</option><option value="33" selected>2 seconds</option><option value="49">3 seconds</option><option value="81">5 seconds</option></select></label>
-        <label class="f">Size<select id="size"><option value="480x272" selected>Small (480×272)</option><option value="640x368">Medium (640×368)</option><option value="832x480">Large (832×480)</option></select></label>
-        <label class="f">Detail steps<input type="number" id="steps" min="4" max="50" value="${D.steps || 20}"></label></div>`),
-      errBox, go("Make the video"),
-      field(`<p class="hint">Longer and larger clips take much longer. Keep this page open while it works; you can use the computer meanwhile.</p>`));
+  function videoUI() {
+    opt("Length", `<select id="frames"><option value="17">1 second</option><option value="33" selected>2 seconds</option><option value="49">3 seconds</option><option value="81">5 seconds</option></select>`);
+    opt("Size", `<select id="size"><option value="480x272" selected>Small 480×272</option><option value="640x368">Medium 640×368</option><option value="832x480">Large 832×480</option></select>`);
+    opt("Detail", `<input type="number" id="steps" min="4" max="50" value="${D.steps || 20}">`);
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (busy) return;
-      const prompt = $("prompt").value.trim();
-      if (!prompt) return showErr("Describe the scene first.");
+      const text = prompt.value.trim();
+      if (!text) return showErr("Describe the scene first.");
+      showErr("");
       const [w, h] = $("size").value.split("x").map(Number);
-      const body = { prompt, width: w, height: h, seed: -1, video_frames: +$("frames").value, fps: D.fps || 16, output_format: "webm",
+      const body = { prompt: text, width: w, height: h, seed: -1, video_frames: +$("frames").value, fps: D.fps || 16, output_format: "webm",
         sample_params: { sample_steps: Math.max(4, Math.min(50, +$("steps").value || 20)), sample_method: D.sampler || "euler", flow_shift: D.flow_shift || 0, guidance: { txt_cfg: D.cfg_scale || 6 } } };
+      const t = turn(text, null);
       try {
-        const res = await sdJob("/sdcpp/v1/vid_gen", body, "the frames");
-        if (res && res.b64_json) {
-          const mime = res.mime_type || "video/webm", url = b64ToUrl(res.b64_json, mime);
-          addResult(`<video src="${url}" controls loop playsinline></video>`, prompt, url, `tlav-${stamp()}.${res.output_format || "webm"}`);
-        }
-      } catch (err) { showErr(err.message); }
-      stop();
+        const res = await sdJob(t, "/sdcpp/v1/vid_gen", body, "the frames");
+        t.finish();
+        if (!res || !res.b64_json) { if (!res) t.out.appendChild(el("p", "stage", "Stopped.")); return; }
+        const mime = res.mime_type || "video/webm", url = b64ToUrl(res.b64_json, mime);
+        const card = el("div", "card wide");
+        const v = el("video"); v.src = url; v.controls = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.muted = true;
+        const acts = el("div", "acts"); acts.appendChild(html(`<a class="btn main" download="tlav-${stamp()}.${res.output_format || "webm"}" href="${url}">Save</a>`));
+        card.append(v, acts); t.results().appendChild(card); toBottom();
+      } catch (err) { t.fail(err.message); }
     };
   }
 
-  // ---------- speech, writing down, music (llama-server)
-  function voiceForm() {
-    form.append(
-      field(`<label class="f">Text to read aloud<textarea id="text" required placeholder="Paste a paragraph, an article or a story."></textarea></label>`),
-      field(`<div class="row"><label class="f">Voice<select id="voice"><option value="">The model's own</option></select></label>
-        <label class="f">Speed<input type="range" id="speed" min="0.6" max="1.6" step="0.1" value="1"></label></div>`),
-      INFO.id === "qwen3-tts" ? dropZone("audio/*", "Optional: copy a voice from a short recording (5-15 seconds, click or drop it here)") : field(`<span></span>`),
-      errBox, go("Read it aloud"),
-      field(`<p class="hint">${INFO.languages ? "Languages: " + esc(INFO.languages) + ". " : ""}Long texts are read in parts, one after another.</p>`));
+  // ---------- sound: a pixel waveform that fills orange as it plays
+  async function soundCard(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const card = el("div", "card wide");
+    const box = el("div", "player");
+    box.innerHTML = `<div class="row"><button class="play" type="button" aria-label="Play"><svg class="tri" viewBox="0 0 5 7" aria-hidden="true"><path fill="currentColor" d="M0 0h1v7H0zM1 1h1v5H1zM2 2h1v3H2zM3 3h1v1H3z"/></svg><svg class="pause" viewBox="0 0 5 7" aria-hidden="true"><path fill="currentColor" d="M0 0h2v7H0zM3 0h2v7H3z"/></svg></button><canvas class="wave"></canvas><span class="time">0:00</span></div>`;
+    const audio = new Audio(url); audio.preload = "auto";
+    const btn = box.querySelector(".play"), wave = box.querySelector(".wave"), time = box.querySelector(".time");
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    let peaks = new Array(64).fill(.15);
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close && ctx.close();
+      const ch = buf.getChannelData(0), n = 64, step = Math.floor(ch.length / n) || 1;
+      peaks = Array.from({ length: n }, (_, i) => { let m = 0; for (let j = i * step; j < Math.min(ch.length, (i + 1) * step); j += 16) m = Math.max(m, Math.abs(ch[j])); return m; });
+      const top = Math.max(...peaks) || 1; peaks = peaks.map((v) => Math.max(.06, v / top));
+      time.textContent = `0:00 / ${fmt(buf.duration)}`;
+    } catch (e) {}
+    const draw = () => {
+      const r = wave.getBoundingClientRect(), k = devicePixelRatio || 1;
+      wave.width = Math.max(1, Math.floor(r.width * k)); wave.height = Math.floor(48 * k);
+      const g = wave.getContext("2d"), n = peaks.length, bw = wave.width / n;
+      const css = getComputedStyle(document.documentElement);
+      const played = audio.duration ? audio.currentTime / audio.duration : 0;
+      for (let i = 0; i < n; i++) {
+        const hgt = Math.max(2 * k, Math.round(peaks[i] * wave.height * .9 / (3 * k)) * 3 * k);
+        g.fillStyle = i / n < played ? css.getPropertyValue("--pixel").trim() : css.getPropertyValue("--line").trim();
+        if (i / n >= played && box.classList.contains("playing")) g.fillStyle = css.getPropertyValue("--muted").trim();
+        g.fillRect(Math.floor(i * bw + bw * .15), Math.floor((wave.height - hgt) / 2), Math.max(1, Math.floor(bw * .7)), hgt);
+      }
+    };
+    let raf = 0;
+    const loop = () => { draw(); time.textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration || 0)}`; if (!audio.paused) raf = requestAnimationFrame(loop); };
+    btn.onclick = () => { if (audio.paused) audio.play(); else audio.pause(); };
+    audio.onplay = () => { box.classList.add("playing"); btn.setAttribute("aria-label", "Pause"); loop(); };
+    audio.onpause = audio.onended = () => { box.classList.remove("playing"); btn.setAttribute("aria-label", "Play"); cancelAnimationFrame(raf); draw(); };
+    wave.onclick = (e) => { const r = wave.getBoundingClientRect(); if (audio.duration) { audio.currentTime = (e.clientX - r.left) / r.width * audio.duration; draw(); } };
+    const acts = el("div", "acts"); acts.appendChild(html(`<a class="btn main" download="${esc(filename)}" href="${url}">Save</a>`));
+    card.append(box, acts);
+    requestAnimationFrame(draw); addEventListener("resize", draw);
+    card.audio = audio;
+    return card;
+  }
+
+  function voiceUI() {
+    opt("Voice", `<select id="voice"><option value="">The model's own</option></select>`);
+    opt("Speed", `<input type="range" id="speed" min="0.6" max="1.6" step="0.1" value="1" title="Speaking speed">`);
     fetch("/props").then((r) => r.json()).then((p) => {
       const voices = p.voices || (p.tts && p.tts.voices) || [];
       if (voices.length) $("voice").innerHTML = voices.map((v) => { const n = typeof v === "string" ? v : v.id || v.name; return `<option value="${esc(n)}" ${n === D.voice ? "selected" : ""}>${esc(voiceName(n))}</option>`; }).join("");
@@ -342,35 +527,35 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (busy) return;
-      const text = $("text").value.trim();
+      const text = prompt.value.trim();
       if (!text) return showErr("Type or paste some text first.");
-      const parts = splitText(text, 600);
-      start("Reading…");
+      showErr("");
+      const parts = splitText(text, 600), g = given;
+      const t = turn(text.length > 220 ? text.slice(0, 220) + "…" : text, g);
       let stopped = false;
-      cancelNow = () => { stopped = true; $("stage").textContent = "Stopping after this part…"; };
+      cancelNow = () => { stopped = true; t.step("Stopping after this part…", 0, 0); };
       const wavs = [];
       try {
         for (let i = 0; i < parts.length && !stopped; i++) {
-          step(`Reading part ${i + 1} of ${parts.length}`, i, parts.length);
+          t.step(parts.length > 1 ? `Reading part ${i + 1} of ${parts.length}` : "Reading it aloud", i, parts.length);
           const body = { input: parts[i], response_format: "wav" };
           if ($("voice").value) body.voice = $("voice").value;
           const sp = +$("speed").value; if (sp !== 1) body.speed = sp;
-          if (given) body.speaker_ref_b64 = given.dataUrl.split(",")[1];
-          const r = await call("/v1/audio/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-          wavs.push(await r.arrayBuffer());
+          if (g) body.speaker_ref_b64 = g.dataUrl.split(",")[1];
+          wavs.push(await (await call("/v1/audio/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).arrayBuffer());
         }
+        t.finish();
         if (wavs.length) {
-          const url = URL.createObjectURL(new Blob([joinWavs(wavs)], { type: "audio/wav" }));
-          addResult(`<audio src="${url}" controls></audio>`, text.length > 160 ? text.slice(0, 160) + "…" : text, url, `tlav-${stamp()}.wav`);
-          results.querySelector("audio").play().catch(() => {});
+          const card = await soundCard(new Blob([joinWavs(wavs)], { type: "audio/wav" }), `tlav-${stamp()}.wav`);
+          t.results().appendChild(card); toBottom();
+          card.audio.play().catch(() => {});
         }
-      } catch (err) { showErr(err.message); }
-      stop();
+      } catch (err) { t.fail(err.message); }
     };
   }
   const voiceName = (v) => { const m = /^([abefhijpz])([fm])_(.+)$/.exec(v); if (!m) return v;
     const lang = { a: "American", b: "British", e: "Spanish", f: "French", h: "Hindi", i: "Italian", j: "Japanese", p: "Portuguese", z: "Chinese" }[m[1]];
-    return `${m[3][0].toUpperCase() + m[3].slice(1)} (${lang}, ${m[2] === "f" ? "woman" : "man"})`; };
+    return `${m[3][0].toUpperCase() + m[3].slice(1)} · ${lang} ${m[2] === "f" ? "woman" : "man"}`; };
   function splitText(text, max) {
     const out = []; let cur = "";
     for (const s of text.replace(/\s+/g, " ").match(/[^.!?。！？]+[.!?。！？]*\s*/g) || [text]) {
@@ -381,7 +566,6 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
     if (cur.trim()) out.push(cur.trim());
     return out;
   }
-  // WAV pieces -> one WAV (same format: they come from the same model)
   function joinWavs(bufs) {
     if (bufs.length === 1) return bufs[0];
     const data = bufs.map((b) => { const v = new DataView(b); let p = 12; while (p + 8 <= b.byteLength) { const id = String.fromCharCode(v.getUint8(p), v.getUint8(p + 1), v.getUint8(p + 2), v.getUint8(p + 3)), n = v.getUint32(p + 4, true); if (id === "data") return new Uint8Array(b, p + 8, Math.min(n, b.byteLength - p - 8)); p += 8 + n + (n & 1); } return new Uint8Array(0); });
@@ -391,8 +575,6 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
     let o = 44; for (const d of data) { out.set(d, o); o += d.length; }
     return out.buffer;
   }
-
-  // any recording the browser can play -> 16 kHz mono WAV pieces of `secs` seconds
   async function toWavPieces(file, secs) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     let audio;
@@ -416,85 +598,162 @@ input[type=range] { width: 100%; accent-color: var(--pixel); }
     return new Blob([b], { type: "audio/wav" });
   }
 
-  function listenForm() {
-    form.append(
-      dropZone("audio/*,video/*", "Your recording: click to choose it, or drop it here (WAV, MP3, M4A, OGG, a video…)"),
-      field(`<div class="row"><button class="btn" type="button" id="rec">Record with the microphone</button><span class="hint" id="rec-note"></span></div>`),
-      field(`<label class="f">Language (optional)<select id="lang"><option value="">Find out by itself</option><option>English</option><option>Chinese</option><option>Spanish</option><option>French</option><option>German</option><option>Japanese</option><option>Korean</option><option>Portuguese</option><option>Russian</option><option>Italian</option><option>Arabic</option><option>Hindi</option></select></label>`),
-      errBox, go("Write it down"));
-    let recorder = null, chunks = [];
-    $("rec").onclick = async () => {
+  function listenUI() {
+    prompt.hidden = true;
+    const box = $("listenBox"); box.hidden = false;
+    box.appendChild(el("span", null, "Attach a recording, drop one here, or record with the microphone."));
+    const meter = el("span", "meter"); meter.hidden = true; meter.innerHTML = "<i></i>".repeat(10); box.appendChild(meter);
+    opt("Language", `<select id="lang"><option value="">Find out by itself</option><option>English</option><option>Hindi</option><option>Chinese</option><option>Spanish</option><option>French</option><option>German</option><option>Japanese</option><option>Korean</option><option>Portuguese</option><option>Russian</option><option>Italian</option><option>Arabic</option></select>`);
+    const mic = html(`<button class="mic" id="rec" type="button" aria-label="Record with the microphone" title="Record with the microphone"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h2v1H3zM2 1h1v4H2zM5 1h1v4H5zM3 1h2v4H3zM1 3h1v2H1zM6 3h1v2H6zM2 5h1v1H2zM5 5h1v1H5zM3 6h2v1H3zM2 7h4v1H2z"/></svg></button>`);
+    $("leftTools").appendChild(mic);
+    let recorder = null, chunks = [], level = null;
+    mic.onclick = async () => {
       if (recorder) { recorder.stop(); return; }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         chunks = []; recorder = new MediaRecorder(stream);
+        const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser(); an.fftSize = 256;
+        ac.createMediaStreamSource(stream).connect(an); const dat = new Uint8Array(an.frequencyBinCount);
+        meter.hidden = false; box.firstChild.textContent = "Recording… press the microphone again to stop.";
+        level = setInterval(() => { an.getByteFrequencyData(dat); meter.querySelectorAll("i").forEach((b, i) => { b.style.height = `${3 + dat[i * 6] / 255 * 19}px`; }); }, 80);
         recorder.ondataavailable = (e) => chunks.push(e.data);
         recorder.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop()); recorder = null; $("rec").textContent = "Record with the microphone"; $("rec-note").textContent = "";
-          const f = new File(chunks, `recording-${stamp()}.webm`, { type: chunks[0] ? chunks[0].type : "audio/webm" });
-          if (giveFile) giveFile(f);
+          clearInterval(level); meter.hidden = true; ac.close && ac.close();
+          stream.getTracks().forEach((t) => t.stop()); recorder = null; mic.classList.remove("rec");
+          takeFile(new File(chunks, `recording-${stamp()}.webm`, { type: chunks[0] ? chunks[0].type : "audio/webm" }));
         };
-        recorder.start(); $("rec").textContent = "Stop recording"; $("rec-note").textContent = "Recording…";
+        recorder.start(); mic.classList.add("rec");
       } catch (e) { showErr("The microphone isn't available here (the browser may need permission)."); }
     };
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (busy) return;
-      if (!given) return showErr("Choose or record a recording first.");
-      start("Opening the recording…");
-      let stopped = false; cancelNow = () => { stopped = true; $("stage").textContent = "Stopping after this part…"; };
+      if (!given) return showErr("Attach or record a recording first.");
+      showErr("");
+      const g = given;
+      const t = turn("", g);
+      let stopped = false; cancelNow = () => { stopped = true; t.step("Stopping after this part…", 0, 0); };
       try {
-        const { pieces, seconds } = await toWavPieces(given.file, 30);
+        const { pieces, seconds } = await toWavPieces(g.file, 30);
         const texts = [];
         for (let i = 0; i < pieces.length && !stopped; i++) {
-          step(`Listening: ${fmtTime(i * 30)} of ${fmtTime(seconds)}`, i, pieces.length);
+          t.step(`Listening · ${fmtTime(i * 30)} of ${fmtTime(seconds)}`, i, pieces.length);
           const fd = new FormData();
           fd.append("file", pieces[i], `part${i}.wav`); fd.append("model", "tlav"); fd.append("response_format", "json");
           if ($("lang").value) fd.append("language", $("lang").value);
           const j = await (await call("/v1/audio/transcriptions", { method: "POST", body: fd })).json();
           texts.push(cleanAsr(j.text || ""));
         }
+        t.finish();
         const text = texts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
         const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain" }));
-        const copy = field(`<button class="btn" type="button">Copy</button>`);
+        const card = el("div", "card wide");
+        const body = el("div", "transcript text-out", text || "(no speech found)");
+        const acts = el("div", "acts");
+        acts.appendChild(html(`<a class="btn main" download="${esc(g.name.replace(/\.[^.]+$/, ""))}.txt" href="${url}">Save as text</a>`));
+        const copy = el("button", "btn", "Copy"); copy.type = "button";
         copy.onclick = () => navigator.clipboard && navigator.clipboard.writeText(text).then(() => { copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1500); });
-        addResult(`<div class="text-out">${esc(text || "(no speech found)")}</div>`, `${given.name} · ${fmtTime(seconds)}`, url, given.name.replace(/\.[^.]+$/, "") + ".txt", [copy]);
-      } catch (err) { showErr(err.message); }
-      stop();
+        acts.appendChild(copy); acts.appendChild(el("span", "stage", `${fmtTime(seconds)} of speech`));
+        card.append(body, acts); t.results().appendChild(card); toBottom();
+        given = null; $("givenRow").hidden = true; $("givenRow").textContent = ""; box.firstChild.textContent = "Attach another recording, or record one."; refresh();
+      } catch (err) { t.fail(err.message); }
     };
   }
   const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
   const cleanAsr = (t) => t.replace(/^language\s+\w+\s*<asr_text>/i, "").replace(/<\/?asr_text>/g, "").trim();
 
-  function musicForm() {
-    form.append(
-      field(`<label class="f">Style<textarea id="tags" style="min-height:60px" placeholder="Acoustic pop, warm female vocals, fingerpicked guitar, 96 BPM"></textarea></label>`),
-      field(`<label class="f">Lyrics<textarea id="lyrics" required placeholder="[Verse]\nMorning light through the window...\n[Chorus]\n..."></textarea></label>`),
-      field(`<label class="f">Length<select id="len"><option value="10">10 seconds (a quick try)</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></label>`),
-      errBox, go("Make the song"),
-      field(`<p class="hint">Songs take a long time on a normal computer. Keep this page open while it works.</p>`));
+  function musicUI() {
+    opt("Style", `<input type="text" id="tags" placeholder="acoustic pop, warm female vocals, guitar">`, "wide-input");
+    opt("Length", `<select id="len"><option value="10">10 seconds (a quick try)</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>`);
+    prompt.id = "prompt"; prompt.dataset.role = "lyrics";
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (busy) return;
-      const lyrics = $("lyrics").value.trim();
+      const lyrics = prompt.value.trim();
       if (!lyrics) return showErr("Write some lyrics first.");
-      const input = `[Tags]\n${$("tags").value.trim() || "pop"}\n[Lyrics]\n${lyrics}`;
-      start("Writing the song… (no progress is shown for songs: it finishes all at once)");
+      showErr("");
+      const style = $("tags").value.trim() || "pop";
+      const t = turn(`${style}\n\n${lyrics}`, null);
+      t.step("Songs finish all at once; there is no step count to show.", 0, 0);
       const ctl = new AbortController(); cancelNow = () => ctl.abort();
       try {
+        // "off": the song's audio is made straight away, without writing a score first (much quicker on
+        // a processor, and the length is exact: 25 audio frames per second)
         const r = await call("/tts", { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
-          // "off": the song's audio is made straight away, without writing a score first (much quicker on
-          // a processor, and the length is exact: 25 audio frames per second)
-          body: JSON.stringify({ input, n_predict: (+$("len").value) * 25, voice: "off", response_format: "wav" }) });
-        const url = URL.createObjectURL(await r.blob());
-        addResult(`<audio src="${url}" controls></audio>`, $("tags").value.trim() || "Song", url, `tlav-song-${stamp()}.wav`);
-      } catch (err) { if (err.name !== "AbortError") showErr(err.message); }
-      stop();
+          body: JSON.stringify({ input: `[Tags]\n${style}\n[Lyrics]\n${lyrics}`, n_predict: (+$("len").value) * 25, voice: "off", response_format: "wav" }) });
+        const blob = await r.blob();
+        t.finish();
+        const card = await soundCard(blob, `tlav-song-${stamp()}.wav`);
+        t.results().appendChild(card); toBottom();
+      } catch (err) { if (err.name === "AbortError") { t.finish(); t.out.appendChild(el("p", "stage", "Stopped.")); } else t.fail(err.message); }
     };
   }
 
-  ({ pictures: pictureForm, video: videoForm, voice: voiceForm, listen: listenForm, music: musicForm }[kind] || pictureForm)();
-  form.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+  ({ pictures: picturesUI, video: videoUI, voice: voiceUI, listen: listenUI, music: musicUI }[kind] || picturesUI)();
+  grow(); refresh();
+  if (!prompt.hidden) prompt.focus();
+
+  // ---------- background: the chat's slow pixel field (brighter while it works; a ripple when done)
+  (() => {
+    const c = $("fx"), g = c.getContext("2d");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const GAP = 22, SZ = 5;
+    let W = 0, H = 0, cells = [], motes = [], colA = "#7aa886", colB = "#f26b3a", energy = 0, lastT = 0, prevT = 0;
+    const mote = (y) => ({ x: Math.random() * W, y: y ?? H + Math.random() * 40, s: 2 + Math.round(Math.random() * 4),
+      v: 7 + Math.random() * 14, ph: Math.random() * 6.28, sway: 6 + Math.random() * 16, hot: Math.random() < .14 });
+    const token = (v, d) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || d;
+    const side = (x) => { const half = Math.min(440, W * .38), d = Math.abs(x - W / 2) - half; return Math.max(0, Math.min(1, d / 160 + (W < 700 ? .3 : 0))); };
+    const build = () => {
+      const k = .5;
+      W = innerWidth; H = innerHeight; c.width = Math.ceil(W * k); c.height = Math.ceil(H * k); g.setTransform(k, 0, 0, k, 0, 0);
+      colA = token("--fx-a", colA); colB = token("--fx-b", colB);
+      cells = [];
+      for (let y = GAP / 2; y < H; y += GAP) for (let x = GAP / 2; x < W; x += GAP) {
+        const e = side(x);
+        if (Math.random() < .55 && e >= .02) cells.push({ x, y, e, k: x * .008 + y * .006, ph: Math.random() * 6.28, sp: .15 + Math.random() * .25, hot: Math.random() < .06 });
+      }
+      cells.sort((a, b) => a.hot - b.hot);
+      motes = Array.from({ length: W < 700 ? 22 : 46 }, () => mote(Math.random() * H));
+    };
+    const snap = (v) => Math.round(v / 2) * 2;
+    const draw = (t) => {
+      const s = t / 1000;
+      energy += ((fxBusy ? 1 : 0) - energy) * .03;
+      g.clearRect(0, 0, W, H);
+      while (ripples.length && t - ripples[0].t0 > 2600) ripples.shift();
+      const rip = ripples.map((r) => ({ x: r.x, y: r.y, front: (t - r.t0) * .42, fade: (1 - (t - r.t0) / 2600) * r.k }));
+      let fill = "";
+      for (const p of cells) {
+        let boost = 0;
+        for (const r of rip) { const d = Math.hypot(p.x - r.x, p.y - r.y) - r.front; if (d > -150 && d < 150) boost = Math.max(boost, Math.exp(-(d * d) / 2400) * r.fade); }
+        const wave = .5 + .5 * Math.sin(p.k - s * .35), tw = .5 + .5 * Math.sin(s * p.sp + p.ph);
+        const v = Math.min(1, wave * tw + boost * .9), sz = SZ * (.55 + .6 * v);
+        g.globalAlpha = Math.min(.55, (.08 + .34 * v) * (1 + energy * .9) * Math.max(p.e, boost * .5));
+        const want = p.hot ? colB : colA;
+        if (want !== fill) { g.fillStyle = want; fill = want; }
+        const q = Math.max(2, snap(sz));
+        g.fillRect(snap(p.x - q / 2), snap(p.y - q / 2), q, q);
+      }
+      const dt = prevT ? Math.min(.1, (t - prevT) / 1000) : 0; prevT = t;
+      for (const m of motes) {
+        m.y -= m.v * dt * (1 + energy * 1.2);
+        if (m.y < -10) Object.assign(m, mote());
+        const x = m.x + Math.sin(s * .5 + m.ph) * m.sway;
+        const life = Math.min(1, (H - m.y) / 120, (m.y + 10) / 160);
+        const inText = Math.abs(x - W / 2) < Math.min(440, W * .38) ? .45 : 1;
+        g.globalAlpha = Math.max(0, life) * (.26 + .12 * Math.sin(s * 1.3 + m.ph)) * inText * (1 + energy * .6);
+        g.fillStyle = m.hot ? colB : colA;
+        g.fillRect(snap(x), snap(m.y), Math.max(2, snap(m.s)), Math.max(2, snap(m.s)));
+      }
+      g.globalAlpha = 1;
+    };
+    const loop = (t) => { if (!document.hidden && t - lastT > (fxBusy ? 100 : 50)) { lastT = t; draw(t); } requestAnimationFrame(loop); };
+    build();
+    addEventListener("resize", build);
+    new MutationObserver(build).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    if (still) draw(4000); else requestAnimationFrame(loop);
+  })();
+
   window.tlavStudio = { splitText, joinWavs, wav16, cleanAsr, voiceName };   // for Tlav's own checks
 })();
 </script>

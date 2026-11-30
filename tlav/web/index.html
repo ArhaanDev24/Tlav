@@ -163,12 +163,49 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 @keyframes pxin { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
 .empty .mark rect { transform-box: fill-box; transform-origin: center; }
 
+/* chat history: a sidebar on wide screens, a drawer on phones */
+.shell { flex: 1; display: flex; min-height: 0; position: relative; }
+.pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.side { width: 264px; flex: none; border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column;
+  min-height: 0; position: relative; z-index: 3; }
+.side .top { padding: 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+.side .new { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; background: var(--deep); color: var(--on-deep); border: 0; min-height: 40px; font-weight: 600; font-size: 14px; }
+.side .new:hover { filter: brightness(1.1); }
+.side .new svg { width: 10px; height: 10px; shape-rendering: crispEdges; }
+.chats { overflow-y: auto; padding: 6px 8px 16px; flex: 1; }
+.chats h2 { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 8px 6px; }
+.chat-row { display: flex; align-items: center; border-radius: 8px; position: relative; }
+.chat-row:hover, .chat-row:focus-within { background: var(--soft); }
+.chat-row.on { background: var(--soft); box-shadow: inset 3px 0 0 var(--pixel); }
+.chat-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 6px 8px 10px; font-size: 14px; line-height: 1.35; cursor: pointer; }
+.chat-open .t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-open .d { display: block; color: var(--muted); font: 11px var(--mono); margin-top: 2px; }
+.chat-del { flex: none; width: 30px; height: 30px; margin-right: 4px; border: 0; background: none; color: var(--muted); border-radius: 6px; opacity: 0; display: grid; place-items: center; }
+.chat-row:hover .chat-del, .chat-del:focus-visible { opacity: 1; }
+.chat-del:hover { color: var(--danger); background: var(--surface); }
+.chat-del svg { width: 9px; height: 9px; shape-rendering: crispEdges; }
+.chats .none { color: var(--muted); font-size: 13px; padding: 12px 10px; }
+#sideBtn { display: none; }
+#newChat { display: inline-flex; align-items: center; gap: 6px; }
+.scrim { display: none; }
+@media (min-width: 861px) { #newChat { display: none; } }
+@media (max-width: 860px) {
+  #sideBtn { display: inline-flex; align-items: center; gap: 6px; }
+  .side { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); transform: translateX(-100%); transition: transform .25s var(--ease); z-index: 20; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+  .side-open .side { transform: none; }
+  .side-open .scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 19; }
+  .chat-del { opacity: 1; }
+}
+
 @media (max-width: 560px) {
   .keys { display: none; }
   .send { width: 40px; height: 40px; margin: 0 4px 4px 0; }
   .attach { width: 40px; height: 40px; margin: 0 0 4px 4px; }
   textarea, .ghost { font-size: 16px; padding: 12px 4px; }   /* 16px: phones don't zoom in while typing */
   .chip .nm { max-width: 14ch; }
+  #sideBtn .lbl, #newChat .lbl { display: none; }
+  #sideBtn, #newChat { width: 44px; padding: 0; justify-content: center; }
+  header { gap: 8px; }
   .model { display: none; }
   .me { max-width: 92%; }
   .hint .files-note { display: none; }
@@ -181,15 +218,23 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 </head>
 <body>
 <header>
+  <button class="btn" id="sideBtn" type="button" aria-label="Your chats" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h8v1H0zM0 4h8v1H0zM0 7h8v1H0z"/></svg><span class="lbl">Chats</span></button>
   <div class="brand"><svg class="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</div>
   <div class="model" id="model">local model</div>
   <div class="tools">
     <label class="toggle" id="thinkWrap" hidden><input type="checkbox" id="think"> Reasoning</label>
     <button class="btn icon" id="themeBtn" type="button" aria-label="Switch to dark mode" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
-    <button class="btn" id="newChat" type="button">New chat</button>
+    <button class="btn" id="newChat" type="button" aria-label="New chat" title="New chat"><svg class="plus" viewBox="0 0 5 5" width="10" height="10" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M2 0h1v5H2zM0 2h5v1H0z"/></svg><span class="lbl">New chat</span></button>
   </div>
 </header>
 <canvas id="fx" aria-hidden="true"></canvas>
+<div class="shell">
+<aside class="side" id="side" aria-label="Your chats">
+  <div class="top"><button class="new" id="newChat2" type="button"><svg viewBox="0 0 5 5" aria-hidden="true"><path fill="currentColor" d="M2 0h1v5H2zM0 2h5v1H0z"/></svg>New chat</button></div>
+  <nav class="chats" id="chats" aria-label="Saved chats"></nav>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="pane">
 <main id="scroller">
   <div class="log" id="log" aria-live="polite"></div>
 </main>
@@ -207,6 +252,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   </div>
   <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span></span><span class="right"><span class="count" id="count"></span><span class="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
 </form>
+</div>
+</div>
 <script>
 (() => {
   "use strict";
@@ -560,12 +607,29 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     return { text: out, kept: used / clean.length };
   };
   // Fit the files into `budget` tokens; a file's share grows with its length.
+  // characters per token for this text, as the model's own tokenizer counts them (numbers, IDs, tables
+  // and many languages take 2-3x more tokens than plain English: a fixed guess overfilled the model)
+  const countTokens = async (s) => {
+    try {
+      const r = await fetch("tokenize", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: s }) });
+      const j = await r.json();
+      return Array.isArray(j.tokens) ? j.tokens.length : null;
+    } catch (e) { return null; }
+  };
+  const measure = async (text) => {
+    const half = Math.floor(text.length / 2);
+    const sample = text.length <= 16000 ? text : text.slice(0, 8000) + "\n" + text.slice(half, half + 8000);
+    const n = await countTokens(sample);
+    return n ? Math.min(6, Math.max(0.8, sample.length / n)) : 3.0;
+  };
   const packFiles = (files, question, budget) => {
-    const chars = Math.max(800, Math.floor(budget * 3.2)), total = files.reduce((n, f) => n + f.text.length, 0);
-    if (total <= chars) return { files, squeezed: 0 };
+    const toks = (f) => f.text.length / (f.cpt || 3.0);
+    const total = files.reduce((n, f) => n + toks(f), 0);
+    budget = Math.max(200, budget);
+    if (total <= budget) return { files, squeezed: 0 };
     let squeezed = 0;
     const out = files.map((f) => {
-      const share = Math.max(400, Math.floor(chars * f.text.length / total));
+      const share = Math.max(400, Math.floor(budget * toks(f) / total * (f.cpt || 3.0) * 0.92));
       if (f.text.length <= share) return f;
       const r = squeeze(f.text, question, share);
       squeezed = Math.max(squeezed, 1 - r.kept);
@@ -588,29 +652,89 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const fxRipple = (x, y, k) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) ripples.push({ x, y, t0: performance.now(), k }); };
   let restartHint = "In a terminal, type `tlav stop` and then `tlav` to start it fresh; the details are in Tlav's server.log.";
 
-  // Each browser tab keeps its own conversation (two tabs never overwrite each other); a new tab
-  // starts from a copy of the most recent one. Only the 10 most recent tab conversations are kept.
-  let TAB = "";
-  try { TAB = sessionStorage.getItem("tlav.tab") || ""; if (!TAB) { TAB = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); sessionStorage.setItem("tlav.tab", TAB); } } catch (e) {}
-  const TABKEY = KEY + "." + TAB;
-  const save = () => {
+  // ---------- chats. Each one is kept on its own in this browser, with a list of them (title, last
+  // change) shown on the left. Each browser tab shows its own current chat.
+  const LIST = "tlav.chats.v2", ONE = "tlav.chat2.", MAX_CHATS = 60;
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const readList = () => { try { const l = JSON.parse(localStorage.getItem(LIST) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+  const writeList = (l) => { try { localStorage.setItem(LIST, JSON.stringify(l)); } catch (e) {} };
+  let chatId = "";
+  try { chatId = sessionStorage.getItem("tlav.current") || ""; } catch (e) {}
+  const setChat = (id) => { chatId = id; try { sessionStorage.setItem("tlav.current", id); } catch (e) {} };
+  const titleOf = (ms) => {
+    const u = ms.find((m) => m.role === "user");
+    if (!u) return "New chat";
+    const t = (u.files && u.text ? u.text : u.content || "").replace(/\s+/g, " ").trim();
+    const f = u.files && u.files[0] ? u.files[0].name : "";
+    return (t && !/^Read the attached|^Describe th/.test(t) ? t : f || t || "Chat").slice(0, 60);
+  };
+  const save = (touch = true) => {
+    if (!messages.some((m) => m.role === "user")) return;     // an empty chat isn't kept
+    if (!chatId) setChat(newId());
     try {
       let data = JSON.stringify(messages.map((m) => m.media ? { ...m, media: undefined,
         content: m.content + "\n[" + m.media.map((x) => x.name).join(", ") + ": not kept after the page reloads; attach again to ask more]" } : m));
       if (data.length > 3500000)   // big attachments: keep the chat, not the whole files (browser storage is small)
         data = JSON.stringify(messages.map((m) => m.files ? { ...m, content: withFiles(m.text, m.files.map((f) => ({ name: f.name, text: "[the file's text isn't kept after the page reloads; attach it again to ask more]" }))) } : m));
-      localStorage.setItem(TABKEY, data); localStorage.setItem(KEY, data);
-      const idx = JSON.parse(localStorage.getItem(KEY + ".tabs") || "{}"); idx[TAB] = Date.now();
-      const keep = Object.entries(idx).sort((a, b) => b[1] - a[1]);
-      keep.slice(10).forEach(([id]) => { localStorage.removeItem(KEY + "." + id); delete idx[id]; });
-      localStorage.setItem(KEY + ".tabs", JSON.stringify(idx));
+      localStorage.setItem(ONE + chatId, data);
+      let list = readList();
+      const had = list.find((c) => c.id === chatId);
+      if (had && !touch) had.title = titleOf(messages);       // only looked at: it keeps its place
+      else { list = list.filter((c) => c.id !== chatId); list.unshift({ id: chatId, title: titleOf(messages), updated: Date.now() }); }
+      list.slice(MAX_CHATS).forEach((c) => localStorage.removeItem(ONE + c.id));
+      writeList(list.slice(0, MAX_CHATS));
     } catch (e) { /* private mode or full storage: the chat still works, it just isn't kept */ }
+    renderSide();
   };
-  const load = () => {
+  const loadChat = (id) => {
+    try { const m = JSON.parse(localStorage.getItem(ONE + id) || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; }
+  };
+  // chats kept by older versions of this page (one per browser tab) join the list once
+  const migrate = () => {
     try {
-      const raw = localStorage.getItem(TABKEY) ?? localStorage.getItem(KEY) ?? "[]";
-      const m = JSON.parse(raw); return Array.isArray(m) ? m : [];
-    } catch (e) { return []; }
+      if (localStorage.getItem(LIST)) return;
+      const old = "tlav.chat.v1", list = [];
+      const tabs = Object.entries(JSON.parse(localStorage.getItem(old + ".tabs") || "{}")).sort((a, b) => b[1] - a[1]);
+      const seen = new Set();
+      for (const [tab, when] of tabs.length ? tabs : [["", Date.now()]]) {
+        const raw = localStorage.getItem(tab ? old + "." + tab : old);
+        if (!raw || seen.has(raw)) continue; seen.add(raw);
+        const ms = JSON.parse(raw);
+        if (!Array.isArray(ms) || !ms.some((m) => m.role === "user")) continue;
+        const id = newId() + list.length;
+        localStorage.setItem(ONE + id, raw);
+        list.push({ id, title: titleOf(ms), updated: when });
+      }
+      writeList(list);
+    } catch (e) {}
+  };
+  const when = (t) => {
+    const d = new Date(t), now = new Date(), day = 864e5;
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (t >= start) return ["Today", d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })];
+    if (t >= start - day) return ["Yesterday", d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })];
+    if (t >= start - 7 * day) return ["Previous 7 days", d.toLocaleDateString([], { weekday: "long" })];
+    return ["Older", d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })];
+  };
+  const renderSide = () => {
+    const box = $("chats"); if (!box) return;
+    box.textContent = "";
+    const list = readList();
+    if (!list.length) { box.appendChild(el("p", "none", "Your chats will appear here.")); return; }
+    let group = "";
+    for (const c of list) {
+      const [g, stamp] = when(c.updated);
+      if (g !== group) { box.appendChild(el("h2", null, g)); group = g; }
+      const row = el("div", "chat-row" + (c.id === chatId ? " on" : ""));
+      const open = el("button", "chat-open"); open.type = "button";
+      open.append(el("span", "t", c.title || "Chat"), el("span", "d", stamp));
+      if (c.id === chatId) open.setAttribute("aria-current", "true");
+      open.addEventListener("click", () => openChat(c.id));
+      const del = el("button", "chat-del"); del.type = "button"; del.title = "Delete this chat"; del.setAttribute("aria-label", "Delete " + (c.title || "chat"));
+      del.innerHTML = '<svg viewBox="0 0 5 5" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z"/></svg>';
+      del.addEventListener("click", (e) => { e.stopPropagation(); deleteChat(c.id, c.title); });
+      row.append(open, del); box.appendChild(row);
+    }
   };
 
   // ---------- rendering
@@ -727,9 +851,21 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     const msg = docs.length ? { role: "user", content: withFiles(ask, docs), text: ask, files: shown } : { role: "user", content: ask, files: shown.length ? shown : undefined };
     if (media.length) msg.media = media;
     messages.push(msg);
-    if (docs.length) fullText.set(msg, docs.map((f) => ({ name: f.name, text: f.text })));
+    if (docs.length) fullText.set(msg, docs.map((f) => ({ name: f.name, text: f.text, cpt: f.cpt })));
     save();
     log.appendChild(meBubble(text, shown));
+    return reply(msg, text, files, 0);
+  };
+
+  // is a follow-up question about the attached file? (then it is compressed again for it; otherwise
+  // it stays exactly as the model already read it, and the engine reuses that reading: fast)
+  const aboutFile = (question, docs) => {
+    const q = terms(question);
+    if (!q.length) return false;
+    return docs.some((d) => { if (!d.terms) d.terms = new Set(terms(d.text.slice(0, 600000))); return q.some((w) => d.terms.has(w)); });
+  };
+
+  const reply = async (msg, text, files, attempt) => {
     const a = aiBlock();
     log.appendChild(a.wrap);
     toBottom(true);
@@ -737,12 +873,17 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     // thinking: the square moves and old-computer words rotate until the first word arrives
     const t0 = performance.now();
     const verbs = cfg.verbs.slice().sort(() => Math.random() - .5);
-    let vi = 0, phase = "wait";
+    let vi = 0, phase = "wait", reading = null, readingWhat = "the conversation";
     a.mark.classList.add("moving");
     a.verb.textContent = verbs[0] + "…";
     const tick = setInterval(() => {
       const s = Math.floor((performance.now() - t0) / 1000);
-      if (phase !== "write") { a.secs.textContent = (s ? s + "s" : "") + (thoughts ? ` · thinking, ${thoughts} tokens` : ""); vi = Math.floor((performance.now() - t0) / 2800) % verbs.length; a.verb.textContent = verbs[vi] + "…"; }
+      if (phase !== "write") {
+        a.secs.textContent = (s ? s + "s" : "") + (thoughts ? ` · thinking, ${thoughts} tokens` : "");
+        vi = Math.floor((performance.now() - t0) / 2800) % verbs.length;
+        a.verb.textContent = reading && reading.done < reading.todo
+          ? `Reading ${readingWhat} · ${Math.floor(100 * reading.done / reading.todo)}%` : verbs[vi] + "…";
+      }
     }, 250);
     const pen = svg("pen moving");
     let answer = "", reasoning = "", thinkBox = null, thinkText = null, n = 0, timings = null, first = 0, thoughts = 0;
@@ -751,15 +892,29 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     // the newest message with files: compress them for this question so they fit beside it
     let squeezed = 0;
     const fm = [...messages].reverse().find((m) => fullText.has(m));
-    if (fm) {
-      const ask = text + " " + (fm.text || "");
+    const pack = () => {
+      const ask = (fm === msg ? "" : text + " ") + (fm.text || "");
       const history = tokens(messages.filter((m) => m !== fm && m.role !== "system"));
       const budget = cfg.ctx - reserve - 96 - tokens([{ content: fm.text || "" }]) - Math.min(history, Math.floor(cfg.ctx * .15))
         - tokens(messages.filter((m) => m.role === "system"));
-      const r = packFiles(fullText.get(fm), ask, Math.max(300, budget));
-      fm.content = withFiles(fm.text || "", r.files); squeezed = fm === msg ? r.squeezed : 0;
+      const r = packFiles(fullText.get(fm), ask, Math.max(200, budget) * (fm.scale || 1));
+      fm.content = withFiles(fm.text || "", r.files); fm.packed = true;
+      squeezed = fm === msg || attempt ? r.squeezed : 0;
+    };
+    if (fm) {
+      readingWhat = "the file";
+      if (fm === msg || attempt || !fm.packed || aboutFile(text, fullText.get(fm))) pack();
     }
-    const { prompt, dropped } = fit(messages, reserve);
+    let { prompt, dropped } = fit(messages, reserve);
+    // count the whole question with the model's own tokenizer; still too big for its memory: compress more
+    for (let k = 0; fm && k < 3; k++) {
+      const n = await countTokens(prompt.map((m) => m.content).join("\n"));
+      const limit = cfg.ctx - reserve - 48 - 8 * prompt.length - prompt.reduce((x, m) => x + (m.media ? m.media.length * 600 : 0), 0);
+      if (n == null || n <= limit) break;
+      fm.scale = (fm.scale || 1) * Math.max(0.3, (limit / n) * 0.9);
+      pack();
+      ({ prompt, dropped } = fit(messages, reserve));
+    }
     if (squeezed) a.meta.appendChild(el("span", null, `the file was too long for the model's memory, so Tlav compressed it to the ${Math.max(1, Math.round((1 - squeezed) * 100))}% that matters most for your question`));
     if (dropped) a.meta.appendChild(el("span", null, `oldest ${dropped} messages left out to make room`));
     // a single message bigger than the model's memory: keep its start and end
@@ -803,7 +958,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     try {
       const wire = (m) => !m.media ? m : { role: m.role, content: [{ type: "text", text: m.content }].concat(m.media.map((x) => x.image
         ? { type: "image_url", image_url: { url: x.image } } : { type: "input_audio", input_audio: { data: x.audio, format: "wav" } })) };
-      const body = { messages: prompt.map(wire), stream: true, temperature, max_tokens: reserve };
+      const body = { messages: prompt.map(wire), stream: true, temperature, max_tokens: reserve, return_progress: true };
       if (cfg.reasons) body.chat_template_kwargs = { enable_thinking: think };
       const post = () => fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
       let res = await post();
@@ -829,6 +984,10 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
           if (data === "[DONE]") continue;
           let j; try { j = JSON.parse(data); } catch (e) { continue; }
           if (j.timings) timings = j.timings;
+          if (j.prompt_progress) {        // the model reading the question (and the file) before its first word
+            const pp = j.prompt_progress, todo = pp.total - pp.cache;
+            reading = todo > 200 ? { done: pp.processed - pp.cache, todo } : null;
+          }
           if (j.choices && j.choices[0] && j.choices[0].finish_reason) { finished = true; hitLimit = j.choices[0].finish_reason === "length"; }
           const d = j.choices && j.choices[0] && j.choices[0].delta;
           if (!d) continue;
@@ -849,6 +1008,14 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     } catch (e) {
       if (e.name !== "AbortError") error = /too long/.test(e.message || "") ? "That message is too long for this model's memory. Shorten it or send it in parts."
         : "The model ran into a problem (" + (e.message || e) + "). " + restartHint;
+    }
+    const empty = !answer.trim() && !reasoning && !ctrl.signal.aborted;
+    if (fm && attempt < 2 && empty && (!error || /too long/.test(error))) {
+      // the file left no room for an answer: give it half the space and ask again
+      clearInterval(tick); clearInterval(liveTimer); live.remove(); busy = null; setBusy(false);
+      fm.scale = (fm.scale || 1) * 0.5;
+      a.wrap.remove();
+      return reply(msg, text, files, attempt + 1);
     }
     if (!error && !finished && !ctrl.signal.aborted && (answer || reasoning)) error = "The answer was cut off: the model stopped responding. " + restartHint;
     else if (!error && hitLimit && answer) a.meta.appendChild(el("span", null, "reached its length limit; ask it to continue"));
@@ -872,7 +1039,9 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       messages.pop();   // nothing came back: keep the question out of the history
       if (!error) a.meta.appendChild(el("span", null, reasoning && !ctrl.signal.aborted
         ? "It used all its room thinking and never got to the answer. Turn Reasoning off for a direct answer."
-        : "No answer."));
+        : ctrl.signal.aborted ? "Stopped."
+        : fm ? "The model couldn't answer about this file even after Tlav compressed it. Ask about one part of it (a page or a section), or start a New chat."
+        : "The model ended without an answer. Ask again in other words, or start a New chat."));
     }
     save();
     toBottom();
@@ -922,7 +1091,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     chipsEl.textContent = "";
     const room = Math.max(256, cfg.ctx - Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2))) - 64);
     for (const f of attached) {
-      const toks = f.text ? Math.ceil(f.text.length / 3.5) : 0;
+      const toks = f.text ? Math.ceil(f.text.length / (f.cpt || 3.5)) : 0;
       const note = f.reading ? "reading" : f.error ? f.error : f.image ? "picture" : f.audio ? "recording"
         : `~${toks.toLocaleString()} tokens` + (toks > room ? " · Tlav will compress it to fit" : "");
       const c = chip({ name: f.name, size: f.size, note }, (f.reading ? "reading" : f.error ? "bad" : toks > room ? "warn" : "") + (f.shown ? "" : " new"));
@@ -952,6 +1121,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
         if (!text) throw new Error("it's empty");
         if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS);
         f.text = text;
+        return measure(text).then((cpt) => { f.cpt = cpt; });
       }).catch((e) => { f.error = e.message || "couldn't be read"; })
         .finally(() => { f.reading = false; showChips(); });
     }
@@ -967,7 +1137,44 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("compose").classList.remove("drop"); } });
   addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; $("compose").classList.remove("drop"); addFiles(e.dataTransfer.files); input.focus(); });
   btn.addEventListener("click", () => { if (busy) busy.abort(); });
-  $("newChat").addEventListener("click", () => { if (busy) busy.abort(); messages = messages.filter((m) => m.role === "system"); attached = []; showChips(); save(); render(); input.focus(); });
+  // stop the answer being written (the engine stops too: closing the request cancels it), and wait
+  // until that answer has been put away in its own chat before showing another one
+  const stopAnswer = () => new Promise((ok) => {
+    if (!busy) return ok();
+    busy.abort();
+    const t = setInterval(() => { if (!busy) { clearInterval(t); ok(); } }, 30);
+  });
+  const closeSide = () => { document.body.classList.remove("side-open"); $("sideBtn").setAttribute("aria-expanded", "false"); };
+  const newChat = async () => {
+    await stopAnswer();
+    save(false);
+    setChat(newId());
+    messages = messages.filter((m) => m.role === "system");
+    fullText.clear(); attached = []; showChips();
+    render(); renderSide(); closeSide(); input.focus();
+  };
+  const openChat = async (id) => {
+    if (id === chatId && !busy) { closeSide(); return; }
+    await stopAnswer();
+    save(false);
+    setChat(id);
+    messages = loadChat(id);
+    fullText.clear(); attached = []; showChips();
+    render(); renderSide(); closeSide(); input.focus();
+  };
+  const deleteChat = async (id, title) => {
+    if (!confirm(`Delete "${title || "this chat"}"? This can't be undone.`)) return;
+    if (id === chatId) await stopAnswer();
+    try { localStorage.removeItem(ONE + id); } catch (e) {}
+    writeList(readList().filter((c) => c.id !== id));
+    if (id === chatId) { setChat(newId()); messages = messages.filter((m) => m.role === "system"); fullText.clear(); render(); }
+    renderSide();
+  };
+  $("newChat").addEventListener("click", newChat);
+  $("newChat2").addEventListener("click", newChat);
+  $("sideBtn").addEventListener("click", () => { const open = document.body.classList.toggle("side-open"); $("sideBtn").setAttribute("aria-expanded", String(open)); });
+  $("scrim").addEventListener("click", closeSide);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("side-open")) closeSide(); });
   $("think").addEventListener("change", (e) => { think = e.target.checked; try { localStorage.setItem("tlav.think", think ? "1" : "0"); } catch (x) {} });
 
   // ---------- white or dark: follows the system until the button picks one (remembered)
@@ -1083,8 +1290,11 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       think = saved != null ? saved === "1" : !!cfg.think_default;   // slow PC or tiny model: answer first
       $("think").checked = think;
     }
-    messages = load();
-    render();
+    migrate();
+    const list = readList();
+    if (!chatId || !list.some((c) => c.id === chatId)) setChat(list.length ? list[0].id : "");
+    messages = chatId ? loadChat(chatId) : [];
+    render(); renderSide();
     input.focus();
   };
   start();
