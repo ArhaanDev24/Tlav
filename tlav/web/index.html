@@ -528,7 +528,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       const at = m.index + m[0].length, endobj = raw.indexOf("endobj", at), st = raw.slice(at, endobj < 0 ? raw.length : endobj).search(/\bstream\r?\n/);
       if (st >= 0) {
         const s0 = raw.indexOf("\n", at + st) + 1, s1 = raw.indexOf("endstream", s0);
-        const dict = raw.slice(at, at + st), len = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/);
+        const dict = raw.slice(at, at + st), len = dict.match(/\/Length\s+(\d+)\b(?!\s+\d+\s+R)/);
         let e = s1 < 0 ? u.length : s1;
         if (len && s0 + +len[1] <= e) e = s0 + +len[1];
         let bytes = u.subarray(s0, e);

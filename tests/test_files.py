@@ -28,7 +28,7 @@ def test_text_in_any_common_encoding_is_read(tmp_path):
     assert chat.read_attachment(str(tmp_path / "win.txt"), False)[0]["text"] == "crème brûlée costs 6 €"
     assert chat.read_attachment(str(tmp_path / "bom.txt"), False)[0]["text"] == "Grüße"
     got, why = chat.read_attachment(str(FILES / "locked.pdf"), False)
-    assert got is None and "web chat" in why
+    assert got is None and "password-protected" in why
 
 
 def test_a_long_file_keeps_the_part_that_answers_the_question():

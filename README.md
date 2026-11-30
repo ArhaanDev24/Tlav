@@ -112,7 +112,7 @@ When a file is far bigger than your model can read, the chat box says so ("This 
 
 **Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
 
-**In the terminal**, `/file PATH` gives the chat a text, code, CSV, JSON, Word, Excel, PowerPoint or web page file (or a picture), compressed to fit the same way; your next question goes with it, and pressing Enter alone asks for a summary.
+**In the terminal**, `/file PATH` gives the chat a PDF, Word, Excel, PowerPoint, web page, text, code, CSV or JSON file (or a picture), compressed to fit the same way; your next question goes with it, and pressing Enter alone asks for a summary.
 
 `/new` fresh chat · `/think on` smarter, slower · `/save` keep it · `/stats` speed and memory · `/web` open the browser
 

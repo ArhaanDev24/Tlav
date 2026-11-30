@@ -59,6 +59,9 @@ console.log("web chat checks passed");
     const t = await lib2.readFile(asFile(name, fs.readFileSync(path.join(dir, name)), "application/pdf"));
     assert(t.includes("Registration number: 12215873") && t.includes("Document — Lovely"), name + " is read like an open PDF");
   }
+  // a 15-page PDF from LibreOffice: stream lengths are references ("/Length 18 0 R"); every page is read
+  const mp = await lib2.readFile(asFile("multipage.pdf", fs.readFileSync(path.join(dir, "multipage.pdf")), "application/pdf"));
+  assert(mp.includes("Paragraph 149:") && mp.includes("The vault code is 7781-ZETA.") && mp.includes("café"), "every page of a long PDF is read");
   await assert.rejects(lib2.readFile(asFile("locked.pdf", fs.readFileSync(path.join(dir, "locked.pdf")), "application/pdf")), /password-protected/);
   const x = await lib2.readFile(asFile("sales.xlsx", fs.readFileSync(path.join(dir, "sales.xlsx"))));
   assert(x.includes("Sheet: Sales") && x.includes("South, 98, 143.5") && x.includes("Sheet: Notes"), "Excel sheets are read");

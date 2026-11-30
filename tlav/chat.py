@@ -49,7 +49,7 @@ HELP = """\
   /save [NAME]      save this conversation
   /load NAME        open a saved conversation (/load last = the previous one)
   /list             list saved conversations
-  /file PATH        give it a file: text, code, CSV, JSON (or a picture, for models that see)
+  /file PATH        give it a file: PDF, Word, Excel, PowerPoint, text, code, CSV (or a picture)
   /copy             copy the last answer
   /stats            speed, memory and model details
   /web              open the browser chat
@@ -666,7 +666,7 @@ def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict]
     raw = path_text.strip().strip('"').strip("'")
     path = Path(raw).expanduser()
     if not raw:
-        return None, "Usage: /file PATH  (text, code, CSV, JSON" + (", or a picture)" if sees_pictures else ")")
+        return None, "Usage: /file PATH  (PDF, Word, Excel, PowerPoint, text, code, CSV" + (", or a picture)" if sees_pictures else ")")
     if not path.is_file():
         return None, f"No file at {path}."
     ext = path.suffix.lower()
@@ -685,13 +685,28 @@ def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict]
         except Exception:  # noqa: BLE001 - a damaged or unusual file
             return None, "This file couldn't be opened. It may be damaged; try the web chat (/web)."
         return ({"name": path.name, "text": text}, "") if text.strip() else (None, "That file has no text in it.")
-    if ext in (".pdf", ".doc", ".ppt", ".xls"):
-        return None, ("PDFs are read by the web chat: type /web and attach it there." if ext == ".pdf"
-                      else "Save it as .docx, .pptx or .xlsx (or PDF), then give it again.")
+    if ext == ".pdf":
+        from . import pdf
+        if path.stat().st_size > 200 * 1024 ** 2:
+            return None, "That PDF is too big (over 200 MB)."
+        try:
+            text = pdf.pdf_text(path.read_bytes())
+        except pdf.Locked:
+            return None, "This PDF is password-protected. Open it, save a copy without the password, then give it again."
+        except pdf.Scanned:
+            return None, ("This PDF has no text inside, only pictures (a scan?). "
+                          + ("This model can look at pictures: give it a screenshot or photo of the page instead."
+                             if sees_pictures else "Copy the text out of it, or use a model that sees pictures."))
+        except Exception:  # noqa: BLE001 - a damaged or unusual file
+            return None, "This PDF couldn't be read. It may be damaged; try the web chat (/web)."
+        cut = len(text) > 12_000_000
+        return {"name": path.name, "text": text[:12_000_000], "cut": cut}, ""
+    if ext in (".doc", ".ppt", ".xls"):
+        return None, "Save it as .docx, .pptx or .xlsx (or PDF), then give it again."
     limit = 12 * 1024 ** 2
     data = path.read_bytes()[:limit]
     if b"\0" in data[:8192] and ext not in TEXTLIKE and data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
-        return None, "That isn't a text file. /file takes text, code, CSV, JSON" + (" or a picture." if sees_pictures else ".")
+        return None, "That isn't a file Tlav can read. /file takes PDF, Word, Excel, PowerPoint, text, code, CSV" + (" or a picture." if sees_pictures else ".")
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         text = data.decode("utf-16", errors="replace")
     else:
