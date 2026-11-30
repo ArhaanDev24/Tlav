@@ -106,6 +106,10 @@ Type `tlav` and choose **terminal** or **browser**. Everything stays on your com
 
 **Attach files** in the browser with the paperclip, by dragging them in or pasting: PDF, Word (.docx), PowerPoint (.pptx), text, code, CSV and JSON. They're read on your computer, never uploaded. A file too long for the model is compressed to the parts that matter for your question, and a follow-up question compresses it again for the new one.
 
+**Your chats stay listed** on the left of the web chat (in the browser, on your computer): open an older one any time, or delete it. **New chat** stops the answer being written and starts fresh.
+
+Tlav measures a file with the model's own tokenizer, so tables, numbers and IDs (which take 2-3× more room than plain English) are compressed to really fit, and it shows **Reading the file · 45%** while the model reads. Follow-up questions that aren't about the file don't make the model read it again.
+
 **Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
 
 **In the terminal**, `/file PATH` gives the chat a text, code, CSV or JSON file (or a picture); your next question goes with it, and pressing Enter alone asks for a summary.
@@ -124,7 +128,7 @@ Not only chat. Pick one of the **Create** options when Tlav asks what you'd like
 | `listen` | A recording written down as text, in 30 languages; record with the microphone or give it a file | Qwen3-ASR 0.6B / 1.7B | 36 s of speech written down in 7 s |
 | `music` | A song with vocals from a style and lyrics | YuE2 3B | 10 s of 48 kHz stereo song in ~3 min |
 
-<p align="center"><img src="docs/media/studio-pictures.png" alt="Tlav making pictures in the browser: three pictures made on a 4-core processor" width="88%"></p>
+<p align="center"><img src="docs/media/studio-pictures.png" alt="Tlav making pictures in the browser: two pictures, then the same lighthouse changed to night, made on a 4-core processor" width="88%"></p>
 
 On a slow computer Tlav prefers the quicker model and says so; with a graphics card (or an Apple chip) it goes for the better one. One model runs at a time, so the memory stays free for it.
 

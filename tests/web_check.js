@@ -6,6 +6,18 @@ new Function(js);                                                   // the whole
 const a = page.indexOf("  const MAX_FILE"), b = page.indexOf("  const withFiles");
 const lib = new Function(page.slice(a, b) + "; return { squeeze, packFiles, tidy, chunksOf };")();
 
+// a file of IDs and numbers takes ~2.5x more tokens than English: packed by its measured rate it fits
+const ids = Array.from({ length: 3000 }, (_, i) => `Reg ${1e8 + i * 7919} roll K${1000 + i}A${i % 90} DOB 0${1 + i % 9}-0${1 + i % 9}-2004 CGPA ${(5 + (i % 50) / 10).toFixed(2)}`).join("\n");
+const packed = lib.packFiles([{ name: "records.pdf", text: ids, cpt: 1.4 }], "highest CGPA", 3000).files[0].text;
+assert(packed.length / 1.4 <= 3000 * 1.02, `a number-heavy file fits its token budget (${Math.round(packed.length / 1.4)} tokens)`);
+const prose = Array.from({ length: 600 }, (_, i) => `Section ${i}. The committee reviewed routine matters about parking and catering.`).join("\n\n");
+const english = lib.packFiles([{ name: "plan.pdf", text: prose, cpt: 4.2 }], "budget", 3000).files[0].text;
+assert(english.length > packed.length * 1.5, "plain English keeps more characters for the same token budget");
+
+// the studio page (pictures, video, speech, music) parses
+const studio = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "studio.html"), "utf8");
+new Function(studio.split("<script>")[1].split("</script>")[0]);
+
 // a long file with one fact buried in the middle: compressed, and the fact survives
 let doc = "";
 for (let i = 1; i <= 400; i++) {

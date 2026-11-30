@@ -167,6 +167,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   .me { max-width: 92%; }
   .btn { min-height: 44px; }
   .pill input[type=range] { width: 80px; }
+  .opts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .opts::-webkit-scrollbar { display: none; }
+  .pill { flex: none; }
+  .pill.wide-input { flex: 0 0 78%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -277,6 +281,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const ready = () => kind === "listen" ? !!given : !!prompt.value.trim();
   const refresh = () => { go.classList.toggle("ready", ready() && !busy); };
   prompt.addEventListener("input", () => { grow(); refresh(); });
+  addEventListener("resize", grow);
   prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
 
   const ACCEPT = { pictures: "image/*", listen: "audio/*,video/*", voice: "audio/*" }[kind];
