@@ -390,10 +390,15 @@ def _build_sd(hw: Hardware) -> Path:
             raise ConnectionError("Couldn't download the picture engine (no internet?). Check the connection "
                                   "and run the same command again.") from None
         (src / ".tlav-tag").write_text(SD_TAG)
+    llvm = runtime.modern_llvm() if hw.os_name == "macOS" else None
+    if runtime.needs_llvm(hw) and not llvm:
+        raise RuntimeError(runtime.old_mac_help("the picture engine"))
     cmake = runtime._ensure_cmake()
     build, log = src / "build", sd_dir() / "build.log"
     log.write_text("")
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DSD_SERVER_BUILD_FRONTEND=OFF"]
+    if llvm and runtime.needs_llvm(hw):
+        flags += runtime.llvm_flags(llvm)
     if hw.gpu == "metal":
         flags.append("-DSD_METAL=ON")
     elif hw.uses_gpu and hw.gpu == "vulkan":
@@ -403,8 +408,11 @@ def _build_sd(hw: Hardware) -> Path:
     runtime._say("preparing to build the picture engine for this processor")
     runtime._run_build([cmake, "-S", str(src), "-B", str(build)] + flags, log, "preparing")
     runtime._say("building the picture engine, one time only (5-20 minutes)")
-    runtime._run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(runtime.build_jobs(hw)),
-                        "--target", "sd-server"], log, "building")
+    try:
+        runtime._run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(runtime.build_jobs(hw)),
+                            "--target", "sd-server"], log, "building")
+    except runtime.BuildFailed:
+        raise RuntimeError(runtime.explain_build_failure(log, hw, "the picture engine")) from None
     exe = next(build.rglob(SD_EXE), None)
     if not exe:
         raise RuntimeError(f"The picture engine didn't build. Details: {log}")

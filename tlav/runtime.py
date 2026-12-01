@@ -80,6 +80,85 @@ def _fetch(url: str, dest: Path, what: str) -> None:
         print(f"  {what}: {done / 1024 ** 2:.0f} MB")
 
 
+# ------------------------------------------------------------------ older Macs
+# llama.cpp (and the picture engine) use C++17's std::filesystem. Apple's own compiler library only
+# offers it from macOS 10.15 (Catalina), so on an older Mac the build stops with "is unavailable:
+# introduced in macOS 10.15". A modern LLVM (Homebrew's `llvm`) brings its own library and builds it.
+
+def mac_version() -> tuple:
+    import platform
+    try:
+        return tuple(int(x) for x in platform.mac_ver()[0].split(".")[:2]) or (0,)
+    except ValueError:
+        return (0,)
+
+
+def modern_llvm() -> Optional[Path]:
+    """An LLVM with its own C++ library (Homebrew's `llvm`), for Macs whose Apple compiler is too old."""
+    import glob
+    cands = [os.environ.get("TLAV_LLVM", "")]
+    brew = shutil.which("brew")
+    if brew:
+        try:
+            cands.append(subprocess.run([brew, "--prefix", "llvm"], capture_output=True, text=True,
+                                        timeout=20).stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass
+    cands += ["/usr/local/opt/llvm", "/opt/homebrew/opt/llvm"]
+    cands += sorted(glob.glob("/usr/local/opt/llvm@*") + glob.glob("/opt/homebrew/opt/llvm@*"), reverse=True)
+    for c in cands:
+        p = Path(c) if c else None
+        if p and (p / "bin" / "clang++").exists() and (p / "include" / "c++" / "v1").is_dir():
+            return p
+    return None
+
+
+def llvm_flags(prefix: Path) -> List[str]:
+    """CMake flags to build with this LLVM and link its own C++ library."""
+    lib = prefix / "lib" / "c++" if (prefix / "lib" / "c++").is_dir() else prefix / "lib"
+    link = f"-L{lib} -Wl,-rpath,{lib}"
+    if (prefix / "lib" / "unwind").is_dir():
+        link += f" -L{prefix / 'lib' / 'unwind'} -lunwind"
+    return [f"-DCMAKE_C_COMPILER={prefix / 'bin' / 'clang'}", f"-DCMAKE_CXX_COMPILER={prefix / 'bin' / 'clang++'}",
+            "-DCMAKE_CXX_FLAGS=-D_LIBCPP_DISABLE_AVAILABILITY",
+            f"-DCMAKE_EXE_LINKER_FLAGS={link}", f"-DCMAKE_SHARED_LINKER_FLAGS={link}"]
+
+
+def old_mac_help(what: str = "the AI engine") -> str:
+    v = ".".join(str(x) for x in mac_version()) or "an older version"
+    return (f"This Mac runs macOS {v}. Building {what} needs macOS 10.15 (Catalina) or newer with Apple's "
+            "compiler.\n  Two ways to fix it:\n"
+            "    1. Update macOS (Apple menu > About This Mac > Software Update); iMacs from late 2012 on can "
+            "run 10.15.\n"
+            "    2. Or install a newer compiler: get Homebrew from https://brew.sh, run  brew install llvm,  then "
+            "type  tlav  again.\n       Tlav finds it by itself. On an older macOS Homebrew may build it first, "
+            "which can take an hour or two.")
+
+
+def needs_llvm(hw: Hardware) -> bool:
+    return hw.os_name == "macOS" and (0,) < mac_version() < (10, 15)
+
+
+def explain_build_failure(log: Path, hw: Hardware, what: str = "the AI engine") -> str:
+    """The build log's real reason in plain words (not make's last lines)."""
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    if "is unavailable: introduced in macOS" in text or ("filesystem" in text and hw.os_name == "macOS"
+                                                         and "error:" in text and needs_llvm(hw)):
+        return old_mac_help(what) + f"\n  Full log: {log}"
+    errors = [ln.strip() for ln in text.splitlines() if "error:" in ln and "warning" not in ln][:3]
+    if errors:
+        return (f"Building {what} failed:\n  " + "\n  ".join(e[-220:] for e in errors) + f"\n  Full log: {log}")
+    tail = text.splitlines()[-6:]
+    return f"Building {what} failed:\n  " + "\n  ".join(tail) + f"\n  Full log: {log}"
+
+
+class BuildFailed(RuntimeError):
+    pass
+
+
 def _run_build(cmd: List[str], log: Path, step: str) -> None:
     """Run a build command with its output in a log file; show its progress as a percentage."""
     with open(log, "a", encoding="utf-8", errors="replace") as out:
@@ -93,7 +172,7 @@ def _run_build(cmd: List[str], log: Path, step: str) -> None:
         proc.wait()
     if proc.returncode != 0:
         tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-6:]
-        raise RuntimeError("Building the AI engine failed:\n  " + "\n  ".join(tail) + f"\n  Full log: {log}")
+        raise BuildFailed("Building the AI engine failed:\n  " + "\n  ".join(tail) + f"\n  Full log: {log}")
 
 
 def _bin_dirs() -> List[Path]:
@@ -269,17 +348,32 @@ def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
     rt = config.runtime_dir()
     _say("getting the AI engine's source code")
     src = _fetch_source(rt)
+    llvm = modern_llvm() if hw.os_name == "macOS" else None
+    if needs_llvm(hw) and not llvm:
+        raise RuntimeError(old_mac_help())          # say it now, not after a long build that can't work
     cmake = _ensure_cmake()
     build = src / "build"
     log = rt / "build.log"
     log.write_text("")
-    _say("preparing to build it for this processor")
-    _run_build([cmake, "-S", str(src), "-B", str(build)] + cmake_flags(hw), log, "preparing")
     jobs = jobs or build_jobs(hw)
     targets = [_target_name(src, t) for t in TOOLS]
-    _say("building it for this processor, one time only (5-15 minutes)")
-    _run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(jobs), "--target"] + targets,
-               log, "building it for this processor")
+    # an older Mac builds with the modern LLVM straight away; a newer one tries Apple's compiler first
+    # and, if that fails and a modern LLVM is here, tries once more with it
+    tries = [llvm_flags(llvm)] if (llvm and needs_llvm(hw)) else [[]] + ([llvm_flags(llvm)] if llvm else [])
+    for i, extra in enumerate(tries):
+        if i:
+            shutil.rmtree(build, ignore_errors=True)
+            _say("Apple's compiler couldn't build it; trying again with the newer LLVM compiler")
+        try:
+            _say("preparing to build it for this processor")
+            _run_build([cmake, "-S", str(src), "-B", str(build)] + cmake_flags(hw) + extra, log, "preparing")
+            _say("building it for this processor, one time only (5-15 minutes)")
+            _run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(jobs), "--target"] + targets,
+                       log, "building it for this processor")
+            break
+        except BuildFailed:
+            if i == len(tries) - 1:
+                raise RuntimeError(explain_build_failure(log, hw)) from None
     out = rt / "bin"
     out.mkdir(exist_ok=True)
     for t in targets:
@@ -380,6 +474,9 @@ def needs_gpu_engine(hw: Hardware) -> bool:
 
 def platform_note(hw: Hardware) -> str:
     if hw.os_name == "macOS" and hw.arch == "x86_64":
+        if needs_llvm(hw):
+            return ("Intel Mac on macOS " + ".".join(map(str, mac_version())) + ": Tlav builds the AI engine with "
+                    "a newer compiler (Homebrew's llvm), since Apple's is too old for its code.")
         return ("Intel Mac: Tlav builds llama.cpp from source with AVX2 and Metal disabled. "
                 "You need Apple's command line tools: run `xcode-select --install` once.")
     return ""

@@ -48,6 +48,12 @@ Tlav builds llama.cpp from source with AVX2 on and Metal off (old Mac GPUs are s
 xcode-select --install
 ```
 
+**On macOS older than 10.15 (Catalina)**, Apple's compiler is too old for the AI engine's code, and Tlav says so before building. Either update macOS (iMacs from late 2012 on can run 10.15), or install a newer compiler with [Homebrew](https://brew.sh) and type `tlav` again; Tlav finds it by itself:
+```bash
+brew install llvm
+```
+On an older macOS, Homebrew may have to build LLVM first, which can take an hour or two. If you're not sure which macOS you have, run `sw_vers`.
+
 ## What will my machine run?
 
 ```bash
