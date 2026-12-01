@@ -86,7 +86,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             if proc.poll() is not None:
                 if _port_taken(time.time() - t_start) and port_opt in args and attempt < 5:
                     break                    # the port is still resting after an engine stopped: next one
-                raise RuntimeError(why_failed(config.home() / "server.log"))
+                raise EngineStopped(why_failed(config.home() / "server.log", proc.returncode))
             if healthy(url) and proc.poll() is None:
                 return proc
             time.sleep(0.5 if time.time() - t0 < 10 else 1)
@@ -111,8 +111,18 @@ def _port_taken(seconds: float) -> bool:
     return seconds < 15 and bool(lines) and "listening on" in lines[-1]
 
 
-def why_failed(log_path) -> str:
-    """Turn the engine's log into a plain reason for a failed start."""
+class EngineStopped(RuntimeError):
+    """The engine exited while starting (as opposed to never becoming ready in time)."""
+
+
+# what a crash signal means, in plain words (macOS and Linux)
+_SIGNALS = {4: "the processor met an instruction it doesn't have (an engine made for a newer processor)",
+            9: "the system stopped it, most often because the computer ran out of memory",
+            10: "it crashed (bus error)", 11: "it crashed (segmentation fault)", 6: "it stopped itself (abort)"}
+
+
+def why_failed(log_path, code=None) -> str:
+    """Turn the engine's log (and how it ended) into a plain reason for a failed start."""
     try:
         text = open(log_path, errors="ignore").read()[-20000:]
     except OSError:
@@ -129,9 +139,15 @@ def why_failed(log_path) -> str:
     elif "rpc" in low and ("failed" in low or "error" in low):
         reason = ("a cluster worker didn't accept the model. Check `tlav worker` runs on each computer and that they "
                   "all run the same AI engine build (`tlav install-runtime` on each)")
+    elif code is not None and code < 0 and -code in _SIGNALS:
+        reason = _SIGNALS[-code]
     else:
-        errors = [l.split(" E ", 1)[-1].strip() for l in text.splitlines() if " E " in l]
-        reason = errors[-1] if errors else "it stopped while starting"
+        errors = [ln.split(" E ", 1)[-1].strip() for ln in text.splitlines() if " E " in ln]
+        errors += [ln.strip() for ln in text.splitlines() if re.search(r"\berror\b|failed|abort|exception", ln, re.I)
+                   and " W " not in ln and ln.strip() not in errors]
+        last = [ln.strip() for ln in text.splitlines() if ln.strip()][-2:]
+        reason = (errors[-1] if errors else "it stopped while starting" + (f" (last words: {' / '.join(last)})"
+                                                                           if last else ""))[:400]
     return f"The model couldn't start: {reason}.\n  Details: {log_path}"
 
 

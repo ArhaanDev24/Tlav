@@ -172,7 +172,9 @@ LLAMAFILE_TAG = "0.10.6"
 LLAMAFILE_URL = "https://github.com/mozilla-ai/llamafile/releases/download/{tag}/llamafile-{tag}"
 LAUNCHER = """#!/bin/sh
 # Tlav: llamafile's server, under the name Tlav uses for its engine
-exec sh "$(dirname "$0")/../llamafile" --server --nologo "$@"
+# --gpu disable: Tlav uses this engine on the processor; on a Mac llamafile would otherwise try to build
+# its graphics part with the system's compiler (too old on the Macs that need this engine)
+exec sh "$(dirname "$0")/../llamafile" --server --nologo --gpu disable "$@"
 """
 
 
@@ -205,6 +207,20 @@ def install_llamafile() -> Path:
     _HELP_CACHE.clear()
     config.save_state(runtime_bin=str(root / "bin"), runtime_source="llamafile:" + tag, runtime_gpu=False)
     return root / "bin"
+
+
+def refresh_launcher() -> None:
+    """Keep the universal engine's launcher as this Tlav writes it (an update may change its options)."""
+    if not is_llamafile():
+        return
+    launcher = Path(config.load_state().get("runtime_bin") or "") / "llama-server"
+    try:
+        if launcher.exists() and launcher.read_text() != LAUNCHER:
+            launcher.write_text(LAUNCHER)
+            launcher.chmod(0o755)
+            _HELP_CACHE.clear()
+    except OSError:
+        pass
 
 
 def is_llamafile() -> bool:

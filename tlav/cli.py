@@ -262,7 +262,9 @@ def cmd_doctor(args):
         print("Note:", note)
     rt = runtime.status()
     print("\nRuntime (llama.cpp):", "installed" if rt["llama-server"] else "not installed (`tlav install-runtime`)")
-    print("Cluster support:    ", "yes" if rt["rpc-server"] else "no (reinstall runtime: `tlav install-runtime`)")
+    print("Cluster support:    ", "yes" if rt["rpc-server"] else
+          "no (the universal engine can't join a cluster; chat works)" if runtime.is_llamafile() else
+          "no (reinstall runtime: `tlav install-runtime`)")
     from . import update
     latest = update.check()
     print("Tlav:               ", __version__ + (f" (Tlav {latest} is out: `tlav update`)" if latest else ""))
@@ -1038,6 +1040,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     # engine) stops first, or both would share the memory and the computer could run out of it
     server.stop()
     config.save_state(studio_running=None)
+    runtime.refresh_launcher()
     webdir = web.prepare(info)
     if not s.get("rpc"):
         s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
@@ -1058,7 +1061,27 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
                                "on each so they match.") from None
         links.finish("ready · layers loaded")
     else:
-        proc = server.start(args, detach=detach)
+        try:
+            proc = server.start(args, detach=detach)
+        except server.EngineStopped as first:
+            # Something in the extras didn't agree with this computer (a speed-up, the compressed chat
+            # memory, the picture part, a long context...). Start once more with just the basics; when
+            # that works, keep those settings so the next start simply works.
+            safe = safe_settings(s)
+            print(ui.c(ui.DIM, "  It stopped while starting; trying again with the safest settings..."))
+            args = tuner.server_args(str(model_path), safe, host=host, port=port, draft_path=None,
+                                     web_path=str(webdir) if webdir else None)
+            try:
+                proc = server.start(args, detach=detach)
+            except server.EngineStopped:
+                raise first from None
+            s = safe
+            active = config.load_state().get("active") or {}
+            if active.get("path") and Path(active["path"]) == Path(model_path):
+                active["settings"] = safe
+                active["draft_path"] = None
+                config.save_state(active=active)
+            print(ui.c(ui.DIM, "  Started with the safest settings (kept for next time)."))
     _check_gpu_use(s, quiet)
     url = config.load_state()["server_url"]
     port = int(url.rsplit(":", 1)[1])   # may differ from the one asked for if it was busy
@@ -1079,6 +1102,16 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     except KeyboardInterrupt:
         proc.terminate()
         print("\nStopped.")
+
+
+def safe_settings(s: dict) -> dict:
+    """The fewest extras that still chat: no speed-up drafting, plain chat memory, no picture part,
+    a shorter context, small buffers, the processor only."""
+    safe = dict(s, ctx=min(int(s.get("ctx") or 2048), 2048), kv="f16", batch=128, ubatch=64, mlock=False,
+                cache_ram_mb=0, mtp=False, gpu_layers=0, parallel=1)
+    for k in ("mmproj", "mmap", "fit_margin_mb", "gpu_layers_est", "draft"):
+        safe.pop(k, None)
+    return safe
 
 
 def cmd_run(args):

@@ -101,3 +101,57 @@ def test_the_universal_engine_is_not_reinstalled_after_every_update(tmp_path, mo
     monkeypatch.setattr(runtime, "find", lambda tool: "/x/llama-server")
     monkeypatch.setattr(runtime, "install", lambda *a, **k: pytest.fail("reinstalled"))
     cli.cmd_install_runtime(argparse.Namespace(if_changed=True, source=False, prebuilt=False))
+
+
+def test_a_start_that_fails_is_tried_again_with_the_safest_settings(tmp_path, monkeypatch):
+    from tlav import cli, config, server, web
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"GGUF")
+    s = {"threads": 4, "threads_batch": 4, "ctx": 8192, "batch": 512, "ubatch": 256, "mlock": False,
+         "gpu_layers": 0, "kv": "q8_0", "rpc": [], "tensor_split": [], "parallel": 1, "cache_ram_mb": 512,
+         "mmproj": str(tmp_path / "proj.gguf")}
+    config.save_state(active={"path": str(model), "settings": s, "draft_path": None, "plan": {}})
+    tries = []
+
+    def start(args, detach=False, **k):
+        tries.append(args)
+        if len(tries) == 1:
+            raise server.EngineStopped("The model couldn't start: it stopped while starting.")
+        config.save_state(server_url="http://127.0.0.1:8080", server_pid=1)
+        return None
+    monkeypatch.setattr(server, "start", start)
+    monkeypatch.setattr(server, "stop", lambda: False)
+    monkeypatch.setattr(web, "prepare", lambda info: None)
+    monkeypatch.setattr(cli, "_local_hw", lambda: hardware.simulated(8, os_name="Linux"))
+    monkeypatch.setattr(cli.tuner, "server_args", lambda path, s, **k: ["-c", str(s["ctx"]), "-ctk", s["kv"]]
+                        + (["--mmproj", s["mmproj"]] if s.get("mmproj") else []))
+    cli._launch(str(model), s, "127.0.0.1", 8080, False, detach=True, quiet=True, info={"model": "M"})
+    assert len(tries) == 2 and "--mmproj" in tries[0] and "--mmproj" not in tries[1]
+    kept = config.load_state()["active"]["settings"]
+    assert kept["ctx"] == 2048 and kept["kv"] == "f16" and "mmproj" not in kept and kept["mtp"] is False
+
+
+def test_a_crash_is_explained_in_plain_words(tmp_path):
+    from tlav import server
+    log = tmp_path / "server.log"
+    log.write_text("0.00.1 I srv load_model: loading model\n")
+    assert "out of memory" in server.why_failed(log, -9)
+    assert "instruction" in server.why_failed(log, -4)
+    log.write_text("0.00.1 I srv load_model: loading model\nggml_metal_init: failed to compile library\n")
+    assert "failed to compile" in server.why_failed(log, 1)
+
+
+def test_the_universal_engine_never_tries_the_graphics_part():
+    assert "--gpu disable" in runtime.LAUNCHER
+
+
+def test_an_older_launcher_is_brought_up_to_date(tmp_path, monkeypatch):
+    from tlav import config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    (tmp_path / "bin").mkdir()
+    old = tmp_path / "bin" / "llama-server"
+    old.write_text('#!/bin/sh\nexec sh "$(dirname "$0")/../llamafile" --server --nologo "$@"\n')   # 0.7.0's
+    config.save_state(runtime_bin=str(tmp_path / "bin"), runtime_source="llamafile:" + runtime.LLAMAFILE_TAG)
+    runtime.refresh_launcher()
+    assert "--gpu disable" in old.read_text()
