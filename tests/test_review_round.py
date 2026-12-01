@@ -108,5 +108,6 @@ def test_service_files_keep_a_folder_with_spaces_whole(monkeypatch):
     monkeypatch.setenv("TLAV_HOME", "/home/me/My Files/tlav")
     unit = service.systemd_unit("server", ["/usr/bin/python3", "-m", "tlav"])
     assert 'Environment="TLAV_HOME=/home/me/My Files/tlav"' in unit
-    plist = service.launchd_plist("server", ["python3"], config.Path("/Users/me/A & B"))
-    assert "A &amp; B/service-server.log" in plist
+    from pathlib import PurePosixPath          # a Mac path, whatever system runs the test
+    plist = service.launchd_plist("server", ["python3"], PurePosixPath("/Users/me/A & B"))
+    assert "<string>/Users/me/A &amp; B/service-server.log</string>" in plist
