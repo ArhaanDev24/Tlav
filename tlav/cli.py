@@ -1220,6 +1220,9 @@ def cmd_chat(args):
 # ------------------------------------------------------------------ cluster
 
 def cmd_worker(args):
+    if runtime.is_llamafile() and not runtime.find("rpc-server"):
+        sys.exit("This computer uses the universal AI engine (llamafile), which can't share its memory with "
+                 "other computers. It can still run models on its own: type `tlav`.")
     if not runtime.find("rpc-server"):
         hw = hardware.detect()
         print("This computer needs the AI engine with cluster support; installing it now.")

@@ -291,9 +291,10 @@ def is_engine(pid: Optional[int]) -> bool:
         cmdline = f"/proc/{pid}/cmdline"
         if os.path.exists(cmdline):
             data = open(cmdline, "rb").read()
-            return b"llama-server" in data or b"sd-server" in data
+            return any(k in data for k in (b"llama-server", b"sd-server", b"llamafile"))
         out = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
-        return "llama-server" in out or "sd-server" in out
+        # llamafile (the engine on older Macs) runs under its loader, with its own path as an argument
+        return any(k in out for k in ("llama-server", "sd-server", "llamafile"))
     except OSError:
         return True   # can't tell: fall back to trusting the saved PID
 
@@ -324,6 +325,9 @@ def _strays(skip: Optional[int] = None) -> List[int]:
         if pid.isdigit() and int(pid) != skip and exe.startswith(home) and \
                 os.path.basename(exe) in ("llama-server", "sd-server"):
             found.append(int(pid))
+        elif pid.isdigit() and int(pid) != skip and os.path.basename(exe).startswith(".ape") and \
+                f"{home}/runtime/llamafile/" in cmd and " --server" in cmd:
+            found.append(int(pid))              # llamafile, started by Tlav, running under its loader
     return found
 
 

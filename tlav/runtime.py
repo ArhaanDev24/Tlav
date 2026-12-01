@@ -155,6 +155,50 @@ def explain_build_failure(log: Path, hw: Hardware, what: str = "the AI engine") 
     return f"Building {what} failed:\n  " + "\n  ".join(tail) + f"\n  Full log: {log}"
 
 
+# llamafile (Mozilla): llama.cpp as one universal program that runs on macOS from 10.11 on, chooses
+# the processor's best instructions by itself and needs no compiler. Tlav uses it where the engine
+# can't be built (macOS before 10.15 without a modern LLVM). No cluster support (no rpc-server).
+LLAMAFILE_TAG = "0.10.6"
+LLAMAFILE_URL = "https://github.com/mozilla-ai/llamafile/releases/download/{tag}/llamafile-{tag}"
+LAUNCHER = """#!/bin/sh
+# Tlav: llamafile's server, under the name Tlav uses for its engine
+exec sh "$(dirname "$0")/../llamafile" --server --nologo "$@"
+"""
+
+
+def install_llamafile() -> Path:
+    """Download llamafile and put a `llama-server` launcher next to it (it must be started through
+    sh: it's a universal program the system can't start directly)."""
+    tag = os.environ.get("TLAV_LLAMAFILE_TAG", LLAMAFILE_TAG)
+    root = config.runtime_dir() / "llamafile"
+    (root / "bin").mkdir(parents=True, exist_ok=True)
+    exe = root / "llamafile"
+    if not (exe.exists() and (root / ".tag").exists() and (root / ".tag").read_text().strip() == tag):
+        _say("downloading the ready-made AI engine for this Mac (llamafile, about 370 MB)")
+        part = root / "llamafile.part"
+        _fetch(LLAMAFILE_URL.format(tag=tag), part, "AI engine")
+        os.replace(part, exe)
+        exe.chmod(0o755)
+        (root / ".tag").write_text(tag)
+    launcher = root / "bin" / "llama-server"
+    launcher.write_text(LAUNCHER)
+    launcher.chmod(0o755)
+    try:
+        out = subprocess.run(["sh", str(exe), "--version"], capture_output=True, text=True, timeout=120)
+        ok = "llamafile" in (out.stdout + out.stderr).lower()
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    if not ok:
+        raise RuntimeError("The ready-made AI engine (llamafile) didn't start on this Mac. " + old_mac_help())
+    _HELP_CACHE.clear()
+    config.save_state(runtime_bin=str(root / "bin"), runtime_source="llamafile:" + tag, runtime_gpu=False)
+    return root / "bin"
+
+
+def is_llamafile() -> bool:
+    return str(config.load_state().get("runtime_source") or "").startswith("llamafile:")
+
+
 class BuildFailed(RuntimeError):
     pass
 
@@ -454,6 +498,9 @@ def install_prebuilt(hw: Hardware) -> Optional[Path]:
 
 
 def install(hw: Hardware, prefer: str = "auto") -> Path:
+    if needs_llvm(hw) and prefer != "source" and not modern_llvm():
+        # macOS before 10.15: Apple's compiler can't build the engine; the universal one runs as is
+        return install_llamafile()
     if prefer in ("auto", "prebuilt"):
         try:
             p = install_prebuilt(hw)
@@ -475,8 +522,12 @@ def needs_gpu_engine(hw: Hardware) -> bool:
 def platform_note(hw: Hardware) -> str:
     if hw.os_name == "macOS" and hw.arch == "x86_64":
         if needs_llvm(hw):
-            return ("Intel Mac on macOS " + ".".join(map(str, mac_version())) + ": Tlav builds the AI engine with "
-                    "a newer compiler (Homebrew's llvm), since Apple's is too old for its code.")
+            v = ".".join(map(str, mac_version()))
+            if modern_llvm():
+                return (f"Intel Mac on macOS {v}: Tlav builds the AI engine with the newer compiler (LLVM) it found, "
+                        "since Apple's is too old for its code.")
+            return (f"Intel Mac on macOS {v}: Tlav uses the ready-made universal AI engine (llamafile), since "
+                    "Apple's compiler here is too old to build one.")
         return ("Intel Mac: Tlav builds llama.cpp from source with AVX2 and Metal disabled. "
                 "You need Apple's command line tools: run `xcode-select --install` once.")
     return ""
