@@ -197,7 +197,12 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
         else:
             print("  (this AI engine build can't limit shared memory; --mem is ignored)")
     info = worker_info(host, port, hw, gbps)
-    responder = DiscoveryResponder(info, token, discovery_port)
+    try:
+        responder = DiscoveryResponder(info, token, discovery_port)
+    except OSError:
+        raise RuntimeError(f"Port {discovery_port} is already in use: is another `tlav worker` running on this "
+                           f"computer? Stop it, or start this one with `tlav worker --port {port + 10} "
+                           f"--discovery-port {discovery_port + 10}`.") from None
     responder.start()
 
     addr = host + ("" if port == RPC_PORT else f":{port}")

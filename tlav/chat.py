@@ -666,12 +666,20 @@ def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict]
     import base64
     raw = path_text.strip().strip('"').strip("'")
     path = Path(raw).expanduser()
+    if raw and not path.exists() and os.name != "nt" and "\\" in raw:
+        # dragged into the macOS Terminal: "My\ File.pdf" means "My File.pdf"
+        unescaped = Path(re.sub(r"\\(.)", r"\1", raw)).expanduser()
+        if unescaped.exists():
+            path = unescaped
     if not raw:
         return None, "Usage: /file PATH  (PDF, Word, Excel, PowerPoint, text, code, CSV" + (", or a picture)" if sees_pictures else ")")
     if not path.is_file():
         return None, f"No file at {path}."
     ext = path.suffix.lower()
     if ext in PICTURES:
+        if ext == ".webp":
+            return None, ("The AI engine can't open .webp pictures. Save it as PNG or JPG, or attach it in the "
+                          "web chat (/web), which converts it.")
         if not sees_pictures:
             return None, ("This model can't look at pictures. Qwen3.5, Qwen3.6 and Gemma 4 can: "
                           "`tlav setup` picks one and adds that part.")
@@ -1091,6 +1099,14 @@ class Chat:
             except urllib.error.HTTPError as e:
                 if e.code != 400:
                     raise
+                why = server_error(e)
+                if why and "context" not in why.lower():
+                    # refused for another reason (a picture it can't decode...): say what, don't shorten
+                    mark.stop()
+                    self.messages.pop()
+                    pic = " Try the picture as PNG or JPG, or in the web chat (/web)." if self._sent_pictures else ""
+                    print("\n  " + accent("!") + f" The model couldn't take that message: {why}.{pic}")
+                    return
                 # still too long for the model (our token estimate was low): try once with half
                 prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], max(64, room // 2), 2.0))
                 ans = stream(self.url, prompt, self.temperature, budget,
@@ -1245,9 +1261,10 @@ class Chat:
             if not got:
                 print(dim("  " + why))
             else:
+                if "text" in got:
+                    got["cpt"] = chars_per_token(self.url, got["text"])     # measured once, reused when asking
                 self.pending.append(got)
-                what = "picture" if "image" in got else \
-                    f"~{int(len(got['text']) / chars_per_token(self.url, got['text'])):,} tokens"
+                what = "picture" if "image" in got else f"~{int(len(got['text']) / got['cpt']):,} tokens"
                 if got.get("cut"):
                     what += ", only its first 12 MB were read"
                 print(dim(f"  Attached {got['name']} ({what}). Now ask about it, or press Enter for a summary."))

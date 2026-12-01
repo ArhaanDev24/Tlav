@@ -67,6 +67,9 @@ console.log("web chat checks passed");
   assert(x.includes("Sheet: Sales") && x.includes("South, 98, 143.5") && x.includes("Sheet: Notes"), "Excel sheets are read");
   const h = await lib2.readFile(asFile("page.html", Buffer.from("<html><script>var x=1</script><h1>Lemon cake</h1><p>Bake at <b>180 &deg;C</b>.</p></html>"), "text/html"));
   assert(h.includes("Lemon cake") && h.includes("Bake at 180 °C") && !h.includes("<") && !h.includes("var x"), "web pages are read as text");
+  // a web page with a broken character number (&#99999999;) is still read; the bad one shows as "\ufffd"
+  const bad = await lib2.readFile(asFile("bad.html", Buffer.from("<p>Price &#99999999; is 5 &euro; &#xD800; &#x41;</p>"), "text/html"));
+  assert(bad.includes("Price \ufffd is 5 €") && bad.includes("A"), "one bad character never makes a file unreadable");
   console.log("real-world file checks passed");
 })().catch((e) => { console.error(e); process.exit(1); });
 

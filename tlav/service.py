@@ -49,8 +49,8 @@ def launchd_plist(role: str, cmd: List[str], log_dir: Path) -> str:
 {env}  </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>{log_dir / f'service-{role}.log'}</string>
-  <key>StandardErrorPath</key><string>{log_dir / f'service-{role}.log'}</string>
+  <key>StandardOutPath</key><string>{escape(str(log_dir / f'service-{role}.log'))}</string>
+  <key>StandardErrorPath</key><string>{escape(str(log_dir / f'service-{role}.log'))}</string>
 </dict>
 </plist>
 """
@@ -64,7 +64,9 @@ def _systemd_quote(arg: str) -> str:
 
 
 def systemd_unit(role: str, cmd: List[str]) -> str:
-    env = "".join(f"Environment={k}={v}\n" for k, v in os.environ.items() if k in ("TLAV_HOME", "HF_TOKEN"))
+    # quoted, so a folder like "/home/me/My Files" stays one value
+    env = "".join(f"Environment={_systemd_quote(f'{k}={v}')}\n" for k, v in os.environ.items()
+                  if k in ("TLAV_HOME", "HF_TOKEN"))
     return f"""[Unit]
 Description=Tlav local AI ({role})
 After=network-online.target

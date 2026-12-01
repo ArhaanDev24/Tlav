@@ -107,7 +107,7 @@ def download(repo: str, filename: str, dest_dir: Optional[Path] = None, quiet: b
             return _download_once(repo, filename, dest, quiet)
         except urllib.error.HTTPError as e:
             if e.code == 416 and part.exists() and (not filename.endswith(".gguf") or _looks_like_gguf(part)):
-                part.rename(dest)      # it had all arrived; only the final rename was missed
+                os.replace(part, dest)  # it had all arrived; only the final rename was missed
                 return dest
             if e.code not in (429, 500, 502, 503, 504) or attempt == retries:
                 raise                  # missing/private file: retrying won't help
@@ -185,5 +185,9 @@ def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
         sys.stderr.write("\n")
     if total and part.stat().st_size != total:
         raise IOError(f"Download incomplete ({part.stat().st_size} of {total} bytes); rerun to resume.")
-    part.rename(dest)
+    if dest.name.endswith(".gguf") and not _looks_like_gguf(part):
+        part.unlink()          # a web page (a Wi-Fi login or a network filter) arrived instead of the model
+        raise ValueError(f"Got a web page instead of {filename} (often a Wi-Fi login page or a network filter). "
+                         "Open any website to check you're online, then run the same command again.")
+    os.replace(part, dest)
     return dest

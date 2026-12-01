@@ -323,8 +323,11 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const MAX_FILE = 25 * 1024 * 1024, MAX_CHARS = 12000000;
   const FILE_ICON = '<svg viewBox="0 0 6 8" aria-hidden="true"><path fill="currentColor" d="M0 0h4v1H1v6h4V3h1v5H0zM4 1h1v1H4zM5 2h1v1H5z"/></svg>';
   const kb = (n) => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
+  // a broken number (&#99999999;, a lone surrogate, &#0;) becomes "\ufffd" like a browser shows it: one
+  // bad character must never make the whole file unreadable
+  const code = (n) => n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "\ufffd";
   const ents = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => e[0] === "#"
-    ? String.fromCodePoint(parseInt(e[1] === "x" || e[1] === "X" ? e.slice(2) : e.slice(1), e[1] === "x" || e[1] === "X" ? 16 : 10))
+    ? code(parseInt(e[1] === "x" || e[1] === "X" ? e.slice(2) : e.slice(1), e[1] === "x" || e[1] === "X" ? 16 : 10))
     : { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[e.toLowerCase()]);
   // unpack deflated data; keeps what was unpacked even if junk follows the end (common in PDFs)
   const inflate = async (bytes, fmt) => {
@@ -950,9 +953,19 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     try {
       let data = JSON.stringify(messages.map((m) => m.media ? { ...m, media: undefined,
         content: m.content + "\n[" + m.media.map((x) => x.name).join(", ") + ": not kept after the page reloads; attach again to ask more]" } : m));
-      if (data.length > 3500000)   // big attachments: keep the chat, not the whole files (browser storage is small)
-        data = JSON.stringify(messages.map((m) => m.files ? { ...m, content: withFiles(m.text, m.files.map((f) => ({ name: f.name, text: "[the file's text isn't kept after the page reloads; attach it again to ask more]" }))) } : m));
-      localStorage.setItem(ONE + chatId, data);
+      const slim = () => JSON.stringify(messages.map((m) => m.files ? { ...m, content: withFiles(m.text, m.files.map((f) => ({ name: f.name, text: "[the file's text isn't kept after the page reloads; attach it again to ask more]" }))) } : m));
+      if (data.length > 1500000) data = slim();   // big attachments: keep the chat, not the whole files (browser storage is small)
+      // the browser's storage is full (about 5 MB for all chats): keep this chat without its files'
+      // text, then make room by letting go of the oldest chats, rather than silently not keeping it
+      for (let k = 0; ; k++) {
+        try { localStorage.setItem(ONE + chatId, data); break; }
+        catch (e) {
+          if (k === 0) { data = slim(); continue; }
+          const oldest = readList().filter((c) => c.id !== chatId).pop();
+          if (!oldest || k > MAX_CHATS) throw e;
+          localStorage.removeItem(ONE + oldest.id); writeList(readList().filter((c) => c.id !== oldest.id));
+        }
+      }
       let list = readList();
       const had = list.find((c) => c.id === chatId);
       if (had && !touch) had.title = titleOf(messages);       // only looked at: it keeps its place

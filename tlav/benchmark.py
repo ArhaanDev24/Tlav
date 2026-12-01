@@ -80,9 +80,9 @@ def calibrate(measured_tps: float, predicted_tps: float) -> float:
         return config.load_state().get("calibration", 1.0)
     ratio = max(0.3, min(3.0, measured_tps / predicted_tps))
     old = config.load_state().get("calibration", 1.0)
-    new = round(old * ratio ** 0.7, 3)   # partial step: avoid over-reacting to one noisy run
-    config.save_state(calibration=max(0.3, min(3.0, new)))
-    return new
+    new = max(0.3, min(3.0, round(old * ratio ** 0.7, 3)))   # partial step: avoid over-reacting to one noisy run
+    config.save_state(calibration=new)
+    return new                           # the value really saved (and used)
 
 
 def parse_llama_bench_json(text: str) -> dict:

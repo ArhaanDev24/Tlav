@@ -72,6 +72,10 @@ def _fetch(url: str, dest: Path, what: str) -> None:
             if STATUS and total and now - last > 0.2:
                 last = now
                 STATUS(ui.bar_line("", done, total, done / max(now - t0, 1e-6)).strip())
+    if total and done != total:
+        dest.unlink(missing_ok=True)
+        raise ConnectionError(f"The download of the {what} stopped part way ({done / 1024 ** 2:.0f} of "
+                              f"{total / 1024 ** 2:.0f} MB). Check the connection and run the same command again.")
     if not STATUS:
         print(f"  {what}: {done / 1024 ** 2:.0f} MB")
 
@@ -223,11 +227,19 @@ def _fetch_source(dest: Path) -> Path:
         urllib.request.urlretrieve(f"https://codeload.github.com/{REPO}/tar.gz/refs/{ref}", tgz)
         with tarfile.open(tgz) as t:
             top = t.getnames()[0].split("/")[0]
-            t.extractall(dest)  # trusted upstream archive
+            _untar(t, dest)
         tgz.unlink()
         (dest / top).rename(src)
     marker.write_text(tag)
     return src
+
+
+def _untar(t: tarfile.TarFile, dest: Path) -> None:
+    """Unpack, refusing entries that point outside the folder (Python's safe filter, where it has one)."""
+    if hasattr(tarfile, "data_filter"):
+        t.extractall(dest, filter="data")
+    else:
+        t.extractall(dest)
 
 
 def _target_name(src: Path, tool: str) -> str:
@@ -274,7 +286,8 @@ def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
         for cand in (build / "bin" / (t + EXE), build / "bin" / "Release" / (t + EXE)):
             if cand.exists():
                 shutil.copy2(cand, out / cand.name)
-    config.save_state(runtime_bin=str(out), runtime_source="source:" + llama_tag())
+    config.save_state(runtime_bin=str(out), runtime_source="source:" + llama_tag(),
+                      runtime_gpu="-DGGML_CUDA=ON" in cmake_flags(hw) or (hw.os_name == "macOS" and hw.arch == "arm64"))
     return out
 
 
@@ -333,7 +346,7 @@ def install_prebuilt(hw: Hardware) -> Optional[Path]:
             z.extractall(target)
     else:
         with tarfile.open(archive) as t:
-            t.extractall(target)
+            _untar(t, target)
     archive.unlink()
     server = next(target.rglob("llama-server" + EXE), None)
     if not server:

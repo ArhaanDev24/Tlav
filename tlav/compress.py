@@ -61,7 +61,7 @@ def _stream(cmd: list, log: Path, on_text=None) -> subprocess.CompletedProcess:
     """Run a llama.cpp tool, keep its output in the log, and pass it on as it arrives (for the
     progress animations). Output is read in small pieces: some tools print progress without newlines."""
     out = []
-    with open(log, "a") as f:
+    with open(log, "a", encoding="utf-8", errors="replace") as f:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         try:
             while True:

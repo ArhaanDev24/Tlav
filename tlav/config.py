@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def home() -> Path:
-    p = Path(os.environ.get("TLAV_HOME", Path.home() / ".tlav"))
+    p = Path(os.environ.get("TLAV_HOME", Path.home() / ".tlav")).expanduser()
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -30,9 +30,10 @@ def _state_file() -> Path:
 
 def load_state() -> dict:
     try:
-        return json.loads(_state_file().read_text())
+        st = json.loads(_state_file().read_text())
     except (OSError, ValueError):
         return {}
+    return st if isinstance(st, dict) else {}     # a damaged file must not crash every command
 
 
 def save_state(**updates) -> dict:

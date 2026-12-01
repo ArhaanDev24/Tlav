@@ -15,8 +15,8 @@ from typing import List, Optional, Tuple
 from . import config, server, ui
 
 # Everything Tlav itself creates inside its home folder.
-OWN_ENTRIES = ("models", "runtime", "venv", "web", "chats", "chat_history", "state.json",
-               "discovered.json", "catalog.json", "server.log", "compress.log")
+OWN_ENTRIES = ("models", "runtime", "venv", "web", "studio", "chats", "chat_history", "state.json",
+               "discovered.json", "catalog.json", "server.log", "compress.log", ".updating")
 
 
 def _home() -> Path:
@@ -221,7 +221,7 @@ def plan() -> List[Tuple[str, List[Path], int]]:
         out.append(("Models", [models], _size(models)))
     if (home / "runtime").exists():
         out.append(("AI engine (llama.cpp built for this PC)", [home / "runtime"], _size(home / "runtime")))
-    data = [home / n for n in ("chats", "chat_history", "web", "state.json", "discovered.json", "catalog.json",
+    data = [home / n for n in ("chats", "chat_history", "web", "studio", "state.json", "discovered.json", "catalog.json",
                                 "server.log", "compress.log") if (home / n).exists()]
     if data:
         out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))

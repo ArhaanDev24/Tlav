@@ -83,6 +83,29 @@ class Hardware:
         return "\n".join(lines)
 
 
+def _int(text: str) -> int:
+    """A number from a tool's output; 0 when the answer is empty or odd (never a crash)."""
+    try:
+        return int(text.strip() or 0)
+    except ValueError:
+        return 0
+
+
+def _sysfs_cores() -> int:
+    """Physical cores from Linux's own topology files: also right on ARM boards (a Raspberry Pi),
+    whose /proc/cpuinfo has no core ids."""
+    import glob
+    seen = set()
+    for d in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/topology"):
+        try:
+            pkg = open(os.path.join(d, "physical_package_id")).read().strip()
+            core = open(os.path.join(d, "core_id")).read().strip()
+        except OSError:
+            continue
+        seen.add((pkg, core))
+    return len(seen)
+
+
 def _run(cmd: List[str], timeout: int = 10) -> str:
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -144,7 +167,7 @@ def _ram() -> tuple:
         except OSError:
             pass
     elif system == "Darwin":
-        total = int(_run(["sysctl", "-n", "hw.memsize"]) or 0)
+        total = _int(_run(["sysctl", "-n", "hw.memsize"]))
         vm = _run(["vm_stat"])
         page = 4096
         m = re.search(r"page size of (\d+)", vm)
@@ -181,9 +204,11 @@ def _cpu() -> tuple:
                 model = m or model
         except OSError:
             pass
+        if not physical:
+            physical = _sysfs_cores()
     elif system == "Darwin":
         model = _run(["sysctl", "-n", "machdep.cpu.brand_string"]) or model
-        physical = int(_run(["sysctl", "-n", "hw.physicalcpu"]) or 0)
+        physical = _int(_run(["sysctl", "-n", "hw.physicalcpu"]))
         flags = parse_mac_features(_run(["sysctl", "-n", "machdep.cpu.features"]) + " "
                                    + _run(["sysctl", "-n", "machdep.cpu.leaf7_features"]))
         if platform.machine() == "arm64":
@@ -206,8 +231,10 @@ def _cpu() -> tuple:
         except Exception:
             pass
     if not physical:
-        physical = max(1, logical // 2) if logical > 2 else logical
-    return model.strip(), physical, logical, flags
+        # unknown: ARM chips have no hyper-threads (every logical core is a real one); others usually do
+        arm = platform.machine().lower() in ("aarch64", "arm64") or platform.machine().lower().startswith("arm")
+        physical = logical if arm or logical <= 2 else max(1, logical // 2)
+    return model.strip(), min(physical, logical), logical, flags
 
 
 # Built-in graphics: shares the computer's RAM and is rarely faster than its processor.

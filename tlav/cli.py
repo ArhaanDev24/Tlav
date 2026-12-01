@@ -1171,13 +1171,17 @@ def _chat_url() -> Optional[str]:
     return st["url"]
 
 
-def _open_chat(url: str, system=None, info=None, think=None):
+def _open_chat(url: str, system=None, info=None, think=None, restart="active"):
+    """restart: how to start the model again if it fails mid-chat. "active" = the set-up model (when
+    that is what runs here); a function for another file; None when Tlav didn't start it (--url)."""
     info = info or chat.running_info(server.status())
-    def restart_model():
-        server.stop()
-        return _start_active()
-    managed = bool(config.load_state().get("active")) and bool(_chat_url())
-    chat.Chat(url, info, system=system, think=think, restart=restart_model if managed else None).loop()
+    if restart == "active":
+        def restart_model():
+            server.stop()
+            return _start_active()
+        managed = bool(config.load_state().get("active")) and bool(_chat_url())
+        restart = restart_model if managed else None
+    chat.Chat(url, info, system=system, think=think, restart=restart).loop()
 
 
 def cmd_chat(args):
@@ -1185,7 +1189,7 @@ def cmd_chat(args):
     if args.url:
         if not server.healthy(args.url):
             sys.exit(f"No model answers at {args.url}.")
-        return _open_chat(args.url, args.system, {"model": args.url}, think)
+        return _open_chat(args.url, args.system, {"model": args.url}, think, restart=None)   # not ours to restart
     if args.model:  # a specific file: run it for this chat
         if server.status()["running"]:
             sys.exit("A model is already running; `tlav stop` first to chat with another file.")
@@ -1199,7 +1203,12 @@ def cmd_chat(args):
                                                    "tensor_split": []}
         _launch(path, s, "127.0.0.1", args.port, False, detach=True, quiet=True)
         info = chat.file_info(str(path), ctx=s["ctx"], est_tps=plan.est_tps if plan else None)
-        return _open_chat(config.load_state()["server_url"], args.system, info, think)
+
+        def restart_file():          # this same file, not the set-up model
+            server.stop()
+            _launch(path, s, "127.0.0.1", args.port, False, detach=True, quiet=True)
+            return config.load_state()["server_url"]
+        return _open_chat(config.load_state()["server_url"], args.system, info, think, restart=restart_file)
     url = _chat_url()
     if not url:
         _offer_gpu()
@@ -1432,7 +1441,9 @@ def cmd_cluster(args):
         if not w.get("hardware"):
             print("  (worker did not answer discovery; assuming 8 GB RAM. Open UDP 50053 for exact info.)")
     elif args.action == "remove":
-        print("Removed." if cluster.remove_worker(args.address or "") else "No such worker.")
+        if not args.address:
+            sys.exit("Usage: tlav cluster remove IP:PORT (or the computer's name; `tlav cluster list` shows them)")
+        print("Removed." if cluster.remove_worker(args.address) else "No such worker. `tlav cluster list` shows them.")
     elif args.action == "clear":
         cluster.save_workers([])
         print("Cluster cleared.")
@@ -1615,7 +1626,7 @@ def _number(low: float, high: float, kind=float, what: str = "number"):
         try:
             x = kind(v)
         except ValueError:
-            raise argparse.ArgumentTypeError(f"'{v}' isn't a {what}")
+            raise argparse.ArgumentTypeError(f"'{v}' isn't a {what}") from None
         if not (low <= x <= high):
             raise argparse.ArgumentTypeError(f"{v} is out of range ({low:g} to {high:g})")
         return x
@@ -1623,7 +1634,10 @@ def _number(low: float, high: float, kind=float, what: str = "number"):
 
 
 def _port(v: str) -> int:
-    p = int(v)
+    try:
+        p = int(v)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{v}' isn't a port number (1 to 65535)") from None
     if not 1 <= p <= 65535:
         raise argparse.ArgumentTypeError("a port is a number from 1 to 65535")
     return p
@@ -1823,11 +1837,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fit", action="store_true", help="pick the least compression that fits this machine")
     s.add_argument("--exact", action="store_true",
                    help="build a file sized exactly for this PC's RAM (precision chosen per tensor)")
-    s.add_argument("--size", type=float, help="build a file of exactly this many GB")
+    s.add_argument("--size", type=_number(0.05, 4096, what="number of GB"), help="build a file of exactly this many GB")
     s.add_argument("--no-verify", action="store_true")
     s.add_argument("--no-imatrix", action="store_true", help="skip importance-matrix compression")
     s.add_argument("--kv-check", action="store_true", help="also test a compressed context cache")
-    s.add_argument("--tolerance", type=float, default=3.0, help="max %% perplexity increase allowed")
+    s.add_argument("--tolerance", type=_number(0, 100), default=3.0, help="max %% perplexity increase allowed")
     s.set_defaults(func=cmd_compress)
 
     s = sub.add_parser("run", help="start the local AI server + web chat")
@@ -1877,8 +1891,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--discovery-port", type=_port, default=cluster.DISCOVERY_PORT)
     s.add_argument("--token", help="only answer scans that present this shared word")
     s.add_argument("--no-cache", action="store_true", help="don't keep received weights on disk")
-    s.add_argument("--threads", type=int)
-    s.add_argument("--mem", type=int, help="limit shared memory, in MB")
+    s.add_argument("--threads", type=_number(1, 1024, int, "whole number"))
+    s.add_argument("--mem", type=_number(64, 4194304, int, "whole number"), help="limit shared memory, in MB")
     s.set_defaults(func=cmd_worker)
 
     s = sub.add_parser("cluster", help="manage the computers that work together")
@@ -1886,8 +1900,8 @@ def build_parser() -> argparse.ArgumentParser:
                    default="connect", help="connect (default): find helpers live and offer to use them")
     s.add_argument("address", nargs="?", help="IP[:PORT] for add/remove")
     s.add_argument("--token")
-    s.add_argument("--timeout", type=float, default=2.0)
-    s.add_argument("--wait", type=float, default=90.0, help="connect: seconds to keep listening (Enter stops early)")
+    s.add_argument("--timeout", type=_number(0.1, 600), default=2.0)
+    s.add_argument("--wait", type=_number(0, 3600), default=90.0, help="connect: seconds to keep listening (Enter stops early)")
     s.add_argument("--discovery-port", type=_port, default=cluster.DISCOVERY_PORT)
     s.set_defaults(func=cmd_cluster)
 
