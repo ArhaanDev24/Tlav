@@ -209,11 +209,15 @@ Type `tlav worker` on each spare computer, then `tlav cluster` on your main one.
 
 Everything else is in the **[full guide](docs/GUIDE.md)**.
 
+## Author
+
+Made by **Arhaan Khan** · [GitHub](https://github.com/ArhaanDev24) · [LinkedIn](https://www.linkedin.com/in/arhaankhan143/)
+
 <br>
 
 <p align="center">
   <a href="docs/GUIDE.md"><img src="docs/media/nav/guide.svg" alt="Full guide" height="40"></a>
   <a href="CONTRIBUTING.md"><img src="docs/media/nav/contribute.svg" alt="Contribute" height="40"></a>
   <br><br>
-  <sub><b>Old PCs. New minds.</b> · MIT licensed</sub>
+  <sub><b>Old PCs. New minds.</b> · MIT licensed · made by <a href="https://github.com/ArhaanDev24">Arhaan Khan</a></sub>
 </p>
