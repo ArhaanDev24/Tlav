@@ -32,7 +32,8 @@ def test_an_old_mac_without_a_new_compiler_is_told_at_once(tmp_path, monkeypatch
     with pytest.raises(RuntimeError) as e:
         runtime.build_from_source(hw)
     assert not ran                                       # no 10-minute build that can't work
-    assert "10.14" in str(e.value) and "brew install llvm" in str(e.value) and "10.15" in str(e.value)
+    assert "10.14" in str(e.value) and "llamafile" in str(e.value) and "10.15" in str(e.value)
+    assert "brew" not in str(e.value)                    # Homebrew no longer installs on Intel Macs
 
 
 def test_an_old_mac_with_homebrew_llvm_builds_with_it(tmp_path, monkeypatch):
@@ -68,7 +69,7 @@ def test_a_failed_build_shows_the_real_error_not_makes_last_lines(tmp_path, monk
                    "ggml-rpc.cpp:612:9: error: 'path' is unavailable: introduced in macOS 10.15\n"
                    "1 error generated.\nmake[3]: *** Error 1\nmake: *** [llama-server] Error 2\n")
     msg = runtime.explain_build_failure(log, hw)
-    assert "10.15" in msg and "brew install llvm" in msg and "make[3]" not in msg
+    assert "10.15" in msg and "llamafile" in msg and "make[3]" not in msg and "brew" not in msg
     linux = hardware.simulated(16, os_name="Linux")
     log.write_text("x.cpp:1:2: error: something odd\nmake: *** Error 2\n")
     msg = runtime.explain_build_failure(log, linux)

@@ -83,7 +83,8 @@ def _fetch(url: str, dest: Path, what: str) -> None:
 # ------------------------------------------------------------------ older Macs
 # llama.cpp (and the picture engine) use C++17's std::filesystem. Apple's own compiler library only
 # offers it from macOS 10.15 (Catalina), so on an older Mac the build stops with "is unavailable:
-# introduced in macOS 10.15". A modern LLVM (Homebrew's `llvm`) brings its own library and builds it.
+# introduced in macOS 10.15". Tlav then uses llamafile (below); a modern LLVM with its own library,
+# if one is installed (Homebrew on Apple Silicon, MacPorts), builds the faster engine instead.
 
 def mac_version() -> tuple:
     import platform
@@ -125,14 +126,17 @@ def llvm_flags(prefix: Path) -> List[str]:
 
 
 def old_mac_help(what: str = "the AI engine") -> str:
+    """What to do on a Mac whose macOS is too old for Apple's compiler to build an engine. (Not Homebrew:
+    it no longer installs on Intel Macs.)"""
     v = ".".join(str(x) for x in mac_version()) or "an older version"
-    return (f"This Mac runs macOS {v}. Building {what} needs macOS 10.15 (Catalina) or newer with Apple's "
-            "compiler.\n  Two ways to fix it:\n"
-            "    1. Update macOS (Apple menu > About This Mac > Software Update); iMacs from late 2012 on can "
-            "run 10.15.\n"
-            "    2. Or install a newer compiler: get Homebrew from https://brew.sh, run  brew install llvm,  then "
-            "type  tlav  again.\n       Tlav finds it by itself. On an older macOS Homebrew may build it first, "
-            "which can take an hour or two.")
+    head = (f"This Mac runs macOS {v}. Apple's compiler on it is too old to build {what}: that needs "
+            "macOS 10.15 (Catalina) or newer.\n")
+    if what == "the AI engine":
+        return head + ("  Chat still works here with the ready-made engine (llamafile), which needs no compiler: "
+                       "type  tlav install-runtime  to get it, then  tlav.")
+    return head + ("  Chat works on this Mac, but making pictures, videos, speech and music needs a newer macOS. "
+                   "If this Mac can update (Apple menu > About This Mac > Software Update), do that and run "
+                   "`tlav` again.")
 
 
 def needs_llvm(hw: Hardware) -> bool:

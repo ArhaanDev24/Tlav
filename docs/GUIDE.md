@@ -48,7 +48,7 @@ Tlav builds llama.cpp from source with AVX2 on and Metal off (old Mac GPUs are s
 xcode-select --install
 ```
 
-**On macOS older than 10.15 (Catalina)**, Apple's compiler is too old to build the AI engine, so Tlav uses [llamafile](https://github.com/mozilla-ai/llamafile) instead: Mozilla's ready-made, universal build of the same engine, which runs on Intel Macs from OS X 10.11 on. It downloads once (about 370 MB) and needs nothing else. It's somewhat slower than an engine built for your exact processor and can't join a cluster. For the faster engine, install a newer compiler with [Homebrew](https://brew.sh) (`brew install llvm`); Tlav builds with it by itself when it's there. Not sure which macOS you have? Run `sw_vers`.
+**On macOS older than 10.15 (Catalina)**, Apple's compiler is too old to build the AI engine, so Tlav uses [llamafile](https://github.com/mozilla-ai/llamafile) instead: Mozilla's ready-made, universal build of the same engine, which runs on Intel Macs from OS X 10.11 on. It downloads once (about 370 MB) and needs nothing else. It's somewhat slower than an engine built for your exact processor and can't join a cluster. You don't need Homebrew (it no longer installs on Intel Macs) or anything else. Making pictures, videos, speech and music needs macOS 10.15 or newer. Not sure which macOS you have? Run `sw_vers`.
 
 ## What will my machine run?
 
