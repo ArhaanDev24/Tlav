@@ -89,9 +89,10 @@ def test_a_saved_setting_follows_a_later_choice_to_use_the_card():
 
 def test_the_graphics_engine_is_installed_when_the_card_is_used(tmp_path, monkeypatch):
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
-    assert runtime._asset_keywords(_pc(name="GTX 960", vram=4, kind="discrete")) == ["bin-win-vulkan-x64"]
+    # the graphics-card build first; the processor build if that one doesn't start (an old card driver...)
+    assert runtime._asset_keywords(_pc(name="GTX 960", vram=4, kind="discrete")) == ["bin-win-vulkan-x64", "bin-win-cpu-x64"]
     assert "bin-win-cpu-x64" in runtime._asset_keywords(_pc(name="GTX 960", vram=4, kind="discrete", use=False))
-    assert runtime._asset_keywords(_pc(name="RX 580", vram=8, kind="discrete", os_name="Linux")) == ["bin-ubuntu-vulkan-x64"]
+    assert runtime._asset_keywords(_pc(name="RX 580", vram=8, kind="discrete", os_name="Linux")) == ["bin-ubuntu-vulkan-x64", "bin-ubuntu-x64"]
     monkeypatch.setattr(runtime, "find", lambda tool: "/x/llama-server")
     from tlav import config
     config.save_state(runtime_gpu=False)

@@ -50,18 +50,29 @@ say ""
 
 PY="$(command -v python3 || true)"
 if [ -z "$PY" ]; then
-  fail "Python" "Python 3.8 or newer is needed. On macOS: https://www.python.org/downloads/macos/"
+  fail "Python" "Python 3.8 or newer is needed. On a Mac: https://www.python.org/downloads/macos/ (3.12 works on macOS 10.9 and newer)"
   exit 1
 fi
 "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || {
   fail "Python" "3.8 or newer is needed (found $("$PY" --version 2>&1))."; exit 1; }
 done_ "Python" "$("$PY" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])')"
 
+case "$(uname -m)" in
+  i386|i486|i586|i686|armv6l|armv7l)
+    fail "System" "this computer runs a 32-bit system ($(uname -m)). AI models need a 64-bit system."
+    exit 1 ;;
+esac
+
+# Intel Macs on macOS 10.15 to 13.2 build the AI engine here, which needs Apple's command line tools.
+# (Older macOS uses Tlav's universal engine and newer macOS a ready-made one: neither needs them.)
 if [ "$(uname)" = "Darwin" ] && [ "$(uname -m)" = "x86_64" ] && ! xcode-select -p >/dev/null 2>&1; then
-  say "  Intel Mac: Apple's command line tools are needed to build the AI engine."
-  say "  Starting their installer; run this command again when it finishes."
-  xcode-select --install || true
-  exit 0
+  MACV="$(sw_vers -productVersion 2>/dev/null || echo 0)"
+  if "$PY" -c 'import sys; v = tuple(int(x) for x in (sys.argv[1].split(".") + ["0"])[:2]); sys.exit(0 if (10, 15) <= v < (13, 3) else 1)' "$MACV"; then
+    say "  Intel Mac on macOS $MACV: Apple's command line tools are needed to build the AI engine."
+    say "  Starting their installer; run this command again when it finishes."
+    xcode-select --install || true
+    exit 0
+  fi
 fi
 
 # From a checkout (./install.sh), install that folder; piped from the website, download the latest Tlav.

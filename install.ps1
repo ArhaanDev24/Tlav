@@ -157,6 +157,10 @@ function Install-Tlav {
   }
 
   if (-not $updating) {
+    # AI models need a 64-bit Windows
+    if ($env:PROCESSOR_ARCHITECTURE -eq "x86" -and -not $env:PROCESSOR_ARCHITEW6432) {
+      Fail "This computer runs a 32-bit Windows. AI models need a 64-bit Windows (most PCs from 2008 on can run one)."
+    }
     $py = Find-Python
     if (-not $py -and (Get-Command winget -ErrorAction SilentlyContinue)) {
       Say "  Tlav needs Python 3.8 or newer, and it isn't installed yet."
@@ -168,7 +172,9 @@ function Install-Tlav {
       }
     }
     if (-not $py) {
+      $win7 = [Environment]::OSVersion.Version -lt [version]"6.2"
       Fail ("Python 3.8+ is required. Get it from https://www.python.org/downloads/windows/`n" +
+            $(if ($win7) { "  (Windows 7: Python 3.8.10 is the newest that runs on it)`n" } else { "" }) +
             "  (tick 'Add python.exe to PATH' in the installer), then run this command again.")
     }
     $pyExe = $py[0]; $pyPre = @($py | Select-Object -Skip 1)

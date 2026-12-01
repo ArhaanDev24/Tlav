@@ -402,6 +402,8 @@ def cmd_install_runtime(args):
         # after `tlav update`: replace the engine only when this version pins a different build
         if not runtime.find("llama-server"):
             return                     # not installed yet: setup installs the right one
+        if runtime.is_llamafile() and (config.load_state().get("runtime_source") or "").endswith(":" + runtime.LLAMAFILE_TAG):
+            return                     # the universal engine, already the version this Tlav uses
         if ((config.load_state().get("runtime_source") or "").endswith(":" + runtime.llama_tag())
                 and not runtime.needs_gpu_engine(hardware.detect())):
             return                     # already the right build: nothing to say
@@ -602,6 +604,9 @@ def cmd_setup(args):
             config.save_state(hardware=hw.to_dict())
             gpu = " · Apple graphics" if hw.gpu == "metal" else ""
             st.done(f"{hw.ram_total_gb:.0f} GB RAM · {hw.physical_cores} cores · {hw.simd.upper()}{gpu} · {hw.os_name}")
+        if hw.arch not in runtime.SIXTY_FOUR:
+            sys.exit(f"  This computer runs a 32-bit system ({hw.arch}). AI models need a 64-bit system: most "
+                     "computers from 2008 on can run one (a 64-bit Windows or Linux).")
         keep = hw.ram_total_gb - planner.system_ram_budget_gb(hw)
         ui.detail(f"Tlav may use up to {planner.system_ram_budget_gb(hw):.1f} GB of the RAM and keeps {keep:.1f} GB free "
                   f"for {hw.os_name} and your apps")
@@ -2063,6 +2068,11 @@ def _setup_media(args, hw, show: bool) -> None:
     if secs > kind.patience:
         ui.detail(f"this computer is slow for this: it works, but {kind.unit} takes {media.say_time(secs)}")
     print()
+    if m.engine == "llama" and runtime.is_llamafile():
+        # say it before a download that couldn't be used
+        print(f"  This computer uses the universal AI engine (llamafile): it chats and reads pictures, but can't "
+              f"{kind.label.lower()}.")
+        return _back_to_menu(args) if getattr(args, "_asked", False) else None
     have = m.present()
     question = f"Install {m.name}?" + ("" if have else f" (about {m.download_gb:.1f} GB to download)")
     if not args.yes and not ui.ask(question):
@@ -2101,6 +2111,9 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None) -> str:
     """Start the model's engine with Tlav's page for it (stopping any other model first: one at a time
     keeps the memory free). Returns its address."""
     hw = hw or _local_hw()
+    if m.engine == "llama" and runtime.is_llamafile():
+        sys.exit("This computer uses the universal AI engine (llamafile), which chats and reads pictures but "
+                 f"can't {media.KINDS[m.kind].label.lower()}. Chat works: type `tlav`.")
     if not m.present():
         sys.exit(f"{m.name}'s files are missing. Run `tlav make {m.kind}` to download them again.")
     server.stop()
@@ -2160,8 +2173,27 @@ def cmd_make(args):
     _setup_media(args, hw, False)
 
 
+def _ssl_certificates() -> None:
+    """Python from python.org on a Mac has no list of trusted certificates until its "Install
+    Certificates" step runs, so every download failed ("can't reach the internet"). Use the list pip
+    carries in that case."""
+    import ssl
+    if os.environ.get("SSL_CERT_FILE") or sys.platform != "darwin":
+        return
+    paths = ssl.get_default_verify_paths()
+    if (paths.cafile and os.path.exists(paths.cafile)) or (paths.capath and os.path.isdir(paths.capath)
+                                                            and os.listdir(paths.capath)):
+        return
+    try:
+        from pip._vendor import certifi    # always there: Tlav's own environment has pip
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main(argv=None):
     _safe_console()
+    _ssl_certificates()
     argv = sys.argv[1:] if argv is None else argv
     if not argv:  # just `tlav`: chat if a model is set up, otherwise set one up
         st = config.load_state()

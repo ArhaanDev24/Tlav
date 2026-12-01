@@ -139,6 +139,11 @@ def old_mac_help(what: str = "the AI engine") -> str:
                    "`tlav` again.")
 
 
+def needs_llvm_os() -> bool:
+    import platform
+    return platform.system() == "Darwin" and (0,) < mac_version() < (10, 15)
+
+
 def needs_llvm(hw: Hardware) -> bool:
     return hw.os_name == "macOS" and (0,) < mac_version() < (10, 15)
 
@@ -159,9 +164,10 @@ def explain_build_failure(log: Path, hw: Hardware, what: str = "the AI engine") 
     return f"Building {what} failed:\n  " + "\n  ".join(tail) + f"\n  Full log: {log}"
 
 
-# llamafile (Mozilla): llama.cpp as one universal program that runs on macOS from 10.11 on, chooses
-# the processor's best instructions by itself and needs no compiler. Tlav uses it where the engine
-# can't be built (macOS before 10.15 without a modern LLVM). No cluster support (no rpc-server).
+# llamafile (Mozilla): llama.cpp as one universal program for Linux and macOS (from 10.11 on), Intel/AMD
+# and ARM. It picks the processor's best instructions by itself and needs no compiler or recent system
+# library. Tlav uses it where no ready-made engine runs and none can be built: macOS before 10.15, an
+# older Linux (the ready-made build needs glibc 2.34), no compiler. No cluster support (no rpc-server).
 LLAMAFILE_TAG = "0.10.6"
 LLAMAFILE_URL = "https://github.com/mozilla-ai/llamafile/releases/download/{tag}/llamafile-{tag}"
 LAUNCHER = """#!/bin/sh
@@ -178,7 +184,7 @@ def install_llamafile() -> Path:
     (root / "bin").mkdir(parents=True, exist_ok=True)
     exe = root / "llamafile"
     if not (exe.exists() and (root / ".tag").exists() and (root / ".tag").read_text().strip() == tag):
-        _say("downloading the ready-made AI engine for this Mac (llamafile, about 370 MB)")
+        _say("downloading the universal AI engine (llamafile, about 370 MB, one time only)")
         part = root / "llamafile.part"
         _fetch(LLAMAFILE_URL.format(tag=tag), part, "AI engine")
         os.replace(part, exe)
@@ -193,7 +199,9 @@ def install_llamafile() -> Path:
     except (OSError, subprocess.SubprocessError):
         ok = False
     if not ok:
-        raise RuntimeError("The ready-made AI engine (llamafile) didn't start on this Mac. " + old_mac_help())
+        raise RuntimeError("The universal AI engine (llamafile) didn't start on this computer"
+                           + (". " + old_mac_help() if needs_llvm_os() else
+                              (": " + "; ".join(WHY_NOT) if WHY_NOT else "") + f". Details: run  sh {exe} --version"))
     _HELP_CACHE.clear()
     config.save_state(runtime_bin=str(root / "bin"), runtime_source="llamafile:" + tag, runtime_gpu=False)
     return root / "bin"
@@ -435,14 +443,21 @@ def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
 
 def _asset_keywords(hw: Hardware) -> Optional[List[str]]:
     # With a graphics card in use: the Vulkan build (NVIDIA, AMD and Intel cards; it also runs on the
-    # processor alone). Otherwise the plain processor build.
+    # processor alone). Otherwise the plain processor build. Every one is checked to start before it's
+    # used: the Linux builds need a recent system (glibc 2.34, Ubuntu 22.04 or newer), for example.
     if hw.os_name == "Linux" and hw.arch == "x86_64":
-        return ["bin-ubuntu-vulkan-x64"] if hw.uses_gpu else ["bin-ubuntu-x64"]
+        return ["bin-ubuntu-vulkan-x64", "bin-ubuntu-x64"] if hw.uses_gpu else ["bin-ubuntu-x64"]
+    if hw.os_name == "Linux" and hw.arch == "arm64":
+        return ["bin-ubuntu-arm64"]                       # Raspberry Pi 4/5 and other 64-bit ARM boards
     if hw.os_name == "Windows" and hw.arch == "x86_64":
-        return ["bin-win-vulkan-x64"] if hw.uses_gpu else ["bin-win-cpu-x64", "bin-win-avx2-x64"]
+        return ["bin-win-vulkan-x64", "bin-win-cpu-x64"] if hw.uses_gpu else ["bin-win-cpu-x64", "bin-win-avx2-x64"]
+    if hw.os_name == "Windows" and hw.arch == "arm64":
+        return ["bin-win-cpu-arm64"]
     if hw.os_name == "macOS" and hw.arch == "arm64":
         return ["bin-macos-arm64"]
-    return None  # Intel macOS and others: build from source
+    if hw.os_name == "macOS" and hw.arch == "x86_64" and mac_version() >= (13, 3):
+        return ["bin-macos-x64"]                          # made for macOS 13.3 and newer
+    return None  # older Intel macOS and others: build here, or the universal engine
 
 
 def _release_assets(tag: str, keys: List[str]) -> List[tuple]:
@@ -458,6 +473,26 @@ def _release_assets(tag: str, keys: List[str]) -> List[tuple]:
             for k in keys for ext in (".tar.gz", ".zip")]
 
 
+def engine_starts(server: Path) -> str:
+    """'' when this engine runs on this computer, else why not (in plain words). A ready-made build can
+    need a newer system than this one (Linux's glibc, an older Windows), and then it can't start at all."""
+    try:
+        r = subprocess.run([str(server), "--version"], capture_output=True, text=True, errors="replace", timeout=120)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"it doesn't start on this computer ({str(e)[:80]})"
+    out = (r.stdout + r.stderr)
+    if r.returncode == 0:
+        return ""                    # (a missing-library error also says "version": only the exit code counts)
+    m = re.search(r"GLIBC(XX)?_[0-9.]+", out)
+    if m:
+        return f"it needs a newer Linux than this one ({m.group(0)})"
+    last = [ln.strip() for ln in out.splitlines() if ln.strip()][-1:] or [f"exit code {r.returncode}"]
+    return f"it doesn't start on this computer ({last[0][:100]})"
+
+
+WHY_NOT: List[str] = []      # reasons the ready-made engines didn't work here (for the final message)
+
+
 def install_prebuilt(hw: Hardware) -> Optional[Path]:
     keys = _asset_keywords(hw)
     if not keys:
@@ -465,43 +500,64 @@ def install_prebuilt(hw: Hardware) -> Optional[Path]:
     import urllib.error
     tag = llama_tag()
     rt = config.runtime_dir()
-    archive = None
     for name, url in _release_assets(tag, keys):
         dest = rt / name
         try:
             _say("downloading the ready-made AI engine")
             _fetch(url, dest, "AI engine")
-            archive = dest
-            break
         except urllib.error.HTTPError as e:
             dest.unlink(missing_ok=True)
             if e.code != 404:
                 raise
-    if not archive:
-        return None
-    _say("unpacking the AI engine")
-    release = {"tag_name": tag}
-    target = rt / "prebuilt"
-    shutil.rmtree(target, ignore_errors=True)
-    if archive.name.endswith(".zip"):
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(target)
-    else:
-        with tarfile.open(archive) as t:
-            _untar(t, target)
-    archive.unlink()
-    server = next(target.rglob("llama-server" + EXE), None)
-    if not server:
-        return None
-    for p in server.parent.iterdir():
-        if p.is_file() and os.name != "nt":
-            p.chmod(p.stat().st_mode | 0o111)
-    config.save_state(runtime_bin=str(server.parent), runtime_source="prebuilt:" + release.get("tag_name", ""),
-                      runtime_gpu=hw.uses_gpu)
-    return server.parent
+            continue
+        _say("unpacking the AI engine")
+        target = rt / "prebuilt"
+        shutil.rmtree(target, ignore_errors=True)
+        if dest.name.endswith(".zip"):
+            with zipfile.ZipFile(dest) as z:
+                z.extractall(target)
+        else:
+            with tarfile.open(dest) as t:
+                _untar(t, target)
+        dest.unlink()
+        server = next(target.rglob("llama-server" + EXE), None)
+        if not server:
+            continue
+        for p in server.parent.iterdir():
+            if p.is_file() and os.name != "nt":
+                p.chmod(p.stat().st_mode | 0o111)
+        why = engine_starts(server)
+        if why:
+            WHY_NOT.append(f"the ready-made engine: {why}")
+            shutil.rmtree(target, ignore_errors=True)
+            continue
+        _HELP_CACHE.clear()
+        config.save_state(runtime_bin=str(server.parent), runtime_source="prebuilt:" + tag,
+                          runtime_gpu=hw.uses_gpu and ("vulkan" in name or "cuda" in name))
+        return server.parent
+    return None
+
+
+SIXTY_FOUR = ("x86_64", "arm64")
+
+
+def has_compiler() -> bool:
+    names = ("cl",) if os.name == "nt" else ("c++", "g++", "clang++")
+    return any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
+
+
+def llamafile_runs_here(hw: Hardware) -> bool:
+    """llamafile's universal program: Linux and macOS, Intel/AMD and 64-bit ARM."""
+    return hw.os_name in ("Linux", "macOS") and hw.arch in SIXTY_FOUR
 
 
 def install(hw: Hardware, prefer: str = "auto") -> Path:
+    """Get an AI engine that really runs here, best first: the ready-made build for this system (checked
+    to start), a build made here, then the universal one (llamafile), which runs where the others can't."""
+    if hw.arch not in SIXTY_FOUR:
+        raise RuntimeError(f"This computer runs a 32-bit system ({hw.arch}). AI models need a 64-bit system: "
+                           "most computers from 2008 on can run one (a 64-bit Windows or Linux).")
+    del WHY_NOT[:]
     if needs_llvm(hw) and prefer != "source" and not modern_llvm():
         # macOS before 10.15: Apple's compiler can't build the engine; the universal one runs as is
         return install_llamafile()
@@ -512,10 +568,28 @@ def install(hw: Hardware, prefer: str = "auto") -> Path:
                 return p
         except Exception as e:  # network/API problems: fall back to building
             why = "no connection" if isinstance(e, (OSError, urllib.error.URLError)) else str(e)[:60]
-            _say(f"couldn't get the ready-made engine ({why}); building it here instead")
+            WHY_NOT.append(f"the ready-made engine: {why}")
         if prefer == "prebuilt":
-            raise RuntimeMissing("No prebuilt llama.cpp for this platform.")
-    return build_from_source(hw)
+            raise RuntimeMissing("No ready-made AI engine runs on this computer: " + "; ".join(WHY_NOT))
+    if prefer == "source" or (has_compiler() and not (needs_llvm(hw) and not modern_llvm())):
+        if WHY_NOT:
+            _say(WHY_NOT[-1] + "; building it here instead")
+        try:
+            return build_from_source(hw)
+        except Exception as e:  # noqa: BLE001 - the universal engine may still run here
+            if prefer == "source" or not llamafile_runs_here(hw):
+                raise
+            WHY_NOT.append("building it here: " + str(e).splitlines()[0][:100])
+    elif not llamafile_runs_here(hw):
+        raise RuntimeError("No AI engine could be set up on this computer: "
+                           + "; ".join(WHY_NOT or ["there's no ready-made one for it"])
+                           + (". Building one needs Visual Studio Build Tools (free from Microsoft); install them, "
+                              "then run `tlav` again." if hw.os_name == "Windows" else
+                              ". Building one needs a C++ compiler (on Ubuntu/Debian: sudo apt install build-essential), "
+                              "then run `tlav` again."))
+    if WHY_NOT:
+        _say(WHY_NOT[-1] + "; using the universal engine (llamafile) instead")
+    return install_llamafile()
 
 
 def needs_gpu_engine(hw: Hardware) -> bool:

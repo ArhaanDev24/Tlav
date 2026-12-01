@@ -81,6 +81,19 @@ irm https://www.tlav.online/install.ps1 | iex
 
 Then just type `tlav`. You only need Python 3.8+, and on Windows the installer offers to install it for you.
 
+**Old or new, any 64-bit PC.** Tlav picks an AI engine that really starts on your computer (it checks), best first: a ready-made one for your system, one built for your processor, or the universal one ([llamafile](https://github.com/mozilla-ai/llamafile)), which needs nothing else.
+
+| Computer | What Tlav uses |
+|---|---|
+| Windows 10 and 11, usually 8 too (Intel/AMD or ARM) | ready-made engine (a graphics card one when you choose to use the card) |
+| Linux, recent (Ubuntu 22.04+ and the like; Intel/AMD or ARM, e.g. Raspberry Pi 4/5) | ready-made engine |
+| Linux, older (e.g. Ubuntu 18.04/20.04, Debian 10/11) | built for your processor if a compiler is there, else the universal engine |
+| Mac with Apple chip, or Intel Mac on macOS 13.3+ | ready-made engine |
+| Intel Mac on macOS 10.15 to 13.2 | built for your processor (the installer starts Apple's free command line tools) |
+| Intel Mac on macOS 10.11 to 10.14 (e.g. a 2011 iMac) | the universal engine: no compiler, no Homebrew |
+
+On the universal engine, chat (including files and pictures) works; making pictures, videos, speech and music needs a newer system, and so does joining a cluster. Windows 7: use Python 3.8.10 (the last for Windows 7) and PowerShell 5.1; whether its engine starts depends on the PC, and Tlav says so plainly if it doesn't. 32-bit systems can't run AI models.
+
 ## See it work
 
 <table>
