@@ -273,6 +273,24 @@ def download(m: MediaModel, progress=None) -> Path:
     return folder
 
 
+def damaged(m: MediaModel) -> List[File]:
+    """Files that aren't what the hub has (a download cut short, a disk error): their size differs.
+    Offline, only the start of a model file can be checked."""
+    from . import hub
+    bad = []
+    for f in m.files:
+        p = m.local(f)
+        if not p.exists():
+            continue
+        if p.suffix == ".gguf" and not hub._looks_like_gguf(p):
+            bad.append(f)
+            continue
+        want = None if f.repo.startswith("https://") else hub.file_size(f.repo, f.path)
+        if want and p.stat().st_size != want:
+            bad.append(f)
+    return bad
+
+
 # ------------------------------------------------------------------ the picture/video engine
 
 SD_REPO = "leejet/stable-diffusion.cpp"
@@ -501,6 +519,8 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
         args += ["--mmproj", str(m.local(proj))]
     if m.defaults.get("voice"):
         args += ["--tts-voice", m.defaults["voice"]]
+    if m.id in (config.load_state().get("studio_processor") or []):
+        args += ["--device", "none"]     # it didn't start on this graphics card: the processor does it all
     return args + list(m.args)
 
 

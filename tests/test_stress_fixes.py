@@ -28,8 +28,14 @@ def test_cut_answer_is_detected():
 
 def test_why_failed_explains(tmp_path):
     log = tmp_path / "server.log"
-    log.write_text("0.1 E srv load_model: failed to load model, 'x.gguf'\n")
+    log.write_text("E gguf_init_from_file_impl: invalid magic characters\n0.1 E srv load_model: failed to load model, 'x.gguf'\n")
     assert "damaged or incomplete" in server.why_failed(log)
+    # "failed to load model" alone isn't a damaged file: the engine's own reason is shown
+    log.write_text("E clip_init: failed to initialize the audio decoder\n0.1 E srv load_model: failed to load model, 'x.gguf'\n")
+    msg = server.why_failed(log)
+    assert "damaged" not in msg and "audio decoder" in msg
+    log.write_text("ggml_vulkan: Device memory allocation of size 3104474688 failed.\nE srv load_model: failed to load model\n")
+    assert "enough free memory" in server.why_failed(log)
     log.write_text("E llama_model_load: error loading model: unknown model architecture: 'newarch'\n")
     assert "install-runtime" in server.why_failed(log)
     log.write_text("0.00.004.494 E srv  something odd happened\n")

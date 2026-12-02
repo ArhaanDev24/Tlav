@@ -128,13 +128,17 @@ def why_failed(log_path, code=None) -> str:
     except OSError:
         text = ""
     low = text.lower()
-    if "failed to load model" in low or "invalid magic" in low or "failed to read" in low \
-            or "tensor data is not within" in low or "corrupted" in low:
+    # "failed to load model" alone says nothing: the engine writes it after any reason (memory, a
+    # graphics card problem...). Only these mean the file itself is bad.
+    if "invalid magic" in low or "tensor data is not within" in low or "failed to read" in low \
+            or "unexpectedly reached end of file" in low or "file is truncated" in low:
         reason = ("the model file looks damaged or incomplete. Delete it and run `tlav` (or `tlav setup`) "
                   "again to download a fresh copy")
     elif "unknown model architecture" in low:
         reason = "this AI engine is too old for this model. Run `tlav install-runtime` to update it"
-    elif "failed to allocate" in low or "out of memory" in low or "cannot allocate" in low:
+    elif any(w in low for w in ("failed to allocate", "out of memory", "cannot allocate", "unable to allocate",
+                                "outofdevicememory", "out of device memory", "allocatememory", "cudamalloc failed")) \
+            or re.search(r"allocation of size \d+ failed", low):
         reason = "there wasn't enough free memory. Close other programs, or run `tlav setup` to pick a smaller model"
     elif "rpc" in low and ("failed" in low or "error" in low):
         reason = ("a cluster worker didn't accept the model. Check `tlav worker` runs on each computer and that they "
@@ -147,12 +151,14 @@ def why_failed(log_path, code=None) -> str:
     elif code is not None and code < 0 and -code in _SIGNALS:
         reason = _SIGNALS[-code]
     else:
+        generic = ("failed to load model", "exiting due to model loading error", "error loading model\n")
         errors = [ln.split(" E ", 1)[-1].strip() for ln in text.splitlines() if " E " in ln]
         errors += [ln.strip() for ln in text.splitlines() if re.search(r"\berror\b|failed|abort|exception", ln, re.I)
                    and " W " not in ln and ln.strip() not in errors]
+        errors = [e for e in errors if not any(g.strip() in e.lower() for g in generic)] or errors
         last = [ln.strip() for ln in text.splitlines() if ln.strip()][-2:]
-        reason = (errors[-1] if errors else "it stopped while starting" + (f" (last words: {' / '.join(last)})"
-                                                                           if last else ""))[:400]
+        reason = ("the engine said: " + errors[-1] if errors else "it stopped while starting" +
+                  (f" (last words: {' / '.join(last)})" if last else ""))[:400]
     return f"The model couldn't start: {reason}.\n  Details: {log_path}"
 
 

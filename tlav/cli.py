@@ -2229,7 +2229,7 @@ def _setup_media(args, hw, show: bool) -> None:
     _open_studio(m, args.port, hw=hw)
 
 
-def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None) -> str:
+def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=None) -> str:
     """Start the model's engine with Tlav's page for it (stopping any other model first: one at a time
     keeps the memory free). Returns its address."""
     hw = hw or _local_hw()
@@ -2245,9 +2245,43 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None) -> str:
         sys.exit("The engine for this model is missing. Run `tlav make " + m.kind + "` to install it again.")
     (m.folder() / "made").mkdir(exist_ok=True)
     args = media.engine_args(m, hw, page, host, port)
-    server.start(args, detach=True, exe=exe)
+    try:
+        server.start(args, detach=True, exe=exe)
+    except server.EngineStopped as first:
+        args = _studio_second_try(m, hw, page, host, port, exe, first, say)
     config.save_state(studio_running=m.id, studio_args=args)
     return config.load_state()["server_url"]
+
+
+def _studio_second_try(m, hw, page, host, port, exe, first, say) -> list:
+    """The model stopped while starting. A file that arrived damaged is fetched again; a model the
+    graphics card couldn't hold runs on the processor (kept for next time). Returns the args that worked."""
+    say = say or (lambda text: None)
+    say("checking the model files")
+    bad = media.damaged(m)
+    if bad:
+        for f in bad:
+            m.local(f).unlink()
+        say("a model file was damaged: downloading it again")
+        media.download(m, lambda d, total, spd: say(ui.bar_line("", d, total, spd).strip()))
+    elif m.engine == "llama" and hw.uses_gpu and "--device" not in media.engine_args(m, hw, page, host, port):
+        keep = config.load_state().get("studio_processor") or []
+        config.save_state(studio_processor=keep + [m.id])
+        say("the graphics card couldn't run it: starting it on the processor")
+    elif m.engine == "sd" and hw.uses_gpu and "--offload-to-cpu" not in media.engine_args(m, hw, page, host, port):
+        say("the graphics card is short of memory: keeping the model in RAM")
+    else:
+        raise first
+    args = media.engine_args(m, hw, page, host, port)
+    if m.engine == "sd" and hw.uses_gpu and "--offload-to-cpu" not in args and not bad:
+        args.append("--offload-to-cpu")
+    try:
+        server.start(args, detach=True, exe=exe)
+    except server.EngineStopped as second:
+        if m.id in (config.load_state().get("studio_processor") or []) and not bad:
+            config.save_state(studio_processor=[i for i in config.load_state()["studio_processor"] if i != m.id])
+        raise server.EngineStopped(f"{second}\n  To use something else, type `tlav setup`.") from None
+    return args
 
 
 def _open_studio(m, port: int = 8080, hw=None) -> None:
@@ -2271,7 +2305,7 @@ def _open_studio(m, port: int = 8080, hw=None) -> None:
         step.status("loading the model (the first time can take a minute)")
         if running:
             web.prepare_studio(media.page_info(m, hw))      # the page itself may be newer
-        url = st["url"] if running else _start_studio(m, port, hw=hw)
+        url = st["url"] if running else _start_studio(m, port, hw=hw, say=step.status)
         step.done(f"{m.name} is running on this computer, offline")
     server.open_browser(url)
     print(f"\n  Opened {url} in your browser ({media.KINDS[m.kind].label.lower()}).")
