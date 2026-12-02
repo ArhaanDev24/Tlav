@@ -204,6 +204,7 @@ Type `tlav worker` on each spare computer, then `tlav cluster` on your main one.
 | `tlav cluster` | Find your helper computers and use them |
 | `tlav stop` | Free the memory |
 | `tlav update` | Update now (Tlav also updates itself every time you open it) |
+| `tlav use` | Switch to another downloaded model, or get a new one |
 | `tlav remove` | Delete models you no longer need |
 | `tlav uninstall` | Remove Tlav completely |
 

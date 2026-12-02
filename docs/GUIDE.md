@@ -299,6 +299,8 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav cluster scan/add/list/remove/clear` | Manage workers by hand |
 | `tlav service install [--worker]` | Start at login (launchd / systemd / Task Scheduler): an always-on AI box |
 | `tlav install-runtime` | Install/rebuild llama.cpp tuned for this CPU |
+| `tlav use [NAME]` | Switch to another downloaded model (it lists them; pick a number), or choose "Get a new model" |
+| `tlav setup --model ID` | Get a specific model (ids from `tlav models`); `tlav search NAME` and `tlav setup --hf REPO` for any model on Hugging Face |
 | `tlav list` | Downloaded models |
 | `tlav remove [NAME…]` / `--all` | Delete downloaded models to free disk space (Tlav stays installed); with no name it lists them and asks |
 | `tlav update [-y]` | Get the newest Tlav and the matching AI engine |

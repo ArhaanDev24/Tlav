@@ -1559,6 +1559,87 @@ def cmd_compress(args):
     print(json.dumps(res, indent=2))
 
 
+def _chat_models():
+    """Downloaded chat models (not picture/voice/... models, not unfinished downloads)."""
+    from . import remove
+    return [f for f in remove.model_files() if not f.label and not f.unfinished
+            and not f.path.name.lower().startswith("mmproj")]
+
+
+def _catalog_model_for(filename: str):
+    """(catalog model, quant) when a downloaded file is one of Tlav's catalog models, else None."""
+    m = re.search(r"[-.](I?Q\d[A-Z0-9_]*|BF16|F16)\.gguf$", filename, re.I)
+    q = catalog.QUANT_BY_NAME.get(m.group(1).upper()) if m else None
+    if not q:
+        return None
+    for model in catalog.load():
+        base = (model.repo or "").split("/")[-1]
+        base = base[:-5] if base.lower().endswith("-gguf") else base
+        if base and filename.lower().startswith(base.lower() + "-"):
+            return model, q
+    return None
+
+
+def _use_file(f) -> None:
+    """Make this downloaded model the one `tlav` chats with (fitted to this computer), then start it."""
+    hw = _local_hw()
+    node = planner.Node(hw, benchmark.cached_or_run()["effective_gbps"])
+    plan = None
+    known = _catalog_model_for(f.path.name)       # one Tlav knows: its real name, scores and quality
+    if known:
+        plan = planner.evaluate_nodes(known[0], known[1], [node], kv=planner.DEFAULT_KV)
+    plan = plan or _plan_for_file(f.path, [node], planner.DEFAULT_KV)
+    if plan:
+        s = tuner.settings(plan, hw)
+        p = plan.to_dict()
+    else:
+        s = {"threads": hw.physical_cores, "threads_batch": hw.logical_cores, "ctx": 2048, "batch": 256, "ubatch": 128,
+             "mlock": False, "gpu_layers": 0, "kv": planner.DEFAULT_KV, "rpc": [], "tensor_split": []}
+        p = {"model": f.path.stem, "quant": "", "memory_gb": round(f.size / 1024 ** 3, 2), "est_tps": 0}
+    proj = next((e for e in f.extras if e.name.lower().startswith("mmproj")), None)
+    if proj:
+        s["mmproj"] = str(proj)                    # it keeps its picture part
+    if not plan:
+        print(f"  {f.name} doesn't fit this computer's memory comfortably; it may be slow or not start.")
+    config.save_state(mode="chat", active={"path": str(f.path), "draft_path": None, "plan": p, "settings": s})
+    print(f"  {ui.c(ui.GREEN, '■')} Now using {ui.c(ui.BOLD, f.name)}"
+          + (f" · ~{plan.est_tps:.1f} tokens/s" if plan else ""))
+    print(chat.dim("  Starting it (the first start can take a minute on old disks)..."))
+    url = _start_active()
+    _open_where(url, _ask_where())
+
+
+def cmd_use(args):
+    """`tlav use`: switch to another downloaded model, or get a new one."""
+    from . import remove
+    files = _chat_models()
+    active, _ = remove._active_paths()
+    if args.name:
+        hit = remove.match(files, args.name)
+        if not hit:
+            sys.exit(f"No downloaded model matches '{args.name}'. `tlav use` lists them; `tlav models` shows every "
+                     "model Tlav can get.")
+        if len(hit) > 1:
+            sys.exit(f"'{args.name}' matches {len(hit)} models ({', '.join(f.name for f in hit)}). Use more of the name.")
+        return _use_file(hit[0])
+    ui.heading("Choose your model")
+    for i, f in enumerate(files, 1):
+        now = "  (in use)" if str(f.path) == active else ""
+        print(f"  {ui.c(ui.BOLD, str(i)):>4}  {f.name:<52} {remove.gb(f.size):>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
+    new = len(files) + 1
+    print(f"  {ui.c(ui.BOLD, str(new)):>4}  Get a new model (Tlav picks the best ones for this computer)")
+    print()
+    if not sys.stdin.isatty():
+        print("  Switch with  tlav use NAME  (or its number), or get a new one with  tlav setup")
+        return
+    k = _ask_number(new, new if not files else next((i for i, f in enumerate(files, 1) if str(f.path) == active), 1))
+    if k == new:
+        print()
+        sub = build_parser().parse_args(["setup"])
+        return sub.func(sub)
+    _use_file(files[k - 1])
+
+
 def cmd_list(args):
     from . import remove
     files = remove.model_files()
@@ -1699,7 +1780,11 @@ HELP_SECTIONS = [
         ("tlav make music", "songs from a style and lyrics"),
     ]),
     ("Models", [
+        ("tlav use", "switch to another downloaded model, or get a new one"),
         ("tlav list", "the models on this computer"),
+        ("tlav models", "every model Tlav can get"),
+        ("tlav setup --model ID", "get a specific one (ids from tlav models)"),
+        ("tlav search NAME", "find any model on Hugging Face; get it with tlav setup --hf REPO"),
         ("tlav recommend", "the best models for this computer, and why"),
         ("tlav setup", "pick, download and set up the best model again"),
         ("tlav remove", "delete models you no longer need (lists them, you pick)"),
@@ -1953,6 +2038,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--port", type=_port, default=8080)
     s.set_defaults(func=cmd_service)
 
+    s = sub.add_parser("use", aliases=["switch"], help="switch to another downloaded model, or get a new one")
+    s.add_argument("name", nargs="?", help="part of the model's name, or its number from `tlav use`")
+    s.set_defaults(func=cmd_use)
+
     s = sub.add_parser("list", help="list downloaded models")
     s.set_defaults(func=cmd_list)
 
@@ -2016,7 +2105,7 @@ def _safe_console() -> None:
 
 
 # Commands that start Tlav for real: these check for a newer version first and update by themselves.
-AUTO_UPDATE = {"open", "setup", "chat", "run", "worker", "cluster"}
+AUTO_UPDATE = {"open", "setup", "chat", "run", "worker", "cluster", "use", "switch"}
 
 
 # ------------------------------------------------------------------ pictures, videos, speech, music

@@ -1073,7 +1073,14 @@ class Chat:
         state = {"kind": None}
         mark = Mark()
 
+        from .texmath import Stream
+        maths = Stream()             # LaTeX in the answer ($\sin 30^\circ$) printed as sin 30°
+
         def on_text(kind, chunk):
+            if kind == "answer":
+                chunk = maths.feed(chunk)
+                if not chunk:
+                    return
             if kind == "think" and (not self.think or not self.show_thoughts):
                 mark.thought(chunk)     # the status line counts it; the text stays out of the way
                 return
@@ -1096,6 +1103,9 @@ class Chat:
             try:
                 ans = stream(self.url, prompt, self.temperature, budget,
                              self.think if self.reasons else None, on_text)
+                rest = maths.flush()
+                if rest:
+                    mark.write(rest.replace("\n", "\n  "))
             except urllib.error.HTTPError as e:
                 if e.code != 400:
                     raise

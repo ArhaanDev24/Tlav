@@ -112,6 +112,20 @@ header, form { position: relative; z-index: 2; }
 .think div { white-space: pre-wrap; margin-top: 6px; overflow-wrap: anywhere; }
 .text { background: var(--soft); padding: 12px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .text:empty { display: none; }
+/* math drawn from the model's LaTeX */
+.math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif; font-style: italic; white-space: nowrap; }
+.math .up, .math b { font-style: normal; }
+.math.block { display: block; text-align: center; margin: 6px 0; font-size: 1.12em; white-space: normal; }
+.math .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 .12em; font-size: .92em; line-height: 1.15; }
+.math .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .15em; }
+.math .frac > span:last-child { padding: 0 .15em; }
+.math .frac.binom > span:first-child { border-bottom: 0; }
+.math .sqrt { border-top: 1px solid currentColor; padding: 0 .1em; }
+.math .root { font-size: .65em; margin-right: -.35em; }
+.math sup, .math sub { font-size: .72em; line-height: 0; }
+.math .acc-vec::after { content: "\20D7"; } .math .acc-hat::after { content: "\0302"; }
+.math .acc-bar, .math .acc-overline { text-decoration: overline; } .math .acc-underline { text-decoration: underline; }
+.math .acc-dot::after { content: "\0307"; } .math .acc-tilde::after { content: "\0303"; }
 .text { position: relative; padding-right: 48px; }
 .text .copy { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 7px;
   border: 1px solid transparent; background: transparent; color: var(--muted); font: 12px var(--sans); cursor: pointer;
@@ -308,13 +322,103 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const $ = (id) => document.getElementById(id);
   const MARK = '<rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/>';
   const svg = (cls) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 4 4"); s.setAttribute("class", cls); s.setAttribute("aria-hidden", "true"); s.innerHTML = MARK; return s; };
+  // ---------- math. Models write LaTeX ($\sin 30^\circ = \frac{1}{2}$): drawn here as real math (stacked
+  // fractions, superscripts, °, √, Greek letters), with no internet. Same rules as tlav/texmath.py.
+  const TEX_SYM = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η",
+    theta: "θ", vartheta: "ϑ", iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ",
+    sigma: "σ", tau: "τ", upsilon: "υ", phi: "φ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ",
+    Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω", times: "×", cdot: "·",
+    div: "÷", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", neq: "≠", ne: "≠", approx: "≈", equiv: "≡",
+    sim: "∼", propto: "∝", infty: "∞", to: "→", rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐",
+    leftrightarrow: "↔", Leftrightarrow: "⇔", implies: "⇒", iff: "⇔", mapsto: "↦", sum: "∑", prod: "∏", int: "∫",
+    oint: "∮", partial: "∂", nabla: "∇", forall: "∀", exists: "∃", in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆",
+    supset: "⊃", cup: "∪", cap: "∩", emptyset: "∅", varnothing: "∅", angle: "∠", perp: "⊥", parallel: "∥", circ: "∘",
+    degree: "°", ldots: "…", cdots: "⋯", dots: "…", therefore: "∴", because: "∵", neg: "¬", land: "∧", lor: "∨",
+    wedge: "∧", vee: "∨", star: "⋆", ast: "∗", prime: "′", hbar: "ħ", ell: "ℓ", lfloor: "⌊", rfloor: "⌋",
+    lceil: "⌈", rceil: "⌉", langle: "⟨", rangle: "⟩", mid: "∣", vert: "|", lbrace: "{", rbrace: "}",
+    quad: "\u2003", qquad: "\u2003\u2003", ",": "\u2009", ";": "\u2005", ":": "\u2005", "!": "", " ": " ",
+    "{": "{", "}": "}", "%": "%", "$": "$", "&": "&", "#": "#", "_": "_", "\\": "<br>" };
+  const TEX_FN = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
+    "log", "ln", "lg", "exp", "lim", "max", "min", "sup", "inf", "det", "gcd", "deg", "dim", "mod", "arg"]);
+  const TEX_DROP = new Set(["left", "right", "big", "Big", "bigg", "Bigg", "displaystyle", "textstyle", "limits", "nolimits"]);
+  const TEX_WORD = new Set(["text", "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "textbf", "textit", "operatorname",
+    "mathbb", "mathcal", "boldsymbol", "bm", "rm", "bf", "it"]);
+  const texGroup = (s, i) => {          // the argument at s[i]: a {group} or one character/command
+    while (s[i] === " ") i++;
+    if (i >= s.length) return ["", i];
+    if (s[i] === "{") {
+      for (let d = 0, j = i; j < s.length; j++) {
+        if (s[j] === "{") d++; else if (s[j] === "}" && --d === 0) return [s.slice(i + 1, j), j + 1];
+      }
+      return [s.slice(i + 1), s.length];
+    }
+    if (s[i] === "\\") { const m = s.slice(i).match(/^\\([A-Za-z]+|.)/); return [m[0], i + m[0].length]; }
+    return [s[i], i + 1];
+  };
+  const texHtml = (s) => {
+    let out = "", i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      if (ch === "\\") {
+        const m = s.slice(i).match(/^\\([A-Za-z]+|.)/) || ["\\", ""]; const name = m[1]; i += m[0].length;
+        let a, b;
+        if (/^[dtc]?frac$/.test(name)) {
+          [a, i] = texGroup(s, i); [b, i] = texGroup(s, i);
+          out += `<span class="frac"><span>${texHtml(a)}</span><span>${texHtml(b)}</span></span>`;
+        } else if (name === "sqrt") {
+          let n = ""; if (s[i] === "[") { const j = s.indexOf("]", i); n = s.slice(i + 1, j); i = j + 1; }
+          [a, i] = texGroup(s, i);
+          out += (n ? `<sup class="root">${texHtml(n)}</sup>` : "") + `√<span class="sqrt">${texHtml(a)}</span>`;
+        } else if (TEX_WORD.has(name)) {
+          [a, i] = texGroup(s, i);
+          out += /^text/.test(name) ? `<span class="up">${esc(a)}</span>` : name === "mathbf" || name === "boldsymbol" ? `<b>${texHtml(a)}</b>` : `<span class="up">${texHtml(a)}</span>`;
+        } else if (TEX_FN.has(name)) out += `<span class="up">${name}</span>` + (/[({\[^_]/.test(s[i] || "") ? "" : "\u2009");
+        else if (/^(vec|hat|bar|overline|dot|tilde|underline)$/.test(name)) {
+          [a, i] = texGroup(s, i);
+          out += `<span class="acc-${name}">${texHtml(a)}</span>`;
+        } else if (name === "binom") {
+          [a, i] = texGroup(s, i); [b, i] = texGroup(s, i);
+          out += `(<span class="frac binom"><span>${texHtml(a)}</span><span>${texHtml(b)}</span></span>)`;
+        } else if (name === "begin" || name === "end") { [a, i] = texGroup(s, i); }
+        else if (TEX_DROP.has(name)) {}
+        else out += TEX_SYM[name] !== undefined ? TEX_SYM[name] : esc(name);
+        continue;
+      }
+      if (ch === "^" || ch === "_") {
+        let a; [a, i] = texGroup(s, i + 1);
+        if (ch === "^" && /^(\\circ|\\degree|o)$/.test(a)) { out += "°"; continue; }
+        if (ch === "^" && /^(\\prime|')$/.test(a)) { out += "′"; continue; }
+        out += ch === "^" ? `<sup>${texHtml(a)}</sup>` : `<sub>${texHtml(a)}</sub>`;
+        continue;
+      }
+      if (ch === "{" || ch === "}") { i++; continue; }
+      if (ch === "&") { out += " "; i++; continue; }
+      if (/[0-9]/.test(ch)) { const n = s.slice(i).match(/^[0-9]+(?:\.[0-9]+)?/)[0]; out += `<span class="up">${n}</span>`; i += n.length; continue; }
+      if (ch === "-") { out += "−"; i++; continue; }                    // a real minus sign
+      out += esc(ch); i++;
+    }
+    return out;
+  };
+  // $$..$$, \[..\], \(..\), and $..$ (not money: no space just inside the dollars, and it looks like math)
+  const MATH_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]{1,400}?)(?<![\s\\])\$(?![\w$])/g;
+  const looksMath = (t) => /\\[A-Za-z]|[\^_=]|^[A-Za-z]$|^[A-Za-z0-9]+[+\-*/][A-Za-z0-9]+$|^-?\d+\.\d+$/.test(t);
   // Basic markdown for replies (models write **bold**, `code`, bullets and headings). Everything is
-  // escaped first, so a reply can never inject HTML into the page.
-  const md = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-    .replace(/^#{1,6} +(.+)$/gm, "<b>$1</b>")
-    .replace(/^(\s*)[*-] +/gm, "$1• ")
-    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  // escaped first, so a reply can never inject HTML into the page; math is drawn in its own boxes.
+  const md = (s) => {
+    const boxes = [];
+    s = s.replace(MATH_RE, (whole, d1, d2, d3, inl) => {
+      const body = d1 ?? d2 ?? d3 ?? inl;
+      if (inl !== undefined && !looksMath(body)) return whole;        // $5 and $10: money
+      boxes.push(`<span class="math${inl !== undefined || d3 !== undefined ? "" : " block"}">${texHtml(body.trim())}</span>`);
+      return "\u0000" + (boxes.length - 1) + "\u0000";
+    });
+    return esc(s)
+      .replace(/^#{1,6} +(.+)$/gm, "<b>$1</b>")
+      .replace(/^(\s*)[*-] +/gm, "$1• ")
+      .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+      .replace(/\u0000(\d+)\u0000/g, (m, n) => boxes[+n]);
+  };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
   // ---------- attached files. Read right here in the browser (nothing is uploaded anywhere) and

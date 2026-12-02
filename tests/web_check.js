@@ -70,6 +70,13 @@ console.log("web chat checks passed");
   // a web page with a broken character number (&#99999999;) is still read; the bad one shows as "\ufffd"
   const bad = await lib2.readFile(asFile("bad.html", Buffer.from("<p>Price &#99999999; is 5 &euro; &#xD800; &#x41;</p>"), "text/html"));
   assert(bad.includes("Price \ufffd is 5 €") && bad.includes("A"), "one bad character never makes a file unreadable");
+  // the model's LaTeX is drawn as math (fractions, °, √); money stays text; HTML never runs
+  const ms = page.indexOf("  const TEX_SYM"), me = page.indexOf("  const el = ");
+  const maths = new Function("const esc = (t) => String(t).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);"
+    + page.slice(ms, me) + "; return { md };")();
+  const shown = maths.md(String.raw`The value of $\sin 30^\circ$ is $\frac{1}{2}$, $$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$ costs $5 and $10 <img src=x>`);
+  assert(shown.includes('<span class="frac"><span><span class="up">1</span></span><span><span class="up">2</span></span></span>') && shown.includes("°")
+    && shown.includes('class="sqrt"') && shown.includes("$5 and $10") && !shown.includes("<img") && !/\\(sin|frac|circ)/.test(shown), shown);
   console.log("real-world file checks passed");
 })().catch((e) => { console.error(e); process.exit(1); });
 

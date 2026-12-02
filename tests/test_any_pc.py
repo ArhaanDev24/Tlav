@@ -155,3 +155,29 @@ def test_an_older_launcher_is_brought_up_to_date(tmp_path, monkeypatch):
     config.save_state(runtime_bin=str(tmp_path / "bin"), runtime_source="llamafile:" + runtime.LLAMAFILE_TAG)
     runtime.refresh_launcher()
     assert "--gpu disable" in old.read_text()
+
+
+def test_a_downloaded_file_is_known_by_its_real_model_name():
+    from tlav import cli
+    m, q = cli._catalog_model_for("Qwen_Qwen3.5-0.8B-Q4_K_M.gguf")
+    assert m.id == "qwen3.5-0.8b" and q.name == "Q4_K_M"
+    m, q = cli._catalog_model_for("Qwen2.5-0.5B-Instruct-Q4_K_M.gguf")
+    assert m.id == "qwen2.5-0.5b"
+    assert cli._catalog_model_for("my-own-model.gguf") is None
+
+
+def test_tlav_use_lists_the_models_and_how_to_switch(tmp_path, monkeypatch, capsys):
+    import argparse
+    from tlav import cli, config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    (tmp_path / "models").mkdir()
+    for n in ("Qwen2.5-0.5B-Instruct-Q4_K_M.gguf", "Qwen_Qwen3.5-0.8B-Q4_K_M.gguf"):
+        (tmp_path / "models" / n).write_bytes(b"GGUF" + b"\0" * 64)
+    config.save_state(active={"path": str(tmp_path / "models" / "Qwen_Qwen3.5-0.8B-Q4_K_M.gguf"), "settings": {}, "plan": {}})
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    cli.cmd_use(argparse.Namespace(name=None))
+    out = capsys.readouterr().out
+    assert "Qwen2.5-0.5B" in out and "(in use)" in out and "Get a new model" in out and "tlav use NAME" in out
+    import pytest
+    with pytest.raises(SystemExit, match="No downloaded model matches"):
+        cli.cmd_use(argparse.Namespace(name="llama"))
