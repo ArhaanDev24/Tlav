@@ -170,3 +170,28 @@ def test_a_tight_graphics_card_keeps_weights_in_ram_until_needed(tmp_path, monke
     small = media.engine_args(z, _hw(gpu="cuda", gpu_offload=True, gpu_vram_gb=6), page, "127.0.0.1", 8080)
     big = media.engine_args(z, _hw(gpu="cuda", gpu_offload=True, gpu_vram_gb=24), page, "127.0.0.1", 8080)
     assert "--offload-to-cpu" in small and "--offload-to-cpu" not in big
+
+
+def test_video_offers_the_most_capable_model_each_computer_can_run():
+    laptop = _hw(ram=16, cores=14, gpu="vulkan", os_name="Windows", gpu_offload=True, gpu_vram_gb=8.0)
+    assert [m.id for m in media.ranked("video", laptop, 12.0)][:2] == ["wan22-ti2v-5b", "wan21-1.3b"]
+    big = _hw(ram=32, cores=16, gpu="vulkan", os_name="Windows", gpu_offload=True, gpu_vram_gb=24.0)
+    assert media.ranked("video", big, 24.0)[0].id == "wan22-t2v-a14b"
+    cpu = _hw(ram=16, cores=6, os_name="Windows")
+    assert media.ranked("video", cpu, 12.0)[0].id == "wan21-1.3b"        # the big ones would take hours here
+
+
+def test_video_sizes_suit_every_wan_model():
+    for m in media.CATALOG:
+        if m.kind == "video":
+            assert m.defaults["width"] % 32 == 0 and m.defaults["height"] % 32 == 0, m.id   # Wan 2.2's decoder needs it
+            assert (m.defaults["frames"] - 1) % 4 == 0, m.id
+    a14b = media.engine_args(media.by_id("wan22-t2v-a14b"), _hw(gpu="vulkan", gpu_offload=True, gpu_vram_gb=24.0),
+                             Path("/x/index.html"), "127.0.0.1", 8080)
+    assert "--high-noise-diffusion-model" in a14b and "--diffusion-model" in a14b
+
+
+def test_deepseek_r1_is_in_the_running_for_reasoning():
+    from tlav import catalog
+    m = catalog.get("deepseek-r1-0528-qwen3-8b")
+    assert "reasoning" in m.tags and m.repo.startswith("bartowski/")

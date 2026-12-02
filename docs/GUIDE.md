@@ -121,7 +121,7 @@ Besides chat, setup's first question offers **Create**: Images, Video, Text to s
 | Make | Models (best first when they're quick enough here) | Engine |
 |---|---|---|
 | Pictures | Z-Image Turbo, FLUX.2 klein 4B, SD-Turbo. Give FLUX.2 or SD-Turbo a picture of your own to change it | stable-diffusion.cpp |
-| Videos | Wan 2.1 (1.3B), 1-5 second clips | stable-diffusion.cpp |
+| Videos | Wan 2.1 (1.3B), Wan 2.2 TI2V (5B), Wan 2.2 T2V (A14B); 1-5 second clips, up to HD 1280×704 | stable-diffusion.cpp |
 | Read aloud | Qwen3-TTS 1.7B (10 languages, copies a voice from a short recording), Kokoro (54 English voices, very fast) | llama.cpp |
 | Write down speech | Qwen3-ASR 1.7B or 0.6B, 30 languages; record with the microphone or give it any recording | llama.cpp |
 | Songs | YuE2 3B: a style and lyrics in, a song with vocals out | llama.cpp |

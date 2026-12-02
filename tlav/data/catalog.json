@@ -558,6 +558,28 @@
    "stream_params_b": 7.5684
   },
   {
+   "id": "deepseek-r1-0528-qwen3-8b",
+   "name": "DeepSeek R1 Qwen3 8B",
+   "repo": "bartowski/deepseek-ai_DeepSeek-R1-0528-Qwen3-8B-GGUF",
+   "params_b": 8.19,
+   "layers": 36,
+   "kv_heads": 8,
+   "head_dim": 128,
+   "max_ctx": 131072,
+   "quality": {
+    "chat": 76,
+    "code": 73
+   },
+   "tags": [
+    "chat",
+    "reasoning",
+    "code"
+   ],
+   "base": "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+   "released": "2025-05",
+   "stream_params_b": 7.5684
+  },
+  {
    "id": "qwen3-14b",
    "name": "Qwen3 14B",
    "repo": "bartowski/Qwen_Qwen3-14B-GGUF",

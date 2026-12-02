@@ -136,7 +136,7 @@ Not only chat. Pick one of the **Create** options when Tlav asks what you'd like
 | `tlav make …` | What you get | Models it chooses from | Measured on 4 processor cores (AVX-512), no graphics card |
 |---|---|---|---|
 | `pictures` | A picture from a description; or give it your own picture to change | SD-Turbo · FLUX.2 klein 4B · Z-Image Turbo | SD-Turbo: a 512×512 picture in ~10 s. FLUX.2: ~10 min (much faster with a graphics card) |
-| `video` | A short clip from a description | Wan 2.1 (1.3B) | A 1-second 480×272 clip in ~9 min |
+| `video` | A short clip from a description | Wan 2.1 (1.3B) · Wan 2.2 TI2V (5B) · Wan 2.2 T2V (A14B), the most capable (32 GB and a graphics card) | Wan 2.1: a 1-second clip in ~9 min. With a graphics card Tlav picks Wan 2.2 (5B): sharper clips with natural motion |
 | `voice` | Text read aloud, saved as a sound file (54 voices) | Kokoro · Qwen3-TTS (copies a voice from a recording) | 36 s of speech in 22 s |
 | `listen` | A recording written down as text, in 30 languages; record with the microphone or give it a file | Qwen3-ASR 0.6B / 1.7B | 36 s of speech written down in 7 s |
 | `music` | A song with vocals from a style and lyrics | YuE2 3B | 10 s of 48 kHz stereo song in ~3 min |

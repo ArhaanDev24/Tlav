@@ -98,6 +98,9 @@ TAEW21 = File("tae", "https://raw.githubusercontent.com/madebyollin/taehv/main/s
               "taew2_1.safetensors", 21.6)
 WAN_VAE = File("vae", "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "split_files/vae/wan_2.1_vae.safetensors", 242)
 UMT5 = File("t5xxl", "city96/umt5-xxl-encoder-gguf", "umt5-xxl-encoder-Q4_K_M.gguf", 3486)
+WAN22_VAE = File("vae", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "split_files/vae/wan2.2_vae.safetensors", 1344)
+TAEW22 = File("tae", "https://raw.githubusercontent.com/madebyollin/taehv/main/safetensors",
+              "taew2_2.safetensors", 21.8)
 QWEN3_4B = File("llm", "unsloth/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 2381)
 
 CATALOG: List[MediaModel] = [
@@ -129,8 +132,28 @@ CATALOG: List[MediaModel] = [
                [File("diffusion_model", "samuelchristlie/Wan2.1-T2V-1.3B-GGUF", "Wan2.1-T2V-1.3B-Q4_K_M.gguf", 937),
                 UMT5, WAN_VAE, TAEW21],
                quality=60, ref_seconds=1500, ram_gb=7.0,
-               about="short low-resolution clips (2 seconds, 480×272) from a description",
-               defaults={"width": 480, "height": 272, "steps": 20, "cfg_scale": 6.0, "frames": 33, "fps": 16,
+               about="short low-resolution clips (2 seconds, 480×288) from a description",
+               defaults={"width": 480, "height": 288, "steps": 20, "cfg_scale": 6.0, "frames": 33, "fps": 16,
+                         "sampler": "euler", "flow_shift": 3.0}),
+    # Wan 2.2's 5B model: sharper, longer, better motion; its own decoder packs 4x more per step, so it
+    # costs ~4x the 1.3B's time, not 10x. Recipe: stable-diffusion.cpp docs/dgl/wan/wan2-2-ti2v-5b-txt2video.dgl
+    MediaModel("wan22-ti2v-5b", "video", "Wan 2.2 TI2V (5B)", "sd",
+               [File("diffusion_model", "QuantStack/Wan2.2-TI2V-5B-GGUF", "Wan2.2-TI2V-5B-Q4_K_M.gguf", 3274),
+                UMT5, WAN22_VAE, TAEW22],
+               quality=80, ref_seconds=6600, ram_gb=10.0,
+               about="sharp clips with natural motion (2 seconds, 832×480)",
+               defaults={"width": 832, "height": 480, "steps": 20, "cfg_scale": 5.0, "frames": 49, "fps": 24,
+                         "sampler": "euler", "flow_shift": 5.0}),
+    # Wan 2.2's best: two 14B experts (one sketches the motion, the other paints the detail), one at a
+    # time on the card. For strong computers (32 GB) with a graphics card. Recipe: wan2-2-t2v-a14b.dgl
+    MediaModel("wan22-t2v-a14b", "video", "Wan 2.2 T2V (A14B)", "sd",
+               [File("diffusion_model", "QuantStack/Wan2.2-T2V-A14B-GGUF", "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf", 9203),
+                File("high_noise_diffusion_model", "QuantStack/Wan2.2-T2V-A14B-GGUF",
+                     "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf", 9203),
+                UMT5, WAN_VAE, TAEW21],
+               quality=92, ref_seconds=48000, ram_gb=24.0,
+               about="the most capable open video model: film-like clips (2 seconds, 832×480)",
+               defaults={"width": 832, "height": 480, "steps": 18, "cfg_scale": 3.5, "frames": 33, "fps": 16,
                          "sampler": "euler", "flow_shift": 3.0}),
     # ---- reading aloud
     MediaModel("kokoro", "voice", "Kokoro", "llama",

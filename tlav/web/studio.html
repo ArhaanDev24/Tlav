@@ -453,8 +453,14 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   }
 
   function videoUI() {
-    opt("Length", `<select id="frames"><option value="17">1 second</option><option value="33" selected>2 seconds</option><option value="49">3 seconds</option><option value="81">5 seconds</option></select>`);
-    opt("Size", `<select id="size"><option value="480x272" selected>Small 480×272</option><option value="640x368">Medium 640×368</option><option value="832x480">Large 832×480</option></select>`);
+    // frames follow the model's own speed (Wan plays 16 or 24 per second) and come in 4k+1 steps
+    const fps = D.fps || 16, frames = (sec) => Math.round(sec * fps / 4) * 4 + 1;
+    const want = frames(Math.max(1, Math.round(((D.frames || 33) - 1) / fps)));
+    opt("Length", `<select id="frames">${[1, 2, 3, 5].map((sec) => `<option value="${frames(sec)}"${frames(sec) === want ? " selected" : ""}>${sec} second${sec > 1 ? "s" : ""}</option>`).join("")}</select>`);
+    // sizes in multiples of 32 (Wan 2.2's decoder needs them; every Wan model takes them); the model's own size first
+    const sizes = [["480x288", "Small 480×288"], ["640x352", "Medium 640×352"], ["832x480", "Large 832×480"], ["1280x704", "HD 1280×704"]];
+    const mine = `${D.width || 480}x${D.height || 288}`;
+    opt("Size", `<select id="size">${sizes.map(([v, l]) => `<option value="${v}"${v === mine ? " selected" : ""}>${l}</option>`).join("")}</select>`);
     opt("Detail", `<input type="number" id="steps" min="4" max="50" value="${D.steps || 20}">`);
     form.onsubmit = async (e) => {
       e.preventDefault();
