@@ -223,6 +223,14 @@ def ranked(kind: str, hw: Hardware, budget_gb: float) -> List[MediaModel]:
     return quick + slow
 
 
+def better_than(m: MediaModel, hw: Hardware, budget_gb: float) -> Optional[MediaModel]:
+    """A model of the same kind that suits this computer better than the one in use (newer in the
+    catalog, or more memory since setup), if there is one."""
+    options = ranked(m.kind, hw, budget_gb)
+    best = options[0] if options else None
+    return best if best and best.id != m.id and best.quality > m.quality and m in options[1:] else None
+
+
 def too_small(kind: str) -> float:
     """The least memory any model of this kind needs."""
     return min(m.ram_gb for m in CATALOG if m.kind == kind)
@@ -521,6 +529,9 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
         args += ["--tts-voice", m.defaults["voice"]]
     if m.id in (config.load_state().get("studio_processor") or []):
         args += ["--device", "none"]     # it didn't start on this graphics card: the processor does it all
+    elif proj and hw.uses_gpu and hw.gpu != "metal" and hw.gpu_vram_gb \
+            and m.download_gb + 1.5 > hw.gpu_vram_gb * 0.8:
+        args.append("--no-mmproj-offload")   # both parts won't fit the card's memory: the second stays in RAM
     return args + list(m.args)
 
 

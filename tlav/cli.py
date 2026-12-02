@@ -7,6 +7,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional
 
@@ -757,6 +758,9 @@ def cmd_setup(args):
     s = tuner.settings(plan, hw, low_ram=args.low_ram)
     if proj:
         s["mmproj"] = str(proj)
+    top = getattr(args, "_ranked", None) or []
+    config.save_state(setup_best=top[0].model.id if top else plan.model.id, better_offer=None,
+                      better_checked_at=time.time())    # what setup offered: later hints only name newer ones
     config.save_state(mode="chat", active={"path": str(path), "draft_path": str(draft) if draft else None,
                               "plan": plan.to_dict(), "settings": s})
     if args.no_run:
@@ -900,6 +904,8 @@ def cmd_open(args):
         return _open_studio(media.by_id(state["studio"]["id"]), args.port)
     if not state.get("active"):
         sys.exit("No model set up yet. Type `tlav` (or `tlav setup`) and Tlav picks and installs one.")
+    _tell_better_chat()
+    _better_chat_model()
     url = _chat_url()
     if not url:
         _offer_gpu()
@@ -1061,9 +1067,19 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
                                "on each so they match.") from None
         links.finish("ready · layers loaded")
     else:
+        failed = None
         try:
             proc = server.start(args, detach=detach)
-        except server.EngineStopped as first:
+        except server.EngineStopped as e:
+            failed = e
+        if failed is not None and _refetch_damaged(model_path):
+            try:                                 # a damaged file came down again: the same settings once more
+                proc = server.start(args, detach=detach)
+                failed = None
+            except server.EngineStopped as e:
+                failed = e
+        if failed is not None:
+            first = failed
             # Something in the extras didn't agree with this computer (a speed-up, the compressed chat
             # memory, the picture part, a long context...). Start once more with just the basics; when
             # that works, keep those settings so the next start simply works.
@@ -1074,7 +1090,8 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
             try:
                 proc = server.start(args, detach=detach)
             except server.EngineStopped:
-                raise first from None
+                raise server.EngineStopped(f"{first}\n  To use another model, type `tlav setup` "
+                                           "(or `tlav use` for one you already have).") from None
             s = safe
             active = config.load_state().get("active") or {}
             if active.get("path") and Path(active["path"]) == Path(model_path):
@@ -1102,6 +1119,27 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     except KeyboardInterrupt:
         proc.terminate()
         print("\nStopped.")
+
+
+def _refetch_damaged(model_path) -> bool:
+    """After a failed start: is the chat model's file not what Hugging Face has (a download cut short,
+    a disk error)? Then download it again. True when a fresh copy is in place."""
+    path = Path(model_path)
+    try:
+        rel = path.resolve().relative_to(config.models_dir().resolve()).as_posix()
+    except (ValueError, OSError):
+        return False                          # a file the person brought: Tlav doesn't know its source
+    plan = (config.load_state().get("active") or {}).get("plan") or {}
+    model = next((m for m in catalog.load() if m.id == plan.get("model")), None)
+    if not model or not path.exists():
+        return False
+    want = hub.file_size(model.repo, rel)
+    if not want or path.stat().st_size == want and hub._looks_like_gguf(path):
+        return False
+    print(ui.c(ui.DIM, f"  {path.name} is damaged or incomplete; downloading it again..."))
+    path.unlink()
+    hub.download(model.repo, rel, dest_dir=config.models_dir())
+    return True
 
 
 def safe_settings(s: dict) -> dict:
@@ -1247,6 +1285,8 @@ def cmd_chat(args):
             _launch(path, s, "127.0.0.1", args.port, False, detach=True, quiet=True)
             return config.load_state()["server_url"]
         return _open_chat(config.load_state()["server_url"], args.system, info, think, restart=restart_file)
+    _tell_better_chat()
+    _better_chat_model()
     url = _chat_url()
     if not url:
         _offer_gpu()
@@ -2308,8 +2348,81 @@ def _open_studio(m, port: int = 8080, hw=None) -> None:
         url = st["url"] if running else _start_studio(m, port, hw=hw, say=step.status)
         step.done(f"{m.name} is running on this computer, offline")
     server.open_browser(url)
+    _tell_better_media(m, hw)
     print(f"\n  Opened {url} in your browser ({media.KINDS[m.kind].label.lower()}).")
     print("  Tlav keeps running in the background: `tlav` brings you back, `tlav stop` frees its memory.")
+
+
+def _tell_better_media(m, hw) -> None:
+    """A better model of this kind suits this computer now (added by an update): say so, a few times."""
+    try:
+        best = media.better_than(m, hw, planner.system_ram_budget_gb(hw))
+    except Exception:  # noqa: BLE001 - only a hint
+        return
+    if not best or not _hint_once(f"media:{best.id}"):
+        return
+    print(ui.c(ui.ORANGE, "  ✦ ") + f"A better model for this is available: {ui.c(ui.BOLD, best.name)} "
+          f"({best.about}). Type `tlav make {m.kind} --again` to get it.")
+
+
+def _hint_once(key: str, times: int = 3) -> bool:
+    """Show a hint at most `times` times (then the person has seen it)."""
+    seen = dict(config.load_state().get("hints_seen") or {})
+    if seen.get(key, 0) >= times:
+        return False
+    seen[key] = seen.get(key, 0) + 1
+    config.save_state(hints_seen=seen)
+    return True
+
+
+def _better_chat_model(wait: float = 0.0):
+    """Once a week, look on Hugging Face for newly released models (in the background); when one is
+    clearly better on this computer than the model in use, the next start says so. Never switches
+    on its own. Returns the thread (tests wait for it)."""
+    import threading
+    st = config.load_state()
+    active = st.get("active") or {}
+    plan = active.get("plan") or {}
+    if not plan.get("model") or (active.get("settings") or {}).get("rpc") \
+            or time.time() - st.get("better_checked_at", 0) < discover.REFRESH_DAYS * 86400:
+        return None
+
+    def look():
+        try:
+            discover.refresh_if_stale(progress=lambda text: None)
+            u = planner.use_purpose(st.get("purpose") or "everyday")
+            plans = planner.candidates(_local_hw(), benchmark.cached_or_run()["effective_gbps"], task=u.task,
+                                       min_tps=u.min_tps)
+            best = plans[0] if plans else None
+            offer = None
+            seen = config.load_state().get("setup_best")
+            if best and not seen:
+                config.save_state(setup_best=best.model.id)   # set up by an older Tlav: today's best is the baseline
+            elif best and best.model.id not in (plan["model"], seen) \
+                    and best.quality >= float(plan.get("quality") or 0) + 3:
+                offer = {"id": best.model.id, "name": best.model.name, "quality": round(best.quality),
+                         "was": round(float(plan.get("quality") or 0)), "tps": round(best.est_tps, 1),
+                         "for": plan["model"], "found": bool(best.model.estimated)}
+            config.save_state(better_checked_at=time.time(), better_offer=offer)
+        except Exception:  # noqa: BLE001 - offline or anything else: try again next time
+            pass
+    t = threading.Thread(target=look, daemon=True)
+    t.start()
+    if wait:
+        t.join(wait)
+    return t
+
+
+def _tell_better_chat() -> None:
+    st = config.load_state()
+    offer = st.get("better_offer")
+    plan = (st.get("active") or {}).get("plan") or {}
+    if not offer or offer.get("for") != plan.get("model") or not _hint_once("chat:" + offer["id"]):
+        return
+    where = " (newly released on Hugging Face)" if offer.get("found") else ""
+    print(ui.c(ui.ORANGE, "  ✦ ") + f"A better model for this computer is out{where}: {ui.c(ui.BOLD, offer['name'])}, "
+          f"quality {offer['quality']} vs {offer['was']}, about {offer['tps']:g} tokens/s here. "
+          "Type `tlav setup` to switch; your chats are kept.")
 
 
 def cmd_make(args):

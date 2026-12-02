@@ -191,6 +191,16 @@ This is Tlav's core job, and it does it like a careful researcher would:
 4. **It scores quality honestly.** About 30 well-known models carry hand-checked quality scores. For new models Tlav uses a formula learned from those scores: roughly +7 points for each doubling of size and +4 for each year newer. It reproduces the hand-checked scores within about 3.5 points on average. Estimated scores are marked `~` and lose ties to checked ones.
 5. **It checks the shortlist against reality.** The top 5 for your PC are re-planned with the **exact** download sizes of every compression level that exists (Q4_K_L, IQ4_XS, unsloth's dynamic files...). Real files differ: Qwen3.5 9B's Q4_K_M is 5.75 GB, not the 5.05 GB its parameter count suggests.
 6. **It explains the pick** and, after installing, measures the real speed once to calibrate future picks.
+7. **It keeps looking.** Once a week, in the background while you chat, Tlav repeats the Hugging Face search. When a model that is new since your setup would be clearly better on your computer (at least 3 quality points, still fast enough for what you chose it for), the next `tlav` says so. It never switches on its own: `tlav setup` does, and your chats are kept. The Create pages work the same way: when an update brings a better picture, video, voice or music model for your computer, opening that page mentions it.
+
+### When a model won't start
+
+Tlav fixes what it can by itself:
+
+- **A damaged or half-downloaded file** (size different from Hugging Face's): Tlav downloads it again and starts once more.
+- **Chat models** that stop while starting get one more try with the safest settings: processor only, a short context, and no extras. When that works, those settings are kept.
+- **Create models** that the graphics card can't run move to the processor, and that is kept for next time. When the card's memory is clearly too small, the second part of a two-part model stays in RAM from the start. Picture and video models retry with the model kept in RAM.
+- If nothing works, the message gives the engine's own reason, not a guess, and how to pick something else (`tlav setup`).
 
 ```bash
 tlav recommend                     # ranked for this PC, with the why

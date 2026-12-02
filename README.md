@@ -131,7 +131,7 @@ When a file is far bigger than your model can read, the chat box says so ("This 
 
 ## Make things
 
-Not only chat. Pick one of the **Create** options when Tlav asks what you'd like to do (Images, Video, Text to speech, Speech to text, Music), or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav shows the three best models for that job on your computer, with how long each takes, and you choose; it downloads it and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. A **History** button keeps everything you made, so you can reopen, save or delete it later (it's kept in that browser on that computer). Nothing leaves your computer.
+Not only chat. Pick one of the **Create** options when Tlav asks what you'd like to do (Images, Video, Text to speech, Speech to text, Music), or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav shows the three best models for that job on your computer, with how long each takes, and you choose; it downloads it and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. If a model can't start, Tlav repairs damaged downloads and falls back to the processor by itself. A **History** button keeps everything you made, so you can reopen, save or delete it later (it's kept in that browser on that computer). Nothing leaves your computer.
 
 | `tlav make …` | What you get | Models it chooses from | Measured on 4 processor cores (AVX-512), no graphics card |
 |---|---|---|---|
