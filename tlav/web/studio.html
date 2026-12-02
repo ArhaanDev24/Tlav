@@ -44,6 +44,35 @@ header { display: flex; align-items: center; gap: 12px; padding: 12px max(16px, 
 .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
 .btn { border: 1px solid var(--line); background: var(--surface); padding: 6px 12px; border-radius: 0; font-size: 14px; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; }
 .btn:hover { border-color: var(--ink); }
+/* history: everything made with this tool, kept in the browser (IndexedDB) */
+.hist { position: fixed; z-index: 6; top: 0; left: 0; bottom: 0; width: min(340px, 88vw); background: var(--surface);
+  border-right: 1px solid var(--line); display: flex; flex-direction: column; box-shadow: 0 8px 30px rgba(0,0,0,.18);
+  animation: histIn .22s var(--ease) both; }
+@keyframes histIn { from { transform: translateX(-24px); opacity: 0; } }
+.hist[hidden], .hist-scrim[hidden] { display: none !important; }
+.hist-scrim { position: fixed; inset: 0; z-index: 5; background: rgba(0,0,0,.28); }
+.hist-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+.hist-list { flex: 1; overflow-y: auto; padding: 8px; display: grid; gap: 6px; align-content: start; }
+.hist-list h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 6px 2px; }
+.hist-row { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid transparent; cursor: pointer; text-align: left;
+  background: none; color: var(--ink); font: inherit; width: 100%; }
+.hist-row:hover, .hist-row:focus-visible { border-color: var(--line); background: var(--soft); outline: none; }
+.hist-row.on { border-color: var(--pixel); }
+.hist-row .th { width: 46px; height: 46px; flex: none; background: var(--soft); display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+.hist-row .th img, .hist-row .th video { width: 100%; height: 100%; object-fit: cover; }
+.hist-row .th svg { width: 18px; height: 18px; shape-rendering: crispEdges; }
+.hist-row .tx { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.hist-row .tx b { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-row .tx span { font: 12px var(--mono); color: var(--muted); }
+.hist-row .del { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+.hist-row:hover .del, .hist-row .del:focus-visible { opacity: 1; }
+.hist-row .del:hover { color: var(--danger); }
+.hist-row .del svg { width: 10px; height: 10px; shape-rendering: crispEdges; }
+.hist-none { color: var(--muted); padding: 16px 8px; font-size: 14px; }
+.hist-note { margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+@media (hover: none) { .hist-row .del { opacity: 1; } }
+@media (max-width: 560px) { #histBtn .lbl { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hist { animation: none; } }
 .btn.icon { width: 36px; padding: 0; justify-content: center; }
 .btn.icon svg { width: 15px; height: 15px; shape-rendering: crispEdges; }
 .btn.icon .sun { display: none; }
@@ -183,9 +212,16 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   <span class="kind" id="kindTag">Studio</span>
   <div class="model" id="model"></div>
   <div class="tools">
+    <button class="btn" id="histBtn" type="button" aria-expanded="false" aria-controls="hist" title="Everything you made here"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h8v1H0zM0 4h8v1H0zM0 7h8v1H0z"/></svg><span class="lbl">History</span></button>
     <button class="btn icon" id="theme" type="button" aria-label="Switch light or dark" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
   </div>
 </header>
+<aside class="hist" id="hist" hidden aria-label="What you made">
+  <div class="hist-top"><b>What you made</b><button class="btn" id="histNew" type="button"><svg viewBox="0 0 5 5" width="10" height="10" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M2 0h1v5H2zM0 2h5v1H0z"/></svg>New</button></div>
+  <div class="hist-list" id="histList"></div>
+  <p class="hist-note">Kept in this browser, on this computer only.</p>
+</aside>
+<div class="hist-scrim" id="histScrim" hidden></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <main id="scroller"><div class="feed" id="feed" aria-live="polite"></div></main>
 <form id="form" autocomplete="off">
@@ -269,6 +305,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     return d;
   };
   feed.appendChild(welcome());
+  $("histBtn").onclick = () => histOpen($("hist").hidden);
+  $("histNew").onclick = newOne;
+  $("histScrim").onclick = () => histOpen(false);
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("hist").hidden) histOpen(false); });
   const toBottom = () => { scroller.scrollTop = scroller.scrollHeight; };
   const clearWelcome = () => { const w = feed.querySelector(".empty"); if (w) w.remove(); };
 
@@ -323,6 +363,117 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
   const b64ToUrl = (b64, mime) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: mime })); };
   let cancelNow = null;
+
+  // ---------- history: everything made here is kept in this browser (IndexedDB holds real files:
+  // pictures, videos, sound), so it is still there after the page is closed or the computer restarts
+  const DB = (() => {
+    let db = null;
+    const open = () => db || (db = new Promise((ok, no) => {
+      if (!window.indexedDB) return no(new Error("no storage"));
+      const r = indexedDB.open("tlav-studio", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("made", { keyPath: "id" });
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    }));
+    const tx = async (mode, fn) => { const d = await open(); return new Promise((ok, no) => {
+      const t = d.transaction("made", mode), st = t.objectStore("made"), r = fn(st);
+      t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); };
+    return {
+      put: (e) => tx("readwrite", (st) => st.put(e)),
+      del: (id) => tx("readwrite", (st) => st.delete(id)),
+      get: (id) => tx("readonly", (st) => st.get(id)),
+      all: () => tx("readonly", (st) => st.getAll()),
+    };
+  })();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  let openId = null, histUrls = [];
+  // keep one result: items are {type: "image"|"video"|"audio"|"text", blob?, text?, name}
+  async function remember(promptText, g, items) {
+    if (!items.length) return;
+    const entry = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, model: INFO.model || "",
+      time: Date.now(), prompt: promptText || "", given: g ? { name: g.name, image: g.dataUrl && g.dataUrl.startsWith("data:image") && g.dataUrl.length < 3e6 ? g.dataUrl : "" } : null, items };
+    try { await DB.put(entry); openId = entry.id; renderHist(); }
+    catch (e) { showErr("This one couldn't be kept in the history (the browser's storage is full or turned off). Save it with its Save button."); }
+  }
+  const blobOf = async (url) => (await fetch(url)).blob();
+  const ICONS = { video: '<path fill="currentColor" d="M1 1h1v6H1zM2 2h1v4H2zM3 2h1v4H3zM4 3h1v2H4zM5 3h1v2H5z"/>',
+    audio: '<path fill="currentColor" d="M5 0h2v1H5zM4 0h1v5H4zM2 4h2v1H2zM1 5h3v2H1zM2 7h2v1H2z"/>',
+    text: '<path fill="currentColor" d="M0 1h8v1H0zM0 3h8v1H0zM0 5h8v1H0zM0 7h5v1H0z"/>',
+    image: '<path fill="currentColor" d="M0 1h8v6H0zM1 2v4h6V2zM2 5h1V4h1v1h1V3h1v3H2z"/>' };
+  const when = (t) => { const d = new Date(t), now = new Date(), day = 864e5;
+    const same = (a, b) => a.toDateString() === b.toDateString();
+    return [same(d, now) ? "Today" : same(d, new Date(now - day)) ? "Yesterday" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" }),
+      d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })]; };
+  async function renderHist() {
+    const box = $("histList");
+    let list = [];
+    try { list = (await DB.all()).filter((e) => e.kind === kind).sort((a, b) => b.time - a.time); }
+    catch (e) { box.innerHTML = '<p class="hist-none">This browser can\'t keep a history (private window?).</p>'; return; }
+    histUrls.forEach((u) => URL.revokeObjectURL(u)); histUrls = [];
+    box.textContent = "";
+    if (!list.length) { box.appendChild(el("p", "hist-none", "Nothing yet. What you make here will be listed, so you can come back to it.")); return; }
+    let group = "";
+    for (const e of list) {
+      const [g, hm] = when(e.time);
+      if (g !== group) { box.appendChild(el("h3", null, g)); group = g; }
+      const row = el("div", "hist-row" + (e.id === openId ? " on" : "")); row.tabIndex = 0; row.setAttribute("role", "button");
+      const first = e.items[0] || {}, th = el("span", "th");
+      if (first.type === "image" && first.blob) { const u = URL.createObjectURL(first.blob); histUrls.push(u); const im = el("img"); im.src = u; im.alt = ""; th.appendChild(im); }
+      else th.innerHTML = `<svg viewBox="0 0 8 8" aria-hidden="true">${ICONS[first.type] || ICONS.text}</svg>`;
+      const title = (e.prompt || (e.given && e.given.name) || (first.text || "").slice(0, 60) || "Untitled").replace(/\s+/g, " ");
+      const tx = el("span", "tx"); tx.append(el("b", null, title), el("span", null, `${hm}${e.items.length > 1 ? " · " + e.items.length + " results" : ""}`));
+      const del = el("button", "del"); del.type = "button"; del.title = "Delete"; del.setAttribute("aria-label", "Delete " + title);
+      del.innerHTML = '<svg viewBox="0 0 5 5" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z"/></svg>';
+      del.onclick = async (ev) => { ev.stopPropagation(); if (!confirm(`Delete "${title.slice(0, 60)}"? This can't be undone.`)) return;
+        await DB.del(e.id); if (openId === e.id) newOne(); renderHist(); };
+      const go = () => openEntry(e.id);
+      row.onclick = go; row.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } };
+      row.append(th, tx, del); box.appendChild(row);
+    }
+  }
+  const histOpen = (on) => { $("hist").hidden = !on; $("histScrim").hidden = !on; $("histBtn").setAttribute("aria-expanded", String(on)); if (on) renderHist(); };
+  let shownUrls = [];
+  async function openEntry(id) {
+    if (busy) return showErr("Wait for this one to finish (or Stop it) before opening another.");
+    const e = await DB.get(id); if (!e) return;
+    histOpen(false); showErr(""); openId = id;
+    shownUrls.forEach((u) => URL.revokeObjectURL(u)); shownUrls = [];
+    feed.textContent = "";
+    const me = el("div", "me");
+    if (e.given) { const g = el("div", "given"); if (e.given.image) { const im = el("img"); im.src = e.given.image; im.alt = ""; g.appendChild(im); } g.appendChild(el("span", null, e.given.name)); me.appendChild(g); }
+    if (e.prompt) me.appendChild(document.createTextNode(e.prompt));
+    if (e.prompt || e.given) feed.appendChild(me);
+    const out = el("div", "out");
+    const [g, hm] = when(e.time);
+    out.innerHTML = `<div class="head">${markSvg("")}<b>Tlav</b><span class="verb"></span></div>`;
+    out.querySelector(".verb").textContent = `made ${g.toLowerCase() === "today" || g.toLowerCase() === "yesterday" ? g.toLowerCase() : "on " + g} at ${hm}${e.model ? " with " + e.model : ""}`;
+    const grid = el("div", "results"); out.appendChild(grid); feed.appendChild(out);
+    for (const [i, it] of e.items.entries()) {
+      if (it.type === "audio") { grid.appendChild(await soundCard(it.blob, it.name)); continue; }
+      const url = it.blob ? URL.createObjectURL(it.blob) : URL.createObjectURL(new Blob([(it.text || "") + "\n"], { type: "text/plain" }));
+      shownUrls.push(url);
+      const card = el("div", it.type === "image" ? "card" : "card wide"), acts = el("div", "acts");
+      const save = el("a", "btn main", it.type === "text" ? "Save as text" : "Save"); save.href = url; save.download = it.name; acts.appendChild(save);
+      if (it.type === "image") {
+        const pic = el("img", "reveal"); pic.src = url; pic.alt = e.prompt; card.appendChild(pic);
+        if (INFO.can_edit) { const again = el("button", "btn", "Change this one"); again.type = "button";
+          again.onclick = async () => { await takeFile(new File([it.blob], it.name, { type: it.blob.type || "image/png" })); prompt.focus(); }; acts.appendChild(again); }
+      } else if (it.type === "video") {
+        const v = el("video"); v.src = url; v.controls = true; v.loop = true; v.playsInline = true; v.muted = true; card.appendChild(v);
+      } else {
+        card.appendChild(el("div", "transcript text-out", it.text || "(no speech found)"));
+        const copy = el("button", "btn", "Copy"); copy.type = "button";
+        copy.onclick = () => navigator.clipboard && navigator.clipboard.writeText(it.text || "").then(() => { copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1500); });
+        acts.appendChild(copy);
+      }
+      card.appendChild(acts); grid.appendChild(card);
+    }
+    scroller.scrollTop = 0;
+  }
+  function newOne() {
+    if (busy) return;
+    openId = null; feed.textContent = ""; feed.appendChild(welcome()); showErr(""); histOpen(false); prompt.focus();
+  }
+
   function turn(text, givenNow) {
     clearWelcome();
     const me = el("div", "me");
@@ -448,6 +599,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
           card.append(pic, acts); grid.appendChild(card);
         });
         toBottom();
+        const urls = [...grid.querySelectorAll("img.reveal")].map((im) => im.src);
+        remember(text, g, await Promise.all(urls.map(async (u, i) => ({ type: "image", blob: await blobOf(u), name: `tlav-${stamp()}-${i + 1}.png` }))));
       } catch (err) { t.fail(err.message); }
     };
   }
@@ -481,6 +634,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         const v = el("video"); v.src = url; v.controls = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.muted = true;
         const acts = el("div", "acts"); acts.appendChild(html(`<a class="btn main" download="tlav-${stamp()}.${res.output_format || "webm"}" href="${url}">Save</a>`));
         card.append(v, acts); t.results().appendChild(card); toBottom();
+        remember(text, null, [{ type: "video", blob: await blobOf(url), name: `tlav-${stamp()}.${res.output_format || "webm"}` }]);
       } catch (err) { t.fail(err.message); }
     };
   }
@@ -558,9 +712,11 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         }
         t.finish();
         if (wavs.length) {
-          const card = await soundCard(new Blob([joinWavs(wavs)], { type: "audio/wav" }), `tlav-${stamp()}.wav`);
+          const blob = new Blob([joinWavs(wavs)], { type: "audio/wav" }), name = `tlav-${stamp()}.wav`;
+          const card = await soundCard(blob, name);
           t.results().appendChild(card); toBottom();
           card.audio.play().catch(() => {});
+          remember(text, g, [{ type: "audio", blob, name }]);
         }
       } catch (err) { t.fail(err.message); }
     };
@@ -667,6 +823,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         copy.onclick = () => navigator.clipboard && navigator.clipboard.writeText(text).then(() => { copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1500); });
         acts.appendChild(copy); acts.appendChild(el("span", "stage", `${fmtTime(seconds)} of speech`));
         card.append(body, acts); t.results().appendChild(card); toBottom();
+        remember("", g, [{ type: "text", text, name: `${g.name.replace(/\.[^.]+$/, "")}.txt` }]);
         given = null; $("givenRow").hidden = true; $("givenRow").textContent = ""; box.firstChild.textContent = "Attach another recording, or record one."; refresh();
       } catch (err) { t.fail(err.message); }
     };
@@ -695,8 +852,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
           body: JSON.stringify({ input: `[Tags]\n${style}\n[Lyrics]\n${lyrics}`, n_predict: (+$("len").value) * 25, voice: "off", response_format: "wav" }) });
         const blob = await r.blob();
         t.finish();
-        const card = await soundCard(blob, `tlav-song-${stamp()}.wav`);
+        const name = `tlav-song-${stamp()}.wav`;
+        const card = await soundCard(blob, name);
         t.results().appendChild(card); toBottom();
+        remember(`${style}\n\n${lyrics}`, null, [{ type: "audio", blob, name }]);
       } catch (err) { if (err.name === "AbortError") { t.finish(); t.out.appendChild(el("p", "stage", "Stopped.")); } else t.fail(err.message); }
     };
   }

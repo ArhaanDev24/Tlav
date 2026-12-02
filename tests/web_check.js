@@ -90,3 +90,9 @@ console.log("web chat checks passed");
   for (let i = 0; i < 2000; i++) rows += `Reg 1${String(20000000 + i)} roll K${2000 + i}A10 CGPA 7.10\n${i % 30 === 29 ? "\n" : ""}`;
   assert(lib3.squeeze(rows, "Which student has a CGPA of 9.99?", 6000).text.includes("12299999"), "the 9.99 row is kept");
 }
+
+// History on the Create pages: kept in IndexedDB, saved by every tool, reopened from the panel
+for (const want of ['id="histBtn"', '"tlav-studio"', "function renderHist", "function openEntry"])
+  if (!studio.includes(want)) throw new Error("studio.html history: missing " + want);
+if ((studio.match(/\bremember\(/g) || []).length < 6) throw new Error("studio.html: every tool should remember() what it made");
+console.log("studio history ok");
