@@ -139,6 +139,11 @@ def why_failed(log_path, code=None) -> str:
     elif "rpc" in low and ("failed" in low or "error" in low):
         reason = ("a cluster worker didn't accept the model. Check `tlav worker` runs on each computer and that they "
                   "all run the same AI engine build (`tlav install-runtime` on each)")
+    elif "unassert(" in text or "assertion" in low and "failed" in low:
+        # the engine stopped on one of its own checks: its words are the real reason (a crash signal
+        # here only says how it stopped)
+        line = next((ln.strip() for ln in reversed(text.splitlines()) if "unassert(" in ln or "ssert" in ln), "")
+        reason = "the AI engine stopped on an internal check: " + line[:220]
     elif code is not None and code < 0 and -code in _SIGNALS:
         reason = _SIGNALS[-code]
     else:

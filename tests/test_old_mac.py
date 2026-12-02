@@ -107,3 +107,38 @@ def test_tlav_knows_llamafile_as_its_engine(monkeypatch):
     monkeypatch.setattr(server.os, "name", "posix")
     monkeypatch.setattr(server.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": cmd})())
     assert server.is_engine(1234)
+
+
+def test_the_old_mac_wait_flag_is_removed_exactly_once(tmp_path):
+    exe = tmp_path / "llamafile"
+    body = b"\x90" * 64 + runtime.ULOCK_FLAG + b"\xba\x07\x00\x00" + b"\x90" * 64
+    exe.write_bytes(body)
+    assert runtime.patch_for_old_mac(exe) == "patched"
+    data = exe.read_bytes()
+    assert runtime.ULOCK_FLAG not in data and data.count(runtime.ULOCK_NOFLAG) == 1 and len(data) == len(body)
+    assert runtime.patch_for_old_mac(exe) == "already"
+    twice = tmp_path / "unsure"
+    twice.write_bytes(runtime.ULOCK_FLAG * 2)
+    assert runtime.patch_for_old_mac(twice) == "skipped" and twice.read_bytes() == runtime.ULOCK_FLAG * 2
+
+
+def test_an_engine_installed_by_an_older_tlav_is_patched_on_the_next_start(tmp_path, monkeypatch):
+    from tlav import config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    root = tmp_path / "runtime" / "llamafile"
+    (root / "bin").mkdir(parents=True)
+    (root / "llamafile").write_bytes(b"\x00" * 8 + runtime.ULOCK_FLAG + b"\x00" * 8)
+    (root / "bin" / "llama-server").write_text(runtime.LAUNCHER)
+    config.save_state(runtime_bin=str(root / "bin"), runtime_source="llamafile:" + runtime.LLAMAFILE_TAG)
+    monkeypatch.setattr(runtime, "needs_llvm_os", lambda: True)          # macOS 10.13
+    runtime.refresh_launcher()
+    assert runtime.ULOCK_NOFLAG in (root / "llamafile").read_bytes()
+
+
+def test_an_engine_check_that_fails_is_named_not_mistaken_for_the_processor(tmp_path):
+    from tlav import server
+    log = tmp_path / "server.log"
+    log.write_text("third_party/nsync/mu_semaphore_futex.c:111: unassert(futex_result == 0 || futex_result == -EINTR) "
+                   "failed (cosmoaddr2line /Users/a/.tlav/runtime/llamafile/bin/../llamafile 12a6992)\n")
+    msg = server.why_failed(log, -4)
+    assert "internal check" in msg and "mu_semaphore_futex" in msg and "processor met" not in msg

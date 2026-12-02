@@ -192,6 +192,8 @@ def install_llamafile() -> Path:
         os.replace(part, exe)
         exe.chmod(0o755)
         (root / ".tag").write_text(tag)
+    if needs_llvm_os():
+        patch_for_old_mac(exe)
     launcher = root / "bin" / "llama-server"
     launcher.write_text(LAUNCHER)
     launcher.chmod(0o755)
@@ -209,10 +211,44 @@ def install_llamafile() -> Path:
     return root / "bin"
 
 
+# llamafile's C library (Cosmopolitan) makes threads wait with Apple's ulock_wait call and always adds
+# the ULF_WAIT_CANCEL_POINT flag (0x20000), which macOS before 10.14 refuses: the engine then stops at
+# once ("mu_semaphore_futex.c:111: unassert(futex_result == ...) failed"). On those Macs the one
+# instruction that adds the flag is turned into a no-op, so the plain wait (there since 10.12) is used.
+#   mov %rsi,%r12 ; or $0x20000,%edi ; call sys_futex_cp      (in ulock_wait)
+ULOCK_FLAG = bytes.fromhex("49 89 f4 81 cf 00 00 02 00 e8".replace(" ", ""))
+ULOCK_NOFLAG = bytes.fromhex("49 89 f4 66 0f 1f 44 00 00 e8".replace(" ", ""))   # same, with a 6-byte nop
+
+
+def patch_for_old_mac(exe: Path) -> str:
+    """'patched', 'already' or 'skipped' (the instruction isn't there exactly once: left untouched)."""
+    try:
+        data = exe.read_bytes()
+    except OSError:
+        return "skipped"
+    if data.count(ULOCK_NOFLAG) == 1 and ULOCK_FLAG not in data:
+        return "already"
+    if data.count(ULOCK_FLAG) != 1:
+        return "skipped"
+    tmp = exe.with_name(exe.name + ".patching")
+    tmp.write_bytes(data.replace(ULOCK_FLAG, ULOCK_NOFLAG, 1))
+    tmp.chmod(0o755)
+    os.replace(tmp, exe)
+    return "patched"
+
+
+def _old_mac_engine_fix() -> None:
+    if needs_llvm_os():
+        exe = Path(config.load_state().get("runtime_bin") or "").parent / "llamafile"
+        if exe.exists():
+            patch_for_old_mac(exe)
+
+
 def refresh_launcher() -> None:
     """Keep the universal engine's launcher as this Tlav writes it (an update may change its options)."""
     if not is_llamafile():
         return
+    _old_mac_engine_fix()                     # also brings an engine installed by an older Tlav up to date
     launcher = Path(config.load_state().get("runtime_bin") or "") / "llama-server"
     try:
         if launcher.exists() and launcher.read_text() != LAUNCHER:
