@@ -41,6 +41,15 @@ jobs:
         with:
           version: 1.4.309.0
           cache: true
+      # the engines' Vulkan code also needs SPIRV-Headers, which that SDK leaves out: header-only, quick
+      - name: SPIRV-Headers
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch vulkan-sdk-1.4.309.0 https://github.com/KhronosGroup/SPIRV-Headers spirv-src
+          cmake -S spirv-src -B spirv-src/build -DSPIRV_HEADERS_ENABLE_TESTS=OFF -DSPIRV_HEADERS_ENABLE_INSTALL=ON
+          cmake --install spirv-src/build --prefix "$PWD/spirv"
+          echo "CMAKE_PREFIX_PATH=$PWD/spirv" >> "$GITHUB_ENV"
       - name: Fetch both engines
         shell: bash
         run: |
