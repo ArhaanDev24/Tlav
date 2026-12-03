@@ -2300,6 +2300,8 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=Non
     if not exe:
         sys.exit("The engine for this model is missing. Run `tlav make " + m.kind + "` to install it again.")
     (m.folder() / "made").mkdir(exist_ok=True)
+    if m.engine in engines.ENGINES:
+        os.environ[engines.PAGE_ENV] = str(page)    # the music engines serve Tlav's page, not their own
     args = media.engine_args(m, hw, page, host, port)
     try:
         server.start(args, detach=True, exe=exe)

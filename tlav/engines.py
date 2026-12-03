@@ -3,7 +3,9 @@
 Both only publish source code, so Tlav builds them itself, at fixed versions, for Windows, Linux and
 Macs (`.github/workflows/music-engines.yml`) and downloads the ready-made build from its own release.
 A computer the ready-made build doesn't suit (a very old Linux, say) builds them here instead when it
-has a compiler. Each engine serves its own song-making page with a list of the songs made.
+has a compiler. Both builds carry one small change (`patch`): when Tlav names its own page in
+TLAV_PAGE, the engine serves that page instead of its built-in one, so music looks and works like
+the rest of Tlav.
 """
 
 import os
@@ -18,7 +20,8 @@ from typing import List, Optional
 from . import config, runtime
 from .hardware import Hardware
 
-RELEASE = "https://github.com/ArhaanDev24/Tlav/releases/download/music-engines-1"
+RELEASE = "https://github.com/ArhaanDev24/Tlav/releases/download/music-engines-2"
+PAGE_ENV = "TLAV_PAGE"
 
 
 @dataclass(frozen=True)
@@ -33,7 +36,44 @@ ENGINES = {
     "ace": Engine("ace", "ServeurpersoCom/acestep.cpp", "973517be024ff8b6bbd50e0adc9e308ab2ed71b3", "ace-server"),
     "mm": Engine("mm", "ServeurpersoCom/minimaxmusic.cpp", "9c7c3b9147821a112a371dc56e6fa09b1f10fc6a", "mm-server"),
 }
-VERSION = "music-engines-1+" + "+".join(e.commit[:7] for e in ENGINES.values())
+VERSION = "music-engines-2+" + "+".join(e.commit[:7] for e in ENGINES.values())
+
+
+_ANCHOR = "    // embedded webui: gzipped single-page app"
+_MARK = "// Tlav: its own page"
+_PATCH = _MARK + r""" (TLAV_PAGE), served instead of the built-in one; read on every visit
+    if (const char * tlav_page = std::getenv("TLAV_PAGE")) {
+        std::string tlav_path = tlav_page;
+        svr.Get("/", [tlav_path](const httplib::Request &, httplib::Response & res) {
+            std::FILE * f = std::fopen(tlav_path.c_str(), "rb");
+            if (!f) {
+                res.status = 404;
+                res.set_content("Tlav's page is missing. Type tlav in a terminal to start it again.", "text/plain");
+                return;
+            }
+            std::string body;
+            char        buf[65536];
+            size_t      n;
+            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) {
+                body.append(buf, n);
+            }
+            std::fclose(f);
+            res.set_header("Cache-Control", "no-cache");
+            res.set_content(body, "text/html; charset=utf-8");
+        });
+    } else
+"""
+
+
+def patch(src: Path) -> None:
+    """Teach an engine's server to serve Tlav's page (see the top of this file). Safe to run twice."""
+    for f in (src / "tools").glob("*-server.cpp"):
+        text = f.read_text(encoding="utf-8")
+        if _MARK in text:
+            continue
+        if text.count(_ANCHOR) != 1:
+            raise RuntimeError(f"Can't add Tlav's page to {f.name}: its code changed. Update engines.patch.")
+        f.write_text(text.replace(_ANCHOR, "    " + _PATCH + _ANCHOR, 1), encoding="utf-8")
 
 
 def folder() -> Path:
@@ -124,6 +164,7 @@ def _source(e: Engine, dest: Path) -> Path:
         shutil.rmtree(src, ignore_errors=True)
         raise ConnectionError("Couldn't download the music engine (no internet?). Check the connection and run "
                               "the same command again.") from None
+    patch(src)
     (src / ".tlav-commit").write_text(e.commit)
     return src
 

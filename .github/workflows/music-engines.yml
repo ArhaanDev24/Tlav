@@ -1,19 +1,20 @@
 # Ready-made music engines for every computer. acestep.cpp and minimaxmusic.cpp only publish source
 # code, and most people (on Windows especially) have no compiler, so Tlav builds them here at fixed
-# versions and attaches them to a release Tlav downloads from. Change ENGINES_TAG (and in tlav/media.py)
-# when the pinned commits change.
+# versions, with Tlav's one change (engines.patch: they serve Tlav's own page), and attaches them to a
+# release Tlav downloads from. Change ENGINES_TAG (and RELEASE in tlav/engines.py) when the pinned
+# commits or the change do.
 name: Music engines
 
 on:
   workflow_dispatch:
   push:
-    paths: [".github/workflows/music-engines.yml"]
+    paths: [".github/workflows/music-engines.yml", "tlav/engines.py"]
 
 permissions:
   contents: write
 
 env:
-  ENGINES_TAG: music-engines-1
+  ENGINES_TAG: music-engines-2
   ACESTEP_COMMIT: 973517be024ff8b6bbd50e0adc9e308ab2ed71b3
   MINIMAX_COMMIT: 9c7c3b9147821a112a371dc56e6fa09b1f10fc6a
 
@@ -63,6 +64,12 @@ jobs:
             git -C "$repo" checkout -q FETCH_HEAD
             git -C "$repo" submodule update -q --init --depth 1
           done
+      - uses: actions/checkout@v4
+        with:
+          path: tlav-src
+      - name: Serve Tlav's page
+        shell: bash
+        run: $(command -v python3 || command -v python) -c "import sys; sys.path.insert(0, 'tlav-src'); from pathlib import Path; from tlav import engines; [engines.patch(Path(r)) for r in ('acestep.cpp', 'minimaxmusic.cpp')]"
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

@@ -190,6 +190,36 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 .hint { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); padding: 0 4px; }
 .hint kbd { font: 10.5px var(--mono); padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--ink); }
 .err { color: var(--danger); font-size: 14px; margin: 0; }
+/* the music settings: every engine setting, explained */
+.setbtn { cursor: pointer; padding: 3px 12px; gap: 7px; position: relative; }
+.setbtn.on { border-color: var(--ink); color: var(--ink); }
+.setbtn .dot { width: 6px; height: 6px; background: var(--pixel); display: inline-block; }
+.songset { border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 4px 16px 12px; max-height: min(52vh, 560px); overflow: auto;
+  box-shadow: 0 10px 30px -18px rgba(19, 23, 15, .45); animation: pop .3s var(--ease) both; overscroll-behavior: contain; }
+.songset-top { position: sticky; top: -4px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0 8px; background: var(--surface); z-index: 1; }
+.songset-top b { font-size: 14.5px; }
+.songset-top .acts { display: flex; gap: 6px; flex: none; }
+.songset-note { margin: 0 0 4px; font-size: 12.5px; color: var(--muted); }
+.songset h4 { margin: 14px 0 2px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.set b { font-size: 14px; font-weight: 600; }
+.set.off-default b::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 7px; vertical-align: 2px; background: var(--pixel); }
+.set small { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.45; color: var(--muted); max-width: 62ch; }
+.set .ctl { display: inline-flex; align-items: center; gap: 8px; justify-self: end; }
+.set select, .set input[type=number], .set input[type=text] { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 6px 8px; font-size: 13.5px; min-height: 34px; max-width: 220px; }
+.set input[type=number] { width: 130px; }
+.set input[type=text] { width: 200px; }
+.set input[type=range] { accent-color: var(--pixel); width: 150px; }
+.set input[type=checkbox] { accent-color: var(--pixel); width: 18px; height: 18px; }
+.set .val { font: 12.5px var(--mono); min-width: 34px; text-align: right; color: var(--ink); }
+@media (max-width: 560px) {
+  .set { grid-template-columns: 1fr; }
+  .set .ctl { justify-self: start; }
+  .set input[type=range] { width: 180px; }
+  .songset { max-height: 58vh; padding: 4px 12px 12px; }
+  .songset-top b { font-size: 13.5px; }
+  .songset-top .btn { min-height: 36px; padding: 0 10px; }
+}
 @media (max-width: 560px) {
   .model, .hint .keys { display: none; }
   .compose textarea { font-size: 16px; }
@@ -834,7 +864,254 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
   const cleanAsr = (t) => t.replace(/^language\s+\w+\s*<asr_text>/i, "").replace(/<\/?asr_text>/g, "").trim();
 
+  // ---------- songs on the music engines (ACE-Step, MiniMax Music 3): a job, polled, with the engine's
+  // own log lines (sent live at /logs) turned into progress
+  const has = (bytes, at, pat) => { for (let i = 0; i < pat.length; i++) if (bytes[at + i] !== pat.charCodeAt(i)) return false; return true; };
+  const find = (bytes, pat, from) => { for (let i = from || 0; i + pat.length <= bytes.length; i++) if (has(bytes, i, pat)) return i; return -1; };
+  async function songsOf(r) {
+    // ACE-Step answers in parts (each song, then data for re-use); MiniMax with one song or parts
+    const type = r.headers.get("Content-Type") || "", bytes = new Uint8Array(await r.arrayBuffer());
+    const m = type.match(/boundary="?([^";]+)"?/);
+    if (!/multipart/i.test(type) || !m) return [new Blob([bytes], { type: type || "audio/mpeg" })];
+    const songs = [], sep = "--" + m[1];
+    for (let at = find(bytes, sep); at >= 0;) {
+      const head = find(bytes, "\r\n\r\n", at);
+      if (head < 0) break;
+      const next = find(bytes, "\r\n" + sep, head + 4);
+      const partType = (new TextDecoder().decode(bytes.slice(at, head)).match(/content-type:\s*([^\r\n;]+)/i) || [])[1] || "";
+      if (/^audio\//i.test(partType)) songs.push(new Blob([bytes.slice(head + 4, next < 0 ? bytes.length : next)], { type: partType }));
+      at = next < 0 ? -1 : next + 2;
+    }
+    if (!songs.length) throw new Error("The engine's answer had no song in it. Try again.");
+    return songs;
+  }
+  // [pattern, what to say, how far: from the line's own n/of, or for ACE-Step's score its codes (5 a second)]
+  const SONG_STAGES = [[/\[AR\] Frame (\d+)\/(\d+)/, "Writing the music"], [/\[DiT\] Step (\d+)\/(\d+)/, "Recording it"],
+    [/\[LM-Phase2\].* (\d+) total codes/, "Writing the music", true], [/\[LM-Phase1\]/, "Planning the song"],
+    [/Unload|\[MP3\]|\[Server\] Job \w+ done/, null], [/\[(LM|Load|WeightCtx|Store)\]/, "Getting the model ready"],
+    [/\[(DiT|Cond|Synth)\]/, "Recording it"], [/\[VAE/, "Mixing it down"], [/\[(Prompt|BPE)\]/, "Reading your lyrics"]];
+  async function songJob(t, path, body, cancelled, seconds) {
+    const job = await (await call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+    const id = job.id;
+    cancelNow = () => { cancelled.yes = true; fetch(`/job?id=${id}&cancel=1`, { method: "POST" }).catch(() => {}); t.step("Stopping…", 0, 0); };
+    let mine = false, logs = null;
+    try {
+      logs = new EventSource("/logs");
+      logs.onmessage = (ev) => {
+        const line = ev.data || "";
+        if (line.includes(id)) mine = true;            // earlier lines belong to earlier songs
+        if (!mine || cancelled.yes) return;
+        for (const [re, name, codes] of SONG_STAGES) {
+          const m = line.match(re);
+          if (!m) continue;
+          if (!name) break;                              // tidying up: keep what it says
+          const n = +m[1], of = codes ? seconds * 5 : +m[2];
+          if (of) t.step(`${name} · ${Math.min(99, Math.round(n / of * 100))}%`, Math.min(n, of), of); else t.step(name, 0, 0);
+          break;
+        }
+      };
+    } catch (e) { logs = null; }
+    try {
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        const st = (await (await call(`/job?id=${id}`)).json()).status;
+        if (st === "done") return await call(`/job?id=${id}&result=1`);
+        if (st === "cancelled") return null;
+        if (st === "failed") throw new Error("The song didn't work out: the engine stopped. Its window in the terminal says why; try a shorter song, or type `tlav make music --again` to pick another model.");
+      }
+    } finally { if (logs) logs.close(); }
+  }
+
+  // Every setting the engine has, in plain words. "send" names the engine's field(s); a setting left
+  // at "" (Automatic) isn't sent, so the model's own choice applies.
+  const KEYS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+  const LANGS = ["en", "zh", "ja", "ko", "es", "fr", "de", "it", "pt", "ru", "hi", "ar", "nl", "sv", "pl", "tr", "uk", "vi", "th", "id", "ms",
+    "fa", "he", "el", "cs", "da", "fi", "no", "hu", "ro", "bg", "hr", "sr", "sk", "lt", "bn", "ta", "te", "pa", "ur", "ne", "tl", "sw", "yue", "ca", "az", "is", "la", "ht", "sa"];
+  const langName = (c) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(c === "yue" ? "yue" : c); } catch (e) { return c; } };
+  const SONG_SETTINGS = {
+    ace: [
+      ["The song", [
+        { id: "bpm", label: "Tempo", help: "Beats per minute. About 70 is slow and calm, 120 is upbeat, 170 is fast. Automatic lets the model choose from your style.",
+          type: "number", min: 30, max: 300, def: "", ph: "Auto", send: ["bpm"] },
+        { id: "keyscale", label: "Key", help: "The song's musical key. Major keys tend to sound bright and happy, minor keys darker or sadder.",
+          type: "select", def: "", options: [["", "Automatic"], ...KEYS.flatMap((k) => [[`${k} major`, `${k} major`], [`${k} minor`, `${k} minor`]])], send: ["keyscale"] },
+        { id: "timesignature", label: "Beat", help: "How the beats are grouped. 4 is most pop and rock, 3 is a waltz, 6 has a rolling, swaying feel.",
+          type: "select", def: "", options: [["", "Automatic"], ["4", "4 beats (most songs)"], ["3", "3 beats (waltz)"], ["6", "6 beats (swaying)"], ["2", "2 beats (march)"]], send: ["timesignature"] },
+        { id: "vocal_language", label: "Singing language", help: "The language the lyrics are sung in. Automatic works it out from the lyrics.",
+          type: "select", def: "", options: [["", "Automatic"], ...LANGS.map((c) => [c, langName(c)])], send: ["vocal_language"] },
+        { id: "lm_negative_prompt", label: "Avoid", help: "Things you don't want to hear, e.g. \"drums, autotune, shouting\".",
+          type: "text", def: "", ph: "Nothing", send: ["lm_negative_prompt"] },
+        { id: "use_cot_caption", label: "Improve my description", help: "The model first expands your style into a richer description of the song. Turn off to follow your words exactly.",
+          type: "check", def: true, send: ["use_cot_caption"] },
+      ]],
+      ["How it's made", [
+        { id: "lm_batch_size", label: "Versions", help: "Make several different takes of the same idea, then keep the one you like. They are made one after another, so 2 versions take twice as long.",
+          type: "select", def: "1", options: [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]], send: [], num: true },
+        { id: "lm_temperature", label: "Creativity", help: "Lower plays it safe and predictable; higher is more surprising (and now and then odd). 0.85 is the makers' choice.",
+          type: "range", min: 0.3, max: 1.3, step: 0.05, def: 0.85, send: ["lm_temperature"] },
+        { id: "lm_cfg_scale", label: "Follow my words", help: "How strictly the music sticks to your style and lyrics. Higher follows them more closely but can sound stiff. 2 is the makers' choice.",
+          type: "range", min: 1, max: 4, step: 0.1, def: 2, send: ["lm_cfg_scale"] },
+        { id: "inference_steps", label: "Sound detail", help: "How many passes the recording gets. More is cleaner and slower. Automatic uses what this model was made for (8).",
+          type: "number", min: 1, max: 100, def: "", ph: "Auto", send: ["inference_steps"] },
+        { id: "seed", label: "Song number", help: "Leave empty for a new song each time. Type any number to be able to make exactly the same song again later.",
+          type: "number", min: 0, max: 4294967295, def: "", ph: "New each time", send: ["seed", "lm_seed"] },
+      ]],
+      ["The file", FILE_SETTINGS()],
+    ],
+    mm: [
+      ["How it's made", [
+        { id: "lm_batch_size", label: "Versions", help: "Make several different takes of the same idea, then keep the one you like. They are made one after another, so 2 versions take twice as long.",
+          type: "select", def: "1", options: [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]], send: [], num: true },
+        { id: "lm_cfg", label: "Follow my words", help: "How strictly the music sticks to your style and lyrics. Higher follows them more closely but can sound stiff. 1.5 is the makers' choice.",
+          type: "range", min: 1, max: 3, step: 0.1, def: 1.5, send: ["lm_cfg"] },
+        { id: "lm_top_k", label: "Variety", help: "How many options the model weighs for each moment of music. Lower is safer and more repetitive; higher is more varied. 50 is the makers' choice.",
+          type: "range", min: 5, max: 200, step: 5, def: 50, send: ["lm_top_k"] },
+        { id: "dit_cfg", label: "Follow the style", help: "How closely the recorded sound matches your style. 1.7 is the makers' choice.",
+          type: "range", min: 1, max: 3, step: 0.1, def: 1.7, send: ["dit_cfg"] },
+        { id: "steps", label: "Sound detail", help: "How many passes the recording gets. More is cleaner and slower; fewer is quicker (on a processor each pass takes a while). 30 is the makers' choice.",
+          type: "range", min: 8, max: 60, step: 1, def: 30, send: ["steps"] },
+        { id: "seed", label: "Song number", help: "Leave empty for a new song each time. Type any number to be able to make exactly the same song again later.",
+          type: "number", min: 0, max: 4294967295, def: "", ph: "New each time", send: ["seed", "lm_seed"] },
+      ]],
+      ["The file", FILE_SETTINGS()],
+    ],
+  };
+  function FILE_SETTINGS() {
+    return [
+      { id: "output_format", label: "File type", help: "MP3 is small and plays everywhere. WAV is the full, uncompressed sound for editing (about ten times bigger).",
+        type: "select", def: "mp3", options: [["mp3", "MP3"], ["wav16", "WAV"], ["wav24", "WAV, 24-bit (studio)"]], send: ["output_format"] },
+      { id: "mp3_bitrate", label: "MP3 quality", help: "Higher sounds better and makes a bigger file. 128 is fine for listening, 320 is the best MP3 can do.",
+        type: "select", def: "128", options: [["128", "128 kbps"], ["192", "192 kbps"], ["256", "256 kbps"], ["320", "320 kbps (best)"]], send: ["mp3_bitrate"], num: true },
+      { id: "peak_clip", label: "Loudness", help: "Natural keeps every peak. Louder trims the rare loudest moments so the whole song can be turned up.",
+        type: "select", def: "10", options: [["0", "Natural"], ["10", "Normal"], ["200", "Louder"], ["999", "Loudest"]], send: ["peak_clip"], num: true },
+    ];
+  }
+
+  function songUI() {
+    const engine = INFO.engine, groups = SONG_SETTINGS[engine], store = `tlav-song-settings-${engine}`;
+    const all = groups.flatMap(([, list]) => list);
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(store) || "{}"); } catch (e) { saved = {}; }
+    const val = (s) => (s.id in saved ? saved[s.id] : s.def);
+    const keep = () => { try { localStorage.setItem(store, JSON.stringify(saved)); } catch (e) {} };
+
+    opt("Style", `<input type="text" id="tags" placeholder="acoustic pop, warm female vocals, guitar">`, "wide-input");
+    opt("Length", `<select id="len"><option value="15">15 seconds (a quick try)</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select>`);
+    const btn = html(`<button type="button" class="pill setbtn" aria-expanded="false" aria-controls="songSet" title="Tempo, key, language, versions and more"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h3v1H0zM5 1h3v1H5zM3 0h2v3H3zM0 6h1v1H0zM3 6h5v1H3zM1 5h2v3H1z"/></svg>Settings<i class="dot" hidden></i></button>`);
+    $("opts").appendChild(btn);
+    const panel = el("div", "songset"); panel.id = "songSet"; panel.hidden = true;
+    $("opts").before(panel);
+    const changed = () => all.filter((s) => String(val(s)) !== String(s.def)).length;
+    const mark = () => { const n = changed(); btn.querySelector(".dot").hidden = !n; btn.title = n ? `${n} setting${n > 1 ? "s" : ""} changed` : "Tempo, key, language, versions and more"; };
+    const fmt = (s, v) => s.type === "range" ? (+v).toFixed(s.step < 1 ? (s.step < 0.1 ? 2 : 1) : 0) : v;
+    const render = () => {
+      panel.innerHTML = "";
+      const top = el("div", "songset-top");
+      top.append(el("b", null, `Settings for ${INFO.model || "this model"}`));
+      const reset = el("button", "btn", "Reset all"); reset.type = "button";
+      reset.onclick = () => { saved = {}; keep(); render(); mark(); };
+      const close = el("button", "btn", "Done"); close.type = "button";
+      close.onclick = () => toggle(false);
+      const acts = el("div", "acts"); acts.append(reset, close); top.append(acts);
+      panel.append(top, el("p", "songset-note", "Every setting starts at what the model's makers recommend, and says what it does. A square marks what you changed; your choices are kept for next time."));
+      for (const [title, list] of groups) {
+        panel.append(el("h4", null, title));
+        for (const s of list) {
+          const row = el("label", "set"), v = val(s);
+          row.append(el("b", null, s.label));
+          let input;
+          if (s.type === "select") {
+            input = el("select"); for (const [k, l] of s.options) { const o = el("option", null, l); o.value = k; input.append(o); } input.value = String(v);
+          } else if (s.type === "check") {
+            input = el("input"); input.type = "checkbox"; input.checked = !!v;
+          } else {
+            input = el("input"); input.type = s.type; if (s.min != null) input.min = s.min; if (s.max != null) input.max = s.max; if (s.step) input.step = s.step;
+            input.value = v; if (s.ph) input.placeholder = s.ph;
+          }
+          const ctl = el("span", "ctl"); ctl.append(input);
+          let shown = null;
+          if (s.type === "range") { shown = el("span", "val", fmt(s, v)); ctl.append(shown); }
+          const differs = () => row.classList.toggle("off-default", String(val(s)) !== String(s.def));
+          input.oninput = input.onchange = () => {
+            saved[s.id] = s.type === "check" ? input.checked : input.value;
+            if (shown) shown.textContent = fmt(s, input.value);
+            keep(); mark(); differs();
+          };
+          differs();
+          row.append(ctl, el("small", null, s.help));
+          panel.append(row);
+        }
+      }
+    };
+    const toggle = (open) => { panel.hidden = !open; btn.setAttribute("aria-expanded", String(open)); btn.classList.toggle("on", open); if (open) panel.scrollTop = 0; };
+    btn.onclick = () => toggle(panel.hidden);
+    addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) toggle(false); });
+    render(); mark();
+
+    const settingsFor = () => {
+      const out = {};
+      for (const s of all) {
+        const v = val(s);
+        if (v === "" || v == null) continue;                       // Automatic: the model decides
+        const value = s.type === "check" ? !!v : s.type === "text" || (s.type === "select" && !s.num && isNaN(+v)) || s.id === "timesignature" ? String(v) : +v;
+        for (const f of s.send) out[f] = value;      // (Versions sends nothing: the page makes them in turn)
+      }
+      return out;
+    };
+
+    prompt.id = "prompt"; prompt.dataset.role = "lyrics";
+    prompt.placeholder = "Write the lyrics…  [Verse] … [Chorus] …  (leave empty for music without singing)";
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      showErr("");
+      toggle(false);
+      const style = $("tags").value.trim(), words = prompt.value.trim();
+      if (!style && !words) return showErr("Describe the style, or write some lyrics.");
+      const caption = style || "pop song", lyrics = words || "[Instrumental]", seconds = +$("len").value;
+      const said = `${caption}${words ? "\n\n" + words : " · music only"}`;
+      const t = turn(said, null);
+      t.step("Sending it to the engine…", 0, 0);
+      const cancelled = { yes: false };
+      const stopped = () => { t.finish(); t.out.appendChild(el("p", "stage", "Stopped.")); };
+      // several versions are made one after another (each needs the model's full working memory),
+      // each with its own song number: the chosen one plus 1, 2, … or new ones
+      const versions = Math.max(1, +val(all.find((s) => s.id === "lm_batch_size")) || 1);
+      const base = settingsFor();
+      const items = [];
+      try {
+        for (let v = 0; v < versions; v++) {
+          const extra = base.seed != null ? { seed: base.seed + v, lm_seed: base.seed + v } : {};
+          const where = versions > 1 ? { step: t.step.bind(t) } : null;
+          const tv = versions > 1 ? Object.assign(Object.create(t), { step: (text, n, of) => where.step(`Version ${v + 1} of ${versions} · ${text}`, n, of) }) : t;
+          let r;
+          if (engine === "ace") {
+            // ACE-Step writes the song's score first (its language model), then records it
+            const plan = await songJob(tv, "/lm", Object.assign({}, base, extra, { caption, lyrics, duration: seconds }), cancelled, seconds);
+            if (!plan) break;
+            let req = await plan.json();
+            req = Object.assign(Array.isArray(req) ? req[0] : req, base, extra);
+            r = await songJob(tv, "/synth", req, cancelled, seconds);
+          } else {
+            r = await songJob(tv, "/synth", Object.assign({}, base, extra, { caption, lyrics, duration: seconds }), cancelled, seconds);
+          }
+          if (!r) break;
+          const [blob] = await songsOf(r);
+          const name = `tlav-song-${stamp()}${versions > 1 ? "-" + (v + 1) : ""}.${/wav/.test(blob.type) ? "wav" : "mp3"}`;
+          if (versions > 1) t.results().appendChild(el("p", "stage", `Version ${v + 1} of ${versions}`));
+          t.results().appendChild(await soundCard(blob, name)); toBottom();
+          items.push({ type: "audio", blob, name });
+        }
+        if (cancelled.yes && !items.length) return stopped();
+        t.finish();
+        if (cancelled.yes) t.out.appendChild(el("p", "stage", "Stopped; the versions made so far are here."));
+        if (items.length) remember(said, null, items);
+      } catch (err) { t.fail(err.message); }
+    };
+  }
+
   function musicUI() {
+    if (INFO.engine === "ace" || INFO.engine === "mm") return songUI();
     opt("Style", `<input type="text" id="tags" placeholder="acoustic pop, warm female vocals, guitar">`, "wide-input");
     opt("Length", `<select id="len"><option value="10">10 seconds (a quick try)</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>`);
     prompt.id = "prompt"; prompt.dataset.role = "lyrics";

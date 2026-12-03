@@ -157,3 +157,35 @@ def test_stop_ends_a_music_engine_too(tmp_path, monkeypatch):
         for q in (p, p2):
             if q and q.poll() is None:
                 q.kill()
+
+
+def test_the_music_engines_are_taught_to_serve_tlavs_page(tmp_path):
+    import pytest
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    server = tools / "ace-server.cpp"
+    server.write_text("int main() {\n" + engines._ANCHOR + " (built by tools/webui/).\n    if (x) {}\n}\n")
+    engines.patch(tmp_path)
+    once = server.read_text()
+    assert 'std::getenv("TLAV_PAGE")' in once and once.index("TLAV_PAGE") < once.index(engines._ANCHOR)
+    engines.patch(tmp_path)
+    assert server.read_text() == once                        # twice is the same as once
+    server.write_text("int main() {}\n")                       # the engine's code moved on: say so, don't guess
+    with pytest.raises(RuntimeError, match="code changed"):
+        engines.patch(tmp_path)
+    assert engines.PAGE_ENV == "TLAV_PAGE" and "music-engines-2" in engines.RELEASE and engines.VERSION.startswith("music-engines-2")
+
+
+def test_the_song_page_only_sends_settings_the_engines_read():
+    import re
+    from pathlib import Path
+    page = (Path(__file__).resolve().parent.parent / "tlav" / "web" / "studio.html").read_text(encoding="utf-8")
+    block = page[page.index("const SONG_SETTINGS"):page.index("function songUI")]
+    sent = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"send: \[([^\]]*)\]", block))))
+    # the fields acestep.cpp's and minimaxmusic.cpp's request parsers read (src/request.cpp at the pinned commits)
+    ace = {"bpm", "keyscale", "timesignature", "vocal_language", "lm_negative_prompt", "use_cot_caption", "lm_temperature",
+           "lm_cfg_scale", "inference_steps", "seed", "lm_seed", "output_format", "mp3_bitrate", "peak_clip"}
+    mm = {"steps", "seed", "lm_seed", "lm_cfg", "lm_top_k", "dit_cfg", "peak_clip", "output_format", "mp3_bitrate"}
+    assert sent and sent <= ace | mm, sent - (ace | mm)
+    assert "lm_batch_size" not in sent          # versions are made in turn: the engines hold one at a time
+    assert block.count("help:") == block.count("label:")         # every setting says what it does
