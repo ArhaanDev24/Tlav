@@ -48,6 +48,13 @@ def find_mmproj(files: List[str]) -> Optional[str]:
     return next((f for f in proj if "f32" not in f.lower()), None)
 
 
+def list_sizes(repo: str) -> dict:
+    """Every file of a repo (also in its folders) with its size in bytes."""
+    with urllib.request.urlopen(_request(f"{HF}/api/models/{repo}/tree/main?recursive=true"), timeout=30) as r:
+        items = json.load(r)
+    return {i["path"]: int(i.get("lfs", {}).get("size") or i.get("size") or 0) for i in items if i.get("type") == "file"}
+
+
 def file_size(repo: str, filename: str) -> Optional[int]:
     """Bytes of a file on the hub (no download)."""
     req = _request(f"{HF}/{repo}/resolve/main/{filename}")

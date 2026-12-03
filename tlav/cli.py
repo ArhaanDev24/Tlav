@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
-from . import (__version__, anim, benchmark, catalog, chat, cluster, compress, config, discover, finder, gguf,
+from . import (__version__, anim, benchmark, catalog, chat, cluster, compress, config, discover, engines, finder, gguf,
                hardware, hub, media, planner, runtime, server, service, tuner, ui, web)
 
 
@@ -2223,6 +2223,18 @@ def _setup_media(args, hw, show: bool) -> None:
                                        for o, t, tag in zip(choices, times, tags)])
         print()
         m, secs = choices[k], times[k]
+    with ui.Step("Best files") as st:
+        st.status(f"reading {m.name}'s files on Hugging Face")
+        best = media.resolve(m, hw, budget)
+        if best is None:
+            st.fail(f"{m.name} doesn't fit in the memory Tlav may use here ({budget:.1f} GB)")
+            return _back_to_menu(args) if getattr(args, "_asked", False) else None
+        newer = best.files[0].repo != m.files[0].repo
+        parts = sorted({media.quant_of(f.path) for f in best.files if f.pattern} - {None}, key=media._rank)
+        st.done((f"newer release found: {best.files[0].repo} · " if newer else "")
+                + f"{best.download_gb:.1f} GB" + (f" · {', '.join(parts)}" if parts else ""))
+        m = best
+        secs = media.estimate_seconds(m, hw)
     ui.detail(f"{m.name}: {m.about}")
     if not choices and len(options) > 1:
         ui.detail("also considered: " + ", ".join(f"{o.name} ({media.say_time(media.estimate_seconds(o, hw))})"
@@ -2249,6 +2261,8 @@ def _setup_media(args, hw, show: bool) -> None:
                     if not media.find_sd() or config.load_state().get("sd_tag") != media.SD_TAG:
                         server.stop()       # building needs the memory the running model holds
                     media.install_sd(hw)
+                elif m.engine in engines.ENGINES:
+                    engines.install(hw)
                 elif not runtime.find("llama-server"):
                     runtime.install(hw)
         finally:
@@ -2258,6 +2272,7 @@ def _setup_media(args, hw, show: bool) -> None:
         progress = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
         with ui.quiet(show):
             folder = media.download(m, progress)
+        media.remember_choice(m)
         st.status("")
         size = sum(p.stat().st_size for p in folder.iterdir() if p.is_file()) / 1024 ** 3
         st.done(f"{len(m.files)} file{'s' if len(m.files) > 1 else ''} · {size:.2f} GB" + (" (already here)" if have else ""))
@@ -2280,7 +2295,8 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=Non
         sys.exit(f"{m.name}'s files are missing. Run `tlav make {m.kind}` to download them again.")
     server.stop()
     page = web.prepare_studio(media.page_info(m, hw))
-    exe = media.find_sd() if m.engine == "sd" else runtime.find("llama-server")
+    exe = (media.find_sd() if m.engine == "sd" else engines.find(m.engine) if m.engine in engines.ENGINES
+           else runtime.find("llama-server"))
     if not exe:
         sys.exit("The engine for this model is missing. Run `tlav make " + m.kind + "` to install it again.")
     (m.folder() / "made").mkdir(exist_ok=True)
@@ -2304,7 +2320,7 @@ def _studio_second_try(m, hw, page, host, port, exe, first, say) -> list:
             m.local(f).unlink()
         say("a model file was damaged: downloading it again")
         media.download(m, lambda d, total, spd: say(ui.bar_line("", d, total, spd).strip()))
-    elif m.engine == "llama" and hw.uses_gpu and "--device" not in media.engine_args(m, hw, page, host, port):
+    elif m.engine in ("llama", "ace", "mm") and hw.uses_gpu and "--device" not in media.engine_args(m, hw, page, host, port):
         keep = config.load_state().get("studio_processor") or []
         config.save_state(studio_processor=keep + [m.id])
         say("the graphics card couldn't run it: starting it on the processor")
@@ -2432,7 +2448,8 @@ def cmd_make(args):
                  ("hf", None), ("cluster", False), ("use_gpu", False), ("no_gpu", False)):
         if not hasattr(args, k):
             setattr(args, k, v)
-    have = next((m for m in media.CATALOG if m.kind == args.kind and m.present()), None)
+    have = next((media.by_id(m.id) for m in media.CATALOG if m.kind == args.kind and media.by_id(m.id).present()),
+                None)
     if have and not args.again:
         config.save_state(studio={"id": have.id, "kind": have.kind}, mode="studio")
         return _open_studio(have, args.port)

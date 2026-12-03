@@ -1,12 +1,14 @@
 """Pictures, videos, speech and music: models that make things instead of chatting.
 
-Two engines do the work, both running fully offline on the processor (or the graphics card):
+These engines do the work, all running fully offline on the processor (or the graphics card):
 - stable-diffusion.cpp (`sd-server`) for pictures and videos,
 - llama.cpp's own `llama-server` (Tlav's chat engine) for reading text aloud, writing down
-  speech and making songs.
+  speech and YuE2 songs,
+- acestep.cpp and minimaxmusic.cpp for ACE-Step and MiniMax Music songs (see engines.py).
 
-Each model is a small set of exact files on Hugging Face. Tlav picks the best one this computer
-can make in a reasonable time, downloads it, starts the engine and opens the browser page made for
+Each model is a small set of files on Hugging Face. Tlav picks the best one this computer can make
+in a reasonable time, reads the real file lists to take the best version of every part that fits
+(and the newest release of the model, when one is out), downloads it, starts the engine and opens the browser page made for
 that kind of work. Files you give it (a picture to change, a recording to write down) are read in
 the browser and sent only to the engine on this computer.
 """
@@ -18,7 +20,9 @@ import shutil
 import subprocess
 import sys
 import time
+import re
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
@@ -36,17 +40,18 @@ class Kind:
     hint: str
     patience: float          # seconds a person will wait for one result before a better model isn't worth it
     unit: str                # what one result is, in words ("a picture")
+    patience_cpu: float = 0  # ...without a graphics card, when that differs (slow computers wait less)
 
 
 KINDS: Dict[str, Kind] = {
     "pictures": Kind("pictures", "Make pictures", "pictures from a description; it can also change your own",
                      150, "a picture"),
     "video": Kind("video", "Make videos", "short clips from a description; slow on most computers",
-                  2400, "a 2-second clip"),
+                  5400, "a 2-second clip", patience_cpu=2400),
     "voice": Kind("voice", "Read aloud", "turns text into natural speech you can save", 40, "a paragraph read aloud"),
     "listen": Kind("listen", "Write down speech", "turns recordings into text", 90, "a minute of speech written down"),
-    "music": Kind("music", "Make music", "songs from a style and lyrics; needs a strong computer",
-                  3600, "a 30-second song"),
+    "music": Kind("music", "Make music", "songs from a style and lyrics; best with a graphics card",
+                  1200, "a 30-second song"),
 }
 
 
@@ -54,8 +59,10 @@ KINDS: Dict[str, Kind] = {
 class File:
     role: str                # sd: model / diffusion_model / llm / vae / t5xxl ...; llama: model / mmproj
     repo: str
-    path: str
+    path: str                # the tested file (used offline, and to estimate before Hugging Face is asked)
     mb: float
+    pattern: str = ""        # any file of the repo this matches can take its place (?P<q> = its compression);
+                             # the best one that fits the computer is chosen from the real list on Hugging Face
 
 
 @dataclass
@@ -63,7 +70,7 @@ class MediaModel:
     id: str
     kind: str
     name: str
-    engine: str              # "sd" or "llama"
+    engine: str              # "sd", "llama", or a music engine: "ace", "mm"
     files: List[File]
     quality: int             # 0-100, how good the results are, compared within a kind
     ref_seconds: float       # one result on the reference PC (4 cores with AVX-512, no graphics card)
@@ -73,6 +80,9 @@ class MediaModel:
     args: List[str] = field(default_factory=list)  # extra engine arguments
     can_edit: bool = False   # takes a picture to change
     languages: str = ""
+    min_ram_gb: float = 0.0  # with the most compressed parts (0: the parts are fixed)
+    family: str = ""         # newer releases of the same model: "author/regex with (?P<v>version)"
+    one_part_at_a_time: bool = False   # the engine holds one part at a time (the music engines)
 
     @property
     def download_gb(self) -> float:
@@ -97,6 +107,9 @@ TAEF2 = File("tae", "madebyollin/taef2", "taef2.safetensors", 10.2)
 TAEW21 = File("tae", "https://raw.githubusercontent.com/madebyollin/taehv/main/safetensors",
               "taew2_1.safetensors", 21.6)
 WAN_VAE = File("vae", "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "split_files/vae/wan_2.1_vae.safetensors", 242)
+ACE = "Serveurperso/ACE-Step-1.5-GGUF"
+LTX = "unsloth/LTX-2.3-GGUF"
+MM3 = "Serveurperso/MiniMax-Music3-GGUF"
 UMT5 = File("t5xxl", "city96/umt5-xxl-encoder-gguf", "umt5-xxl-encoder-Q4_K_M.gguf", 3486)
 WAN22_VAE = File("vae", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "split_files/vae/wan2.2_vae.safetensors", 1344)
 TAEW22 = File("tae", "https://raw.githubusercontent.com/madebyollin/taehv/main/safetensors",
@@ -138,23 +151,40 @@ CATALOG: List[MediaModel] = [
     # Wan 2.2's 5B model: sharper, longer, better motion; its own decoder packs 4x more per step, so it
     # costs ~4x the 1.3B's time, not 10x. Recipe: stable-diffusion.cpp docs/dgl/wan/wan2-2-ti2v-5b-txt2video.dgl
     MediaModel("wan22-ti2v-5b", "video", "Wan 2.2 TI2V (5B)", "sd",
-               [File("diffusion_model", "QuantStack/Wan2.2-TI2V-5B-GGUF", "Wan2.2-TI2V-5B-Q4_K_M.gguf", 3274),
+               [File("diffusion_model", "QuantStack/Wan2.2-TI2V-5B-GGUF", "Wan2.2-TI2V-5B-Q4_K_M.gguf", 3274,
+                     r"Wan2\.2-TI2V-5B-(?P<q>Q8_0|Q6_K|Q5_K_M|Q4_K_M|Q3_K_M)\.gguf"),
                 UMT5, WAN22_VAE, TAEW22],
-               quality=80, ref_seconds=6600, ram_gb=10.0,
+               quality=80, ref_seconds=6600, ram_gb=10.0, min_ram_gb=9.2,
                about="sharp clips with natural motion (2 seconds, 832×480)",
                defaults={"width": 832, "height": 480, "steps": 20, "cfg_scale": 5.0, "frames": 49, "fps": 24,
                          "sampler": "euler", "flow_shift": 5.0}),
     # Wan 2.2's best: two 14B experts (one sketches the motion, the other paints the detail), one at a
     # time on the card. For strong computers (32 GB) with a graphics card. Recipe: wan2-2-t2v-a14b.dgl
     MediaModel("wan22-t2v-a14b", "video", "Wan 2.2 T2V (A14B)", "sd",
-               [File("diffusion_model", "QuantStack/Wan2.2-T2V-A14B-GGUF", "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf", 9203),
+               [File("diffusion_model", "QuantStack/Wan2.2-T2V-A14B-GGUF", "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf", 9203,
+                     r"LowNoise/Wan2\.2-T2V-A14B-LowNoise-(?P<q>Q8_0|Q6_K|Q5_K_M|Q4_K_M|Q3_K_M)\.gguf"),
                 File("high_noise_diffusion_model", "QuantStack/Wan2.2-T2V-A14B-GGUF",
-                     "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf", 9203),
+                     "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf", 9203,
+                     r"HighNoise/Wan2\.2-T2V-A14B-HighNoise-(?P<q>Q8_0|Q6_K|Q5_K_M|Q4_K_M|Q3_K_M)\.gguf"),
                 UMT5, WAN_VAE, TAEW21],
-               quality=92, ref_seconds=48000, ram_gb=24.0,
+               quality=92, ref_seconds=48000, ram_gb=24.0, min_ram_gb=19.5,
                about="the most capable open video model: film-like clips (2 seconds, 832×480)",
                defaults={"width": 832, "height": 480, "steps": 18, "cfg_scale": 3.5, "frames": 33, "fps": 16,
                          "sampler": "euler", "flow_shift": 3.0}),
+    # LTX-2.3 (22B, distilled to 8 steps): film-like clips with their own sound, much quicker than Wan
+    # 2.2 A14B. Gemma 3 12B reads the description. Recipe: the engine's ltx23-distilled.json.
+    MediaModel("ltx23", "video", "LTX-2.3 (22B, with sound)", "sd",
+               [File("diffusion_model", LTX, "distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf", 13537,
+                     r"distilled-1\.1/ltx-2\.3-22b-distilled-1\.1-(?P<q>Q8_0|Q6_K|Q5_K_M|Q4_K_M|Q3_K_M)\.gguf"),
+                File("llm", "unsloth/gemma-3-12b-it-qat-GGUF", "gemma-3-12b-it-qat-Q4_K_M.gguf", 6963,
+                     r"gemma-3-12b-it-qat-(?P<q>Q8_0|Q6_K|Q5_K_M|Q4_K_M|Q3_K_M)\.gguf"),
+                File("embeddings_connectors", LTX, "text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors", 2202),
+                File("vae", LTX, "vae/ltx-2.3-22b-distilled_video_vae.safetensors", 1382),
+                File("audio_vae", LTX, "vae/ltx-2.3-22b-distilled_audio_vae.safetensors", 348)],
+               quality=93, ref_seconds=4000, ram_gb=26.0, min_ram_gb=21.0,
+               about="the newest open video model: film-like clips with matching sound (2 seconds, 768×512)",
+               defaults={"width": 768, "height": 512, "steps": 8, "cfg_scale": 1.0, "frames": 49, "fps": 24,
+                         "frame_step": 8, "sampler": "euler"}),
     # ---- reading aloud
     MediaModel("kokoro", "voice", "Kokoro", "llama",
                [File("model", "ggml-org/Kokoro-82M-GGUF", "Kokoro-82M-F32.gguf", 59),
@@ -181,6 +211,47 @@ CATALOG: List[MediaModel] = [
                quality=86, ref_seconds=30, ram_gb=3.2,
                about="more accurate writing down of speech, also with noise and accents", languages="30 languages"),
     # ---- songs
+    # MiniMax Music 3: an 8B composer (melody and words, 25 frames a second) and a 2.4B renderer, the
+    # best open song model. Strong on a graphics card (faster than real time on big ones), slow on a
+    # processor. Its makers: no compression below Q5 for the composer (it breaks).
+    MediaModel("minimax-music3", "music", "MiniMax Music 3", "mm",
+               [File("lm", MM3, "MiniMax-Music3-language_model-Q8_0.gguf", 8704,
+                     r"MiniMax-Music\d+-language_model-(?P<q>BF16|Q8_0|Q6_K|Q5_K_M)\.gguf"),
+                File("depth", MM3, "MiniMax-Music3-rvq_depth_decoder-Q8_0.gguf", 655,
+                     r"MiniMax-Music\d+-rvq_depth_decoder-(?P<q>BF16|Q8_0)\.gguf"),
+                File("dit", MM3, "MiniMax-Music3-transformer-Q8_0.gguf", 2480,
+                     r"MiniMax-Music\d+-transformer-(?P<q>Q8_0|Q6_K|Q5_K_M|Q4_K_M)\.gguf"),
+                File("cond", MM3, "MiniMax-Music3-condition_encoder-F32.gguf", 96,
+                     r"MiniMax-Music\d+-condition_encoder-(?P<q>F32)\.gguf"),
+                File("vae", MM3, "MiniMax-Music3-vocoder-F32.gguf", 292,
+                     r"MiniMax-Music\d+-vocoder-(?P<q>F32)\.gguf")],
+               quality=93, ref_seconds=3800, ram_gb=11.5, min_ram_gb=8.0, one_part_at_a_time=True,
+               family=r"Serveurperso/MiniMax-Music(?P<v>\d+)-GGUF",
+               about="the best open song model: radio-quality songs with vocals, from a style and lyrics "
+                     "(44 kHz stereo, up to 6 minutes)"),
+    # ACE-Step 1.5: a composer (4B in XL) and an 8-step renderer; quick, also on a processor.
+    MediaModel("ace-step-xl", "music", "ACE-Step 1.5 XL", "ace",
+               [File("embedding", ACE, "Qwen3-Embedding-0.6B-Q8_0.gguf", 748,
+                     r"Qwen3-Embedding-0\.6B-(?P<q>BF16|Q8_0)\.gguf"),
+                File("lm", ACE, "acestep-5Hz-lm-4B-Q8_0.gguf", 4253,
+                     r"acestep-5Hz-lm-4B-(?P<q>BF16|Q8_0|Q6_K|Q5_K_M)\.gguf"),
+                File("dit", ACE, "acestep-v15-xl-turbo-Q8_0.gguf", 5064,
+                     r"acestep-v\d+-xl-turbo-(?P<q>BF16|Q8_0|Q6_K|Q5_K_M|Q4_K_M)\.gguf"),
+                File("vae", ACE, "vae-BF16.gguf", 322, r"vae-(?P<q>BF16)\.gguf")],
+               quality=88, ref_seconds=520, ram_gb=8.5, min_ram_gb=6.0, one_part_at_a_time=True,
+               family=r"Serveurperso/ACE-Step-(?P<v>[\d.]+)-GGUF",
+               about="full songs with vocals in 50+ languages, quick (48 kHz stereo, up to 10 minutes)"),
+    MediaModel("ace-step", "music", "ACE-Step 1.5", "ace",
+               [File("embedding", ACE, "Qwen3-Embedding-0.6B-Q8_0.gguf", 748,
+                     r"Qwen3-Embedding-0\.6B-(?P<q>BF16|Q8_0)\.gguf"),
+                File("lm", ACE, "acestep-5Hz-lm-1.7B-Q8_0.gguf", 1888,
+                     r"acestep-5Hz-lm-1\.7B-(?P<q>BF16|Q8_0)\.gguf"),
+                File("dit", ACE, "acestep-v15-turbo-Q8_0.gguf", 2432,
+                     r"acestep-v\d+-turbo-(?P<q>BF16|Q8_0|Q6_K|Q5_K_M|Q4_K_M)\.gguf"),
+                File("vae", ACE, "vae-BF16.gguf", 322, r"vae-(?P<q>BF16)\.gguf")],
+               quality=82, ref_seconds=230, ram_gb=4.5, min_ram_gb=3.5, one_part_at_a_time=True,
+               family=r"Serveurperso/ACE-Step-(?P<v>[\d.]+)-GGUF",
+               about="songs with vocals in 50+ languages, fast on most computers (48 kHz stereo)"),
     MediaModel("yue2-3b", "music", "YuE2 3B", "llama",
                [File("model", "ggml-org/YuE2-3B-GGUF", "YuE2-3B-Q8_0.gguf", 2202),
                 File("mmproj", "ggml-org/YuE2-3B-GGUF", "mmproj-YuE2-3B-BF16.gguf", 2960)],
@@ -190,7 +261,160 @@ CATALOG: List[MediaModel] = [
 
 
 def by_id(model_id: str) -> Optional[MediaModel]:
-    return next((m for m in CATALOG if m.id == model_id), None)
+    """The model, with the files chosen for this computer when it was set up."""
+    m = next((m for m in CATALOG if m.id == model_id), None)
+    return chosen(m) if m else None
+
+
+# ------------------------------------------------------------------ the best files, from Hugging Face
+
+# best first: the less a file is compressed, the closer it is to the original
+# (Q8_0 sounds and looks the same as the uncompressed file at about half the size: it comes first)
+QUANT_ORDER = ["Q8_0", "BF16", "F16", "F32", "Q6_K", "Q5_K_M", "Q5_K_S", "Q5_0", "Q4_K_M", "Q4_K_S", "Q4_0",
+               "Q3_K_M", "Q3_K_S", "Q2_K"]
+
+
+def _rank(q: Optional[str]) -> int:
+    q = (q or "").upper()
+    return QUANT_ORDER.index(q) if q in QUANT_ORDER else len(QUANT_ORDER)
+
+
+def quant_of(path: str) -> Optional[str]:
+    hit = re.search(r"(Q\d_K(?:_[MSL])?|Q\d_\d|BF16|F16|F32)\.gguf$", path, re.I)
+    return hit.group(1).upper() if hit else None
+
+
+def chosen(m: MediaModel) -> MediaModel:
+    """The model as set up on this computer (its parts may be other files than the tested defaults)."""
+    pick = (config.load_state().get("media_choice") or {}).get(m.id)
+    if not pick:
+        return m
+    files = [File(r, repo, path, mb) for r, repo, path, mb in pick["files"]]
+    return dataclasses.replace(m, files=files, ram_gb=pick.get("ram_gb", m.ram_gb))
+
+
+def remember_choice(m: MediaModel) -> None:
+    allc = dict(config.load_state().get("media_choice") or {})
+    allc[m.id] = {"files": [[f.role, f.repo, f.path, f.mb] for f in m.files], "ram_gb": m.ram_gb}
+    config.save_state(media_choice=allc)
+
+
+def _version(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v))
+
+
+def newer_repos(m: MediaModel, search=None) -> List[str]:
+    """Newer releases of this model on Hugging Face, newest first (the same publisher, the same
+    naming): ACE-Step-1.6-GGUF after ACE-Step-1.5-GGUF, say. Looked up at most once a week."""
+    if not m.family:
+        return []
+    author, rx = m.family.split("/", 1)
+    seen = (config.load_state().get("media_found") or {}).get(m.id) or {}
+    if search is None and time.time() - seen.get("at", 0) < 7 * 86400:
+        return list(seen.get("repos") or [])
+    base = m.files[0].repo
+    here = re.fullmatch(rx, base.split("/", 1)[1])
+    try:
+        names = (search or _search_author)(author, re.sub(r"\(.*", "", rx).strip("-_^"))
+    except Exception:  # noqa: BLE001 - offline: the tested release
+        return []
+    found = []
+    for name in names:
+        hit = re.fullmatch(rx, name.split("/", 1)[1])
+        if hit and here and _version(hit.group("v")) > _version(here.group("v")):
+            found.append((hit.group("v"), name))
+    repos = [n for _, n in sorted(found, key=lambda x: _version(x[0]), reverse=True)]
+    allf = dict(config.load_state().get("media_found") or {})
+    allf[m.id] = {"at": time.time(), "repos": repos}
+    config.save_state(media_found=allf)
+    return repos
+
+
+def _search_author(author: str, words: str) -> List[str]:
+    from . import hub
+    url = f"{hub.HF}/api/models?author={urllib.parse.quote(author)}&search={urllib.parse.quote(words)}&limit=100"
+    with urllib.request.urlopen(hub._request(url), timeout=30) as r:
+        return [x["id"] for x in json.load(r)]
+
+
+def _files_in(repo: str) -> Dict[str, int]:
+    from . import hub
+    return hub.list_sizes(repo)
+
+
+def resolve(m: MediaModel, hw: Hardware, budget_gb: float, lister=None, search=None) -> Optional[MediaModel]:
+    """The best version of this model for this computer, from the files really on Hugging Face: the
+    newest release (if a newer one is out), each part as little compressed as the memory allows. On
+    a graphics card, the largest part should fit its memory too. None: it can't fit here.
+    Offline, the tested files."""
+    if not any(f.pattern for f in m.files):
+        return m
+    lister = lister or _files_in
+    for repo in newer_repos(m, search) + [m.files[0].repo]:
+        try:
+            got = _resolve_in(m, repo, hw, budget_gb, lister)
+        except Exception:  # noqa: BLE001 - Hugging Face unreachable: the tested files
+            return m if m.ram_gb <= budget_gb else None
+        if got:
+            return got
+    return None
+
+
+def _resolve_in(m: MediaModel, repo: str, hw: Hardware, budget_gb: float, lister) -> Optional[MediaModel]:
+    home = m.files[0].repo
+    listings: Dict[str, Dict[str, int]] = {}
+    options = []                     # per part: [(path, gb), ...] best first
+    for f in m.files:
+        where = repo if f.repo == home else f.repo
+        if not f.pattern:
+            options.append((f, where, [(f.path, f.mb / 1024)]))
+            continue
+        if where not in listings:
+            listings[where] = lister(where)
+        cands = []
+        for path, size in listings[where].items():
+            hit = re.fullmatch(f.pattern, path)
+            if hit:
+                cands.append((_rank(hit.groupdict().get("q")), path, size / 1024 ** 3))
+        if not cands:
+            return None             # this release doesn't have the part (named differently): not for Tlav
+        options.append((f, where, [(p, gb) for _, p, gb in sorted(cands)]))
+    default_gb = m.download_gb
+    pick = [0] * len(options)
+
+    def sizes():
+        return [opts[i][1] for (_, _, opts), i in zip(options, pick)]
+
+    def ram():
+        return m.ram_gb + (sum(sizes()) - default_gb) * (0.6 if m.one_part_at_a_time else 1.0)
+
+    def card_too_small():
+        if not (hw.uses_gpu and hw.gpu in ("cuda", "vulkan") and hw.gpu_vram_gb and m.one_part_at_a_time):
+            return False
+        return max(sizes()) > hw.gpu_vram_gb * 0.85
+
+    def smaller(k):                  # the next option of part k that is really smaller
+        opts = options[k][2]
+        return next((j for j in range(pick[k] + 1, len(opts)) if opts[j][1] < opts[pick[k]][1] - 0.01), None)
+
+    budget_gb += 0.25                # sizes on the hub differ a little from the catalog's
+    while ram() > budget_gb or card_too_small():
+        # compress a step more: first the parts still least compressed (two halves of a model stay
+        # alike), and among those the one that saves the most
+        steps = [(pick[k], -(sizes()[k] - options[k][2][smaller(k)][1]), k) for k in range(len(options))
+                 if smaller(k) is not None]
+        if card_too_small() and ram() <= budget_gb:
+            big = max(range(len(options)), key=lambda k: sizes()[k])
+            steps = [s for s in steps if s[2] == big]
+        if not steps:
+            if ram() > budget_gb:
+                return None
+            break                    # the card can't hold even the smallest: the engine shares it with RAM
+        k = min(steps)[2]
+        pick[k] = smaller(k)
+    files = [File(f.role, where, opts[i][0], round(opts[i][1] * 1024, 1))
+             for (f, where, opts), i in zip(options, pick)]
+    return dataclasses.replace(m, files=files, ram_gb=round(ram(), 1))
 
 
 # ------------------------------------------------------------------ picking
@@ -217,8 +441,10 @@ def ranked(kind: str, hw: Hardware, budget_gb: float) -> List[MediaModel]:
     """The models of this kind that fit in memory, best first: the best quality that still finishes
     in a time people wait for; when none does, the quickest."""
     k = KINDS[kind]
-    fits = [m for m in CATALOG if m.kind == kind and m.ram_gb <= budget_gb]
-    quick = sorted([m for m in fits if estimate_seconds(m, hw) <= k.patience], key=lambda m: -m.quality)
+    fits = [m for m in CATALOG if m.kind == kind and (m.min_ram_gb or m.ram_gb) <= budget_gb]
+    card = hw.uses_gpu or hw.gpu == "metal"
+    wait = k.patience if card or not k.patience_cpu else k.patience_cpu
+    quick = sorted([m for m in fits if estimate_seconds(m, hw) <= wait], key=lambda m: -m.quality)
     slow = sorted([m for m in fits if m not in quick], key=lambda m: estimate_seconds(m, hw))
     return quick + slow
 
@@ -233,7 +459,7 @@ def better_than(m: MediaModel, hw: Hardware, budget_gb: float) -> Optional[Media
 
 def too_small(kind: str) -> float:
     """The least memory any model of this kind needs."""
-    return min(m.ram_gb for m in CATALOG if m.kind == kind)
+    return min(m.min_ram_gb or m.ram_gb for m in CATALOG if m.kind == kind)
 
 
 def say_time(seconds: float) -> str:
@@ -257,6 +483,11 @@ def download(m: MediaModel, progress=None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     total = sum(f.mb for f in m.files) * 1024 ** 2
     done_before = sum(m.local(f).stat().st_size for f in m.files if m.local(f).exists())
+    total = max(total, done_before)
+    keep = {m.local(f).name for f in m.files}
+    for old in folder.glob("*.gguf"):
+        if old.name not in keep:
+            old.unlink()                  # another compression was chosen: the engine must not see two
     for f in m.files:
         dest = m.local(f)
         if dest.exists():
@@ -511,14 +742,21 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
         args = ["--listen-ip", host, "--listen-port", str(port), "--serve-html-path", str(page),
                 "--output-dir", str(m.folder() / "made"), "--model-dir", str(m.folder()), "-t", threads]
         card = hw.uses_gpu or hw.gpu == "metal"
+        both = {"vae", "tae"} <= {f.role for f in m.files}
         for f in m.files:
-            if f.role == ("tae" if card else "vae"):
+            if both and f.role == ("tae" if card else "vae"):
                 continue                   # one decoder: the full one on a graphics card, the tiny one on a processor
             args += ["--" + f.role.replace("_", "-"), str(m.local(f))]
-        weights = sum(f.mb for f in m.files if f.role != ("tae" if card else "vae")) / 1024
+        weights = sum(f.mb for f in m.files if not both or f.role != ("tae" if card else "vae")) / 1024
         if hw.uses_gpu and hw.gpu_vram_gb and weights > hw.gpu_vram_gb * 0.75:
             args.append("--offload-to-cpu")   # the card's memory is tight: weights wait in RAM until needed
         return args
+    if m.engine in ("ace", "mm"):
+        # the music engines read every model file in the folder and serve their own song page
+        args = ["--models", str(m.folder()), "--host", host, "--port", str(port)]
+        if m.id in (config.load_state().get("studio_processor") or []):
+            args += ["--device", "CPU"]
+        return args + list(m.args)
     model = next(f for f in m.files if f.role == "model")
     args = ["-m", str(m.local(model)), "--host", host, "--port", str(port), "--path", str(page.parent),
             "-t", threads, "-np", "1"]

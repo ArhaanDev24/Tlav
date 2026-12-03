@@ -1,6 +1,7 @@
 """Models that make pictures, videos, speech and music: picking, files, engine command lines, page."""
 import dataclasses
 import json
+import re
 from pathlib import Path
 
 from tlav import hardware, media, web
@@ -18,7 +19,10 @@ def test_every_kind_has_models_with_real_files():
         assert models, kind
         for m in models:
             assert m.files and all(f.repo and f.path and f.mb > 0 for f in m.files)
-            assert m.engine in ("sd", "llama") and 0 < m.quality <= 100 and m.ram_gb > 0
+            assert m.engine in ("sd", "llama", "ace", "mm") and 0 < m.quality <= 100 and m.ram_gb > 0
+            for f in m.files:          # the tested file is one of the files its pattern accepts
+                assert not f.pattern or re.fullmatch(f.pattern, f.path), f.path
+            assert not m.min_ram_gb or m.min_ram_gb <= m.ram_gb
             roles = [f.role for f in m.files]
             assert len(set(Path(f.path).name for f in m.files)) == len(m.files)    # no two files collide locally
             if m.engine == "llama":
@@ -176,7 +180,7 @@ def test_video_offers_the_most_capable_model_each_computer_can_run():
     laptop = _hw(ram=16, cores=14, gpu="vulkan", os_name="Windows", gpu_offload=True, gpu_vram_gb=8.0)
     assert [m.id for m in media.ranked("video", laptop, 12.0)][:2] == ["wan22-ti2v-5b", "wan21-1.3b"]
     big = _hw(ram=32, cores=16, gpu="vulkan", os_name="Windows", gpu_offload=True, gpu_vram_gb=24.0)
-    assert media.ranked("video", big, 24.0)[0].id == "wan22-t2v-a14b"
+    assert [m.id for m in media.ranked("video", big, 24.0)][:2] == ["ltx23", "wan22-t2v-a14b"]
     cpu = _hw(ram=16, cores=6, os_name="Windows")
     assert media.ranked("video", cpu, 12.0)[0].id == "wan21-1.3b"        # the big ones would take hours here
 
@@ -185,10 +189,19 @@ def test_video_sizes_suit_every_wan_model():
     for m in media.CATALOG:
         if m.kind == "video":
             assert m.defaults["width"] % 32 == 0 and m.defaults["height"] % 32 == 0, m.id   # Wan 2.2's decoder needs it
-            assert (m.defaults["frames"] - 1) % 4 == 0, m.id
+            step = m.defaults.get("frame_step", 4)
+            assert (m.defaults["frames"] - 1) % step == 0, m.id
     a14b = media.engine_args(media.by_id("wan22-t2v-a14b"), _hw(gpu="vulkan", gpu_offload=True, gpu_vram_gb=24.0),
                              Path("/x/index.html"), "127.0.0.1", 8080)
     assert "--high-noise-diffusion-model" in a14b and "--diffusion-model" in a14b
+
+
+def test_ltx_gets_its_sound_decoder_and_its_only_picture_decoder():
+    m = media.by_id("ltx23")
+    for hw in (_hw(), _hw(gpu="cuda", gpu_offload=True, gpu_vram_gb=8.0)):
+        args = media.engine_args(m, hw, Path("/x/index.html"), "127.0.0.1", 8080)
+        for flag in ("--diffusion-model", "--llm", "--embeddings-connectors", "--vae", "--audio-vae"):
+            assert flag in args, flag
 
 
 def test_deepseek_r1_is_in_the_running_for_reasoning():

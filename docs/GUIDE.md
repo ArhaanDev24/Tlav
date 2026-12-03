@@ -121,12 +121,18 @@ Besides chat, setup's first question offers **Create**: Images, Video, Text to s
 | Make | Models (best first when they're quick enough here) | Engine |
 |---|---|---|
 | Pictures | Z-Image Turbo, FLUX.2 klein 4B, SD-Turbo. Give FLUX.2 or SD-Turbo a picture of your own to change it | stable-diffusion.cpp |
-| Videos | Wan 2.1 (1.3B), Wan 2.2 TI2V (5B), Wan 2.2 T2V (A14B); 1-5 second clips, up to HD 1280×704 | stable-diffusion.cpp |
+| Videos | Wan 2.1 (1.3B), Wan 2.2 TI2V (5B), Wan 2.2 T2V (A14B); 1-5 second clips, up to HD 1280×704. LTX-2.3 (22B, distilled to 8 steps) makes film-like 768×512 clips with matching sound | stable-diffusion.cpp |
 | Read aloud | Qwen3-TTS 1.7B (10 languages, copies a voice from a short recording), Kokoro (54 English voices, very fast) | llama.cpp |
 | Write down speech | Qwen3-ASR 1.7B or 0.6B, 30 languages; record with the microphone or give it any recording | llama.cpp |
-| Songs | YuE2 3B: a style and lyrics in, a song with vocals out | llama.cpp |
+| Songs | MiniMax Music 3, ACE-Step 1.5 XL, ACE-Step 1.5, YuE2 3B: a style and lyrics in, a song with vocals out | acestep.cpp, minimaxmusic.cpp (YuE2: llama.cpp) |
 
-Measured on 4 processor cores with AVX-512 and no graphics card: SD-Turbo makes a 512×512 picture in about 10 s, FLUX.2 klein about 10 min at 768×768; a 1-second Wan clip takes about 9 min; Kokoro reads 36 s of speech in 22 s; Qwen3-ASR 0.6B writes down 36 s of speech in 7 s; YuE2 makes 10 s of a stereo song in about 3 min. On a processor alone Tlav decodes pictures with a tiny decoder (a 2.6 s step instead of 25 s, practically the same picture); with a graphics card or an Apple chip it uses the full one, and `tlav recommend --for pictures` shows how the pick changes.
+Measured on 4 processor cores with AVX-512 and no graphics card: SD-Turbo makes a 512×512 picture in about 10 s, FLUX.2 klein about 10 min at 768×768; a 1-second Wan clip takes about 9 min; Kokoro reads 36 s of speech in 22 s; Qwen3-ASR 0.6B writes down 36 s of speech in 7 s; YuE2 makes 10 s of a stereo song in about 3 min; ACE-Step 1.5 a 15-second song in about 80 s; MiniMax Music 3 a 10-second song in about 18 min (on a graphics card, minutes). On a processor alone Tlav decodes pictures with a tiny decoder (a 2.6 s step instead of 25 s, practically the same picture); with a graphics card or an Apple chip it uses the full one, and `tlav recommend --for pictures` shows how the pick changes.
+
+**The best version for your computer, found on Hugging Face.** When you pick a model, Tlav reads its real file list on Hugging Face. If its makers published a newer release (ACE-Step 1.6, say), Tlav takes that one; it checks at most once a week, and keeps the tested files when it's offline or the new release is laid out differently. Then it takes every part as little compressed as your memory allows (8-bit when there's room, down to 3-bit for a big model on a smaller PC), and on a graphics card it makes sure each part fits the card. The choice is kept, and files a previous choice left behind are removed.
+
+**Why a 26B chat model runs but a 20B video model is slow.** Chat models like Gemma 4 26B are "mixture of experts": only about 4B of their weights work on each word. Video and music models use all of their weights at every step, dozens of steps per clip, so they need a graphics card to be quick. On a PC with a graphics card and 32 GB, Tlav puts the big ones first: LTX-2.3 (22B) for video and MiniMax Music 3 for songs. On a processor alone it puts first what finishes in a time people wait for, and still lists the big ones.
+
+The music engines (acestep.cpp and minimaxmusic.cpp, both MIT licensed) only publish source code, so Tlav builds them for Windows, Linux and Macs itself and downloads that build; a computer it doesn't suit builds them, once, when it has a compiler. Each has its own song page with a list of the songs made.
 
 The picture and video engine (stable-diffusion.cpp, pinned like the chat engine) is downloaded ready-made where its release has a build for your system, and otherwise built on your computer, once (5-20 minutes). One model runs at a time: starting another stops the previous one so the memory stays free. `tlav` reopens whatever you set up last; `tlav make KIND` switches; `tlav list` and `tlav remove` include these models.
 

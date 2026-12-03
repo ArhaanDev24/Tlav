@@ -606,13 +606,15 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   }
 
   function videoUI() {
-    // frames follow the model's own speed (Wan plays 16 or 24 per second) and come in 4k+1 steps
-    const fps = D.fps || 16, frames = (sec) => Math.round(sec * fps / 4) * 4 + 1;
+    // frames follow the model's own speed (Wan plays 16 or 24 per second) and come in steps the model
+    // takes: 4k+1 for Wan, 8k+1 for LTX
+    const fps = D.fps || 16, step = D.frame_step || 4, frames = (sec) => Math.round(sec * fps / step) * step + 1;
     const want = frames(Math.max(1, Math.round(((D.frames || 33) - 1) / fps)));
     opt("Length", `<select id="frames">${[1, 2, 3, 5].map((sec) => `<option value="${frames(sec)}"${frames(sec) === want ? " selected" : ""}>${sec} second${sec > 1 ? "s" : ""}</option>`).join("")}</select>`);
     // sizes in multiples of 32 (Wan 2.2's decoder needs them; every Wan model takes them); the model's own size first
     const sizes = [["480x288", "Small 480×288"], ["640x352", "Medium 640×352"], ["832x480", "Large 832×480"], ["1280x704", "HD 1280×704"]];
     const mine = `${D.width || 480}x${D.height || 288}`;
+    if (!sizes.some(([v]) => v === mine)) sizes.splice(2, 0, [mine, `Large ${mine.replace("x", "×")}`]);
     opt("Size", `<select id="size">${sizes.map(([v, l]) => `<option value="${v}"${v === mine ? " selected" : ""}>${l}</option>`).join("")}</select>`);
     opt("Detail", `<input type="number" id="steps" min="4" max="50" value="${D.steps || 20}">`);
     form.onsubmit = async (e) => {
@@ -623,7 +625,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       showErr("");
       const [w, h] = $("size").value.split("x").map(Number);
       const body = { prompt: text, width: w, height: h, seed: -1, video_frames: +$("frames").value, fps: D.fps || 16, output_format: "webm",
-        sample_params: { sample_steps: Math.max(4, Math.min(50, +$("steps").value || 20)), sample_method: D.sampler || "euler", flow_shift: D.flow_shift || 0, guidance: { txt_cfg: D.cfg_scale || 6 } } };
+        sample_params: { sample_steps: Math.max(4, Math.min(50, +$("steps").value || 20)), sample_method: D.sampler || "euler", guidance: { txt_cfg: D.cfg_scale || 6 } } };
+      if (D.flow_shift) body.sample_params.flow_shift = D.flow_shift;      // otherwise the model's own
       const t = turn(text, null);
       try {
         const res = await sdJob(t, "/sdcpp/v1/vid_gen", body, "the frames");

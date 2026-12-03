@@ -131,15 +131,15 @@ When a file is far bigger than your model can read, the chat box says so ("This 
 
 ## Make things
 
-Not only chat. Pick one of the **Create** options when Tlav asks what you'd like to do (Images, Video, Text to speech, Speech to text, Music), or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav shows the three best models for that job on your computer, with how long each takes, and you choose; it downloads it and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. If a model can't start, Tlav repairs damaged downloads and falls back to the processor by itself. A **History** button keeps everything you made, so you can reopen, save or delete it later (it's kept in that browser on that computer). Nothing leaves your computer.
+Not only chat. Pick one of the **Create** options when Tlav asks what you'd like to do (Images, Video, Text to speech, Speech to text, Music), or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav shows the three best models for that job on your computer, with how long each takes, and you choose; it reads the model's real file list on Hugging Face, takes its newest release, and the least compressed version that fits your memory; it downloads it and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. If a model can't start, Tlav repairs damaged downloads and falls back to the processor by itself. A **History** button keeps everything you made, so you can reopen, save or delete it later (it's kept in that browser on that computer). Nothing leaves your computer.
 
 | `tlav make …` | What you get | Models it chooses from | Measured on 4 processor cores (AVX-512), no graphics card |
 |---|---|---|---|
 | `pictures` | A picture from a description; or give it your own picture to change | SD-Turbo · FLUX.2 klein 4B · Z-Image Turbo | SD-Turbo: a 512×512 picture in ~10 s. FLUX.2: ~10 min (much faster with a graphics card) |
-| `video` | A short clip from a description | Wan 2.1 (1.3B) · Wan 2.2 TI2V (5B) · Wan 2.2 T2V (A14B), the most capable (32 GB and a graphics card) | Wan 2.1: a 1-second clip in ~9 min. With a graphics card Tlav picks Wan 2.2 (5B): sharper clips with natural motion |
+| `video` | A short clip from a description | Wan 2.1 (1.3B) · Wan 2.2 TI2V (5B) · Wan 2.2 T2V (A14B) · LTX-2.3 (22B, makes the sound too), the most capable (about 24 GB RAM and a graphics card) | Wan 2.1: a 1-second clip in ~9 min. With a graphics card and 32 GB Tlav picks LTX-2.3 |
 | `voice` | Text read aloud, saved as a sound file (54 voices) | Kokoro · Qwen3-TTS (copies a voice from a recording) | 36 s of speech in 22 s |
 | `listen` | A recording written down as text, in 30 languages; record with the microphone or give it a file | Qwen3-ASR 0.6B / 1.7B | 36 s of speech written down in 7 s |
-| `music` | A song with vocals from a style and lyrics | YuE2 3B | 10 s of 48 kHz stereo song in ~3 min |
+| `music` | A song with vocals from a style and lyrics | ACE-Step 1.5 · ACE-Step 1.5 XL · MiniMax Music 3, the best (a graphics card) · YuE2 3B | ACE-Step: a 15-second song in ~80 s. MiniMax Music 3: 10 s in ~18 min here, minutes on a graphics card |
 
 <p align="center"><img src="docs/media/studio-pictures.png" alt="Tlav making pictures in the browser: two pictures, then the same lighthouse changed to night, made on a 4-core processor" width="88%"></p>
 
