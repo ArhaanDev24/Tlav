@@ -24,23 +24,53 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-22.04, name: linux-x64 }
-          - { os: windows-2022, name: windows-x64 }
+          - { os: windows-latest, name: windows-x64 }
           - { os: macos-14, name: macos-arm64 }
           - { os: macos-15-intel, name: macos-x64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Vulkan (Linux)
+      - name: Build tools (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake build-essential libvulkan-dev glslc
-      - name: Vulkan SDK (Windows)
-        if: runner.os == 'Windows'
+          sudo apt-get install -y -qq cmake build-essential
+      # the same Vulkan SDK the engines' own release builds use (Ubuntu 22.04 has no glslc package)
+      - name: Vulkan SDK
+        if: runner.os != 'macOS'
         uses: humbletim/install-vulkan-sdk@v1.2
         with:
           version: 1.4.309.0
           cache: true
-      - name: Build both engines
+      - name: Fetch both engines
+        shell: bash
+        run: |
+          for pair in "acestep.cpp:$ACESTEP_COMMIT" "minimaxmusic.cpp:$MINIMAX_COMMIT"; do
+            IFS=: read repo commit <<< "$pair"
+            git init -q "$repo"
+            git -C "$repo" remote add origin "https://github.com/ServeurpersoCom/$repo"
+            git -C "$repo" fetch -q --depth 1 origin "$commit"
+            git -C "$repo" checkout -q FETCH_HEAD
+            git -C "$repo" submodule update -q --init --depth 1
+          done
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($e in @(@("acestep.cpp", "ace-server"), @("minimaxmusic.cpp", "mm-server"))) {
+            cmake -S $e[0] -B "$($e[0])/build" -DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON -DGGML_BACKEND_DL=ON
+            if ($LASTEXITCODE) { exit 1 }
+            cmake --build "$($e[0])/build" --config Release -j 4 --target $e[1]
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($r in @("acestep.cpp", "minimaxmusic.cpp")) {
+            Get-ChildItem "$r/build" -Recurse -Include *.exe,*.dll | Where-Object { $_.FullName -match 'Release' } |
+              Copy-Item -Destination dist -Force
+            Copy-Item "$r/LICENSE" "dist/LICENSE-$r.txt"
+          }
+          Get-ChildItem dist
+      - name: Build (Linux, Mac)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -e
@@ -49,28 +79,25 @@ jobs:
             macOS) FLAGS="" ;;   # Metal and Accelerate are switched on by themselves
           esac
           mkdir -p dist
-          for pair in "acestep.cpp:$ACESTEP_COMMIT:ace-server" "minimaxmusic.cpp:$MINIMAX_COMMIT:mm-server"; do
-            IFS=: read repo commit target <<< "$pair"
-            git init -q "$repo" && cd "$repo"
-            git remote add origin "https://github.com/ServeurpersoCom/$repo"
-            git fetch -q --depth 1 origin "$commit" && git checkout -q FETCH_HEAD
-            git submodule update -q --init --depth 1
-            cmake -B build -DCMAKE_BUILD_TYPE=Release $FLAGS
-            cmake --build build --config Release -j 4 --target "$target"
-            out=build; [ -d build/bin/Release ] && out=build/bin/Release; [ -d build/Release ] && out=build/Release
-            [ -d build/bin ] && [ ! -d build/bin/Release ] && out=build/bin
-            find build -maxdepth 3 \( -name "$target" -o -name "$target.exe" -o -name "*.dll" -o -name "*.so" \
-                 -o -name "*.dylib" -o -name "*.metal" \) -type f -exec cp {} ../dist/ \;
-            cp LICENSE "../dist/LICENSE-$repo.txt"
-            cd ..
+          for pair in "acestep.cpp:ace-server" "minimaxmusic.cpp:mm-server"; do
+            IFS=: read repo target <<< "$pair"
+            cmake -S "$repo" -B "$repo/build" -DCMAKE_BUILD_TYPE=Release $FLAGS
+            cmake --build "$repo/build" --config Release -j 4 --target "$target"
+            find "$repo/build" \( -name "$target" -o -name "*.so" -o -name "*.dylib" -o -name "*.metal" \) \
+                 -type f -exec cp {} dist/ \;
+            cp "$repo/LICENSE" "dist/LICENSE-$repo.txt"
           done
           ls -la dist
       - name: Check they start
         shell: bash
         run: |
+          # away with the build folders first: the programs must start from their own folder only
+          mv acestep.cpp/build acestep.cpp/build-moved && mv minimaxmusic.cpp/build minimaxmusic.cpp/build-moved
           cd dist
-          ./ace-server --help 2>&1 | head -3 || true
-          ./mm-server --help 2>&1 | head -3 || true
+          ./ace-server --help 2>&1 | head -3
+          ./mm-server --help 2>&1 | head -3
+          ./ace-server --help 2>&1 | grep -q -i usage
+          ./mm-server --help 2>&1 | grep -q -i usage
           ls ace-server* mm-server*
       - name: Package
         shell: bash
