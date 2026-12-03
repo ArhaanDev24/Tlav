@@ -322,7 +322,7 @@ def is_engine(pid: Optional[int]) -> bool:
         if os.path.exists(cmdline):
             data = open(cmdline, "rb").read()
             return any(k.encode() in data for k in ENGINE_EXES + ("llamafile",))
-        out = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+        out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
         # llamafile (the engine on older Macs) runs under its loader, with its own path as an argument
         return any(k in out for k in ENGINE_EXES + ("llamafile",))
     except OSError:
@@ -345,7 +345,7 @@ def _strays(skip: Optional[int] = None) -> List[int]:
         return []
     home = str(config.home())
     try:
-        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(["ps", "-axwwo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         return []
     found = []
