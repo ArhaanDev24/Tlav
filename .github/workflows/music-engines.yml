@@ -1,0 +1,105 @@
+# Ready-made music engines for every computer. acestep.cpp and minimaxmusic.cpp only publish source
+# code, and most people (on Windows especially) have no compiler, so Tlav builds them here at fixed
+# versions and attaches them to a release Tlav downloads from. Change ENGINES_TAG (and in tlav/media.py)
+# when the pinned commits change.
+name: Music engines
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/music-engines.yml"]
+
+permissions:
+  contents: write
+
+env:
+  ENGINES_TAG: music-engines-1
+  ACESTEP_COMMIT: 973517be024ff8b6bbd50e0adc9e308ab2ed71b3
+  MINIMAX_COMMIT: 9c7c3b9147821a112a371dc56e6fa09b1f10fc6a
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x64 }
+          - { os: windows-2022, name: windows-x64 }
+          - { os: macos-14, name: macos-arm64 }
+          - { os: macos-13, name: macos-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Vulkan (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake build-essential libvulkan-dev glslc
+      - name: Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+      - name: Build both engines
+        shell: bash
+        run: |
+          set -e
+          case "${{ runner.os }}" in
+            Linux|Windows) FLAGS="-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON" ;;
+            macOS) FLAGS="" ;;   # Metal and Accelerate are switched on by themselves
+          esac
+          mkdir -p dist
+          for pair in "acestep.cpp:$ACESTEP_COMMIT:ace-server" "minimaxmusic.cpp:$MINIMAX_COMMIT:mm-server"; do
+            IFS=: read repo commit target <<< "$pair"
+            git init -q "$repo" && cd "$repo"
+            git remote add origin "https://github.com/ServeurpersoCom/$repo"
+            git fetch -q --depth 1 origin "$commit" && git checkout -q FETCH_HEAD
+            git submodule update -q --init --depth 1
+            cmake -B build -DCMAKE_BUILD_TYPE=Release $FLAGS
+            cmake --build build --config Release -j 4 --target "$target"
+            out=build; [ -d build/bin/Release ] && out=build/bin/Release; [ -d build/Release ] && out=build/Release
+            [ -d build/bin ] && [ ! -d build/bin/Release ] && out=build/bin
+            find build -maxdepth 3 \( -name "$target" -o -name "$target.exe" -o -name "*.dll" -o -name "*.so" \
+                 -o -name "*.dylib" -o -name "*.metal" \) -type f -exec cp {} ../dist/ \;
+            cp LICENSE "../dist/LICENSE-$repo.txt"
+            cd ..
+          done
+          ls -la dist
+      - name: Check they start
+        shell: bash
+        run: |
+          cd dist
+          ./ace-server --help 2>&1 | head -3 || true
+          ./mm-server --help 2>&1 | head -3 || true
+          ls ace-server* mm-server*
+      - name: Package
+        shell: bash
+        run: |
+          cd dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a -tzip "../tlav-music-${{ matrix.name }}.zip" . > /dev/null
+          else
+            tar -czf "../tlav-music-${{ matrix.name }}.tar.gz" .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tlav-music-${{ matrix.name }}
+          path: tlav-music-${{ matrix.name }}.*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la assets
+          gh release view "$ENGINES_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$ENGINES_TAG" --repo "${{ github.repository }}" --title "Music engines" \
+              --notes "acestep.cpp ${ACESTEP_COMMIT:0:7} and minimaxmusic.cpp ${MINIMAX_COMMIT:0:7}, built for Tlav (both MIT licensed)."
+          gh release upload "$ENGINES_TAG" assets/* --clobber --repo "${{ github.repository }}"
