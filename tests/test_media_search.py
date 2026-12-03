@@ -137,16 +137,23 @@ def test_stop_ends_a_music_engine_too(tmp_path, monkeypatch):
     exe = tmp_path / "runtime" / "music" / "bin" / "ace-server"
     exe.parent.mkdir(parents=True)
     shutil.copy(shutil.which("sleep"), exe)
+    def started(q):
+        for _ in range(100):                       # until the program has really replaced the fork
+            if server.is_engine(q.pid) and q.pid in server._strays():
+                return True
+            time.sleep(0.1)
+        return False
+
     p = subprocess.Popen([str(exe), "60"])
+    p2 = None
     try:
-        time.sleep(0.3)
+        assert started(p)
         config.save_state(server_pid=p.pid)
-        assert server.is_engine(p.pid)
         assert server.stop() and p.wait(timeout=10) is not None
         p2 = subprocess.Popen([str(exe), "60"])          # one Tlav lost track of
-        time.sleep(0.3)
+        assert started(p2)
         assert server.stop() and p2.wait(timeout=10) is not None
     finally:
-        for q in (p, locals().get("p2")):
+        for q in (p, p2):
             if q and q.poll() is None:
                 q.kill()
