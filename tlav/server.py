@@ -306,22 +306,25 @@ def status() -> dict:
     return info
 
 
+ENGINE_EXES = ("llama-server", "sd-server", "ace-server", "mm-server")   # chat; pictures/video; music
+
+
 def is_engine(pid: Optional[int]) -> bool:
-    """Is this process really Tlav's llama-server? (A saved PID can be reused by another program.)"""
+    """Is this process really one of Tlav's engines? (A saved PID can be reused by another program.)"""
     if not pid:
         return False
     try:
         if os.name == "nt":
             out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
                                  capture_output=True, text=True).stdout.lower()
-            return "llama-server" in out or "sd-server" in out
+            return any(k in out for k in ENGINE_EXES)
         cmdline = f"/proc/{pid}/cmdline"
         if os.path.exists(cmdline):
             data = open(cmdline, "rb").read()
-            return any(k in data for k in (b"llama-server", b"sd-server", b"llamafile"))
+            return any(k.encode() in data for k in ENGINE_EXES + ("llamafile",))
         out = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
         # llamafile (the engine on older Macs) runs under its loader, with its own path as an argument
-        return any(k in out for k in ("llama-server", "sd-server", "llamafile"))
+        return any(k in out for k in ENGINE_EXES + ("llamafile",))
     except OSError:
         return True   # can't tell: fall back to trusting the saved PID
 
@@ -337,7 +340,7 @@ def _listening(host: str, port: int) -> bool:
 
 def _strays(skip: Optional[int] = None) -> List[int]:
     """Engines started from Tlav's own folder that Tlav lost track of (after a crash or a failed
-    start): they would keep holding memory. Only Tlav's own llama-server and sd-server count."""
+    start): they would keep holding memory. Only Tlav's own engines count."""
     if os.name == "nt":
         return []
     home = str(config.home())
@@ -350,7 +353,7 @@ def _strays(skip: Optional[int] = None) -> List[int]:
         pid, _, cmd = line.strip().partition(" ")
         exe = cmd.strip().split(" ", 1)[0]
         if pid.isdigit() and int(pid) != skip and exe.startswith(home) and \
-                os.path.basename(exe) in ("llama-server", "sd-server"):
+                os.path.basename(exe) in ENGINE_EXES:
             found.append(int(pid))
         elif pid.isdigit() and int(pid) != skip and os.path.basename(exe).startswith(".ape") and \
                 f"{home}/runtime/llamafile/" in cmd and " --server" in cmd:

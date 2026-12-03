@@ -125,3 +125,28 @@ def test_every_computer_type_has_a_ready_made_music_engine():
     assert engines.asset(hw("macOS", "arm64")).endswith("macos-arm64.tar.gz")
     assert engines.asset(hw("macOS", "x86_64")).endswith("macos-x64.tar.gz")
     assert engines.asset(hw("Linux", "aarch64")) is None       # builds it here
+
+
+def test_stop_ends_a_music_engine_too(tmp_path, monkeypatch):
+    import os, shutil, subprocess, time
+    import pytest
+    from tlav import server
+    if os.name == "nt" or not shutil.which("sleep"):
+        pytest.skip("needs a Unix sleep")
+    _fresh(tmp_path, monkeypatch)
+    exe = tmp_path / "runtime" / "music" / "bin" / "ace-server"
+    exe.parent.mkdir(parents=True)
+    shutil.copy(shutil.which("sleep"), exe)
+    p = subprocess.Popen([str(exe), "60"])
+    try:
+        time.sleep(0.3)
+        config.save_state(server_pid=p.pid)
+        assert server.is_engine(p.pid)
+        assert server.stop() and p.wait(timeout=10) is not None
+        p2 = subprocess.Popen([str(exe), "60"])          # one Tlav lost track of
+        time.sleep(0.3)
+        assert server.stop() and p2.wait(timeout=10) is not None
+    finally:
+        for q in (p, locals().get("p2")):
+            if q and q.poll() is None:
+                q.kill()
