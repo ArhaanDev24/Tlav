@@ -107,10 +107,11 @@ jobs:
           # away with the build folders first: the programs must start from their own folder only
           mv acestep.cpp/build acestep.cpp/build-moved && mv minimaxmusic.cpp/build minimaxmusic.cpp/build-moved
           cd dist
-          ./ace-server --help 2>&1 | head -3
-          ./mm-server --help 2>&1 | head -3
-          ./ace-server --help 2>&1 | grep -q -i usage
-          ./mm-server --help 2>&1 | grep -q -i usage
+          for e in ace-server mm-server; do
+            out=$("./$e" --help 2>&1 || true)        # --help ends with code 1; what counts is that it runs
+            echo "$out" | head -3
+            echo "$out" | grep -q -i usage || { echo "$e doesn't start"; exit 1; }
+          done
           ls ace-server* mm-server*
       - name: Package
         shell: bash
