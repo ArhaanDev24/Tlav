@@ -189,3 +189,21 @@ def test_the_song_page_only_sends_settings_the_engines_read():
     assert sent and sent <= ace | mm, sent - (ace | mm)
     assert "lm_batch_size" not in sent          # versions are made in turn: the engines hold one at a time
     assert block.count("help:") == block.count("label:")         # every setting says what it does
+
+
+def test_an_updated_tlav_fetches_its_newer_music_engine_by_itself(tmp_path, monkeypatch):
+    from unittest import mock
+    from tlav import cli, server, web
+    _fresh(tmp_path, monkeypatch)
+    m = media.by_id("ace-step")
+    m.folder().mkdir(parents=True)
+    got = []
+    with mock.patch.object(media.MediaModel, "present", return_value=True), \
+            mock.patch.object(server, "stop"), mock.patch.object(web, "prepare_studio", return_value=tmp_path / "index.html"), \
+            mock.patch.object(engines, "find", side_effect=[None, "/x/ace-server"]), \
+            mock.patch.object(engines, "install", side_effect=lambda hw: got.append("installed")), \
+            mock.patch.object(server, "start", side_effect=lambda args, **kw: got.append(kw["exe"])), \
+            mock.patch.object(config, "load_state", return_value={"server_url": "http://127.0.0.1:8080"}), \
+            mock.patch.object(config, "save_state"):
+        cli._start_studio(m, hw=_hw(16))
+    assert got == ["installed", "/x/ace-server"]

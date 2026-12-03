@@ -2297,6 +2297,12 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=Non
     page = web.prepare_studio(media.page_info(m, hw))
     exe = (media.find_sd() if m.engine == "sd" else engines.find(m.engine) if m.engine in engines.ENGINES
            else runtime.find("llama-server"))
+    if not exe and m.engine in engines.ENGINES:
+        try:
+            engines.install(hw)            # after an update to Tlav: its newer build of the music engine
+            exe = engines.find(m.engine)
+        except (RuntimeError, ConnectionError, OSError) as e:
+            sys.exit(str(e))
     if not exe:
         sys.exit("The engine for this model is missing. Run `tlav make " + m.kind + "` to install it again.")
     (m.folder() / "made").mkdir(exist_ok=True)
