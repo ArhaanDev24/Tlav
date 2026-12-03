@@ -131,12 +131,12 @@ def test_stop_ends_a_music_engine_too(tmp_path, monkeypatch):
     import os, shutil, subprocess, time
     import pytest
     from tlav import server
-    if os.name == "nt" or not shutil.which("sleep"):
-        pytest.skip("needs a Unix sleep")
+    if os.name == "nt" or not os.path.exists("/bin/sh"):
+        pytest.skip("needs a Unix shell")
     _fresh(tmp_path, monkeypatch)
     exe = tmp_path / "runtime" / "music" / "bin" / "ace-server"
     exe.parent.mkdir(parents=True)
-    shutil.copy(shutil.which("sleep"), exe)
+    shutil.copy(os.path.realpath("/bin/sh"), exe)     # a shell works under any name (multi-call `sleep`s don't)
     def started(q):
         for _ in range(100):                       # until the program has really replaced the fork
             if server.is_engine(q.pid) and q.pid in server._strays():
@@ -144,13 +144,13 @@ def test_stop_ends_a_music_engine_too(tmp_path, monkeypatch):
             time.sleep(0.1)
         return False
 
-    p = subprocess.Popen([str(exe), "60"])
+    p = subprocess.Popen([str(exe), "-c", "while :; do sleep 1; done"])
     p2 = None
     try:
         assert started(p)
         config.save_state(server_pid=p.pid)
         assert server.stop() and p.wait(timeout=10) is not None
-        p2 = subprocess.Popen([str(exe), "60"])          # one Tlav lost track of
+        p2 = subprocess.Popen([str(exe), "-c", "while :; do sleep 1; done"])          # one Tlav lost track of
         assert started(p2)
         assert server.stop() and p2.wait(timeout=10) is not None
     finally:
