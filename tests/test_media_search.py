@@ -47,8 +47,11 @@ def test_less_memory_means_more_compression_and_too_little_means_no(tmp_path, mo
 def test_a_small_graphics_card_gets_parts_that_fit_it(tmp_path, monkeypatch):
     _fresh(tmp_path, monkeypatch)
     m = media.by_id("ace-step-xl")
+    got = media.resolve(m, _hw(64, 6), 48, lister=lambda repo: ACE_FILES, search=lambda a, w: [])
+    assert max(f.mb for f in got.files) / 1024 + m.card_work_gb <= 6 * 0.85     # the part and its working memory
+    # a card too small for even the smallest parts: it runs on the processor, so nothing is squeezed for it
     got = media.resolve(m, _hw(64, 4), 48, lister=lambda repo: ACE_FILES, search=lambda a, w: [])
-    assert max(f.mb for f in got.files) / 1024 <= 4 * 0.85
+    assert not media.on_card(m, _hw(64, 4)) and "acestep-v15-xl-turbo-Q8_0.gguf" in [f.path for f in got.files]
 
 
 def test_a_newer_release_on_hugging_face_is_used(tmp_path, monkeypatch):
@@ -96,7 +99,8 @@ def test_the_choice_is_kept_and_old_files_are_removed(tmp_path, monkeypatch):
 def test_music_ranking_follows_the_graphics_card():
     def top(hw):
         return media.ranked("music", hw, planner.system_ram_budget_gb(hw))[0].id
-    assert top(_hw(32, 8)) == "minimax-music3"            # the best one, minutes on a card
+    assert top(_hw(32, 12)) == "minimax-music3"           # the best one, minutes on a card that holds it
+    assert top(_hw(32, 8)) == "ace-step-xl"               # 8 GB can't hold MiniMax's working memory: it would crash
     assert top(_hw(16)) == "ace-step-xl"                  # MiniMax would take most of an hour on a processor
 
 
@@ -110,10 +114,13 @@ def test_a_strong_pc_gets_the_biggest_video_model_first():
 def test_music_engines_are_started_with_their_model_folder(tmp_path, monkeypatch):
     _fresh(tmp_path, monkeypatch)
     m = media.by_id("minimax-music3")
-    args = media.engine_args(m, _hw(32, 8), tmp_path, "127.0.0.1", 8080)
+    args = media.engine_args(m, _hw(32, 12), tmp_path, "127.0.0.1", 8080)
     assert args[:2] == ["--models", str(m.folder())] and "--device" not in args
-    config.save_state(studio_processor=["minimax-music3"])
+    assert int(args[args.index("--max-seq") + 1]) >= 180 * 25 + 400       # its cache holds a 3-minute song, no more
     args = media.engine_args(m, _hw(32, 8), tmp_path, "127.0.0.1", 8080)
+    assert args[args.index("--device") + 1] == "CPU"                       # too big for an 8 GB card
+    config.save_state(studio_processor=["minimax-music3"])
+    args = media.engine_args(m, _hw(32, 12), tmp_path, "127.0.0.1", 8080)
     assert args[args.index("--device") + 1] == "CPU"
 
 
@@ -207,3 +214,16 @@ def test_an_updated_tlav_fetches_its_newer_music_engine_by_itself(tmp_path, monk
             mock.patch.object(config, "save_state"):
         cli._start_studio(m, hw=_hw(16))
     assert got == ["installed", "/x/ace-server"]
+
+
+def test_after_the_card_ran_out_of_memory_mid_song_music_moves_to_the_processor(tmp_path, monkeypatch):
+    from tlav import cli
+    _fresh(tmp_path, monkeypatch)
+    m, said = media.by_id("ace-step-xl"), []
+    config.save_state(studio_running=m.id)
+    (tmp_path / "server.log").write_text("[LM-KV] FATAL: failed to allocate KV cache\n")
+    cli._after_music_crash(m, _hw(32, 8), said.append)
+    assert config.load_state()["studio_processor"] == [m.id] and "ran out of memory" in said[0]
+    said.clear()
+    cli._after_music_crash(media.by_id("minimax-music3"), _hw(32, 8), said.append)
+    assert "needs a graphics card with about 10 GB" in said[0] and "ACE-Step 1.5 XL" in said[0]

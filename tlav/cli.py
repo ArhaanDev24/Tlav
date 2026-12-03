@@ -2308,6 +2308,7 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=Non
     (m.folder() / "made").mkdir(exist_ok=True)
     if m.engine in engines.ENGINES:
         os.environ[engines.PAGE_ENV] = str(page)    # the music engines serve Tlav's page, not their own
+        _after_music_crash(m, hw, say or print)
     args = media.engine_args(m, hw, page, host, port)
     try:
         server.start(args, detach=True, exe=exe)
@@ -2315,6 +2316,27 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=Non
         args = _studio_second_try(m, hw, page, host, port, exe, first, say)
     config.save_state(studio_running=m.id, studio_args=args)
     return config.load_state()["server_url"]
+
+
+def _after_music_crash(m, hw, say) -> None:
+    """A music engine can stop in the middle of a song (it holds the model on the graphics card and
+    can't fall back to RAM). If it ran out of the card's memory last time, it runs on the processor
+    from now on; and a card too small for the model is said plainly, with the quick alternative."""
+    state = config.load_state()
+    log = config.home() / "server.log"
+    try:
+        last = log.read_text(errors="ignore")[-20000:] if state.get("studio_running") == m.id else ""
+    except OSError:
+        last = ""
+    keep = state.get("studio_processor") or []
+    if media.on_card(m, hw) and m.id not in keep and server.ran_out_of_memory(last):
+        config.save_state(studio_processor=keep + [m.id])
+        say(f"  Last time the graphics card ran out of memory in the middle of a song, so {m.name} makes songs\n"
+            "  on the processor from now on (slower). For quick songs on the card: `tlav make music --again`.")
+    elif hw.uses_gpu and not media.on_card(m, hw):
+        say(f"  {m.name} needs a graphics card with about {m.min_card_gb:.0f} GB; this one has {hw.gpu_vram_gb:.0f} GB, so it\n"
+            "  makes songs on the processor (slow). For quick songs on this card: `tlav make music --again`\n"
+            "  and pick ACE-Step 1.5 XL.")
 
 
 def _studio_second_try(m, hw, page, host, port, exe, first, say) -> list:

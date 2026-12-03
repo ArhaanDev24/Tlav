@@ -914,7 +914,13 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     try {
       for (;;) {
         await new Promise((ok) => setTimeout(ok, 1500));
-        const st = (await (await call(`/job?id=${id}`)).json()).status;
+        let st;
+        try { st = (await (await call(`/job?id=${id}`)).json()).status; } catch (e) {
+          if (cancelled.yes) return null;
+          throw new Error("The music engine stopped in the middle of the song. Most often the graphics card ran out of memory. " +
+            "Type `tlav` in a terminal to start it again: if that was it, Tlav makes songs on the processor from then on. " +
+            "For quick songs on a smaller graphics card, type `tlav make music --again` and pick ACE-Step 1.5 XL.");
+        }
         if (st === "done") return await call(`/job?id=${id}&result=1`);
         if (st === "cancelled") return null;
         if (st === "failed") throw new Error("The song didn't work out: the engine stopped. Its window in the terminal says why; try a shorter song, or type `tlav make music --again` to pick another model.");
@@ -1066,7 +1072,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       if (busy) return;
       showErr("");
       toggle(false);
-      const style = $("tags").value.trim(), words = prompt.value.trim();
+      // lyrics pasted from a chat: **[Verse]**, # headings and the like would be sung, not read
+      const style = $("tags").value.trim(), words = prompt.value.replace(/\*\*|__/g, "").replace(/^\s*#+\s*/gm, "").trim();
       if (!style && !words) return showErr("Describe the style, or write some lyrics.");
       const caption = style || "pop song", lyrics = words || "[Instrumental]", seconds = +$("len").value;
       const said = `${caption}${words ? "\n\n" + words : " · music only"}`;

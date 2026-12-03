@@ -121,6 +121,15 @@ _SIGNALS = {4: "the processor met an instruction it doesn't have (an engine made
             10: "it crashed (bus error)", 11: "it crashed (segmentation fault)", 6: "it stopped itself (abort)"}
 
 
+_NO_MEMORY = ("failed to allocate", "out of memory", "cannot allocate", "unable to allocate", "outofdevicememory",
+              "out of device memory", "allocatememory", "cudamalloc failed")
+
+
+def ran_out_of_memory(text: str) -> bool:
+    low = text.lower()
+    return any(w in low for w in _NO_MEMORY) or bool(re.search(r"allocation of size \d+ failed", low))
+
+
 def why_failed(log_path, code=None) -> str:
     """Turn the engine's log (and how it ended) into a plain reason for a failed start."""
     try:
@@ -136,9 +145,7 @@ def why_failed(log_path, code=None) -> str:
                   "again to download a fresh copy")
     elif "unknown model architecture" in low:
         reason = "this AI engine is too old for this model. Run `tlav install-runtime` to update it"
-    elif any(w in low for w in ("failed to allocate", "out of memory", "cannot allocate", "unable to allocate",
-                                "outofdevicememory", "out of device memory", "allocatememory", "cudamalloc failed")) \
-            or re.search(r"allocation of size \d+ failed", low):
+    elif ran_out_of_memory(text):
         reason = "there wasn't enough free memory. Close other programs, or run `tlav setup` to pick a smaller model"
     elif "rpc" in low and ("failed" in low or "error" in low):
         reason = ("a cluster worker didn't accept the model. Check `tlav worker` runs on each computer and that they "

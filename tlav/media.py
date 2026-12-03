@@ -83,6 +83,13 @@ class MediaModel:
     min_ram_gb: float = 0.0  # with the most compressed parts (0: the parts are fixed)
     family: str = ""         # newer releases of the same model: "author/regex with (?P<v>version)"
     one_part_at_a_time: bool = False   # the engine holds one part at a time (the music engines)
+    # the music engines can't share a model between the graphics card and RAM: on the card, the
+    # biggest part plus its working memory (card_work_gb: the cache for writing the music, sized by
+    # max_seq for the longest song the page offers, and the arithmetic) must fit, else it runs on
+    # the processor. min_card_gb: the card that holds its most compressed parts.
+    card_work_gb: float = 0.0
+    min_card_gb: float = 0.0
+    max_seq: int = 0
 
     @property
     def download_gb(self) -> float:
@@ -226,6 +233,7 @@ CATALOG: List[MediaModel] = [
                 File("vae", MM3, "MiniMax-Music3-vocoder-F32.gguf", 292,
                      r"MiniMax-Music\d+-vocoder-(?P<q>F32)\.gguf")],
                quality=93, ref_seconds=3800, ram_gb=11.5, min_ram_gb=8.0, one_part_at_a_time=True,
+               card_work_gb=2.2, min_card_gb=9.5, max_seq=5120,      # 3 minutes is 4500 steps, + the lyrics
                family=r"Serveurperso/MiniMax-Music(?P<v>\d+)-GGUF",
                about="the best open song model: radio-quality songs with vocals, from a style and lyrics "
                      "(44 kHz stereo, up to 6 minutes)"),
@@ -239,6 +247,7 @@ CATALOG: List[MediaModel] = [
                      r"acestep-v\d+-xl-turbo-(?P<q>BF16|Q8_0|Q6_K|Q5_K_M|Q4_K_M)\.gguf"),
                 File("vae", ACE, "vae-BF16.gguf", 322, r"vae-(?P<q>BF16)\.gguf")],
                quality=88, ref_seconds=520, ram_gb=8.5, min_ram_gb=6.0, one_part_at_a_time=True,
+               card_work_gb=1.8, min_card_gb=5.5, max_seq=4096,      # 3 minutes is 900 steps, + lyrics and plan
                family=r"Serveurperso/ACE-Step-(?P<v>[\d.]+)-GGUF",
                about="full songs with vocals in 50+ languages, quick (48 kHz stereo, up to 10 minutes)"),
     MediaModel("ace-step", "music", "ACE-Step 1.5", "ace",
@@ -250,6 +259,7 @@ CATALOG: List[MediaModel] = [
                      r"acestep-v\d+-turbo-(?P<q>BF16|Q8_0|Q6_K|Q5_K_M|Q4_K_M)\.gguf"),
                 File("vae", ACE, "vae-BF16.gguf", 322, r"vae-(?P<q>BF16)\.gguf")],
                quality=82, ref_seconds=230, ram_gb=4.5, min_ram_gb=3.5, one_part_at_a_time=True,
+               card_work_gb=1.4, min_card_gb=3.0, max_seq=4096,
                family=r"Serveurperso/ACE-Step-(?P<v>[\d.]+)-GGUF",
                about="songs with vocals in 50+ languages, fast on most computers (48 kHz stereo)"),
     MediaModel("yue2-3b", "music", "YuE2 3B", "llama",
@@ -391,7 +401,9 @@ def _resolve_in(m: MediaModel, repo: str, hw: Hardware, budget_gb: float, lister
     def card_too_small():
         if not (hw.uses_gpu and hw.gpu in ("cuda", "vulkan") and hw.gpu_vram_gb and m.one_part_at_a_time):
             return False
-        return max(sizes()) > hw.gpu_vram_gb * 0.85
+        if not on_card(m, hw):
+            return False             # it runs on the processor here: only RAM counts
+        return max(sizes()) + m.card_work_gb > hw.gpu_vram_gb * 0.85
 
     def smaller(k):                  # the next option of part k that is really smaller
         opts = options[k][2]
@@ -433,7 +445,17 @@ def speed_factor(hw: Hardware) -> float:
     return f
 
 
+def on_card(m: MediaModel, hw: Hardware) -> bool:
+    """Does the model run on the graphics card here? (A music model whose working memory the card
+    can't hold runs on the processor: its engine can't share a model between the card and RAM.)"""
+    if not (hw.uses_gpu and hw.gpu in ("cuda", "vulkan")):
+        return hw.gpu == "metal" and hw.uses_gpu
+    return not (m.min_card_gb and hw.gpu_vram_gb and hw.gpu_vram_gb < m.min_card_gb)
+
+
 def estimate_seconds(m: MediaModel, hw: Hardware) -> float:
+    if hw.uses_gpu and not on_card(m, hw):
+        return m.ref_seconds * speed_factor(dataclasses.replace(hw, gpu_offload=False))
     return m.ref_seconds * speed_factor(hw)
 
 
@@ -754,7 +776,9 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
     if m.engine in ("ace", "mm"):
         # the music engines read every model file in the folder (and serve Tlav's page: engines.PAGE_ENV)
         args = ["--models", str(m.folder()), "--host", host, "--port", str(port)]
-        if m.id in (config.load_state().get("studio_processor") or []):
+        if m.max_seq:
+            args += ["--max-seq", str(m.max_seq)]     # the cache for the longest song the page offers
+        if m.id in (config.load_state().get("studio_processor") or []) or (hw.uses_gpu and not on_card(m, hw)):
             args += ["--device", "CPU"]
         return args + list(m.args)
     model = next(f for f in m.files if f.role == "model")
