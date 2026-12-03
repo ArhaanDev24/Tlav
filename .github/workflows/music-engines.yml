@@ -25,7 +25,7 @@ jobs:
         include:
           - { os: ubuntu-22.04, name: linux-x64 }
           - { os: windows-latest, name: windows-x64 }
-          - { os: macos-14, name: macos-arm64 }
+          - { os: macos-15, name: macos-arm64 }
           - { os: macos-15-intel, name: macos-x64 }
     runs-on: ${{ matrix.os }}
     steps:
@@ -48,8 +48,10 @@ jobs:
         run: |
           git clone -q --depth 1 --branch vulkan-sdk-1.4.309.0 https://github.com/KhronosGroup/SPIRV-Headers spirv-src
           cmake -S spirv-src -B spirv-src/build -DSPIRV_HEADERS_ENABLE_TESTS=OFF -DSPIRV_HEADERS_ENABLE_INSTALL=ON
-          cmake --install spirv-src/build --prefix "$PWD/spirv"
-          echo "CMAKE_PREFIX_PATH=$PWD/spirv" >> "$GITHUB_ENV"
+          prefix="$PWD/spirv"
+          [ "${{ runner.os }}" = "Windows" ] && prefix=$(cygpath -m "$prefix")    # C:/..., what cmake reads
+          cmake --install spirv-src/build --prefix "$prefix"
+          echo "CMAKE_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
       - name: Fetch both engines
         shell: bash
         run: |
@@ -83,17 +85,19 @@ jobs:
         shell: bash
         run: |
           set -e
+          # the programs must find their libraries next to themselves, not in the build folder
           case "${{ runner.os }}" in
-            Linux|Windows) FLAGS="-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON" ;;
-            macOS) FLAGS="" ;;   # Metal and Accelerate are switched on by themselves
+            Linux) FLAGS="-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON -DCMAKE_BUILD_RPATH=\$ORIGIN" ;;
+            macOS) FLAGS="-DBUILD_SHARED_LIBS=OFF" ;;   # one file; Metal and Accelerate switch on by themselves
           esac
           mkdir -p dist
           for pair in "acestep.cpp:ace-server" "minimaxmusic.cpp:mm-server"; do
             IFS=: read repo target <<< "$pair"
             cmake -S "$repo" -B "$repo/build" -DCMAKE_BUILD_TYPE=Release $FLAGS
             cmake --build "$repo/build" --config Release -j 4 --target "$target"
-            find "$repo/build" \( -name "$target" -o -name "*.so" -o -name "*.dylib" -o -name "*.metal" \) \
-                 -type f -exec cp {} dist/ \;
+            # libraries with their version-named links (libggml.so.0 -> libggml.so.0.9.4)
+            find "$repo/build" \( -name "$target" -o -name "*.so*" -o -name "*.dylib" -o -name "*.metal" \) \
+                 \( -type f -o -type l \) -exec cp -P {} dist/ \;
             cp "$repo/LICENSE" "dist/LICENSE-$repo.txt"
           done
           ls -la dist
