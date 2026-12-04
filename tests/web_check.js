@@ -103,7 +103,7 @@ console.log("studio history ok");
   const m0 = page.indexOf("  // ---------- math."), m1 = page.indexOf("  const el = (tag");
   const R = new Function(escSrc + "\n" + page.slice(m0, m1) + "; return { md, fences, hl };")();
   const out = R.md("Try this:\n\n```python\ndef f(x):\n    return \"<b>\" + x  # say hi\n```\n\nDone.");
-  assert(out.includes('<div class="code">') && out.includes('<span class="lang">python</span>'), "a code box with its language");
+  assert(out.includes('<div class="code" data-lang="python">') && out.includes('<span class="lang">python</span>'), "a code box with its language");
   assert(out.includes('data-act="copy"') && out.includes('data-act="save"'), "Copy and Save");
   assert(out.includes('<span class="k">def</span>') && out.includes('<span class="c"># say hi</span>'), "keywords and comments coloured");
   assert(out.includes("&lt;b&gt;") && !/<b>"/.test(out), "code is escaped, never HTML");
@@ -132,3 +132,31 @@ console.log("studio history ok");
 for (const want of ['id="pet"', 'id="petToggle"', "const startEdit", "const retry ="])
   if (!page.includes(want)) throw new Error("index.html: missing " + want);
 console.log("code blocks, edit and retry ok");
+
+// Code boxes: icon buttons, a badge in the language's colours, Save names the file it makes
+{
+  const escSrc = page.match(/  const esc = \(t\) => [^\n]+/)[0];
+  const R = new Function(escSrc + "\n" + page.slice(page.indexOf("  // ---------- math."), page.indexOf("  const el = (tag")) + "; return { md };")();
+  const box = R.md("```python\nprint(1)\n```");
+  assert(box.includes('class="badge"') && box.includes("#3572A5"), "python badge in python's colours");
+  assert(box.includes('title="Save as code.py"') && box.includes('title="Copy code"'), "icon buttons say what they do");
+  assert(!/>Copy<|>Save</.test(box), "no words on the buttons, only icons");
+  assert(R.md("```\nx\n```").includes("var(--muted)"), "an unnamed language gets a plain badge");
+  assert(R.md("```js\nx\n```").includes('title="Save as code.js"'));
+}
+
+// Create pages: % done and time left from the pace of the steps
+{
+  const p0 = studio.indexOf("  // ---------- progress:"), p1 = studio.indexOf("  // ---------- end of progress");
+  const P = new Function(studio.slice(p0, p1) + "; return { progressNote, fmtLeft };")();
+  const sm = [];
+  let r = P.progressNote(sm, 0, 0, 20); assert(r.pct === 0 && r.left == null, "no guess before it starts");
+  r = P.progressNote(sm, 30, 1, 20); assert(r.pct === 5 && r.left == null, "the first step (with warm-up) isn't used for the pace");
+  P.progressNote(sm, 32, 2, 20); r = P.progressNote(sm, 34, 3, 20);
+  assert(r.pct === 15 && Math.abs(r.left - 34) < 0.01, "2 s a step, 17 steps left: 34 s (" + r.left + ")");
+  r = P.progressNote(sm, 35, 3, 20); assert(Math.abs(r.left - 34) < 0.01, "a poll without a new step doesn't change the pace");
+  r = P.progressNote(sm, 40, 1, 8); assert(r.pct === 12 && r.left == null, "a new stage starts over");
+  assert(P.progressNote(sm, 50, 8, 8).left === 0 && P.progressNote([], 0, 0, 0).pct == null);
+  assert(P.fmtLeft(34) === "about 35s left" && P.fmtLeft(200) === "about 3 min left" && P.fmtLeft(2) === "almost done");
+}
+console.log("code icons and progress ok");

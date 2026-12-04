@@ -128,7 +128,7 @@ header, form { position: relative; z-index: 2; }
 .think .dots b:nth-child(2) { animation-delay: .2s; } .think .dots b:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 50% { opacity: .2; } }
 .think div { white-space: pre-wrap; margin-top: 6px; overflow-wrap: anywhere; }
-.text { padding: 14px 18px; white-space: pre-wrap; overflow-wrap: anywhere; isolation: isolate; line-height: 1.6; }
+.text { padding: 14px 18px 30px; white-space: pre-wrap; overflow-wrap: anywhere; isolation: isolate; line-height: 1.6; }
 /* the answer: a clean card with a 1px outline that steps around the corners like pixel art */
 .text::before, .text::after { content: ""; position: absolute; clip-path: var(--notch); pointer-events: none; }
 .text::before { inset: 0; z-index: -2; background: var(--line); }
@@ -149,7 +149,7 @@ header, form { position: relative; z-index: 2; }
 .math .acc-bar, .math .acc-overline { text-decoration: overline; } .math .acc-underline { text-decoration: underline; }
 .math .acc-dot::after { content: "\0307"; } .math .acc-tilde::after { content: "\0303"; }
 .text { position: relative; }
-.text .copy { position: absolute; right: 6px; bottom: 6px; width: 26px; height: 26px; padding: 0; border: 0; background: var(--surface); color: var(--muted);
+.text .copy { position: absolute; right: 4px; bottom: 3px; width: 26px; height: 26px; padding: 0; border: 0; background: var(--surface); color: var(--muted);
   display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .2s, color .2s; }
 .text .copy svg { width: 12px; height: 12px; shape-rendering: crispEdges; }
 .text .copy .ok { display: none; }
@@ -262,9 +262,13 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 /* code blocks: language, Copy and Save on a bar, the code scrolls sideways, simple colours */
 .code { margin: 8px 0 10px; max-width: 100%; white-space: normal; background: var(--code-bg); border: 1px solid var(--line); overflow: hidden; }
 .code .bar { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 12px; background: var(--code-bar); border-bottom: 1px solid var(--line); font: 12px var(--mono); color: var(--muted); }
+.code .bar .badge { width: 9px; height: 9px; flex: none; margin-right: 4px; background: linear-gradient(var(--b), var(--b)) 100% 0 / 50% 50% no-repeat, var(--a); }
 .code .bar .lang { margin-right: auto; text-transform: lowercase; }
 .code.open .bar .lang::after { content: " · writing"; color: var(--pixel); animation: blink 1s steps(2, end) infinite; }
-.code .bar button { border: 0; background: transparent; color: var(--muted); font: 12px var(--sans); padding: 4px 9px; border-radius: 0; min-height: 26px; }
+.code .bar button { border: 0; background: transparent; color: var(--muted); width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border-radius: 0; }
+.code .bar button svg { width: 12px; height: 12px; shape-rendering: crispEdges; }
+.code .bar button .ok, .code .bar button.done .two { display: none; }
+.code .bar button.done .ok { display: block; }
 .code .bar button:hover, .code .bar button:focus-visible { background: var(--surface); color: var(--ink); }
 .code .bar button.done { color: var(--deep); }
 .code pre { margin: 0; padding: 12px 14px; overflow-x: auto; white-space: pre; font: 13px/1.55 var(--mono); tab-size: 4; }
@@ -600,9 +604,32 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     }
     return out + esc(code.slice(last));
   };
-  const codeHtml = (c) => `<div class="code${c.open ? " open" : ""}"><div class="bar"><span class="lang">${esc(c.lang || "code")}</span>`
-    + `<button type="button" data-act="copy" aria-label="Copy this code">Copy</button><button type="button" data-act="save" aria-label="Save this code as a file">Save</button></div>`
-    + `<pre><code>${hl(c.code, c.lang)}</code></pre></div>`;
+  const EXT = { python: "py", python3: "py", py: "py", javascript: "js", js: "js", jsx: "jsx", typescript: "ts", ts: "ts", tsx: "tsx", node: "js",
+    bash: "sh", sh: "sh", shell: "sh", zsh: "sh", console: "sh", powershell: "ps1", ps1: "ps1", bat: "bat", cmd: "bat", batch: "bat",
+    html: "html", xml: "xml", svg: "svg", css: "css", scss: "scss", json: "json", yaml: "yaml", yml: "yml", toml: "toml", ini: "ini",
+    c: "c", h: "h", cpp: "cpp", "c++": "cpp", cc: "cpp", cs: "cs", csharp: "cs", java: "java", kotlin: "kt", kt: "kt", go: "go", golang: "go",
+    rust: "rs", rs: "rs", ruby: "rb", rb: "rb", php: "php", swift: "swift", sql: "sql", r: "r", lua: "lua", perl: "pl", dart: "dart",
+    scala: "scala", markdown: "md", md: "md", csv: "csv", vue: "vue", dockerfile: "Dockerfile", makefile: "Makefile", cmake: "cmake" };
+  const fileNameFor = (lang) => { const x = EXT[lang] || "txt"; return /^[A-Z]/.test(x) ? x : "code." + x; };
+  // each language's own colours, as a tiny badge shaped like Tlav's logo (a square with its top-right quarter)
+  const LANG_COLOR = { py: ["#3572A5", "#FFD43B"], js: ["#F7DF1E", "#323330"], jsx: ["#61DAFB", "#20232a"], ts: ["#3178C6", "#ffffff"], tsx: ["#3178C6", "#61DAFB"],
+    rs: ["#DEA584", "#000000"], go: ["#00ADD8", "#ffffff"], c: ["#555555", "#A8B9CC"], h: ["#555555", "#A8B9CC"], cpp: ["#f34b7d", "#00599C"], cs: ["#178600", "#68217A"],
+    java: ["#b07219", "#5382a1"], kt: ["#A97BFF", "#E44857"], sh: ["#89e051", "#2b2b2b"], ps1: ["#012456", "#ffffff"], bat: ["#C1F12E", "#2b2b2b"],
+    html: ["#e34c26", "#ffffff"], xml: ["#0060ac", "#ffffff"], svg: ["#ff9a00", "#ffffff"], css: ["#563d7c", "#ffffff"], scss: ["#c6538c", "#ffffff"],
+    json: ["#cbcb41", "#2b2b2b"], yaml: ["#cb171e", "#ffffff"], yml: ["#cb171e", "#ffffff"], toml: ["#9c4221", "#ffffff"], sql: ["#e38c00", "#ffffff"],
+    rb: ["#701516", "#ffffff"], php: ["#4F5D95", "#ffffff"], swift: ["#F05138", "#ffffff"], r: ["#198CE7", "#ffffff"], lua: ["#000080", "#ffffff"],
+    dart: ["#00B4AB", "#ffffff"], scala: ["#c22d40", "#ffffff"], md: ["#083fa1", "#ffffff"], vue: ["#41b883", "#35495e"], Dockerfile: ["#384d54", "#2496ED"] };
+  const SAVE_ICON = '<svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h2v3h2v1H6v1H5v1H3V5H2V4H1V3h2zM0 6h1v1h6V6h1v2H0z"/></svg>';
+  const CODE_COPY = '<svg class="two" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M2 0h6v6H6V5h1V1H3v1H2zM0 2h6v6H0zM1 3v4h4V3z"/></svg>';
+  const CODE_OK = '<svg class="ok" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M7 1h1v2H7zM6 3h1v1H6zM5 4h1v1H5zM4 5h1v1H4zM3 6h1v1H3zM2 5h1v1H2zM1 4h1v1H1zM0 3h1v1H0z"/></svg>';
+  const codeHtml = (c) => {
+    const lang = c.lang || "", file = fileNameFor(lang), col = LANG_COLOR[EXT[lang]] || ["var(--muted)", "var(--ink)"];
+    return `<div class="code${c.open ? " open" : ""}" data-lang="${esc(lang)}"><div class="bar"><span class="badge" style="--a:${col[0]};--b:${col[1]}" aria-hidden="true"></span>`
+      + `<span class="lang">${esc(lang || "code")}</span>`
+      + `<button type="button" data-act="copy" title="Copy code" aria-label="Copy this code">${CODE_COPY}${CODE_OK}</button>`
+      + `<button type="button" data-act="save" title="Save as ${esc(file)}" aria-label="Save this code as ${esc(file)}">${SAVE_ICON.replace("<svg ", '<svg class="two" ')}${CODE_OK}</button></div>`
+      + `<pre><code>${hl(c.code, c.lang)}</code></pre></div>`;
+  };
   // Basic markdown for replies (models write **bold**, `code`, bullets and headings). Everything is
   // escaped first, so a reply can never inject HTML into the page; math is drawn in its own boxes.
   const md = (s) => {
@@ -1592,6 +1619,9 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
         vi = Math.floor((performance.now() - t0) / 2800) % verbs.length;
         a.verb.textContent = waitNote ? waitNote : reading && reading.done < reading.todo
           ? `Reading ${readingWhat} · ${Math.floor(100 * reading.done / reading.todo)}%` : verbs[vi] + "…";
+        pet.status(waitNote ? "Loading the model into memory…"
+          : reading && reading.done < reading.todo ? `Reading ${readingWhat} · <b>${Math.floor(100 * reading.done / reading.todo)}%</b>`
+          : `Thinking · ${s}s` + (thoughts ? ` · ${thoughts} thought tokens` : ""));
       }
     }, 250);
     const pen = svg("pen moving");
@@ -1645,6 +1675,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     const showLive = () => {
       const secs = (performance.now() - writeAt) / 1000;
       live.textContent = `${n} tokens · ${(n / Math.max(secs, .5)).toFixed(1)} tokens/s · ${Math.floor(secs)}s`;
+      pet.status(`Writing · <b>${(n / Math.max(secs, .5)).toFixed(1)}</b> tokens/s`);
     };
     const startWriting = () => {
       if (phase === "write") return;
@@ -1758,12 +1789,13 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     answer = answer.trim();
     a.text.innerHTML = md(answer);
     if (error) a.meta.appendChild(el("span", "error", error));
-    let tps = 0;
+    let tps = 0, doneNote = "";
     if (answer) {
       const secs = (performance.now() - t0) / 1000;
       const tok = timings ? timings.predicted_n : n;
       tps = timings && timings.predicted_per_second ? timings.predicted_per_second : (first ? n / Math.max(.01, (performance.now() - first) / 1000) : 0);
       const stats = `${tok} tokens · ${tps.toFixed(1)} tokens/s · ${secs.toFixed(1)}s${ctrl.signal.aborted ? " · stopped" : ""}`;
+      doneNote = `Done in <b>${secs.toFixed(1)}s</b> · ${tok} tokens`;
       a.meta.prepend(el("span", null, stats));
       if (direct && think) a.meta.appendChild(el("span", null, "it thought for too long without an answer, so this one is direct"));
       a.text.appendChild(copyBtn(() => answer));
@@ -1779,6 +1811,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       const last = log.lastElementChild && log.lastElementChild.querySelector(".meta");
       if (last) last.appendChild(el("span", error ? "error" : null, note));
       if (ctrl.signal.aborted) pet.stopped(); else pet.done(false, 0);
+      pet.status(ctrl.signal.aborted ? "Stopped. The earlier answer is kept." : error ? esc(error.split(/(?<=\.)\s/)[0]) : "No new answer came, so I kept the earlier one.", 6000);
       return;
     } else {
       messages.pop();   // nothing came back: keep the question out of the history
@@ -1789,6 +1822,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
         : "The model ended without an answer. Ask again in other words, or start a New chat."));
     }
     if (ctrl.signal.aborted) pet.stopped(); else pet.done(!!answer && !error, tps);
+    pet.status(ctrl.signal.aborted ? "Stopped." : error ? esc(error.split(/(?<=\.)\s/)[0]) : doneNote || "No answer came back this time.", error ? 8000 : 4000);
     save();
     toBottom();
   };
@@ -1987,20 +2021,13 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   });
 
   // ---------- Copy and Save on code blocks (one listener for every block, also while it's written)
-  const EXT = { python: "py", python3: "py", py: "py", javascript: "js", js: "js", jsx: "jsx", typescript: "ts", ts: "ts", tsx: "tsx", node: "js",
-    bash: "sh", sh: "sh", shell: "sh", zsh: "sh", console: "sh", powershell: "ps1", ps1: "ps1", bat: "bat", cmd: "bat", batch: "bat",
-    html: "html", xml: "xml", svg: "svg", css: "css", scss: "scss", json: "json", yaml: "yaml", yml: "yml", toml: "toml", ini: "ini",
-    c: "c", h: "h", cpp: "cpp", "c++": "cpp", cc: "cpp", cs: "cs", csharp: "cs", java: "java", kotlin: "kt", kt: "kt", go: "go", golang: "go",
-    rust: "rs", rs: "rs", ruby: "rb", rb: "rb", php: "php", swift: "swift", sql: "sql", r: "r", lua: "lua", perl: "pl", dart: "dart",
-    scala: "scala", markdown: "md", md: "md", csv: "csv", vue: "vue", dockerfile: "Dockerfile", makefile: "Makefile", cmake: "cmake" };
-  const fileNameFor = (lang) => { const x = EXT[lang] || "txt"; return /^[A-Z]/.test(x) ? x : "code." + x; };
   log.addEventListener("click", async (e) => {
     const b = e.target.closest(".code .bar button"); if (!b) return;
-    const box = b.closest(".code"), code = box.querySelector("code").textContent, lang = box.querySelector(".lang").textContent;
-    const flash = (t) => { const was = b.dataset.act === "copy" ? "Copy" : "Save"; b.textContent = t; b.classList.add("done"); setTimeout(() => { b.textContent = was; b.classList.remove("done"); }, 1400); };
+    const box = b.closest(".code"), code = box.querySelector("code").textContent, lang = box.dataset.lang || "";
+    const flash = (t) => { const was = b.title; b.title = t; b.classList.add("done"); setTimeout(() => { b.title = was; b.classList.remove("done"); }, 1400); };
     if (b.dataset.act === "copy") {
       try { await navigator.clipboard.writeText(code); flash("Copied"); }
-      catch (x) { const r = document.createRange(); r.selectNodeContents(box.querySelector("code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); flash("Select to copy"); }
+      catch (x) { const r = document.createRange(); r.selectNodeContents(box.querySelector("code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); flash("Selected: press Ctrl+C"); }
       return;
     }
     const url = URL.createObjectURL(new Blob([code + "\n"], { type: "text/plain" }));
@@ -2059,8 +2086,19 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     };
     const wake = () => { lastActive = Date.now(); if (mood === "sleep") set(""); };
     setInterval(() => { if (!working && !mood && !st.hidden && Date.now() - lastActive > 180000) { set("sleep"); hush(); } }, 10000);
+    // status notes while it answers: what it is doing now, then how it went
+    let lastStatus = "";
+    const status = (html, ms) => {
+      if (st.hidden || html === lastStatus) return;
+      lastStatus = html;
+      clearTimeout(sayTimer);
+      say.classList.remove("out"); say.hidden = false; say.innerHTML = html; lastSaid = Date.now();
+      if (ms) sayTimer = setTimeout(() => { hush(); lastStatus = ""; }, ms);
+    };
     body.addEventListener("click", () => {
+      if (working) { if (say.hidden && lastStatus) { const l = lastStatus; lastStatus = ""; status(l); } return; }   // tapped mid-answer: show what it's doing
       if (!say.hidden && Date.now() - lastSaid < 400) return;
+      lastStatus = "";
       wake(); set("happy", 1000); speak(tipNow(), 9000);
     });
     toggle.addEventListener("click", () => {
@@ -2072,7 +2110,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     show();
     return {
       hello() { if (st.greeted || st.hidden) return; st.greeted = true; keep(); setTimeout(() => { set("happy", 1000); speak("Tap me any time for a tip.", 6000); }, 1200); },
-      think() { working = true; wake(); hush(); set("think"); },
+      status,
+      think() { working = true; wake(); set("think"); },
       write() { set(""); },
       stopped() { working = false; set(""); },
       eat(bytes) { wake(); set("eat", Math.min(4200, 1100 + bytes / 1500)); },

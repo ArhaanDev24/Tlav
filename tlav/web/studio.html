@@ -111,7 +111,10 @@ main { flex: 1; overflow-y: auto; position: relative; z-index: 1; }
 .out .secs { color: var(--muted); font: 12px var(--mono); }
 .out .stopbtn { margin-left: auto; min-height: 30px; padding: 3px 10px; font-size: 13px; }
 .work { display: grid; gap: 10px; }
-.pbar { display: grid; grid-template-columns: repeat(32, 1fr); gap: 3px; max-width: 520px; }
+.prow { display: flex; align-items: center; gap: 14px; max-width: 620px; }
+.pbar { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(32, 1fr); gap: 3px; }
+.pct { font: 650 22px/1 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+.pct:empty { display: none; }
 .pbar i { height: 8px; background: var(--soft); transition: background-color .25s; }
 .pbar i.on { background: var(--pixel); }
 .pbar.unknown i { animation: chase 1.6s steps(1) infinite; animation-delay: calc(var(--n) * 50ms); }
@@ -513,9 +516,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     const out = el("div", "out");
     out.innerHTML = `<div class="head">${markSvg("moving")}<b>Tlav</b><span class="verb shimmer"></span><span class="secs"></span>
       <button class="btn stopbtn" type="button">Stop</button></div>
-      <div class="work"><div class="pbar unknown">${Array.from({ length: 32 }, (_, i) => `<i style="--n:${i}"></i>`).join("")}</div><div class="stage"></div></div>`;
+      <div class="work"><div class="prow"><div class="pbar unknown">${Array.from({ length: 32 }, (_, i) => `<i style="--n:${i}"></i>`).join("")}</div><b class="pct" aria-live="off"></b></div><div class="stage"></div></div>`;
     feed.appendChild(out); toBottom();
-    const verb = out.querySelector(".verb"), secs = out.querySelector(".secs"), bar = out.querySelector(".pbar"), stageEl = out.querySelector(".stage");
+    const verb = out.querySelector(".verb"), secs = out.querySelector(".secs"), bar = out.querySelector(".pbar"), stageEl = out.querySelector(".stage"), pctEl = out.querySelector(".pct");
+    const samples = []; let lastPct = null;
     const t0 = Date.now(), verbs = K.verbs.slice().sort(() => Math.random() - .5);
     verb.textContent = verbs[0] + "…";
     const tick = setInterval(() => {
@@ -527,12 +531,17 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     busy = true; fxBusy = true; refresh(); $("mark").classList.add("moving");
     return {
       out,
+      // the pixel bar, how much is done (%) and about how long is left; once the counted part is
+      // over (finishing a picture, saving a video) the bar stays full and it says it's almost done
       step(text, done, total) {
-        stageEl.textContent = text;
-        const known = total > 0;
-        bar.classList.toggle("unknown", !known);
-        const n = known ? Math.round(32 * Math.min(1, done / total)) : 0;
-        bar.querySelectorAll("i").forEach((c, i) => c.classList.toggle("on", known && i < n));
+        const known = total > 0, after = !known && lastPct != null && !/^Stopping/.test(text);
+        const pn = progressNote(samples, Date.now() / 1000, done, total);
+        if (known) lastPct = pn.pct;
+        pctEl.textContent = known ? pn.pct + "%" : after ? "100%" : "";
+        stageEl.textContent = text + (known ? " · " + (pn.left != null ? fmtLeft(pn.left) : "working out the time left…") : after ? " · almost done" : "");
+        bar.classList.toggle("unknown", !known && !after);
+        const n = known ? Math.round(32 * Math.min(1, done / total)) : after ? 32 : 0;
+        bar.querySelectorAll("i").forEach((c, i) => c.classList.toggle("on", i < n));
       },
       preview(src) { let im = out.querySelector(".live"); if (!im) { im = el("img", "live"); im.alt = "What it looks like so far"; out.querySelector(".work").appendChild(im); } im.src = src; },
       finish() {
@@ -563,6 +572,25 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     }
     return r;
   }
+
+  // ---------- progress: % done and time left (pure; checked by tests/web_check.js)
+  const progressNote = (samples, now, done, total) => {
+    if (!(total > 0)) return { pct: null, left: null };
+    const last = samples[samples.length - 1];
+    if (last && (last.total !== total || done < last.done)) samples.length = 0;     // a new stage: start over
+    if (!samples.length || samples[samples.length - 1].done !== done) samples.push({ t: now, done, total });
+    const pct = Math.max(0, Math.min(100, Math.floor(100 * done / total)));
+    if (done >= total) return { pct, left: 0 };
+    // the first step includes warming up, so the pace is measured from the first finished step,
+    // over the last few steps (it changes when the computer gets busy)
+    const use = samples.filter((x) => x.done >= 1).slice(-7);
+    if (use.length < 3) return { pct, left: null };
+    const a = use[0], b = use[use.length - 1], per = (b.t - a.t) / Math.max(1, b.done - a.done);
+    return { pct, left: Math.max(0, (total - done) * per) };
+  };
+  const fmtLeft = (s) => s == null ? "" : s < 5 ? "almost done" : s < 60 ? `about ${Math.max(5, Math.round(s / 5) * 5)}s left`
+    : s < 3600 ? `about ${Math.round(s / 60)} min left` : `about ${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min left`;
+  // ---------- end of progress
 
   // ---------- pictures and videos (stable-diffusion.cpp)
   const STAGES = { queued: "Waiting its turn", waiting: "Waiting its turn", preparing: "Loading the model (the first time takes longest)",
@@ -906,7 +934,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
           if (!m) continue;
           if (!name) break;                              // tidying up: keep what it says
           const n = +m[1], of = codes ? seconds * 5 : +m[2];
-          if (of) t.step(`${name} · ${Math.min(99, Math.round(n / of * 100))}%`, Math.min(n, of), of); else t.step(name, 0, 0);
+          if (of) t.step(name, Math.min(n, of), of); else t.step(name, 0, 0);
           break;
         }
       };
