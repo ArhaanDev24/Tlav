@@ -1318,7 +1318,8 @@ class Chat:
         if line.strip() != '"""':
             # a pasted email or list arrives as several lines at once: one message, not one per line
             lines = [line]
-            while not line.lstrip().startswith("/") and _more_waiting():    # a /command stays on its own
+            # (only from a keyboard: piped input is read ahead, so each line there is its own message)
+            while sys.stdin.isatty() and not line.lstrip().startswith("/") and _more_waiting():
                 try:
                     lines.append(input(""))
                 except EOFError:

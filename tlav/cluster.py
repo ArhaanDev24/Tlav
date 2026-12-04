@@ -307,6 +307,9 @@ def scan(timeout: float = 2.0, token: Optional[str] = None, port: int = DISCOVER
         msg = parse(data)
         if msg and msg.get("type") == "worker":
             port_ = msg.get("rpc_port", RPC_PORT)
+            if not isinstance(port_, int) or isinstance(port_, bool) or not 0 < port_ < 65536 \
+                    or not isinstance(msg.get("rpc_host") or "", str):
+                continue                           # not a reply Tlav sent: ignore it
             # The address the reply came from and the one the worker advertises can differ
             # (several network cards, VPNs, a worker bound to localhost). Keep both; the
             # caller uses whichever one actually answers.

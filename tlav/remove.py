@@ -15,7 +15,7 @@ from typing import List, Optional, Tuple
 from . import config, server, ui
 
 # Everything Tlav itself creates inside its home folder.
-OWN_ENTRIES = ("models", "runtime", "venv", "web", "studio", "chats", "chat_history", "state.json",
+OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "chat_history", "state.json",
                "discovered.json", "catalog.json", "server.log", "compress.log", ".updating")
 
 
@@ -225,7 +225,7 @@ def plan() -> List[Tuple[str, List[Path], int]]:
                                 "server.log", "compress.log") if (home / n).exists()]
     if data:
         out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))
-    prog = [home / "venv"] if (home / "venv").exists() else []
+    prog = [home / n for n in ("venv", "bin") if (home / n).exists()]     # bin: the Windows tlav.cmd
     link = _launcher()
     if link:
         prog.append(link)
@@ -253,13 +253,13 @@ def _remove_services() -> List[str]:
     return done
 
 
-def _windows_path_cleanup(scripts: Path) -> bool:
-    """Take Tlav's folder off the user's PATH (the Windows installer put it there)."""
+def _windows_path_cleanup(*folders: Path) -> bool:
+    """Take Tlav's folders off the user's PATH (the Windows installer put them there)."""
     try:
         import winreg  # type: ignore
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
             value, kind = winreg.QueryValueEx(k, "Path")
-            parts = [p for p in value.split(";") if p and Path(p.rstrip("\\/")) != scripts]
+            parts = [p for p in value.split(";") if p and Path(p.rstrip("\\/")) not in folders]
             if len(parts) == len([p for p in value.split(";") if p]):
                 return False
             winreg.SetValueEx(k, "Path", 0, kind, ";".join(parts))
@@ -306,7 +306,7 @@ def uninstall(keep_models: bool = False) -> List[str]:
             link.unlink()
         except OSError:
             pass
-    if os.name == "nt" and _windows_path_cleanup(home / "venv" / "Scripts"):
+    if os.name == "nt" and _windows_path_cleanup(home / "venv" / "Scripts", home / "bin"):
         notes.append("Removed Tlav from your PATH.")
 
     # The default folder is entirely Tlav's; a custom TLAV_HOME only loses Tlav's own files.

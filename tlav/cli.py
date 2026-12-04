@@ -1289,6 +1289,8 @@ def cmd_chat(args):
     _better_chat_model()
     url = _chat_url()
     if not url:
+        if not config.load_state().get("active"):
+            sys.exit("No model set up yet. Run `tlav` (or `tlav setup`) and Tlav picks and installs one.")
         _offer_gpu()
         print(chat.dim("  Starting your model (first start can take a minute on old disks)..."))
         url = _start_active(args.port)

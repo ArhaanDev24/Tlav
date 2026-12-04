@@ -81,6 +81,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             log.close()
             runtime.check_not_blocked(e, exe)
             raise
+        log.close()                          # the engine has its own copy of the file
         port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
         url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
         config.save_state(server_url=url, server_pid=proc.pid)
@@ -96,6 +97,8 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
                 return proc
             time.sleep(0.5 if time.time() - t0 < 10 else 1)
         else:
+            _end(proc.pid)                   # don't leave it loading in the background, holding memory
+            config.save_state(server_pid=None)
             raise RuntimeError(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
         i = args.index(port_opt) + 1
         args[i] = str(pick_port(host, int(args[i]) + 1, strict=True))
@@ -363,7 +366,9 @@ def _strays(skip: Optional[int] = None) -> List[int]:
     found = []
     for line in out.splitlines():
         pid, _, cmd = line.strip().partition(" ")
-        exe = cmd.strip().split(" ", 1)[0]
+        cmd = cmd.strip()
+        # the program's path may have spaces in Tlav's own part ("/Users/John Smith/.tlav/...")
+        exe = home + cmd[len(home):].split(" ", 1)[0] if cmd.startswith(home + os.sep) else cmd.split(" ", 1)[0]
         if pid.isdigit() and int(pid) != skip and exe.startswith(home) and \
                 os.path.basename(exe) in ENGINE_EXES:
             found.append(int(pid))

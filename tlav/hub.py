@@ -101,6 +101,7 @@ def download(repo: str, filename: str, dest_dir: Optional[Path] = None, quiet: b
     stopped); a file that isn't a valid model is fetched again."""
     dest_dir = dest_dir or config.models_dir()
     dest = dest_dir / filename
+    dest.parent.mkdir(parents=True, exist_ok=True)      # a file kept in a folder on the hub
     if dest.exists():
         if filename.endswith(".gguf") and not _looks_like_gguf(dest):
             dest.unlink()   # damaged or not a model (e.g. an error page saved by mistake): fetch again
