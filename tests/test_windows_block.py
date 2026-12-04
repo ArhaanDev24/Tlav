@@ -27,6 +27,8 @@ def test_recognises_windows_blocks():
     assert not runtime.blocked_by_windows(FileNotFoundError(2, "No such file", "x.exe"))
     assert not runtime.blocked_by_windows(OSError(8, "Exec format error"))
     assert not runtime.blocked_by_windows(RuntimeError("Application Control policy"))
+    import urllib.error
+    assert not runtime.blocked_by_windows(urllib.error.HTTPError("u", 401, "x", {}, None))
 
 
 def test_message_is_plain_and_names_the_program():

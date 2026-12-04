@@ -56,7 +56,11 @@ def blocked_by_windows(e: BaseException) -> bool:
     Control on Windows 11, or a company's App Control / AppLocker rules), not because it's broken."""
     if not isinstance(e, OSError) or isinstance(e, FileNotFoundError):
         return False
-    if getattr(e, "winerror", None) in _BLOCK_CODES:
+    try:
+        code = getattr(e, "winerror", None)
+    except Exception:           # noqa: BLE001 - e.g. Python 3.8's HTTPError without a body raises KeyError
+        code = None
+    if code in _BLOCK_CODES:
         return True
     text = str(e).lower()
     return "application control policy" in text or "blocked by group policy" in text
