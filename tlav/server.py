@@ -75,7 +75,12 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
     for attempt in range(6):
         log = open(config.home() / "server.log", "w")
         t_start = time.time()
-        proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
+        try:
+            proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
+        except OSError as e:
+            log.close()
+            runtime.check_not_blocked(e, exe)
+            raise
         port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
         url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
         config.save_state(server_url=url, server_pid=proc.pid)

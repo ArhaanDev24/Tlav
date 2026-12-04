@@ -43,6 +43,42 @@ class RuntimeMissing(RuntimeError):
     pass
 
 
+class EngineBlocked(RuntimeError):
+    """Windows refused to start one of Tlav's engine programs (they aren't signed)."""
+
+
+# Windows' own error numbers: App Control / Smart App Control, and AppLocker / Software Restriction
+_BLOCK_CODES = (4551, 1260)
+
+
+def blocked_by_windows(e: BaseException) -> bool:
+    """True when Windows refused to start a program because of an app-control policy (Smart App
+    Control on Windows 11, or a company's App Control / AppLocker rules), not because it's broken."""
+    if not isinstance(e, OSError) or isinstance(e, FileNotFoundError):
+        return False
+    if getattr(e, "winerror", None) in _BLOCK_CODES:
+        return True
+    text = str(e).lower()
+    return "application control policy" in text or "blocked by group policy" in text
+
+
+def blocked_message(program: str) -> str:
+    name = Path(str(program)).name if program else ""
+    folder = config.runtime_dir()
+    return (f"Windows blocked Tlav's AI engine{f' ({name})' if name else ''}. This PC only lets signed programs run (Smart App "
+            "Control, or your organisation's app-control policy), and Tlav's engines aren't signed.\n"
+            "  On your own PC: Windows Security > App & browser control > Smart App Control settings > Off, "
+            "then run  tlav  again. (On some Windows versions it can't be turned back on without resetting "
+            "Windows, so decide if that's OK for you.)\n"
+            f"  On a work or school PC: ask IT to allow the programs in {folder}.")
+
+
+def check_not_blocked(e: BaseException, program) -> None:
+    """Raise EngineBlocked (plain words, no fallbacks) when `e` is Windows blocking `program`."""
+    if blocked_by_windows(e):
+        raise EngineBlocked(blocked_message(program)) from e
+
+
 # Set by the setup screen to show what's happening in its step line; plain prints otherwise.
 STATUS = None
 
@@ -531,6 +567,7 @@ def engine_starts(server: Path) -> str:
     try:
         r = subprocess.run([str(server), "--version"], capture_output=True, text=True, errors="replace", timeout=120)
     except (OSError, subprocess.SubprocessError) as e:
+        check_not_blocked(e, server)       # a policy, not a bad build: other builds would be blocked too
         return f"it doesn't start on this computer ({str(e)[:80]})"
     out = (r.stdout + r.stderr)
     if r.returncode == 0:
@@ -618,6 +655,8 @@ def install(hw: Hardware, prefer: str = "auto") -> Path:
             p = install_prebuilt(hw)
             if p:
                 return p
+        except EngineBlocked:
+            raise                   # building one here or the universal engine would be blocked just the same
         except Exception as e:  # network/API problems: fall back to building
             why = "no connection" if isinstance(e, (OSError, urllib.error.URLError)) else str(e)[:60]
             WHY_NOT.append(f"the ready-made engine: {why}")

@@ -84,7 +84,8 @@ def _runs(exe: Path) -> bool:
     try:
         r = subprocess.run([str(exe), "--help"], capture_output=True, timeout=30)
         return r.returncode == 0 or b"usage" in (r.stdout + r.stderr).lower()
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as e:
+        runtime.check_not_blocked(e, exe)   # Windows policy: say so plainly instead of "not for this PC"
         return False
 
 

@@ -2104,6 +2104,8 @@ def friendly_error(e: BaseException) -> str:
     import errno
     import socket
     import urllib.error
+    if runtime.blocked_by_windows(e):
+        return runtime.blocked_message(getattr(e, "filename", None))
     if isinstance(e, urllib.error.HTTPError):
         if e.code in (401, 403, 404):
             return ("Hugging Face doesn't have that (it may be misspelled, private, or need you to accept its "

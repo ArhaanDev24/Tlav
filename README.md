@@ -94,6 +94,8 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 On the universal engine, chat (including files and pictures) works; making pictures, videos, speech and music needs a newer system, and so does joining a cluster. Windows 7: use Python 3.8.10 (the last for Windows 7) and PowerShell 5.1; whether its engine starts depends on the PC, and Tlav says so plainly if it doesn't. 32-bit systems can't run AI models.
 
+Windows says **"An Application Control policy has blocked this file"**? That PC only runs signed programs (Smart App Control). Run the install command again: Tlav then starts through Python. If Windows blocks the AI engine too, Tlav tells you what to do; see [the guide](docs/GUIDE.md#windows-an-application-control-policy-has-blocked-this-file).
+
 ## See it work
 
 <table>

@@ -143,7 +143,8 @@ function Install-Tlav {
     if ($LASTEXITCODE -eq 0 -and $have) {
       Done "Installed" "Tlav $have"
       $latest = Latest-Version
-      Add-ToPath $scripts
+      # (on a PC that blocks unsigned programs, `tlav` is Tlav's own tlav.cmd: see below)
+      if (Test-Path (Join-Path $TlavHome "bin\tlav.cmd")) { Add-ToPath (Join-Path $TlavHome "bin") } else { Add-ToPath $scripts }
       if (-not $latest) {
         Say "  Couldn't check for updates right now (no internet?). Your Tlav still works: just type  tlav"
         return
@@ -198,19 +199,48 @@ function Install-Tlav {
   }
   Done "Getting Tlav" ("Tlav " + (& $vpy -c "import tlav; print(tlav.__version__)"))
 
+  # The `tlav` command. pip makes a small tlav.exe for it, but that program isn't signed, and Windows
+  # with Smart App Control (or a company's app-control policy) refuses to start unsigned programs:
+  # "An Application Control policy has blocked this file". Python itself is signed, so on such a PC
+  # `tlav` becomes a tiny tlav.cmd that starts Tlav through Python instead.
+  $bin = Join-Path $TlavHome "bin"
+  $shim = Join-Path $bin "tlav.cmd"
   $tlav = First-Existing $scripts @("tlav.exe", "tlav")
-  if (-not $tlav) { Fail "Tlav installed, but its command was not found in $scripts." }
-  Add-ToPath $scripts
-  Done "Command" "tlav is ready in this window and in new ones"
+  $blocked = Test-Path $shim                     # chosen by an earlier install: keep it
+  if (-not $blocked) {
+    if (-not $tlav) { $blocked = $true }
+    else {
+      try { & $tlav --version *> $null; if ($LASTEXITCODE -ne 0) { $blocked = $true } } catch { $blocked = $true }
+    }
+  }
+  if ($blocked) {
+    New-Item -ItemType Directory -Force -Path $bin | Out-Null
+    Set-Content -Path $shim -Encoding ASCII -Value ("@`"" + $vpy + "`" -m tlav %*")
+    # tlav.cmd must be found before the blocked tlav.exe: Tlav's bin folder on PATH, its Scripts folder off it
+    try {
+      $userPath = [Environment]::GetEnvironmentVariable("Path", "User"); if (-not $userPath) { $userPath = "" }
+      $parts = @($userPath -split ";" | Where-Object { $_ -and $_ -ne $scripts -and $_ -ne $bin })
+      [Environment]::SetEnvironmentVariable("Path", ((@($bin) + $parts) -join ";"), "User")
+    } catch {}
+    $nowParts = @($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ -and $_ -ne $scripts -and $_ -ne $bin })
+    $env:PATH = ((@($bin) + $nowParts) -join [IO.Path]::PathSeparator)
+    Done "Command" "tlav, started through Python (this PC only runs signed programs)"
+    Say "  Windows on this PC blocks programs that aren't signed (Smart App Control, or your" "DarkGray"
+    Say "  organisation's policy). Tlav itself works. If its AI engine is blocked too, Tlav will say so." "DarkGray"
+  } else {
+    Add-ToPath $scripts
+    Done "Command" "tlav is ready in this window and in new ones"
+  }
 
+  # Next steps go through Python, which runs wherever pip just did
   Say ""
   if ($updating) {
     # the new version may use another AI engine build (computers in a cluster must match)
-    & $tlav install-runtime --if-changed
+    & $vpy -m tlav install-runtime --if-changed
     Done "Updated" "your models and settings are kept. Just type  tlav"
     return
   }
-  & $tlav welcome
+  & $vpy -m tlav welcome
   if ($LASTEXITCODE -ne 0) { Say "  Tlav is installed. Next, type:  tlav" "White" }
 }
 

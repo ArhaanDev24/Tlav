@@ -42,6 +42,13 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1    # Windows
 ```
 </details>
 
+### Windows: "An Application Control policy has blocked this file"
+Some Windows PCs only run signed programs: Windows 11's **Smart App Control** (on by default on many new PCs), or a work or school PC's app-control rules. On those, Windows refuses `tlav.exe`, the little launcher Python's installer makes. The installer notices this and starts Tlav through Python itself instead (`%USERPROFILE%\.tlav\bin\tlav.cmd`), so `tlav` still works. If you installed before 0.9.2, run the install command again.
+
+Tlav's AI engines aren't signed either, so Windows may block them too. Tlav then says so plainly instead of trying other builds:
+- **Your own PC:** Windows Security → App & browser control → Smart App Control settings → Off, then run `tlav` again. On some Windows versions it can't be turned back on without resetting Windows, so decide whether that's OK for you.
+- **A work or school PC:** ask IT to allow the programs in `%USERPROFILE%\.tlav\runtime`.
+
 ### Intel Macs (2010–2020), including the 2013 iMac
 Tlav builds llama.cpp from source with AVX2 on and Metal off (old Mac GPUs are slower than the CPU for this). You need Apple's command line tools once:
 ```bash
