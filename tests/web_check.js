@@ -96,3 +96,39 @@ for (const want of ['id="histBtn"', '"tlav-studio"', "function renderHist", "fun
   if (!studio.includes(want)) throw new Error("studio.html history: missing " + want);
 if ((studio.match(/\bremember\(/g) || []).length < 6) throw new Error("studio.html: every tool should remember() what it made");
 console.log("studio history ok");
+
+// Answers: ```fenced``` code becomes a box with its language, Copy and Save, coloured, and still escaped
+{
+  const escSrc = page.match(/  const esc = \(t\) => [^\n]+/)[0];
+  const m0 = page.indexOf("  // ---------- math."), m1 = page.indexOf("  const el = (tag");
+  const R = new Function(escSrc + "\n" + page.slice(m0, m1) + "; return { md, fences, hl };")();
+  const out = R.md("Try this:\n\n```python\ndef f(x):\n    return \"<b>\" + x  # say hi\n```\n\nDone.");
+  assert(out.includes('<div class="code">') && out.includes('<span class="lang">python</span>'), "a code box with its language");
+  assert(out.includes('data-act="copy"') && out.includes('data-act="save"'), "Copy and Save");
+  assert(out.includes('<span class="k">def</span>') && out.includes('<span class="c"># say hi</span>'), "keywords and comments coloured");
+  assert(out.includes("&lt;b&gt;") && !/<b>"/.test(out), "code is escaped, never HTML");
+  assert(!R.md("```js\n</div><script>alert(1)</script>").includes("<script>"), "no way to inject a script");
+  assert(R.md("Here:\n```js\nlet a = 1;").includes('class="code open"'), "a fence still being written shows as a box");
+  assert(!R.md("price $5 and `x` here").includes("code open"), "no box without a fence");
+  const f = R.fences("a\n~~~\nx $y$ **z**\n~~~\nb");
+  assert(f.codes.length === 1 && f.codes[0].code === "x $y$ **z**" && !f.codes[0].open, "~~~ fences, math and bold left alone inside code");
+  assert(!R.md("```\n$x^2$\n```").includes('class="math'), "no math drawn inside code");
+}
+
+// Edit and Retry: other answers are kept as versions, and the one shown is what the model reads next
+{
+  const v0 = page.indexOf("  // ---------- answer versions"), v1 = page.indexOf("  // ---------- end of pure helpers");
+  const V = new Function(page.slice(v0, v1) + "; return { showVersion, withVersion };")();
+  const first = { role: "assistant", content: "one", stats: "s1" };
+  const second = V.withVersion(first, "two", "s2");
+  assert(second.content === "two" && second.versions.length === 2 && second.vi === 1, "a retry adds a version and shows it");
+  const third = V.withVersion(V.showVersion(second, 0), "three", "s3");
+  assert(third.versions.map((x) => x.content).join() === "one,two,three" && third.content === "three", "versions pile up in order");
+  V.showVersion(third, 0);
+  assert(third.content === "one" && third.stats === "s1" && third.vi === 0, "flipping changes what is shown and sent");
+  V.showVersion(third, 9);
+  assert(third.content === "one", "an unknown version changes nothing");
+}
+for (const want of ['id="pet"', 'id="petToggle"', "const startEdit", "const retry ="])
+  if (!page.includes(want)) throw new Error("index.html: missing " + want);
+console.log("code blocks, edit and retry ok");

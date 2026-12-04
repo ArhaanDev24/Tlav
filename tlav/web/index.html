@@ -12,6 +12,8 @@
   --bg: #ffffff; --surface: #ffffff; --ink: #13170f; --muted: #5d6656; --line: #e4e9df;
   --soft: #f1f5ee; --deep: #24402c; --pixel: #f26b3a; --on-deep: #f3f6ee; --danger: #b3412b;
   --fx-a: #7aa886; --fx-b: #f26b3a;   /* background pixels */
+  --wash-a: rgba(122, 168, 134, .20); --wash-b: rgba(242, 107, 58, .13);   /* soft colour behind everything */
+  --code-bg: #f7f9f4; --code-bar: #eaf0e5; --tk-k: #8a3fb8; --tk-s: #2f7a3d; --tk-c: #8a9384; --tk-n: #c4501f;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: light;
@@ -19,17 +21,22 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #11150f; --surface: #171c15; --ink: #e9eee3; --muted: #9aa592; --line: #2a3226;
-    --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; --fx-a: #4f7a5a; --fx-b: #f47a4c; color-scheme: dark;
+    --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; --fx-a: #4f7a5a; --fx-b: #f47a4c;
+    --wash-a: rgba(79, 122, 90, .22); --wash-b: rgba(244, 122, 76, .10);
+    --code-bg: #0d110c; --code-bar: #1a2117; --tk-k: #d29bf5; --tk-s: #8fd19e; --tk-c: #6f7a68; --tk-n: #f7a072; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #11150f; --surface: #171c15; --ink: #e9eee3; --muted: #9aa592; --line: #2a3226;
-  --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; --fx-a: #4f7a5a; --fx-b: #f47a4c; color-scheme: dark;
+  --soft: #1f261c; --deep: #2f5a3b; --pixel: #f47a4c; --on-deep: #f3f6ee; --fx-a: #4f7a5a; --fx-b: #f47a4c;
+    --wash-a: rgba(79, 122, 90, .22); --wash-b: rgba(244, 122, 76, .10);
+    --code-bg: #0d110c; --code-bar: #1a2117; --tk-k: #d29bf5; --tk-s: #8fd19e; --tk-c: #6f7a68; --tk-n: #f7a072; color-scheme: dark;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); display: flex; flex-direction: column; }
+body { background: radial-gradient(1100px 620px at 0% 0%, var(--wash-a), transparent 62%), radial-gradient(900px 560px at 100% 100%, var(--wash-b), transparent 60%) fixed, var(--bg);
+  color: var(--ink); font: 16px/1.55 var(--sans); display: flex; flex-direction: column; transition: background-color .35s, color .35s; }
 button, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--pixel); outline-offset: 2px; }
@@ -38,7 +45,13 @@ button { cursor: pointer; }
 @keyframes orbit { 0% { transform: translate(0, 0); } 25% { transform: translate(0, 2px); } 50% { transform: translate(-2px, 2px); } 75% { transform: translate(-2px, 0); } }
 .moving .q { animation: orbit .64s steps(1) infinite; }
 
-header { display: flex; align-items: center; gap: 12px; padding: 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); background: var(--surface); }
+header { display: flex; align-items: center; gap: 12px; padding: 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--deep) 9%, var(--surface)), var(--surface) 45%, var(--surface) 70%, color-mix(in srgb, var(--pixel) 8%, var(--surface)));
+  transition: background-color .35s, border-color .35s; }
+header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; opacity: .75;
+  background: linear-gradient(90deg, transparent, var(--deep) 20%, var(--pixel) 50%, var(--deep) 80%, transparent) 0 0 / 200% 100%; animation: flow 9s linear infinite; }
+.busy header::after { animation-duration: 2.2s; opacity: 1; }
+@keyframes flow { to { background-position: -200% 0; } }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -0.02em; font-size: 18px; }
 .model { color: var(--muted); font: 13px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
@@ -84,13 +97,15 @@ header, form { position: relative; z-index: 2; }
 /* slow pixel field behind the conversation (decorative, paused for reduced motion) */
 #fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; image-rendering: pixelated; }
 .meta .live { color: var(--ink); }
-.log { max-width: 780px; margin: 0 auto; padding: 24px 16px 8px; display: grid; gap: 18px; }
+.log { max-width: 780px; margin: 0 auto; padding: 24px 16px 60px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .empty { text-align: center; color: var(--muted); padding: 12vh 16px 0; }
 .empty .mark { width: 36px; height: 36px; margin: 0 auto 14px; }
 .empty h1 { color: var(--ink); font-size: 26px; letter-spacing: -0.03em; margin: 0 0 6px; }
 .empty p { margin: 0 auto; max-width: 30em; }
-.me { justify-self: end; max-width: 85%; background: var(--ink); color: var(--bg); padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ai { justify-self: start; max-width: 100%; display: grid; gap: 8px; min-width: 0; }
+.me { justify-self: end; max-width: 85%; background: var(--deep); color: var(--on-deep);
+  padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 16px 16px 4px 16px; position: relative;
+}
+.ai { justify-self: start; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .head { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 20px; }
 .head b { font-weight: 650; }
 .head .verb { color: var(--muted); }
@@ -110,7 +125,8 @@ header, form { position: relative; z-index: 2; }
 .think .dots b:nth-child(2) { animation-delay: .2s; } .think .dots b:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 50% { opacity: .2; } }
 .think div { white-space: pre-wrap; margin-top: 6px; overflow-wrap: anywhere; }
-.text { background: var(--soft); padding: 12px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { background: linear-gradient(180deg, var(--soft), color-mix(in srgb, var(--soft) 55%, var(--surface))); padding: 12px 16px; white-space: pre-wrap; overflow-wrap: anywhere;
+  border-left: 3px solid var(--deep); border-radius: 4px 16px 16px 16px; box-shadow: 0 10px 28px -22px rgba(19, 23, 15, .55); transition: background-color .35s; }
 .text:empty { display: none; }
 /* math drawn from the model's LaTeX */
 .math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif; font-style: italic; white-space: nowrap; }
@@ -137,7 +153,7 @@ header, form { position: relative; z-index: 2; }
 .text .copy:hover .copy-label, .text .copy:focus-visible .copy-label, .text .copy.done .copy-label { max-width: 90px; }
 .text .copy.done { color: var(--deep); }
 @media (hover: none) { .text .copy { opacity: .75; } }
-.text code { font: .92em var(--mono); background: var(--bg); padding: 1px 5px; }
+.text code { font: .92em var(--mono); background: color-mix(in srgb, var(--pixel) 10%, var(--bg)); padding: 1px 5px; border-radius: 4px; }
 .text b { font-weight: 650; }
 .pen { display: inline-block; width: 11px; height: 11px; margin-left: 5px; vertical-align: -1px; }
 .meta { display: flex; gap: 12px; align-items: center; font: 12px var(--mono); color: var(--muted); }
@@ -166,9 +182,11 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 .send .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .send svg { width: 14px; height: 14px; shape-rendering: crispEdges; }
 .send .stopmark { display: none; }
-.send.ready { background: var(--ink); color: var(--bg); cursor: pointer; }
-.send.ready:hover { transform: translateY(-1px); }
-.send.stop { background: var(--pixel); color: #13170f; cursor: pointer; }
+.send.ready { background: var(--pixel); color: #13170f; cursor: pointer; animation: readyIn .3s steps(3, end); }
+.send.ready:hover { transform: translateY(-2px); }
+@keyframes readyIn { from { transform: scale(.7); } }
+.send.stop { background: var(--ink); color: var(--bg); cursor: pointer; }
+.send.stop .stopmark .q { fill: var(--pixel); }
 .send.stop .arrow { display: none; }
 .send.stop .stopmark { display: block; }
 .send.stop .stopmark .q { animation: orbit .64s steps(1) infinite; }
@@ -205,8 +223,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--ink); font-weight: 600; pointer-events: none; }
 .me .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .me .files:last-child { margin-bottom: 0; }
-.me .chip { background: transparent; border-color: color-mix(in srgb, var(--bg) 30%, transparent); color: var(--bg); animation: none; padding-right: 9px; }
-.me .chip .sz { color: color-mix(in srgb, var(--bg) 70%, transparent); }
+.me .chip { background: transparent; border-color: color-mix(in srgb, var(--on-deep) 30%, transparent); color: var(--on-deep); animation: none; padding-right: 9px; }
+.me .chip .sz { color: color-mix(in srgb, var(--on-deep) 70%, transparent); }
 .hint { max-width: 720px; margin: 6px auto 0; padding: 0 4px; font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .hint .right { display: flex; gap: 12px; align-items: center; }
 /* messages arrive with a little motion */
@@ -221,6 +239,114 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 @keyframes pxin { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
 .empty .mark rect { transform-box: fill-box; transform-origin: center; }
 
+/* while it answers, the message box glows softly green and orange */
+.compose.busy { animation: glow 2.4s ease-in-out infinite; }
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--deep) 18%, transparent), 0 8px 26px -14px var(--deep); }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pixel) 22%, transparent), 0 8px 26px -12px var(--pixel); }
+}
+/* ideas under the welcome: tap one to ask it */
+.ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 26px auto 0; max-width: 560px; }
+.idea { border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink); padding: 10px 14px; border-radius: 12px;
+  font-size: 14px; text-align: left; cursor: pointer; animation: inUp .6s var(--ease) both; transition: transform .25s var(--ease), border-color .2s, box-shadow .25s; }
+.idea:nth-child(1) { animation-delay: .55s; } .idea:nth-child(2) { animation-delay: .65s; } .idea:nth-child(3) { animation-delay: .75s; } .idea:nth-child(4) { animation-delay: .85s; }
+.idea:hover, .idea:focus-visible { transform: translateY(-3px); border-color: var(--pixel); box-shadow: 0 10px 22px -16px var(--pixel); }
+.idea::before { content: ""; display: inline-block; width: 6px; height: 6px; background: var(--pixel); margin-right: 8px; vertical-align: 2px; }
+.idea:nth-child(even)::before { background: var(--deep); }
+
+/* code blocks: language, Copy and Save on a bar, the code scrolls sideways, simple colours */
+.code { margin: 8px 0 10px; max-width: 100%; white-space: normal; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; animation: inUp .3s var(--ease) both; }
+.code .bar { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 12px; background: var(--code-bar); border-bottom: 1px solid var(--line); font: 12px var(--mono); color: var(--muted); }
+.code .bar .lang { margin-right: auto; text-transform: lowercase; }
+.code.open .bar .lang::after { content: " · writing"; color: var(--pixel); animation: blink 1s steps(2, end) infinite; }
+.code .bar button { border: 0; background: transparent; color: var(--muted); font: 12px var(--sans); padding: 4px 9px; border-radius: 6px; min-height: 26px; }
+.code .bar button:hover, .code .bar button:focus-visible { background: var(--surface); color: var(--ink); }
+.code .bar button.done { color: var(--deep); }
+.code pre { margin: 0; padding: 12px 14px; overflow-x: auto; white-space: pre; font: 13px/1.55 var(--mono); tab-size: 4; }
+.text .code code { background: none; padding: 0; font: inherit; border-radius: 0; }
+.code .k { color: var(--tk-k); font-weight: 600; } .code .s { color: var(--tk-s); } .code .c { color: var(--tk-c); font-style: italic; } .code .n { color: var(--tk-n); }
+
+/* Edit (your messages) and Retry / other versions (answers) */
+.me .edit { position: absolute; left: -38px; top: 50%; margin-top: -15px; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--muted); display: grid; place-items: center; padding: 0; opacity: 0; transform: translateX(6px);
+  transition: opacity .2s, transform .25s var(--ease), color .2s, border-color .2s; }
+.me .edit svg { width: 11px; height: 11px; shape-rendering: crispEdges; }
+.me:hover .edit, .me .edit:focus-visible { opacity: 1; transform: none; }
+.me .edit:hover { color: var(--ink); border-color: var(--ink); }
+.busy .me .edit, .busy .mini.act { visibility: hidden; }
+.me.editing { width: min(100%, 560px); max-width: 100%; padding: 8px; }
+.me.editing .edit { display: none; }
+.edit-box { display: block; width: 100%; min-height: 70px; max-height: 40vh; resize: vertical; border: 0; border-radius: 10px; padding: 10px 12px;
+  background: color-mix(in srgb, var(--on-deep) 12%, transparent); color: var(--on-deep); font: 15px/1.45 var(--sans); outline: none; }
+.edit-box:focus { box-shadow: 0 0 0 2px var(--pixel); }
+.edit-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; white-space: normal; }
+.edit-row button { border: 1px solid color-mix(in srgb, var(--on-deep) 35%, transparent); background: transparent; color: var(--on-deep); border-radius: 8px; padding: 5px 12px; font-size: 13px; }
+.edit-row .go { background: var(--pixel); border-color: var(--pixel); color: #13170f; font-weight: 600; }
+.meta { flex-wrap: wrap; }
+.mini { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 7px;
+  font: 12px var(--sans); height: 26px; padding: 0 9px; transition: color .2s, border-color .2s, transform .2s var(--ease); }
+.mini:hover, .mini:focus-visible { color: var(--ink); border-color: var(--ink); }
+.mini svg { width: 11px; height: 11px; shape-rendering: crispEdges; }
+.mini.act:hover svg { animation: spin .6s var(--ease); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.vers { display: inline-flex; align-items: center; gap: 2px; font: 12px var(--mono); color: var(--ink); }
+.vers button { border: 0; background: transparent; color: var(--muted); width: 24px; height: 24px; border-radius: 6px; padding: 0; font: 15px var(--mono); }
+.vers button:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.vers button:disabled { opacity: .3; cursor: default; }
+.ai.still { animation: none; }
+.ai.flip .text { animation: inUp .3s var(--ease); }
+
+/* the Tlav pet: the logo itself sits on the message box. Moods are only the logo's own pixels moving:
+   the orange corner circles while it thinks, lifts to take a bite of a file, drops when something
+   went wrong, and greys out while it naps */
+.pet { position: absolute; right: max(26px, calc(50% - 340px)); bottom: calc(100% - 12px); z-index: 3; width: 56px; height: 56px; pointer-events: none; }
+.pet[hidden] { display: none; }
+.pet .body { position: absolute; inset: 0; border: 0; padding: 0; background: none; cursor: pointer; pointer-events: auto; color: inherit; }
+.pet svg { display: block; width: 100%; height: 100%; overflow: visible; shape-rendering: crispEdges; transform-origin: 50% 85%; transform: scale(var(--grow, 1)); }
+.pet .ink { fill: var(--ink); transition: fill .3s; }
+.pet .q { fill: var(--pixel); transition: fill .3s; }
+.pet .shadow { fill: var(--ink); opacity: .12; transform-box: fill-box; transform-origin: center; }
+.pet .wrap { transform-box: fill-box; transform-origin: 50% 100%; animation: hop 8s var(--ease) infinite; }
+.pet .quarter { transition: transform .25s var(--ease); }
+.pet .body:hover .quarter { transform: translate(.35px, -.35px); }
+@keyframes hop { 0%, 84%, 100% { transform: none; } 87% { transform: scale(1.06, .9); } 90% { transform: translateY(-1px) scale(.95, 1.06); } 94% { transform: scale(1.04, .95); } 97% { transform: none; } }
+.pet .crumb, .pet .mote { opacity: 0; }
+.pet .crumb { fill: var(--pixel); }
+.pet .mote { fill: var(--muted); }
+.pet.think .quarter { animation: orbit .64s steps(1) infinite; }
+.pet.think .wrap { animation: none; }
+.pet.eat .quarter { animation: bite .36s steps(1) infinite; }
+@keyframes bite { 50% { transform: translate(.5px, -1px); } }
+.pet.eat .crumb { animation: crumb .72s steps(4, end) infinite; }
+@keyframes crumb { 0% { opacity: 1; transform: none; } 75% { opacity: 1; transform: translate(-2px, 1.6px); } 76%, 100% { opacity: 0; } }
+.pet.happy .wrap { animation: joy .46s var(--ease) 2; }
+@keyframes joy { 35% { transform: translateY(-1.4px) scale(.94, 1.08); } 70% { transform: scale(1.08, .9); } }
+.pet.happy .shadow { animation: shrink .46s var(--ease) 2; }
+@keyframes shrink { 35% { transform: scaleX(.7); opacity: .06; } }
+.pet.sad .quarter { transform: translateY(2px); }
+.pet.sad .wrap { animation: shake .36s steps(2, end) 2; }
+@keyframes shake { 25% { transform: translateX(-.4px); } 75% { transform: translateX(.4px); } }
+.pet.sleep .q { fill: var(--muted); }
+.pet.sleep .wrap { animation: doze 3.6s ease-in-out infinite; }
+@keyframes doze { 0%, 100% { transform: scale(1.03, .88); } 50% { transform: scale(1, .93); } }
+.pet.sleep .mote { animation: rise 3s steps(6, end) infinite; }
+.pet.sleep .mote.m2 { animation-delay: 1.5s; }
+@keyframes rise { 0% { opacity: 0; transform: none; } 20% { opacity: .8; } 100% { opacity: 0; transform: translate(1px, -2.4px); } }
+.say { position: absolute; right: 0; bottom: calc(100% + 4px); width: max-content; max-width: min(290px, calc(100vw - 40px)); padding: 9px 12px;
+  background: var(--deep); color: var(--on-deep); font-size: 13.5px; line-height: 1.45; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); pointer-events: auto;
+  animation: sayIn .25s ease-out both; }
+.say::after { content: ""; position: absolute; bottom: -6px; right: 22px; width: 10px; height: 6px; background: var(--deep); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.say[hidden] { display: none; }
+.say.out { animation: sayOut .25s ease-in forwards; }
+.say b { font-weight: 650; }
+.say .row { display: flex; gap: 6px; margin-top: 8px; }
+.say .row button { border: 1px solid color-mix(in srgb, var(--on-deep) 35%, transparent); background: transparent; color: var(--on-deep); border-radius: 7px; font-size: 12px; padding: 3px 9px; }
+.say .row button:hover { background: color-mix(in srgb, var(--on-deep) 14%, transparent); }
+@keyframes sayIn { from { opacity: 0; transform: translateY(4px); } }
+@keyframes sayOut { to { opacity: 0; transform: translateY(4px); } }
+.pet-toggle { border: 0; background: none; color: var(--muted); font: inherit; padding: 2px 4px; border-radius: 5px; text-decoration: underline dotted; text-underline-offset: 3px; }
+.pet-toggle:hover { color: var(--ink); }
+
 /* chat history: a sidebar on wide screens, a drawer on phones */
 .shell { flex: 1; display: flex; min-height: 0; position: relative; }
 .pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -232,7 +358,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 .side .new svg { width: 10px; height: 10px; shape-rendering: crispEdges; }
 .chats { overflow-y: auto; padding: 6px 8px 16px; flex: 1; }
 .chats h2 { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 8px 6px; }
-.chat-row { display: flex; align-items: center; border-radius: 8px; position: relative; }
+.chat-row { display: flex; align-items: center; border-radius: 8px; position: relative; transition: background-color .2s, transform .25s var(--ease); }
+.chat-row:hover { transform: translateX(3px); }
 .chat-row:hover, .chat-row:focus-within { background: var(--soft); }
 .chat-row.on { background: var(--soft); box-shadow: inset 3px 0 0 var(--pixel); }
 .chat-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 6px 8px 10px; font-size: 14px; line-height: 1.35; cursor: pointer; }
@@ -275,6 +402,16 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   .toggle .spark { display: none; }
   .think.live summary .lbl { color: var(--muted); background: none; }
 }
+@media (max-width: 560px) {
+  .pet { width: 46px; height: 46px; right: 18px; bottom: calc(100% - 10px); }
+  .me .edit { opacity: .8; transform: none; left: -34px; width: 28px; height: 28px; margin-top: -14px; }
+  .me { max-width: 86%; }
+}
+@media (hover: none) { .me .edit { opacity: .8; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  header::after, .compose.busy, .idea, .code, .send.ready, .pet *, .pet .wrap, .say, .ai.flip .text { animation: none !important; }
+  .chat-row:hover, .idea:hover { transform: none; }
+}
 </style>
 </head>
 <body>
@@ -300,6 +437,17 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   <div class="log" id="log" aria-live="polite"></div>
 </main>
 <form id="form" autocomplete="off">
+  <div class="pet" id="pet" hidden>
+    <div class="say" id="petSay" role="status" hidden></div>
+    <button class="body" id="petBtn" type="button" aria-label="Tlav: tap for a tip">
+      <svg viewBox="-2 -2.6 8 8" aria-hidden="true">
+        <rect class="shadow" x=".2" y="4.25" width="3.6" height=".45"/>
+        <g class="wrap"><rect class="ink" width="4" height="4"/><g class="quarter"><rect class="q" x="2" width="2" height="2"/></g></g>
+        <rect class="crumb" x="4.6" y="-1.4" width=".7" height=".7"/>
+        <rect class="mote m1" x="3.6" y="-.6" width=".45" height=".45"/><rect class="mote m2" x="4.3" y="-1.2" width=".35" height=".35"/>
+      </svg>
+    </button>
+  </div>
   <div class="compose" id="compose">
     <label for="input" class="sr">Message</label>
     <button class="attach" id="attach" type="button" aria-label="Attach files" title="Attach files (text, PDF, Word, code…)"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v5H2zM6 1h1v5H6zM4 2h1v4H4zM3 6h1v1H3zM5 6h1v1H5zM3 7h3v1H3z"/></svg></button>
@@ -312,7 +460,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     </div>
     <button class="send" id="send" type="submit" aria-label="Send"><svg class="arrow" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg><svg class="stopmark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="#fbfcf9"/></svg><span class="label">Send</span></button>
   </div>
-  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span></span><span class="right"><span class="count" id="count"></span><span class="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
+  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span></span><span class="right"><span class="count" id="count"></span><button class="pet-toggle" id="petToggle" type="button">Hide Tlav</button><span class="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
 </form>
 </div>
 </div>
@@ -402,9 +550,54 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   // $$..$$, \[..\], \(..\), and $..$ (not money: no space just inside the dollars, and it looks like math)
   const MATH_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]{1,400}?)(?<![\s\\])\$(?![\w$])/g;
   const looksMath = (t) => /\\[A-Za-z]|[\^_=]|^[A-Za-z]$|^[A-Za-z0-9]+[+\-*/][A-Za-z0-9]+$|^-?\d+\.\d+$/.test(t);
+  // ---------- code blocks: ```lang fences become a box with the language, Copy and Save; a fence that
+  // isn't closed yet (the answer is still being written) is shown as a box being written
+  const fences = (s) => {
+    const lines = s.split("\n"), out = [], codes = [];
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/);
+      if (!m) { out.push(lines[i]); continue; }
+      const end = new RegExp("^ {0,3}" + (m[1][0] === "`" ? "`" : "~") + "{" + m[1].length + ",}\\s*$"), body = [];
+      let j = i + 1, closed = false;
+      for (; j < lines.length; j++) { if (end.test(lines[j])) { closed = true; break; } body.push(lines[j]); }
+      codes.push({ lang: m[2].replace(/^\{?\.?|\}$/g, "").toLowerCase(), code: body.join("\n"), open: !closed });
+      out.push("\u0001" + (codes.length - 1) + "\u0001");
+      i = j;
+    }
+    return { text: out.join("\n"), codes };
+  };
+  const KW = new Set(("and as assert async await break case catch class const continue def default del delete do elif else enum except export extends "
+    + "false final finally fn for foreach from func function go if impl import in instanceof interface is lambda let loop match mod mut namespace new nil "
+    + "none not null or package pass private protected pub public raise return self static struct super switch template this throw throws true try type "
+    + "typedef typeof union unsafe use using var void volatile where while with yield None True False echo fi then done esac local int float double char "
+    + "bool boolean string long short unsigned auto include define SELECT FROM WHERE INSERT INTO UPDATE DELETE CREATE TABLE JOIN ON GROUP BY ORDER AND OR NOT "
+    + "select from where insert into update create table join on group by order limit values set").split(" "));
+  const HASH_LANGS = /^(py|python|python3|sh|bash|shell|zsh|console|rb|ruby|ya?ml|toml|r|perl|pl|ps1|powershell|dockerfile|makefile|make|conf|ini|nim|elixir|ex|cmake)$/;
+  // light colours for keywords, strings, numbers and comments: good enough to read, no library needed
+  const hl = (code, lang) => {
+    if (/^(text|txt|plain|plaintext|md|markdown|csv|log|output)$/.test(lang) || code.length > 40000) return esc(code);
+    const markup = /^(html|xml|svg|vue)$/.test(lang);
+    const com = markup ? "<!--[\\s\\S]*?(?:-->|$)" : HASH_LANGS.test(lang) ? "#[^\\n]*" : lang === "sql" ? "--[^\\n]*"
+      : "\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)";
+    const str = markup ? '"[^"\\n]*"?' : '"(?:\\\\.|[^"\\\\\\n])*"?|\'(?:\\\\.|[^\'\\\\\\n])*\'?|`(?:\\\\.|[^`\\\\])*`?';
+    const re = new RegExp(`(${com})|(${str})|(\\b0x[0-9a-fA-F]+\\b|\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b)|([A-Za-z_$][\\w$]*)`, "g");
+    let out = "", last = 0, m;
+    while ((m = re.exec(code))) {
+      if (!m[0]) { re.lastIndex++; continue; }
+      const t = esc(m[0]);
+      out += esc(code.slice(last, m.index)) + (m[1] ? `<span class="c">${t}</span>` : m[2] ? `<span class="s">${t}</span>`
+        : m[3] ? `<span class="n">${t}</span>` : KW.has(m[0]) ? `<span class="k">${t}</span>` : t);
+      last = re.lastIndex;
+    }
+    return out + esc(code.slice(last));
+  };
+  const codeHtml = (c) => `<div class="code${c.open ? " open" : ""}"><div class="bar"><span class="lang">${esc(c.lang || "code")}</span>`
+    + `<button type="button" data-act="copy" aria-label="Copy this code">Copy</button><button type="button" data-act="save" aria-label="Save this code as a file">Save</button></div>`
+    + `<pre><code>${hl(c.code, c.lang)}</code></pre></div>`;
   // Basic markdown for replies (models write **bold**, `code`, bullets and headings). Everything is
   // escaped first, so a reply can never inject HTML into the page; math is drawn in its own boxes.
   const md = (s) => {
+    const f = fences(s); s = f.text;
     const boxes = [];
     s = s.replace(MATH_RE, (whole, d1, d2, d3, inl) => {
       const body = d1 ?? d2 ?? d3 ?? inl;
@@ -417,7 +610,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       .replace(/^(\s*)[*-] +/gm, "$1• ")
       .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
       .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-      .replace(/\u0000(\d+)\u0000/g, (m, n) => boxes[+n]);
+      .replace(/\u0000(\d+)\u0000/g, (m, n) => boxes[+n])
+      .replace(/\n?\u0001(\d+)\u0001\n{0,2}/g, (m, n) => codeHtml(f.codes[+n]));
   };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -1130,6 +1324,14 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     }
   };
 
+  // ---------- answer versions (pure; checked by tests/web_check.js)
+  const showVersion = (m, k) => { const v = m.versions && m.versions[k]; if (v) { m.vi = k; m.content = v.content; m.stats = v.stats; } return m; };
+  const withVersion = (old, content, stats) => {
+    const versions = (old.versions || [{ content: old.content, stats: old.stats }]).concat({ content, stats });
+    return { role: "assistant", content, stats, versions, vi: versions.length - 1 };
+  };
+  // ---------- end of pure helpers
+
   // ---------- rendering
   const log = $("log"), scroller = $("scroller");
   const atBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
@@ -1147,6 +1349,13 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     m.innerHTML = px; d.appendChild(m);
     d.appendChild(el("h1", null, "Your old computer can think."));
     d.appendChild(el("p", null, `${cfg.model || "Your model"} runs here, offline. Nothing you type leaves ${cfg.where}.`));
+    const ideas = el("div", "ideas");
+    for (const t of IDEAS) {
+      const b = el("button", "idea", t); b.type = "button";
+      b.addEventListener("click", () => { if (busy) return; input.value = t; grow(); refresh(); $("form").requestSubmit(); });
+      ideas.appendChild(b);
+    }
+    d.appendChild(ideas);
     return d;
   };
   const chip = (f, cls) => {
@@ -1154,11 +1363,91 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     c.append(el("span", "nm", f.name), el("span", "sz", f.note || kb(f.size)));
     c.title = f.name; return c;
   };
-  const meBubble = (text, files) => {
+  const PEN_ICON = '<svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M6 0h1v1h1v1H7v1H6V2H5V1h1zM4 2h1v1h1v1H5v1H4v1H3v1H2v1H0V6h1V5h1V4h1V3h1z"/></svg>';
+  const AGAIN_ICON = '<svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M2 0h4v1h1v1h1v3H7V2H6V1H2v1H1v4h1v1h4V6h1v1H6v1H2V7H1V6H0V2h1V1h1zM5 3h3v1H5z"/></svg>';
+  const meBubble = (text, files, m) => {
     const b = el("div", "me");
     if (files && files.length) { const row = el("div", "files"); files.forEach((f) => row.appendChild(chip(f))); b.appendChild(row); }
     if (text) b.appendChild(document.createTextNode(text));
+    if (m) {   // a pencil beside your message: change it and ask again
+      const e = el("button", "edit"); e.type = "button"; e.title = "Edit and ask again"; e.setAttribute("aria-label", "Edit this message");
+      e.innerHTML = PEN_ICON; e.addEventListener("click", () => startEdit(m, b)); b.appendChild(e);
+    }
     return b;
+  };
+  // the message becomes a box you can change; sending it drops what came after and asks again
+  const askOf = (m) => (m.files ? m.text || "" : m.content.replace(/\n\[[^\n]*not kept after the page reloads[^\n]*\]$/, ""));
+  const startEdit = (m, b) => {
+    if (busy) return;
+    b.classList.add("editing"); b.textContent = "";
+    if (m.files && m.files.length) { const row = el("div", "files"); m.files.forEach((f) => row.appendChild(chip(f))); b.appendChild(row); }
+    const ta = el("textarea", "edit-box"); ta.value = askOf(m); ta.setAttribute("aria-label", "Edit your message");
+    const row = el("div", "edit-row"), no = el("button", null, "Cancel"), go = el("button", "go", "Send");
+    no.type = go.type = "button"; row.append(no, go); b.append(ta, row);
+    const fitBox = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 4, innerHeight * .4) + "px"; };
+    ta.addEventListener("input", fitBox);
+    const cancel = () => b.replaceWith(meBubble(m.files ? m.text : m.content, m.files, m));
+    no.addEventListener("click", cancel);
+    go.addEventListener("click", () => editSend(m, ta.value));
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); cancel(); }
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); editSend(m, ta.value); }
+    });
+    fitBox(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  };
+  const setAsk = (m, t) => {
+    if (m.files && m.text !== undefined && /\n>>>\n\n/.test(m.content)) {   // a question about attached files
+      const i = m.content.lastIndexOf("\n>>>\n\n");
+      m.content = m.content.slice(0, i + 6) + (t || m.content.slice(i + 6));
+    } else {
+      const note = (m.content.match(/\n\[[^\n]*not kept after the page reloads[^\n]*\]$/) || [""])[0];
+      m.content = (t || m.content.slice(0, m.content.length - note.length)) + note;
+    }
+    if (m.files) m.text = t;
+  };
+  const editSend = (m, value) => {
+    const i = messages.indexOf(m), t = value.trim();
+    if (busy || i < 0 || (!t && !(m.files && m.files.length))) return;
+    const later = messages.length - i - 1;
+    if (later > 1 && !confirm(`Sending this changes the chat from here: the ${later} messages after it will be replaced by the new answer.`)) return;
+    messages = messages.slice(0, i + 1);
+    setAsk(m, t); delete m.unanswered;
+    save(); render(m);
+    reply(m, t, m.files || [], 0);
+  };
+  // Retry (the newest answer only) and ‹ 1/2 › to flip between the answers it has given
+  let retrying = null;
+  const answerTools = (a, m) => {
+    const vs = m.versions;
+    if (vs && vs.length > 1) {
+      const k = m.vi ?? vs.length - 1, v = el("span", "vers");
+      const prev = el("button", null, "‹"), next = el("button", null, "›");
+      prev.type = next.type = "button"; prev.setAttribute("aria-label", "Previous answer"); next.setAttribute("aria-label", "Next answer");
+      prev.disabled = k === 0; next.disabled = k === vs.length - 1;
+      const flip = (d) => {
+        if (busy) return;
+        showVersion(m, k + d); save(false);
+        const b = aiView(m); b.wrap.classList.add("still", "flip"); a.wrap.replaceWith(b.wrap);
+        b.wrap.querySelector(".vers button:not(:disabled)")?.focus();
+      };
+      prev.addEventListener("click", () => flip(-1)); next.addEventListener("click", () => flip(1));
+      v.append(prev, el("span", null, `${k + 1}/${vs.length}`), next);
+      a.meta.prepend(v);
+    }
+    const lastA = [...messages].reverse().find((x) => x.role === "assistant");
+    if (m === lastA) {
+      log.querySelectorAll(".mini.act").forEach((x) => x.remove());
+      const r = el("button", "mini act"); r.type = "button"; r.title = "Ask for another answer"; r.innerHTML = AGAIN_ICON + "<span>Retry</span>";
+      r.addEventListener("click", () => retry(m)); a.meta.appendChild(r);
+    }
+  };
+  const retry = (m) => {
+    const j = messages.indexOf(m), u = messages[j - 1];
+    if (busy || j < 1 || !u || u.role !== "user") return;
+    retrying = { old: m };
+    messages = messages.slice(0, j);
+    render(u);
+    reply(u, askOf(u), u.files || [], 0);
   };
   const aiBlock = () => {
     const wrap = el("div", "ai");
@@ -1186,26 +1475,30 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     });
     return b;
   };
-  const render = () => {
+  const aiView = (m) => {
+    const a = aiBlock();
+    a.text.innerHTML = md(m.content);
+    if (m.stats) a.meta.appendChild(el("span", null, m.stats));
+    a.text.appendChild(copyBtn(() => m.content));
+    answerTools(a, m);
+    return a;
+  };
+  const render = (pending) => {
     log.textContent = "";
     const shown = messages.filter((m) => m.role !== "system");
     if (!shown.length) { log.appendChild(empty()); return; }
     shown.forEach((m, i) => {
       // a question whose answer never came (the page was reloaded or closed mid-answer): shown with a
       // note, and left out of what the model reads, or it would answer that one instead of the next
-      if (m.role === "user" && (!shown[i + 1] || shown[i + 1].role === "user") && !busy) m.unanswered = true;
+      if (m.role === "user" && m !== pending && (!shown[i + 1] || shown[i + 1].role === "user") && !busy) m.unanswered = true;
     });
     for (const m of shown) {
       if (m.role === "user") {
-        log.appendChild(meBubble(m.files ? m.text : m.content, m.files));
+        log.appendChild(meBubble(m.files ? m.text : askOf(m), m.files, m));
         if (m.unanswered) { const a = aiBlock(); a.meta.appendChild(el("span", null, "No answer: the page was closed or reloaded while it was answering. Ask again if you still need it.")); log.appendChild(a.wrap); }
         continue;
       }
-      const a = aiBlock();
-      a.text.innerHTML = md(m.content);
-      if (m.stats) a.meta.appendChild(el("span", null, m.stats));
-      a.text.appendChild(copyBtn(() => m.content));
-      log.appendChild(a.wrap);
+      log.appendChild(aiView(m).wrap);
     }
     toBottom(true);
   };
@@ -1255,7 +1548,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     messages.push(msg);
     if (docs.length) fullText.set(msg, docs.map((f) => ({ name: f.name, text: f.text, cpt: f.cpt })));
     save();
-    log.appendChild(meBubble(text, shown));
+    log.appendChild(meBubble(text, shown, msg));
     return reply(msg, text, files, 0);
   };
 
@@ -1282,6 +1575,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     let vi = 0, phase = "wait", reading = null, readingWhat = "the conversation", waitNote = "";
     a.mark.classList.add("moving");
     a.verb.textContent = verbs[0] + "…";
+    pet.think();
     const tick = setInterval(() => {
       const s = Math.floor((performance.now() - t0) / 1000);
       if (phase !== "write") {
@@ -1350,6 +1644,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
       a.mark.classList.remove("moving");
       a.verb.textContent = ""; a.secs.textContent = "";
       a.text.textContent = ""; a.text.appendChild(el("span")); a.text.appendChild(pen);
+      pet.write();
     };
     const showThinking = (chunk) => {
       reasoning += chunk; thoughts++;
@@ -1454,15 +1749,28 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     answer = answer.trim();
     a.text.innerHTML = md(answer);
     if (error) a.meta.appendChild(el("span", "error", error));
+    let tps = 0;
     if (answer) {
       const secs = (performance.now() - t0) / 1000;
       const tok = timings ? timings.predicted_n : n;
-      const tps = timings && timings.predicted_per_second ? timings.predicted_per_second : (first ? n / Math.max(.01, (performance.now() - first) / 1000) : 0);
+      tps = timings && timings.predicted_per_second ? timings.predicted_per_second : (first ? n / Math.max(.01, (performance.now() - first) / 1000) : 0);
       const stats = `${tok} tokens · ${tps.toFixed(1)} tokens/s · ${secs.toFixed(1)}s${ctrl.signal.aborted ? " · stopped" : ""}`;
       a.meta.prepend(el("span", null, stats));
       if (direct && think) a.meta.appendChild(el("span", null, "it thought for too long without an answer, so this one is direct"));
       a.text.appendChild(copyBtn(() => answer));
-      messages.push({ role: "assistant", content: answer, stats });
+      const am = retrying ? withVersion(retrying.old, answer, stats) : { role: "assistant", content: answer, stats };
+      retrying = null;
+      messages.push(am);
+      answerTools(a, am);
+    } else if (retrying) {
+      // another answer was asked for and none came: the one it had stays
+      messages.push(retrying.old); retrying = null;
+      const note = error || (ctrl.signal.aborted ? "Stopped: the earlier answer is kept." : "No new answer came: the earlier one is kept.");
+      save(false); render();
+      const last = log.lastElementChild && log.lastElementChild.querySelector(".meta");
+      if (last) last.appendChild(el("span", error ? "error" : null, note));
+      if (ctrl.signal.aborted) pet.stopped(); else pet.done(false, 0);
+      return;
     } else {
       messages.pop();   // nothing came back: keep the question out of the history
       if (!error) a.meta.appendChild(el("span", null, reasoning && !ctrl.signal.aborted
@@ -1471,6 +1779,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
         : fm ? "The model couldn't answer about this file even after Tlav compressed it. Ask about one part of it (a page or a section), or start a New chat."
         : "The model ended without an answer. Ask again in other words, or start a New chat."));
     }
+    if (ctrl.signal.aborted) pet.stopped(); else pet.done(!!answer && !error, tps);
     save();
     toBottom();
   };
@@ -1480,6 +1789,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
   const label = btn.querySelector(".label");
   const setBusy = (on) => {
     fxBusy = on; label.textContent = on ? "Stop" : "Send"; btn.setAttribute("aria-label", on ? "Stop" : "Send");
+    document.body.classList.toggle("busy", on); $("compose").classList.toggle("busy", on);
     btn.classList.toggle("stop", on); btn.type = on ? "button" : "submit"; refresh();
   };
   const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight + 2, innerHeight * .4) + "px"; };
@@ -1493,6 +1803,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     count.classList.toggle("on", !!chars);
     ghost.classList.toggle("hide", !!input.value);
   };
+  const IDEAS = ["Explain RAM like I'm ten", "Write a Python function that checks for palindromes", "Give me three dinner ideas", "Why do old computers feel slow?"];
   const EXAMPLES = ["Ask anything", "Explain RAM like I'm ten", "Give me three dinner ideas", "Summarise a long email", "Why do old computers feel slow?", "Write a short birthday message"];
   let ex = 0;
   ghost.textContent = EXAMPLES[0];
@@ -1577,6 +1888,8 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
         .finally(() => { f.reading = false; showChips(); });
     }
     showChips();
+    const bytes = Array.from(list || []).reduce((n, f) => n + (f.size || 0), 0);
+    if (list && list.length) pet.eat(bytes);
   };
   $("attach").addEventListener("click", () => picker.click());
   picker.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; input.focus(); });
@@ -1663,6 +1976,104 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     tip(think ? "Reasoning on: it thinks before answering. Slower, better at hard questions."
               : "Reasoning off: direct answers, faster.");
   });
+
+  // ---------- Copy and Save on code blocks (one listener for every block, also while it's written)
+  const EXT = { python: "py", python3: "py", py: "py", javascript: "js", js: "js", jsx: "jsx", typescript: "ts", ts: "ts", tsx: "tsx", node: "js",
+    bash: "sh", sh: "sh", shell: "sh", zsh: "sh", console: "sh", powershell: "ps1", ps1: "ps1", bat: "bat", cmd: "bat", batch: "bat",
+    html: "html", xml: "xml", svg: "svg", css: "css", scss: "scss", json: "json", yaml: "yaml", yml: "yml", toml: "toml", ini: "ini",
+    c: "c", h: "h", cpp: "cpp", "c++": "cpp", cc: "cpp", cs: "cs", csharp: "cs", java: "java", kotlin: "kt", kt: "kt", go: "go", golang: "go",
+    rust: "rs", rs: "rs", ruby: "rb", rb: "rb", php: "php", swift: "swift", sql: "sql", r: "r", lua: "lua", perl: "pl", dart: "dart",
+    scala: "scala", markdown: "md", md: "md", csv: "csv", vue: "vue", dockerfile: "Dockerfile", makefile: "Makefile", cmake: "cmake" };
+  const fileNameFor = (lang) => { const x = EXT[lang] || "txt"; return /^[A-Z]/.test(x) ? x : "code." + x; };
+  log.addEventListener("click", async (e) => {
+    const b = e.target.closest(".code .bar button"); if (!b) return;
+    const box = b.closest(".code"), code = box.querySelector("code").textContent, lang = box.querySelector(".lang").textContent;
+    const flash = (t) => { const was = b.dataset.act === "copy" ? "Copy" : "Save"; b.textContent = t; b.classList.add("done"); setTimeout(() => { b.textContent = was; b.classList.remove("done"); }, 1400); };
+    if (b.dataset.act === "copy") {
+      try { await navigator.clipboard.writeText(code); flash("Copied"); }
+      catch (x) { const r = document.createRange(); r.selectNodeContents(box.querySelector("code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); flash("Select to copy"); }
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([code + "\n"], { type: "text/plain" }));
+    const link = el("a"); link.href = url; link.download = fileNameFor(lang); document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    flash("Saved " + link.download);
+  });
+
+  // ---------- the Tlav pet: Tlav's logo sits on the message box and reacts to what happens on this
+  // page (thinking, taking in a file, a fast answer, a nap when nothing happens) and gives a tip when
+  // tapped. No model is asked anything; whether it is shown is kept in this browser.
+  const pet = (() => {
+    const box = $("pet"), body = $("petBtn"), say = $("petSay"), toggle = $("petToggle");
+    const KEY = "tlav.pet";
+    let st = { hidden: false, greeted: false, tip: 0 };
+    try { const s = JSON.parse(localStorage.getItem(KEY) || "{}"); if (s && typeof s === "object") Object.assign(st, s); } catch (e) {}
+    const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+    let mood = "", moodTimer = 0, sayTimer = 0, lastSaid = 0, lastActive = Date.now(), working = false;
+    const show = () => {
+      box.hidden = !!st.hidden;
+      toggle.textContent = st.hidden ? "Show Tlav" : "Hide Tlav";
+    };
+    const set = (m, ms) => {
+      clearTimeout(moodTimer);
+      box.classList.remove("think", "eat", "happy", "sad", "sleep");
+      mood = m || "";
+      if (mood) { void box.offsetWidth; box.classList.add(mood); }
+      if (ms) moodTimer = setTimeout(() => set(working ? "think" : ""), ms);
+    };
+    const hush = () => { if (say.hidden) return; say.classList.add("out"); setTimeout(() => { say.hidden = true; say.classList.remove("out"); }, 240); };
+    const speak = (html, ms = 7000) => {
+      if (st.hidden) return;
+      clearTimeout(sayTimer);
+      say.classList.remove("out"); say.hidden = false; say.innerHTML = html;
+      lastSaid = Date.now();
+      sayTimer = setTimeout(hush, ms);
+    };
+    const tips = () => {
+      const t = [
+        "<b>Shift + Enter</b> starts a new line; <b>Enter</b> sends.",
+        "To change a question, point at it and press the <b>pencil</b>. It is asked again.",
+        "<b>Retry</b> asks for another answer; <b>‹ ›</b> flips between them.",
+        "Code has its own box: <b>Save</b> downloads it as a file.",
+        "Drop a PDF, a Word file or code on the page and ask about it. It stays on this computer.",
+        `Everything runs on <b>${esc(cfg.where)}</b>, offline. Nothing you type leaves it.`,
+        "Old chats are under <b>Chats</b>, kept in this browser.",
+      ];
+      if (cfg.reasons) t.splice(3, 0, "<b>Reasoning</b> thinks before answering: slower, better at maths and puzzles.");
+      return t;
+    };
+    const tipNow = () => {
+      const used = tokens(messages.filter((m) => m.role !== "system"));
+      if (used > cfg.ctx * .7) return `This chat fills about <b>${Math.min(99, Math.round(100 * used / cfg.ctx))}%</b> of the model's memory; older messages get left out. <b>New chat</b> starts fresh.`;
+      if (attached.some((f) => f.text && f.text.length / (f.cpt || 3.5) > fileRoom())) return "That file is bigger than the model can read at once. Ask about <b>one specific thing</b> for the best answer.";
+      const list = tips(), t = list[(st.tip || 0) % list.length]; st.tip = (st.tip || 0) + 1; keep(); return t;
+    };
+    const wake = () => { lastActive = Date.now(); if (mood === "sleep") set(""); };
+    setInterval(() => { if (!working && !mood && !st.hidden && Date.now() - lastActive > 180000) { set("sleep"); hush(); } }, 10000);
+    body.addEventListener("click", () => {
+      if (!say.hidden && Date.now() - lastSaid < 400) return;
+      wake(); set("happy", 1000); speak(tipNow(), 9000);
+    });
+    toggle.addEventListener("click", () => {
+      st.hidden = !st.hidden; keep(); show();
+      if (!st.hidden) set("happy", 1000); else hush();
+    });
+    addEventListener("pointermove", wake, { passive: true });
+    addEventListener("keydown", wake);
+    show();
+    return {
+      hello() { if (st.greeted || st.hidden) return; st.greeted = true; keep(); setTimeout(() => { set("happy", 1000); speak("Tap me any time for a tip.", 6000); }, 1200); },
+      think() { working = true; wake(); hush(); set("think"); },
+      write() { set(""); },
+      stopped() { working = false; set(""); },
+      eat(bytes) { wake(); set("eat", Math.min(4200, 1100 + bytes / 1500)); },
+      done(ok, tps) {
+        working = false; wake();
+        if (!ok) { set("sad", 2200); return; }
+        set(tps >= 20 ? "happy" : "", tps >= 20 ? 1000 : 0);
+      },
+    };
+  })();
 
   // ---------- white or dark: follows the system until the button picks one (remembered)
   const rootEl = document.documentElement, darkMq = matchMedia("(prefers-color-scheme: dark)");
@@ -1791,6 +2202,7 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
     messages = chatId ? loadChat(chatId) : [];
     render(); renderSide();
     input.focus();
+    pet.hello();
   };
   start();
 })();
