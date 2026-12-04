@@ -1,7 +1,10 @@
 """A full bug sweep (0.9.3): each test is a bug that was found and fixed."""
 import builtins
+import os
 import subprocess
 import sys
+
+import pytest
 
 from tlav import chat, cluster, remove, server
 
@@ -39,11 +42,11 @@ def test_a_start_that_never_gets_ready_doesnt_leave_the_engine_loading(tmp_path,
     assert ended == [4242]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows doesn't look for lost engines this way")
 def test_lost_engines_are_found_in_a_folder_with_spaces(tmp_path, monkeypatch):
     home = tmp_path / "John Smith" / ".tlav"
     home.mkdir(parents=True)
     monkeypatch.setenv("TLAV_HOME", str(home))
-    monkeypatch.setattr(server.os, "name", "posix")
     ps = (f"  101 {home}/runtime/prebuilt/llama-server -m x.gguf --port 8080\n"
           "  102 /usr/bin/llama-server --port 9000\n")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, ps, ""))
