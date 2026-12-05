@@ -182,3 +182,35 @@ console.log("code icons and progress ok");
   assert(page.includes("send your voice to Google or Microsoft"), "voice typing says plainly where the voice goes");
 }
 console.log("model menu and voice typing ok");
+
+// Export: carry a chat to another model, shortened to fit; Markdown for any AI
+{
+  const a = page.indexOf("  const MAX_FILE"), b = page.indexOf("  const withFiles");
+  const C = new Function(page.slice(a, b) + "; return { carryText, turnsOf, chatMarkdown, CARRY_HEAD };")();
+  const long = (k) => Array.from({ length: 40 }, (_, i) => `Sentence ${i} about topic ${k} with the number ${1000 + i}.`).join(" ");
+  const turns = [];
+  for (let k = 0; k < 30; k++) turns.push({ role: k % 2 ? "assistant" : "user", text: k === 29 ? "The final answer is 42." : long(k) });
+  const r = C.carryText(turns, 6000);
+  assert(r.text.length <= 6000, "fits the room: " + r.text.length);
+  assert(r.text.startsWith(C.CARRY_HEAD) && r.text.includes("Continue from here"));
+  assert(r.text.includes("Assistant: The final answer is 42."), "the newest message is kept word for word");
+  assert(r.gone > 0 && r.text.includes(`[${r.gone} earlier messages left out]`), "says how many were left out");
+  assert(r.kept + r.gone === 30);
+  const huge = C.carryText([{ role: "user", text: long(1).repeat(30) }], 3000);
+  assert(huge.text.length <= 3000 && huge.kept === 1, "one huge message is shortened, not dropped");
+  const small = C.carryText([{ role: "user", text: "Hi" }, { role: "assistant", text: "Hello!" }], 6000);
+  assert(small.gone === 0 && !small.cut && small.text.includes("User: Hi\n\nAssistant: Hello!"), "a short chat goes over whole");
+  assert(r.cut && huge.cut, "a long chat says it was shortened");
+
+  const ms = [{ role: "system", content: C.CARRY_HEAD + "User: old" + "\n\n(End of the earlier conversation. Continue from here.)", carried: { title: "t" } },
+    { role: "user", content: "<<<file>>> q", text: "What is in it?", files: [{ name: "a.pdf" }] },
+    { role: "assistant", content: "A report." }, { role: "user", content: "lost", unanswered: true }];
+  const t = C.turnsOf(ms);
+  assert(t.length === 3 && t[0].role === "earlier" && t[0].text === "User: old", JSON.stringify(t[0]));
+  assert(t[1].text === "What is in it? [attached: a.pdf]", "files are named, not pasted in");
+  const mdx = C.chatMarkdown(ms, "My chat", "Qwen", "today");
+  assert(mdx.startsWith("# My chat") && mdx.includes("**You:**") && mdx.includes("**Tlav:**") && !mdx.includes("lost"));
+  assert(/id="exportBtn"/.test(page), "the export button is there");
+  assert(page.includes('ms[0].role === "system" ? [{ role: "system", content: ms[0].content }]'), "only role and text go to the model");
+}
+console.log("export ok");

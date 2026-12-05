@@ -429,6 +429,17 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 .switched.error { color: var(--danger); font-family: var(--sans); max-width: 60ch; text-align: center; }
 .switched.error::before, .switched.error::after { display: none; }
 .switching .send { opacity: .45; pointer-events: none; }
+/* export a chat */
+.exportbox { position: relative; display: flex; }
+.xmenu { left: auto; right: 0; }
+.menu .s.ok { color: var(--deep); }
+.carried { justify-self: stretch; max-width: 720px; width: 100%; margin: 0 auto 6px; padding: 10px 14px; background: var(--soft);
+  clip-path: var(--notch); font-size: 13px; color: var(--muted); }
+.carried b { color: var(--ink); font-weight: 650; }
+.carried summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+.carried summary::-webkit-details-marker { display: none; }
+.carried summary::before { content: ""; flex: none; width: 8px; height: 8px; background: var(--pixel); align-self: center; }
+.carried pre { margin: 10px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; font: 12px/1.5 var(--mono); color: var(--ink); }
 /* voice typing */
 .mic { margin-left: 0; }
 .mic:disabled { opacity: .4; cursor: not-allowed; }
@@ -483,6 +494,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   <div class="modelbox"><button class="model" id="model" type="button" disabled aria-haspopup="listbox" aria-expanded="false" aria-controls="modelMenu">local model</button><div class="menu" id="modelMenu" role="listbox" aria-label="Your models" hidden></div></div>
   <div class="tools">
     <label class="toggle" id="thinkWrap" hidden title="Think before answering: slower, better at hard questions"><input type="checkbox" id="think" role="switch"><span class="sw" aria-hidden="true"><i></i></span><span class="tl">Reasoning</span></label>
+    <div class="exportbox"><button class="btn icon" id="exportBtn" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu" aria-label="Export this chat" title="Export this chat: continue it with another model, or copy it for any AI"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M0 2h3v1H1v4h4V5h1v3H0zM4 0h4v4H7V2H6v1H5v1H4v1H3V4h1V3h1V2h1V1H4z"/></svg></button><div class="menu xmenu" id="exportMenu" role="menu" aria-label="Export this chat" hidden></div></div>
     <button class="btn icon" id="themeBtn" type="button" aria-label="Switch to dark mode" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
     <button class="btn" id="newChat" type="button" aria-label="New chat" title="New chat"><svg class="plus" viewBox="0 0 5 5" width="10" height="10" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M2 0h1v5H2zM0 2h5v1H0z"/></svg><span class="lbl">New chat</span></button>
   </div>
@@ -1300,6 +1312,62 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     });
     return { files: out, squeezed };
   };
+  // ---------- carry a chat to another model (pure; checked by tests/web_check.js). The newest messages
+  // stay word for word, older ones are shortened with the same compression as files (no model is asked,
+  // nothing is made up), and the oldest are left out when even that doesn't fit.
+  const CARRY_HEAD = "Earlier conversation, carried over from another chat so you can continue it. Older parts are shortened ([…] marks cuts).\n\n";
+  const CARRY_TAIL = "\n\n(End of the earlier conversation. Continue from here.)";
+  const carryText = (turns, maxChars) => {
+    const lab = (r) => (r === "user" ? "User" : r === "earlier" ? "Earlier" : "Assistant");
+    const room = Math.max(400, maxChars - CARRY_HEAD.length - CARRY_TAIL.length - 40);
+    const recent = [], older = [];
+    let i = turns.length - 1, used = 0, cut = false;
+    for (; i >= 0; i--) {                       // newest first, word for word in up to 60% of the room
+      const t = turns[i], whole = `${lab(t.role)}: ${t.text.trim()}`;
+      if (recent.length && used + whole.length + 2 > room * .6) break;
+      let line = whole;
+      if (whole.length > room * .6) {           // one huge message: its most telling parts
+        const short = squeeze(t.text, "", Math.floor(room * .6) - 20).text;
+        line = `${lab(t.role)}: ${short.length > room * .6 ? short.slice(0, Math.floor(room * .6) - 24) + " […]" : short}`;
+      }
+      if (line !== whole) cut = true;
+      recent.unshift(line); used += line.length + 2;
+    }
+    for (; i >= 0; i--) {                       // older ones: each shortened to a share of what's left
+      const left = room - used;
+      if (left < 160) break;
+      const share = Math.max(140, Math.floor(left / Math.min(i + 1, 6)));
+      let t = squeeze(turns[i].text, "", share).text;
+      if (t.length > share) t = t.slice(0, share - 4) + " […]";
+      if (t !== turns[i].text.trim()) cut = true;
+      const line = `${lab(turns[i].role)}: ${t}`;
+      if (used + line.length + 2 > room) break;
+      older.unshift(line); used += line.length + 2;
+    }
+    const gone = i + 1;
+    const text = CARRY_HEAD + (gone > 0 ? `[${gone} earlier message${gone === 1 ? "" : "s"} left out]\n\n` : "")
+      + older.concat(recent).join("\n\n") + CARRY_TAIL;
+    return { text, gone, kept: turns.length - gone, cut: cut || gone > 0 };
+  };
+  // the conversation as plain turns: what was asked (and which files), what was answered
+  const turnsOf = (ms) => {
+    const out = [];
+    for (const m of ms) {
+      if (m.carried) { out.push({ role: "earlier", text: m.content.replace(CARRY_HEAD, "").replace(CARRY_TAIL, "") }); continue; }
+      if ((m.role !== "user" && m.role !== "assistant") || m.unanswered) continue;
+      const text = m.role === "user" && m.files ? (m.text || "") + (m.files.length ? ` [attached: ${m.files.map((f) => f.name).join(", ")}]` : "")
+        : (m.content || "");
+      if (text.trim()) out.push({ role: m.role, text });
+    }
+    return out;
+  };
+  const chatMarkdown = (ms, title, model, date) => {
+    const lines = [`# ${title || "Chat"}`, "", `_Exported from Tlav${model ? " · " + model : ""}${date ? " · " + date : ""}_`, ""];
+    for (const t of turnsOf(ms)) lines.push(`**${t.role === "user" ? "You" : t.role === "earlier" ? "Earlier (carried over)" : "Tlav"}:**`, "", t.text.trim(), "");
+    return lines.join("\n");
+  };
+  // ---------- end of carry
+
   const withFiles = (text, files) => files.map((f) => `Attached file: ${f.name}\n<<<\n${f.text.replace(/\s*\f\s*/g, "\n\n")}\n>>>`).join("\n\n")
     + "\n\n" + (text.trim() || (files.length > 1 ? "Read the attached files and summarise each one briefly." : "Read the attached file and summarise it briefly."));
 
@@ -1325,6 +1393,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   try { chatId = sessionStorage.getItem("tlav.current") || ""; } catch (e) {}
   const setChat = (id) => { chatId = id; try { sessionStorage.setItem("tlav.current", id); } catch (e) {} };
   const titleOf = (ms) => {
+    const c = ms.find((m) => m.carried);
+    if (c) return ("↪ " + (c.carried.title || "Carried-over chat")).slice(0, 60);
     const u = ms.find((m) => m.role === "user");
     if (!u) return "New chat";
     const t = (u.files && u.text ? u.text : u.content || "").replace(/\s+/g, " ").trim();
@@ -1332,7 +1402,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     return (t && !/^Read the attached|^Describe th/.test(t) ? t : f || t || "Chat").slice(0, 60);
   };
   const save = (touch = true) => {
-    if (!messages.some((m) => m.role === "user")) return;     // an empty chat isn't kept
+    if (!messages.some((m) => m.role === "user" || m.carried)) { showExport(); return; }    // an empty chat isn't kept
     if (!chatId) setChat(newId());
     try {
       let data = JSON.stringify(messages.map((m) => m.media ? { ...m, media: undefined,
@@ -1357,7 +1427,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       list.slice(MAX_CHATS).forEach((c) => localStorage.removeItem(ONE + c.id));
       writeList(list.slice(0, MAX_CHATS));
     } catch (e) { /* private mode or full storage: the chat still works, it just isn't kept */ }
-    renderSide();
+    renderSide(); showExport();
   };
   const loadChat = (id) => {
     try { const m = JSON.parse(localStorage.getItem(ONE + id) || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; }
@@ -1569,10 +1639,23 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     answerTools(a, m);
     return a;
   };
+  const carriedCard = (m) => {
+    const c = m.carried || {}, d = el("details", "carried"), sm = el("summary");
+    sm.innerHTML = `<span><b>Carried over</b> from “${esc(c.title || "a chat")}”${c.from ? " (" + esc(c.from) + ")" : ""}: `
+      + `${c.kept} message${c.kept === 1 ? "" : "s"}, `
+      + (c.cut === false ? "word for word. " : `shortened to fit ${esc(c.to || "this model")}${c.gone ? ` (the oldest ${c.gone} left out)` : ""}. `)
+      + `${esc(c.to || "The model")} reads it before your next message. Open to see it.</span>`;
+    const pre = el("pre", null, m.content);
+    d.append(sm, pre);
+    return d;
+  };
   const render = (pending) => {
     log.textContent = "";
     const shown = messages.filter((m) => m.role !== "system");
-    if (!shown.length) { log.appendChild(empty()); return; }
+    const carried = messages.find((m) => m.carried);
+    if (carried) log.appendChild(carriedCard(carried));
+    showExport();
+    if (!shown.length) { if (!carried) log.appendChild(empty()); return; }
     shown.forEach((m, i) => {
       // a question whose answer never came (the page was reloaded or closed mid-answer): shown with a
       // note, and left out of what the model reads, or it would answer that one instead of the next
@@ -1609,7 +1692,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const tokens = (ms) => ms.reduce((n, m) => n + Math.ceil((m.content || "").length / 3.5) + 4
     + (m.media || []).reduce((k, x) => k + (x.image ? 600 : Math.ceil(x.audio.length * 0.75 / 32000) * 13), 0), 0);
   const fit = (ms, reserve) => {
-    const sys = ms[0] && ms[0].role === "system" ? [ms[0]] : [];
+    const sys = ms[0] && ms[0].role === "system" ? [{ role: "system", content: ms[0].content }] : [];   // only what the model needs
     let rest = ms.slice(sys.length).filter((m) => !m.unanswered).map(({ role, content, media }) => (media ? { role, content, media } : { role, content }));
     let dropped = 0;
     while (rest.length > 1 && tokens(sys.concat(rest)) > Math.max(256, cfg.ctx - reserve)) {
@@ -1624,7 +1707,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     files = files || [];
     if ((!text.trim() && !files.length) || busy || switching) return;
     stopVoice();
-    if (!messages.some((m) => m.role !== "system")) log.textContent = "";
+    if (!messages.some((m) => m.role !== "system" || m.carried)) log.textContent = "";
     const shown = files.map((f) => ({ name: f.name, size: f.size }));
     const media = files.filter((f) => f.image || f.audio).map((f) => f.image ? { image: f.image, name: f.name } : { audio: f.audio, name: f.name });
     const docs = files.filter((f) => f.text);
@@ -2019,7 +2102,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     await stopAnswer();
     save(false);
     setChat(newId());
-    messages = messages.filter((m) => m.role === "system");
+    messages = messages.filter((m) => m.role === "system" && !m.carried);
     fullText.clear(); attached = []; showChips();
     render(); renderSide(); closeSide(); input.focus();
   };
@@ -2037,7 +2120,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (id === chatId) await stopAnswer();
     try { localStorage.removeItem(ONE + id); } catch (e) {}
     writeList(readList().filter((c) => c.id !== id));
-    if (id === chatId) { setChat(newId()); messages = messages.filter((m) => m.role === "system"); fullText.clear(); render(); }
+    if (id === chatId) { setChat(newId()); messages = messages.filter((m) => m.role === "system" && !m.carried); fullText.clear(); render(); }
     renderSide();
   };
   $("newChat").addEventListener("click", newChat);
@@ -2334,12 +2417,12 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const d = el("div", "switched" + (error ? " error" : ""));
     if (!error) d.appendChild(el("span", "px"));
     d.appendChild(document.createTextNode(text));
-    if (!messages.some((m) => m.role !== "system")) log.textContent = "";   // leave the welcome screen
+    if (!messages.some((m) => m.role !== "system" || m.carried)) log.textContent = "";   // leave the welcome screen
     log.appendChild(d); toBottom(true);
   };
   const switchTo = async (m) => {
     closeMenu();
-    if (m.active || switching) return;
+    if (m.active || switching) return false;
     await stopAnswer();
     stopVoice();
     switching = true; document.body.classList.add("switching"); refresh();
@@ -2370,6 +2453,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     divider(ok ? `Now chatting with ${cfg.model || m.name}` : switchNote(st), !ok);
     pet.done(ok, 0); pet.status(esc(switchNote(st)), ok ? 5000 : 9000);
     input.focus();
+    return ok;
   };
 
   // ---------- voice typing: the browser's own speech service (Chrome, Edge, Safari)
@@ -2438,6 +2522,76 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   });
   input.addEventListener("input", () => { if (rec) stopVoice(); });   // typing by hand takes over
   input.addEventListener("keydown", (e) => { if (e.key === "Escape" && rec) { e.preventDefault(); stopVoice(); } });
+
+  // ---------- export a chat: continue it with another model (or this one, fresh), or take it to any AI
+  const xb = $("exportBtn"), xmenu = $("exportMenu");
+  const hasTurns = () => turnsOf(messages).some((t) => t.role !== "earlier");
+  function showExport() { if (xb) xb.hidden = !hasTurns(); }
+  const closeExport = () => { xmenu.hidden = true; xb.setAttribute("aria-expanded", "false"); };
+  const chatTitle = () => (readList().find((c) => c.id === chatId) || {}).title || titleOf(messages);
+  const item = (name, sub, fn, cls) => {
+    const b = el("button"); b.type = "button"; b.setAttribute("role", "menuitem");
+    const t = el("span", "t"); t.append(el("span", "n", name), el("span", "s" + (cls ? " " + cls : ""), sub));
+    b.append(el("span", "px"), t); b.addEventListener("click", fn); return b;
+  };
+  const openExport = async () => {
+    closeMenu();
+    if (sw.base) { try { sw.list = modelRows((await swFetch("/models")).models); } catch (e) {} }
+    xmenu.textContent = "";
+    xmenu.appendChild(el("div", "hd", "Continue with"));
+    const models = sw.base && sw.list.length ? sw.list : [{ name: cfg.model || "this model", active: true }];
+    for (const m of models) {
+      xmenu.appendChild(item(m.name, m.active ? "this model · in a new chat, shortened" : (m.note || "") + " · loads it, then a new chat",
+        () => carryTo(m), m.active ? "ok" : ""));
+    }
+    xmenu.appendChild(el("div", "hd", "For any AI"));
+    xmenu.appendChild(item("Copy for another AI", "short version, ready to paste into ChatGPT, Claude…", copyForAI));
+    xmenu.appendChild(item("Download the whole chat", "a Markdown file (.md), word for word", downloadChat));
+    xmenu.hidden = false; xb.setAttribute("aria-expanded", "true");
+    xmenu.querySelector("button")?.focus();
+  };
+  xb.addEventListener("click", () => { if (!switching) (xmenu.hidden ? openExport() : closeExport()); });
+  document.addEventListener("click", (e) => { if (!xmenu.hidden && !e.target.closest(".exportbox")) closeExport(); });
+  xmenu.addEventListener("keydown", (e) => {
+    const items = [...xmenu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); closeExport(); xb.focus(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+  });
+  // half of the next model's memory for the carried chat: the rest is for the new questions and answers
+  const carryChars = () => Math.floor(cfg.ctx * .5 * 2.8);    // 2.8 characters a token: room for numbers and code too
+  const carryTo = async (m) => {
+    closeExport();
+    await stopAnswer();
+    const turns = turnsOf(messages), title = chatTitle(), from = cfg.model || "";
+    if (!turns.length) return;
+    if (!m.active && !(await switchTo(m))) return;      // the other model wouldn't start: stay here
+    const r = carryText(turns, carryChars());
+    save(false);
+    setChat(newId());
+    messages = [{ role: "system", content: r.text, carried: { title, from, to: cfg.model || m.name, kept: r.kept, gone: r.gone, cut: r.cut } }];
+    fullText.clear(); attached = []; showChips();
+    save(); render(); renderSide(); closeSide();
+    pet.status(`Carried over <b>${r.kept}</b> message${r.kept === 1 ? "" : "s"}${r.gone ? ` (the oldest ${r.gone} left out)` : ""}. Ask your next question.`, 6000);
+    input.focus();
+  };
+  const fileFor = (title, ext) => "tlav-" + ((title || "chat").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 40) || "chat") + ext;
+  const saveFile = (text, name) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+    const link = el("a"); link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  const copyForAI = async () => {
+    closeExport();
+    const text = carryText(turnsOf(messages), 24000).text;   // ~7,000 tokens: fits any AI app
+    try { await navigator.clipboard.writeText(text); pet.status("Copied. Paste it into any AI app, then ask your next question.", 5000); }
+    catch (e) { saveFile(text, fileFor(chatTitle(), "-short.md")); pet.status("Couldn't copy here, so it was saved as a file instead.", 6000); }
+  };
+  const downloadChat = () => {
+    closeExport();
+    const name = fileFor(chatTitle(), ".md");
+    saveFile(chatMarkdown(messages, chatTitle(), cfg.model, new Date().toLocaleString()), name);
+    pet.status(`Saved <b>${esc(name)}</b>.`, 4000);
+  };
 
   // what the running model is: Tlav's tlav.json and the engine's /props (again after a switch)
   const loadInfo = async () => {

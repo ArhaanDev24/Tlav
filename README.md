@@ -129,6 +129,8 @@ When a file is far bigger than your model can read, the chat box says so ("This 
 
 **Switch models and talk instead of typing.** With more than one chat model downloaded, the model's name at the top of the web chat opens a menu: pick another and Tlav loads it in a few seconds, keeping the conversation (one model in memory at a time). The **mic** next to the paperclip is voice typing: your words appear in the box as you speak. It uses your browser's own speech service (Chrome, Edge, Safari), which sends your voice to Google, Microsoft or Apple to turn it into text, so it needs internet; Tlav says so the first time.
 
+**Export a chat.** The export button at the top takes the conversation elsewhere: **continue with** another of your models (or this one, fresh), which opens a new chat that already knows what was said, or **copy for another AI** (a short version to paste into ChatGPT, Claude and the like), or **download the whole chat** as a Markdown file. Tlav shortens a long chat to fit the next model by itself, in under a second and without asking a model: the newest messages stay word for word, older ones keep their key sentences, and the oldest are left out only when even that doesn't fit.
+
 **Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
 
 **In the terminal**, `/file PATH` gives the chat a PDF, Word, Excel, PowerPoint, web page, text, code, CSV or JSON file (or a picture), compressed to fit the same way; your next question goes with it, and pressing Enter alone asks for a summary.
