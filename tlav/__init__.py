@@ -1,3 +1,3 @@
 """Tlav: turn old PCs and laptops into local AI workstations."""
 
-__version__ = "0.9.3"
+__version__ = "0.10.0"

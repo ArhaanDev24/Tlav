@@ -160,3 +160,25 @@ console.log("code blocks, edit and retry ok");
   assert(P.fmtLeft(34) === "about 35s left" && P.fmtLeft(200) === "about 3 min left" && P.fmtLeft(2) === "almost done");
 }
 console.log("code icons and progress ok");
+
+// Model menu and voice typing
+{
+  const a0 = page.indexOf("  // ---------- model menu (pure"), a1 = page.indexOf("  // ---------- end of model menu");
+  const M = new Function(page.slice(a0, a1) + "; return { modelRows, switchNote };")();
+  const rows = M.modelRows([{ path: "/m/a.gguf", name: "A", size: "1.2 GB", active: true, sees: true },
+    { path: "/m/b.gguf", name: "B", size: "9 GB", slow: true }, { name: "no path" }, null]);
+  assert(rows.length === 2, "only real models are listed");
+  assert(rows[0].note === "1.2 GB · in use · sees pictures" && rows[0].active, rows[0].note);
+  assert(rows[1].note === "9 GB" && rows[1].slow && !rows[1].active);
+  assert(M.modelRows(undefined).length === 0, "no list: no rows");
+  assert(M.switchNote(null) === "" && M.switchNote({ state: "idle" }) === "");
+  assert(M.switchNote({ state: "loading", message: "Loading B…" }) === "Loading B…");
+  assert(M.switchNote({ state: "ready", message: "Now chatting with B." }) === "Now chatting with B.");
+  assert(M.switchNote({ state: "failed" }) === "That model didn't start.");
+  assert(/id="mic"[^>]*aria-label="Voice typing"/.test(page), "the mic button is there");
+  assert(/id="model"[^>]*aria-haspopup="listbox"/.test(page), "the model name opens the menu");
+  const div = page.slice(page.indexOf("  const divider = "), page.indexOf("  const switchTo = "));
+  assert(!/messages\.push/.test(div), "the 'Now chatting with' line is never sent to the model");
+  assert(page.includes("send your voice to Google or Microsoft"), "voice typing says plainly where the voice goes");
+}
+console.log("model menu and voice typing ok");

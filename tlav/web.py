@@ -29,6 +29,11 @@ def prepare(info: Optional[dict] = None) -> Optional[Path]:
             "where": info.get("where_long") or ("your computers" if info.get("where", "").endswith("computers")
                                                 else "this computer"),
             "think_default": default_think(info), "verbs": VERBS, "version": __version__}
+    try:
+        from . import switcher
+        data["switch"] = switcher.page_info()     # the model menu, when there's more than one model
+    except Exception:  # noqa: BLE001 - the chat works without it
+        data["switch"] = None
     (out / "tlav.json").write_text(json.dumps(data, indent=1))
     return out
 

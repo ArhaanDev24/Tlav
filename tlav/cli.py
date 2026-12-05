@@ -1221,6 +1221,8 @@ def cmd_status(args):
 
 
 def cmd_stop(args):
+    from . import switcher
+    switcher.stop()                       # the web chat's model menu goes with the model
     print("Stopped." if server.stop() else "Tlav was not running.")
 
 
@@ -1624,6 +1626,20 @@ def _catalog_model_for(filename: str):
 
 def _use_file(f) -> None:
     """Make this downloaded model the one `tlav` chats with (fitted to this computer), then start it."""
+    plan = _activate_file(f)
+    if not plan:
+        print(f"  {f.name} doesn't fit this computer's memory comfortably; it may be slow or not start.")
+    print(f"  {ui.c(ui.GREEN, '■')} Now using {ui.c(ui.BOLD, f.name)}"
+          + (f" · ~{plan.est_tps:.1f} tokens/s" if plan else ""))
+    print(chat.dim("  Starting it (the first start can take a minute on old disks)..."))
+    url = _start_active()
+    _open_where(url, _ask_where())
+
+
+def _activate_file(f):
+    """Make this downloaded model the set-up one, with settings fitted to this computer (no printing,
+    no starting: `tlav use` and the web chat's model menu both use it). Returns its plan, or None
+    when it doesn't fit this computer's memory comfortably."""
     hw = _local_hw()
     node = planner.Node(hw, benchmark.cached_or_run()["effective_gbps"])
     plan = None
@@ -1641,14 +1657,8 @@ def _use_file(f) -> None:
     proj = next((e for e in f.extras if e.name.lower().startswith("mmproj")), None)
     if proj:
         s["mmproj"] = str(proj)                    # it keeps its picture part
-    if not plan:
-        print(f"  {f.name} doesn't fit this computer's memory comfortably; it may be slow or not start.")
     config.save_state(mode="chat", active={"path": str(f.path), "draft_path": None, "plan": p, "settings": s})
-    print(f"  {ui.c(ui.GREEN, '■')} Now using {ui.c(ui.BOLD, f.name)}"
-          + (f" · ~{plan.est_tps:.1f} tokens/s" if plan else ""))
-    print(chat.dim("  Starting it (the first start can take a minute on old disks)..."))
-    url = _start_active()
-    _open_where(url, _ask_where())
+    return plan
 
 
 def cmd_use(args):
@@ -1970,6 +1980,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--prebuilt", action="store_true", help="only use prebuilt binaries")
     s.add_argument("--if-changed", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_install_runtime)
+
+    s = sub.add_parser("web-helper", help=argparse.SUPPRESS)       # the web chat's model menu (switcher.py)
+    s.add_argument("--port", type=_number(1, 65535, int, "port"), default=8970)
+    s.set_defaults(func=lambda a: __import__("tlav.switcher").switcher.serve(a.port))
 
     s = sub.add_parser("update", help="get the newest Tlav (it also tells you when one is out)")
     s.add_argument("-y", "--yes", action="store_true", help="don't ask before updating")

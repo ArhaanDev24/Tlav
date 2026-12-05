@@ -127,6 +127,8 @@ Type `tlav` and choose **terminal** or **browser**. Everything stays on your com
 
 When a file is far bigger than your model can read, the chat box says so ("This file is too big for Qwen3.5 2B: only ~1% of it fits…") and what to do. Tlav measures a file with the model's own tokenizer, so tables, numbers and IDs (which take 2-3× more room than plain English) are compressed to really fit, and it shows **Reading the file · 45%** while the model reads. Follow-up questions that aren't about the file don't make the model read it again. Tables keep their column names: a PDF table that comes out one cell per line is put back into rows, and rows picked from deep in a long table get the column names in front, so the model doesn't mix up two number columns.
 
+**Switch models and talk instead of typing.** With more than one chat model downloaded, the model's name at the top of the web chat opens a menu: pick another and Tlav loads it in a few seconds, keeping the conversation (one model in memory at a time). The **mic** next to the paperclip is voice typing: your words appear in the box as you speak. It uses your browser's own speech service (Chrome, Edge, Safari), which sends your voice to Google, Microsoft or Apple to turn it into text, so it needs internet; Tlav says so the first time.
+
 **Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
 
 **In the terminal**, `/file PATH` gives the chat a PDF, Word, Excel, PowerPoint, web page, text, code, CSV or JSON file (or a picture), compressed to fit the same way; your next question goes with it, and pressing Enter alone asks for a summary.

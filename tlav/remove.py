@@ -16,7 +16,7 @@ from . import config, server, ui
 
 # Everything Tlav itself creates inside its home folder.
 OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "chat_history", "state.json",
-               "discovered.json", "catalog.json", "server.log", "compress.log", ".updating")
+               "discovered.json", "catalog.json", "server.log", "compress.log", "switcher.log", ".updating")
 
 
 def _home() -> Path:
@@ -222,7 +222,7 @@ def plan() -> List[Tuple[str, List[Path], int]]:
     if (home / "runtime").exists():
         out.append(("AI engine (llama.cpp built for this PC)", [home / "runtime"], _size(home / "runtime")))
     data = [home / n for n in ("chats", "chat_history", "web", "studio", "state.json", "discovered.json", "catalog.json",
-                                "server.log", "compress.log") if (home / n).exists()]
+                                "server.log", "compress.log", "switcher.log") if (home / n).exists()]
     if data:
         out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))
     prog = [home / n for n in ("venv", "bin") if (home / n).exists()]     # bin: the Windows tlav.cmd
@@ -277,6 +277,11 @@ def uninstall(keep_models: bool = False) -> List[str]:
     """Remove Tlav. Returns notes for the user."""
     home = _home()
     notes = []
+    try:
+        from . import switcher
+        switcher.stop()
+    except Exception:  # noqa: BLE001 - never let it stop the uninstall
+        pass
     if server.status().get("running"):
         server.stop()
         notes.append("Stopped the running model.")
