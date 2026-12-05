@@ -746,7 +746,9 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 
   function voiceUI() {
     opt("Voice", `<select id="voice"><option value="">The model's own</option></select>`);
-    opt("Speed", `<input type="range" id="speed" min="0.6" max="1.6" step="0.1" value="1" title="Speaking speed">`);
+    // only models whose engine can change the pace get a Speed control (Qwen3-TTS reads at its own pace)
+    const speedRow = D.speed ? opt("Speed", `<input type="range" id="speed" min="0.6" max="1.6" step="0.1" value="1" title="Speaking speed">`) : null;
+    const speedOf = () => (speedRow && !speedRow.hidden ? +$("speed").value : 1);
     fetch("/props").then((r) => r.json()).then((p) => {
       const voices = p.voices || (p.tts && p.tts.voices) || [];
       if (voices.length) $("voice").innerHTML = voices.map((v) => { const n = typeof v === "string" ? v : v.id || v.name; return `<option value="${esc(n)}" ${n === D.voice ? "selected" : ""}>${esc(voiceName(n))}</option>`; }).join("");
@@ -767,9 +769,9 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
           t.step(parts.length > 1 ? `Reading part ${i + 1} of ${parts.length}` : "Reading it aloud", i, parts.length);
           const body = { input: parts[i], response_format: "wav" };
           if ($("voice").value) body.voice = $("voice").value;
-          const sp = +$("speed").value; if (sp !== 1) body.speed = sp;
+          const sp = speedOf(); if (sp !== 1) body.speed = sp;
           if (g) body.speaker_ref_b64 = g.dataUrl.split(",")[1];
-          wavs.push(await (await call("/v1/audio/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).arrayBuffer());
+          wavs.push(await speak(body));
         }
         t.finish();
         if (wavs.length) {
@@ -781,6 +783,20 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         }
       } catch (err) { t.fail(err.message); }
     };
+  }
+  // one part read aloud; a model that turns down the speed setting reads it again at its own pace
+  async function speak(body) {
+    const send = () => call("/v1/audio/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    try { return await (await send()).arrayBuffer(); } catch (err) {
+      if (!/invalid TTS input/i.test(err.message)) throw err;
+      if (body.speed === undefined) throw new Error("This voice model couldn't read that part. Try shorter text or another voice.");
+      delete body.speed;
+      const row = $("speed") && $("speed").closest(".pill"); if (row) row.hidden = true;
+      showErr("This voice model reads at its own pace, so the speed setting is off.");
+      try { return await (await send()).arrayBuffer(); } catch (e2) {
+        throw /invalid TTS input/i.test(e2.message) ? new Error("This voice model couldn't read that part. Try shorter text or another voice.") : e2;
+      }
+    }
   }
   const voiceName = (v) => { const m = /^([abefhijpz])([fm])_(.+)$/.exec(v); if (!m) return v;
     const lang = { a: "American", b: "British", e: "Spanish", f: "French", h: "Hindi", i: "Italian", j: "Japanese", p: "Portuguese", z: "Chinese" }[m[1]];

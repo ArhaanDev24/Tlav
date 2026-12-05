@@ -198,7 +198,8 @@ CATALOG: List[MediaModel] = [
                 File("mmproj", "ggml-org/Kokoro-82M-GGUF", "mmproj-Kokoro-82M-F16.gguf", 198)],
                quality=80, ref_seconds=20, ram_gb=0.8,
                about="clear, natural English voices (American and British), very fast",
-               defaults={"voice": "af_heart"}, languages="English"),
+               # "speed": the engine can change how fast it reads (Qwen3-TTS can't: llama.cpp refuses speed for it)
+               defaults={"voice": "af_heart", "speed": True}, languages="English"),
     MediaModel("qwen3-tts", "voice", "Qwen3-TTS 1.7B", "llama",
                [File("model", "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF", "Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf", 988),
                 File("mmproj", "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF",
