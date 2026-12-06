@@ -16,7 +16,8 @@ from . import config, server, ui
 
 # Everything Tlav itself creates inside its home folder.
 OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "chat_history", "state.json",
-               "discovered.json", "media_models.json", "catalog.json", "server.log", "compress.log", "switcher.log", ".updating")
+               "discovered.json", "media_models.json", "catalog.json", "server.log", "compress.log", "switcher.log", ".updating",
+               "worker_cache", "chat_key")
 
 
 def _home() -> Path:
@@ -221,8 +222,12 @@ def plan() -> List[Tuple[str, List[Path], int]]:
         out.append(("Models", [models], _size(models)))
     if (home / "runtime").exists():
         out.append(("AI engine (llama.cpp built for this PC)", [home / "runtime"], _size(home / "runtime")))
+    if (home / "worker_cache").exists():
+        out.append(("Model parts kept for the main computer (cluster helper)", [home / "worker_cache"],
+                    _size(home / "worker_cache")))
     data = [home / n for n in ("chats", "chat_history", "web", "studio", "state.json", "discovered.json", "catalog.json",
-                                "server.log", "compress.log", "switcher.log") if (home / n).exists()]
+                                "media_models.json", "chat_key", "server.log", "compress.log", "switcher.log")
+            if (home / n).exists()]
     if data:
         out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))
     prog = [home / n for n in ("venv", "bin") if (home / n).exists()]     # bin: the Windows tlav.cmd

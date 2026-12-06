@@ -30,8 +30,11 @@ MIN_CTX = 1024                 # 1024 tokens is still a usable chat on a 2 GB ma
 def overhead_gb(model: Model) -> float:
     """Compute buffers scale with model size: tiny models need far less than 0.4 GB."""
     return min(RUNTIME_OVERHEAD_GB, 0.15 + 0.05 * model.params_b)
-RPC_ROUNDTRIPS_PER_TOKEN = 4   # graph compute + tensor get/set per remote machine per token
-RPC_FIXED_MS_PER_TOKEN = 2.0   # serialization/scheduling cost per remote machine per token
+# Each word waits for about one trip to every helper and back (measured with the pinned engine and a
+# delayed link: 10 ms -> +11.6 ms a word, 40 ms -> +43 ms), plus ~1 ms of work around it. A little
+# margin on top for real networks, which jitter.
+RPC_ROUNDTRIPS_PER_TOKEN = 1.2
+RPC_FIXED_MS_PER_TOKEN = 1.0
 DEFAULT_KV = "q8_0"            # halves context memory; quality impact is negligible (verified by --kv-check)
 
 
@@ -209,9 +212,19 @@ def _split_layers(layers: int, capacities: List[float]) -> List[int]:
     return out
 
 
+def kv_for(model: Model, kv: str) -> str:
+    """The chat memory's format this model can really use. A compressed one (q8_0...) packs numbers in
+    blocks of 32, so the engine refuses it when the model's attention heads aren't a multiple of 32
+    wide (some small and older models): those keep it uncompressed."""
+    if kv not in ("f16", "f32", "bf16") and model.head_dim and model.head_dim % 32:
+        return "f16"
+    return kv
+
+
 def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "chat",
                    kv: str = DEFAULT_KV) -> Optional[Plan]:
     """Fit a model on one or more machines. Returns None if it does not fit."""
+    kv = kv_for(model, kv)
     weights = model.weights_gb(quant)
     main = nodes[0]
     if weights * 1.1 > main.hw.disk_free_gb > 0:

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import (__version__, anim, benchmark, catalog, chat, cluster, compress, config, discover, engines, finder, gguf,
-               hardware, hub, media, media_find, planner, runtime, server, service, tuner, ui, web)
+               hardware, hub, media, media_find, planner, remote, runtime, server, service, tuner, ui, web)
 
 
 # ------------------------------------------------------------------ helpers
@@ -126,8 +126,13 @@ def _cluster_notes(plan: planner.Plan) -> None:
     print("\n  Cluster: layers are split across machines, so their RAM adds up. Every token passes through")
     print("  each machine in turn: this runs a BIGGER model, not a faster one. Use Ethernet if you can.")
     for n, s in zip(plan.nodes, plan.split):
-        lat = f", {n.latency_ms:.1f} ms, {cluster.network_advice(n.latency_ms)}" if n.endpoint else ""
+        lat = f", {n.latency_ms:.1f} ms, {cluster.network_advice(n.latency_ms, cluster.is_far(n.endpoint))}" if n.endpoint else ""
         print(f"    {_node_label(n, plan.nodes):<22} {s:>3} layers  budget {n.budget:.1f} GB{lat}")
+    far = [(n, s) for n, s in zip(plan.nodes, plan.split) if n.endpoint and cluster.is_far(n.endpoint)]
+    for n, s in far:
+        gb = plan.model.weights_gb(plan.quant) * s / max(1, plan.model.layers)
+        print(f"  The first time, {gb:.1f} GB of the model travels to {n.name} over the internet (that can take a "
+              "while); it keeps a copy, so later starts are quick.")
 
 
 def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
@@ -900,7 +905,7 @@ def _ask_where(default: str = "terminal") -> str:
 
 def _open_where(url: str, where: str) -> None:
     if where == "web":
-        server.open_browser(url)
+        server.open_browser(server.browser_url(url))
         print(f"\n  Opened {url} in your browser.")
         print("  Tlav keeps running in the background: `tlav` brings you back, `tlav stop` frees its memory.")
         return
@@ -1145,12 +1150,13 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     port = int(url.rsplit(":", 1)[1])   # may differ from the one asked for if it was busy
     config.save_state(server_rpc=list(s.get("rpc") or []))   # the chat needs to know it's a cluster
     if quiet:
+        if tuner.opened(host):
+            _say_links(host, port)
         return proc
     print(f"\nReady!  Web chat: {url}   OpenAI-compatible API: {url}/v1")
-    if host == "0.0.0.0":
-        print(f"From phones/other PCs on your network: http://{cluster.lan_ip()}:{port}")
+    _say_links(host, port)
     if browser:
-        server.open_browser(url)
+        server.open_browser(server.browser_url(url))
     if detach:
         print("Running in the background. `tlav status` to check, `tlav stop` to stop.")
         return
@@ -1160,6 +1166,41 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     except KeyboardInterrupt:
         proc.terminate()
         print("\nStopped.")
+
+
+def chat_hosts(host: str, far: bool = False) -> str:
+    """Where the chat listens: this PC only (the default), plus the private network with --remote.
+    Never an internet address."""
+    if far:
+        ip = remote.private_ip()
+        if not ip:
+            raise RuntimeError(remote.CHAT_HELP)
+        return f"127.0.0.1,{ip}"
+    for h in (host or "").split(","):
+        if remote.is_public(h.strip()):
+            raise RuntimeError(remote.CHAT_PUBLIC_HELP.format(host=h.strip()))
+    return host
+
+
+def _say_links(host: str, port: int) -> None:
+    """The chat's addresses for other devices, with its key (shown only when it's opened to them)."""
+    if not tuner.opened(host):
+        return
+    k = remote.key()
+    hosts = [h.strip() for h in host.split(",")]
+    if "0.0.0.0" in hosts:
+        print(f"  From phones and other computers on your network:  {remote.chat_link(cluster.lan_ip(), port, k)}")
+        ip = remote.private_ip()
+        if ip:
+            print(f"  From anywhere, on your private network:  {remote.chat_link(ip, port, k)}")
+    for h in hosts:
+        if remote.in_tailnet(h):
+            print(f"  From anywhere: open {ui.c(ui.BOLD, remote.chat_link(h, port, k))}")
+            print("  on your phone or laptop with Tailscale on and signed in to the same account.")
+        elif h not in ("0.0.0.0", "127.0.0.1", "localhost", "::1"):
+            print(f"  From other devices:  {remote.chat_link(h, port, k)}")
+    print(ui.c(ui.DIM, "  The link carries the chat's key: share it only with your own devices. "
+                       "A new key (old links stop working): tlav remote-key --new"))
 
 
 def _refetch_damaged(model_path) -> bool:
@@ -1346,12 +1387,13 @@ def cmd_worker(args):
     if runtime.is_llamafile() and not runtime.find("rpc-server"):
         sys.exit("This computer uses the universal AI engine (llamafile), which can't share its memory with "
                  "other computers. It can still run models on its own: type `tlav`.")
+    cluster.worker_host(args.host, args.remote)     # an internet address, or no private network: say so first
     if not runtime.find("rpc-server"):
         hw = hardware.detect()
         print("This computer needs the AI engine with cluster support; installing it now.")
         runtime.install(hw)
     cluster.run_worker(host=args.host, port=args.port, token=args.token, discovery_port=args.discovery_port,
-                       cache=not args.no_cache, threads=args.threads, mem_mb=args.mem)
+                       cache=not args.no_cache, threads=args.threads, mem_mb=args.mem, far=args.remote)
 
 
 def _worker_summary(w: dict) -> str:
@@ -1371,7 +1413,7 @@ def _probe_worker(w: dict, links, i: int, notes: list, args) -> bool:
                                                          args.discovery_port))
         return False
     w["latency_ms"] = round(lat, 2)
-    links.done(i, f"connected · {_worker_summary(w)} · {lat:.1f} ms, {cluster.network_advice(lat)}")
+    links.done(i, f"connected · {_worker_summary(w)} · {lat:.1f} ms, {cluster.network_advice(lat, cluster.is_far(w['endpoint']))}")
     warn = cluster.engine_mismatch(w)
     if warn:
         notes.append(warn)
@@ -1454,7 +1496,7 @@ def cmd_cluster_connect(args):
         if lat is not None:
             w["latency_ms"] = round(lat, 2)
             online[w["endpoint"]] = w
-            links.done(i, f"online · {_worker_summary(w)} · {lat:.1f} ms, {cluster.network_advice(lat)}")
+            links.done(i, f"online · {_worker_summary(w)} · {lat:.1f} ms, {cluster.network_advice(lat, cluster.is_far(w['endpoint']))}")
         else:
             links.done(i, "saved, not answering yet (start `tlav worker` there)", ok=False)
             if w.get("hostname") and names.count(w["hostname"]) == 1:
@@ -1537,7 +1579,7 @@ def cmd_cluster(args):
                 continue
             w["latency_ms"] = lat
             hw = w.get("hardware") or {}
-            links.done(i, f"{lat:.1f} ms, {cluster.network_advice(lat)} · {hw.get('ram_total_gb', 0):.0f} GB RAM, "
+            links.done(i, f"{lat:.1f} ms, {cluster.network_advice(lat, cluster.is_far(w['endpoint']))} · {hw.get('ram_total_gb', 0):.0f} GB RAM, "
                           f"{hw.get('physical_cores', '?')} cores")
             saved.append(w)
             warn = cluster.engine_mismatch(w)
@@ -1559,7 +1601,7 @@ def cmd_cluster(args):
         except ConnectionError:
             link.finish("no answer", ok=False)
             raise
-        link.finish(f"connected · {w['latency_ms']:.1f} ms, {cluster.network_advice(w['latency_ms'])}")
+        link.finish(f"connected · {w['latency_ms']:.1f} ms, {cluster.network_advice(w['latency_ms'], cluster.is_far(w['endpoint']))}")
         print(f"\nAdded {w['hostname']} at {w['endpoint']}. Now: `tlav recommend --cluster` or `tlav setup --cluster`.")
         warn = cluster.engine_mismatch(w)
         if warn:
@@ -1589,12 +1631,34 @@ def cmd_cluster(args):
             links.finish()
 
 
+def cmd_remote_key(args):
+    k = remote.key(new=args.new)
+    if args.new:
+        print("New key made: links shared before stop working.")
+        st = server.status()
+        if st["running"] and config.load_state().get("server_keyed"):
+            print("  The running chat still takes the old key until it restarts: `tlav stop`, then start it again.")
+    print(f"Web chat key: {k}")
+    ip = remote.private_ip()
+    port = int((config.load_state().get("server_url") or ":8080").rsplit(":", 1)[1])
+    if ip:
+        print(f"From anywhere (private network):  {remote.chat_link(ip, port, k)}")
+    print(f"From your home network:  {remote.chat_link(cluster.lan_ip(), port, k)}  (when started with --host 0.0.0.0)")
+
+
 def cmd_service(args):
     role = "worker" if args.worker else "server"
     if args.action == "install":
         if role == "server" and not config.load_state().get("active"):
             sys.exit("Run `tlav setup --no-run` first so the service knows which model to start.")
-        print(service.install(role, host=args.host, port=args.port))
+        if args.remote:
+            cluster.worker_host(None, True) if role == "worker" else chat_hosts("", True)   # on a private network?
+        elif role == "server" and remote.is_public(args.host):
+            sys.exit(friendly_error(RuntimeError(remote.CHAT_PUBLIC_HELP.format(host=args.host))))
+        print(service.install(role, host=args.host, port=args.port, far=args.remote))
+        if role == "server" and (args.remote or tuner.opened(args.host)):
+            print("  The chat asks for its key from other devices; this link carries it:")
+            _say_links("127.0.0.1," + (remote.private_ip() or "") if args.remote else args.host, args.port)
     else:
         print(service.uninstall(role))
 
@@ -1984,7 +2048,10 @@ def build_parser() -> argparse.ArgumentParser:
             g.add_argument("--bandwidth", type=_number(0.1, 10000), help="usable GB/s (default 16, dual-channel DDR3)")
 
     def run_opts(s):
-        s.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to use it from other devices on your network")
+        s.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to use it from other devices on your network "
+                       "(they need the link with its key, which Tlav prints)")
+        s.add_argument("--remote", action="store_true",
+                       help="use the chat from anywhere: your phone or laptop over your private network (Tailscale)")
         s.add_argument("--port", type=_port, default=8080)
         s.add_argument("--no-browser", action="store_true")
         s.add_argument("--detach", action="store_true", help="run in the background")
@@ -2110,6 +2177,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("worker", help="share this PC's RAM/CPU with a main Tlav computer (cluster)")
     s.add_argument("--host", help="interface to listen on (default: this PC's LAN address)")
+    s.add_argument("--remote", action="store_true",
+                   help="help a main computer that is far away, over your private network (Tailscale)")
     s.add_argument("--port", type=_port, default=cluster.RPC_PORT)
     s.add_argument("--discovery-port", type=_port, default=cluster.DISCOVERY_PORT)
     s.add_argument("--token", help="only answer scans that present this shared word")
@@ -2131,9 +2200,14 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("service", help="start Tlav automatically at login (always-on AI box)")
     s.add_argument("action", choices=["install", "uninstall"])
     s.add_argument("--worker", action="store_true", help="run as a cluster worker instead of the server")
+    s.add_argument("--remote", action="store_true", help="reachable from far away over your private network (Tailscale)")
     s.add_argument("--host", default="0.0.0.0")
     s.add_argument("--port", type=_port, default=8080)
     s.set_defaults(func=cmd_service)
+
+    s = sub.add_parser("remote-key", help="show the key that phones and other computers need for the web chat")
+    s.add_argument("--new", action="store_true", help="make a new key: links shared before stop working")
+    s.set_defaults(func=cmd_remote_key)
 
     s = sub.add_parser("use", aliases=["switch"], help="switch to another downloaded model, or get a new one")
     s.add_argument("name", nargs="?", help="part of the model's name, or its number from `tlav use`")
@@ -2164,6 +2238,9 @@ def friendly_error(e: BaseException) -> str:
     if runtime.blocked_by_windows(e):
         return runtime.blocked_message(e.filename if isinstance(e.filename, str) else None)
     if isinstance(e, urllib.error.HTTPError):
+        mine = config.load_state().get("server_url") or "-"
+        if e.code == 401 and str(getattr(e, "url", "") or "").startswith(mine):
+            return "The AI engine asked for the chat's key and didn't accept Tlav's. Restart it: `tlav stop`, then `tlav`."
         if e.code in (401, 403, 404):
             return ("Hugging Face doesn't have that (it may be misspelled, private, or need you to accept its "
                     "license on huggingface.co first).")
@@ -2582,6 +2659,11 @@ def main(argv=None):
         planner.use_purpose(config.load_state().get("purpose"))    # the last "what is it for?" answer
     except Exception:  # noqa: BLE001 - an unreadable state file just means everyday chat
         pass
+    if args.cmd not in ("worker", "service") and hasattr(args, "host") and hasattr(args, "remote"):
+        try:
+            args.host = chat_hosts(args.host, args.remote)
+        except RuntimeError as e:
+            sys.exit(friendly_error(e))
     if args.cmd in AUTO_UPDATE:
         from . import update
         update.auto_update(argv)       # newer version out? install it and restart with this same command

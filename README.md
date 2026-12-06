@@ -207,7 +207,11 @@ Type `tlav worker` on each spare computer, then `tlav cluster` on your main one.
   <img src="docs/media/cluster.gif" alt="Tlav connecting two workers and splitting a model across three computers" width="860">
 </p>
 
-<sub>Use it on a home network you trust. Wired Ethernet is best.</sub>
+**Far apart works too.** With a free private network app ([Tailscale](https://tailscale.com/download)) on each computer, `tlav worker --remote` lends a computer at the office or a friend's, and `tlav cluster` finds it there. Distance costs speed: each word waits for one trip to every helper and back, so a helper in the same city allows ~40 words a second, one across the country ~10–20. Plenty for a big model, which is slow anyway. [How far?](docs/GUIDE.md#how-far-apart-can-the-computers-be)
+
+**Your chat from anywhere:** `tlav run --remote` prints a link with a key for your phone or laptop on the same private network.
+
+<sub>Tlav never opens a computer to the internet: home network or your own private network only. Wired Ethernet is best.</sub>
 
 ## Commands
 
@@ -222,6 +226,7 @@ Type `tlav worker` on each spare computer, then `tlav cluster` on your main one.
 | `tlav run` | Web chat + OpenAI-compatible API |
 | `tlav worker` | Lend this PC to a cluster |
 | `tlav cluster` | Find your helper computers and use them |
+| `tlav run --remote` | Your chat from anywhere, on your private network (`tlav remote-key` shows the link) |
 | `tlav stop` | Free the memory |
 | `tlav update` | Update now (Tlav also updates itself every time you open it) |
 | `tlav use` | Switch to another downloaded model, or get a new one |

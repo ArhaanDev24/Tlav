@@ -543,6 +543,36 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  // ---------- the chat's key. When Tlav opens the chat to phones and other computers, the engine asks
+  // for a key: it comes in the link Tlav prints (#key=...), is kept in this browser, and goes with
+  // every request to the engine. It leaves the address bar at once, so it isn't shown or bookmarked.
+  const CHAT_KEY = (() => {
+    let k = "";
+    const m = /(?:^#|&)key=([^&]+)/.exec(location.hash);
+    if (m) {
+      try { k = decodeURIComponent(m[1]); } catch (e) { k = m[1]; }
+      try { localStorage.setItem("tlav.key", k); } catch (e) {}
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    } else { try { k = localStorage.getItem("tlav.key") || ""; } catch (e) {} }
+    return k;
+  })();
+  const keyNeeded = () => {
+    if (document.getElementById("keyNeeded")) return;
+    const d = document.createElement("div");
+    d.id = "keyNeeded"; d.setAttribute("role", "alert");
+    d.style.cssText = "position:fixed;left:16px;right:16px;top:16px;z-index:99;padding:12px 14px;background:var(--surface);color:var(--ink);border:2px solid var(--danger);font:14px/1.45 var(--sans)";
+    d.textContent = CHAT_KEY ? "This chat's key has changed. Open the new link Tlav shows (type  tlav remote-key  on the computer running it)."
+      : "This chat needs its link with the key. On the computer running it, type  tlav remote-key  and open the link it shows.";
+    document.body.appendChild(d);
+  };
+  const plainFetch = window.fetch.bind(window);
+  window.fetch = async (url, opts) => {
+    const mine = typeof url === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(url);    // the engine's own address
+    if (CHAT_KEY && mine) opts = Object.assign({}, opts, { headers: Object.assign({}, (opts || {}).headers, { Authorization: "Bearer " + CHAT_KEY }) });
+    const r = await plainFetch(url, opts);
+    if (r.status === 401 && mine) keyNeeded();
+    return r;
+  };
   const MARK = '<rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/>';
   const svg = (cls) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 4 4"); s.setAttribute("class", cls); s.setAttribute("aria-hidden", "true"); s.innerHTML = MARK; return s; };
   // ---------- math. Models write LaTeX ($\sin 30^\circ = \frac{1}{2}$): drawn here as real math (stacked

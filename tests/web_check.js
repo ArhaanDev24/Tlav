@@ -214,3 +214,38 @@ console.log("model menu and voice typing ok");
   assert(page.includes('ms[0].role === "system" ? [{ role: "system", content: ms[0].content }]'), "only role and text go to the model");
 }
 console.log("export ok");
+
+// The whole page script compiles (a name declared twice stops the page from running at all)
+{
+  new Function(js);
+  console.log("page script compiles");
+}
+
+// The chat's key: taken from the link once, kept, removed from the address bar, sent only to the engine
+{
+  const k0 = page.indexOf("  // ---------- the chat's key"), k1 = page.indexOf("  // ---------- math.");
+  const run = (hash, stored) => {
+    const store = { "tlav.key": stored }, sent = [], replaced = [], shown = [];
+    const window = { fetch: async (url, opts) => { sent.push({ url, auth: ((opts || {}).headers || {}).Authorization }); return { status: url === "props" && !stored && !hash ? 401 : 200 }; } };
+    const env = { location: { hash, pathname: "/", search: "" }, localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } },
+      history: { replaceState: (a, b, u) => replaced.push(u) },
+      document: { getElementById: () => null, createElement: () => ({ style: {}, setAttribute() {} }), body: { appendChild: (d) => shown.push(d.textContent) } } };
+    new Function("window", "location", "localStorage", "history", "document", page.slice(k0, k1))(window, env.location, env.localStorage, env.history, env.document);
+    return { window, store, sent, replaced, shown };
+  };
+  (async () => {
+    const a = run("#key=abc%2D1", "");
+    await a.window.fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" } });
+    await a.window.fetch("http://127.0.0.1:8090/models", {});
+    assert(a.store["tlav.key"] === "abc-1" && a.replaced[0] === "/", "the key is kept and leaves the address bar");
+    assert(a.sent[0].auth === "Bearer abc-1", "the engine gets the key");
+    assert(a.sent[1].auth === undefined, "other addresses (the model menu's helper) never get it");
+    const b = run("", "kept");
+    await b.window.fetch("props");
+    assert(b.sent[0].auth === "Bearer kept", "a reload uses the kept key");
+    const c = run("", "");
+    await c.window.fetch("props");
+    assert(c.shown.length === 1 && /tlav remote-key/.test(c.shown[0]), "no key: a plain message says what to do");
+    console.log("chat key ok");
+  })().catch((e) => { console.error(e); process.exit(1); });
+}

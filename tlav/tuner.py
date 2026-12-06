@@ -80,6 +80,11 @@ def has_mtp(model_path: str) -> bool:
         return False
 
 
+def opened(host: str) -> bool:
+    """Can devices other than this computer reach an engine listening here?"""
+    return any(h.strip() not in ("127.0.0.1", "localhost", "::1", "") for h in (host or "").split(","))
+
+
 def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8080,
                 draft_path: Optional[str] = None, help_text: Optional[str] = None,
                 web_path: Optional[str] = None) -> List[str]:
@@ -93,6 +98,12 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
     args = ["-m", model_path, "-c", str(s["ctx"]), "-t", str(s["threads"]),
             "-tb", str(s["threads_batch"]), "-b", str(s["batch"]), "-ub", str(s["ubatch"]),
             "--host", host, "--port", str(port)]
+    if opened(host):
+        # other devices can reach the chat: it asks for a key (from a file, so it isn't on show in
+        # the list of running programs)
+        from . import remote
+        k = remote.key()
+        args += ["--api-key-file", str(remote.key_file())] if has("--api-key-file") else ["--api-key", k]
     kv = s.get("kv", "f16")
     if kv != "f16":
         # quantized V cache needs flash attention; older builds take a bare -fa

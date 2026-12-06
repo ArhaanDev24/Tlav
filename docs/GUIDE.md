@@ -203,7 +203,43 @@ If your network blocks discovery, add a worker by address: `tlav cluster add 192
 - **Answers are identical** to running on one machine. We tested a 3-way split against a single PC and got word-for-word the same output.
 - **Use Ethernet.** Gigabit Ethernet works well, Wi-Fi works but is slower. `tlav cluster list` shows the delay to each worker and rates the connection.
 - **Only the main PC downloads the model.** Workers receive their share over the network and cache it, so the next start is faster.
-- **Security:** a worker accepts work from anyone who can reach it, with no password. Only run it on a home network you trust, never on public Wi-Fi, and never forward its port (50052) on your router. `tlav worker --token WORD` stops accidental joins but is not real security.
+- **Security:** a worker accepts work from anyone who can reach it, with no password. Only run it on a home network you trust or your own private network (below), never on public Wi-Fi, and never forward its port (50052) on your router. Tlav refuses to share a computer on an internet address. `tlav worker --token WORD` stops accidental joins but is not real security.
+
+### How far apart can the computers be?
+
+As far as you like, but distance costs speed. Every word the model writes waits for one trip to each helper and back (measured with Tlav's engine: a 10 ms link adds ~12 ms a word, a 40 ms link ~43 ms). So the distance sets a ceiling, however fast the computers are:
+
+| Where the helper is | Round trip | Each word waits about | Most words a second with that helper |
+|---|---|---|---|
+| Same house, Ethernet | under 1 ms | 2 ms | no real limit |
+| Same house, Wi-Fi | 3–8 ms | 5–11 ms | ~90–200 |
+| Same city | ~20 ms | 25 ms | ~40 |
+| Same country | 40–80 ms | 50–100 ms | ~10–20 |
+| Another continent | 150 ms+ | 180 ms+ | ~5 |
+
+A model big enough to need a cluster usually writes 2–10 words a second anyway, so even a helper in another city or country costs less than you'd think. Two things are slower far away: **the first start** (each helper receives its share of the model over your internet upload, which can take an hour for a big model; helpers keep a copy, so later starts are quick), and **reading a long message or file** (more data goes back and forth). `tlav cluster` shows each helper's delay and its ceiling, and Tlav's speed estimates include it; Tlav only proposes a far helper when it gets you a clearly smarter model.
+
+Discovery by itself (`tlav cluster` finding helpers) works on your home network, and on your private network below. Anything else in between (other routers, the internet) needs that private network: Tlav never opens a computer to the internet.
+
+### Computers in different places (from far away)
+
+Join your computers into your own **private network** with [Tailscale](https://tailscale.com/download) (free for personal use): it encrypts everything between them and works through home routers, with no ports to open.
+
+1. Install Tailscale on each computer and sign in to the same account.
+2. On the faraway helper: `tlav worker --remote` (it listens only on the private network).
+3. On the main computer: `tlav cluster`. Tlav asks each computer on your private network directly, so the helper shows up by itself, with its distance. (Or `tlav cluster add office-pc`, by its name.)
+
+To share at every start: `tlav service install --worker --remote`.
+
+### Your chat from anywhere
+
+The same private network lets you use the chat on your home computer from your phone or laptop, wherever you are:
+
+```bash
+tlav run --remote
+```
+
+Tlav keeps the chat on this computer and also opens it on the private network, and prints a link like `http://100.101.1.2:8080/#key=…`. Open it on a phone or laptop that has Tailscale on, signed in to the same account. The link carries the chat's **key**: the engine refuses anything without it, the page keeps it and removes it from the address bar. `tlav remote-key` shows the link again; `tlav remote-key --new` makes a new key so links you shared stop working. `--host 0.0.0.0` (your home network) asks for the key too now. Switching models from the menu works on the computer itself; from far away the chat keeps the model that's running. Always on: `tlav service install --remote`.
 
 ### Watching it connect
 
@@ -335,12 +371,13 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav compress --model ID --fit` | Compress as little as possible to fit, verify quality |
 | `tlav compress --model ID --exact` / `--size 5.2` | Build a file sized exactly for this PC / to a size, precision chosen per tensor |
 | `tlav compress --file X-f16.gguf --to Q4_K_M --kv-check` | Compress your own model |
-| `tlav run [--detach] [--host 0.0.0.0]` | Start the server + web chat (0.0.0.0 = usable from phones/other PCs) |
+| `tlav run [--detach] [--host 0.0.0.0] [--remote]` | Start the server + web chat (0.0.0.0 = phones/other PCs at home, --remote = from anywhere on your private network; both print a link with the chat's key) |
+| `tlav remote-key [--new]` | Show the web chat's link with its key (or make a new key) |
 | `tlav status` / `tlav stop` | What's running and how much memory it really uses / stop it |
 | `tlav chat` | The Tlav chat (starts your model if needed) |
 | `tlav make pictures\|video\|voice\|listen\|music` | Set up (or open) a model that makes things, in the browser (`--again` to pick again) |
 | `tlav recommend --for pictures` | What this PC can make, how long one result takes, and which model Tlav picks |
-| `tlav worker` | Share this PC's RAM and CPU with a main computer |
+| `tlav worker [--remote]` | Share this PC's RAM and CPU with a main computer (--remote: one far away, over your private network) |
 | `tlav cluster` | Find helper computers live, save them, offer a bigger model |
 | `tlav cluster scan/add/list/remove/clear` | Manage workers by hand |
 | `tlav service install [--worker]` | Start at login (launchd / systemd / Task Scheduler): an always-on AI box |

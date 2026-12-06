@@ -9,14 +9,21 @@ How it works
   then `tlav setup --cluster` / `tlav run --cluster`. llama-server loads the
   model and sends each worker its share of the layers over the network.
 
+Far apart: computers in different places join through a private network app
+(Tailscale, see remote.py). `tlav worker --remote` listens on that network, and
+the main computer finds it there by asking each of the network's computers.
+
 Security: rpc-server has no authentication. Anyone who can reach its port can
 run computations on it and read the tensors it holds. Only use it on a home
-network you trust, never on public Wi-Fi, and never forward the port on your
-router. The optional discovery token only prevents accidental joins.
+network you trust or your own private network, never on public Wi-Fi, and never
+forward the port on your router (Tlav refuses internet addresses). The optional
+discovery token only prevents accidental joins.
 """
 
 import hmac
 import json
+import os
+import re
 import signal
 import socket
 import subprocess
@@ -25,8 +32,8 @@ import threading
 import time
 from typing import Dict, List, Optional
 
-from . import __version__, benchmark, config, hardware, runtime
-from .planner import Node
+from . import __version__, benchmark, config, hardware, remote, runtime
+from .planner import RPC_FIXED_MS_PER_TOKEN, RPC_ROUNDTRIPS_PER_TOKEN, Node
 
 RPC_PORT = 50052
 DISCOVERY_PORT = 50053
@@ -179,15 +186,33 @@ class DiscoveryResponder(threading.Thread):
         self.sock.close()
 
 
+def cache_dir():
+    """Where a helper keeps the model parts it received, so the next start is quick."""
+    return config.home() / "worker_cache"
+
+
+def worker_host(host: Optional[str], far: bool = False) -> str:
+    """Where the worker listens: the private network's address (--remote), the one asked for, or
+    this PC's address on the home network. Never an internet address."""
+    if far:
+        ip = remote.private_ip()
+        if not ip:
+            raise RuntimeError(remote.INSTALL_HELP)
+        return ip
+    if host and remote.is_public(host):
+        raise RuntimeError(remote.PUBLIC_HELP.format(host=host))
+    return host or lan_ip()
+
+
 def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional[str] = None,
                discovery_port: int = DISCOVERY_PORT, cache: bool = True, threads: Optional[int] = None,
-               mem_mb: Optional[int] = None) -> None:
+               mem_mb: Optional[int] = None, far: bool = False) -> None:
     from . import ui
+    chosen = host or far
+    host = worker_host(host, far)
     exe = runtime.require("rpc-server")
     hw = hardware.detect()
     gbps = benchmark.cached_or_run()["effective_gbps"]
-    chosen = host
-    host = host or lan_ip()
     cmd = [exe, "-H", host, "-p", str(port), "-t", str(threads or hw.physical_cores)]
     if cache:
         cmd.append("-c")  # keep received weights on disk so the next load is fast
@@ -206,7 +231,9 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
     responder.start()
 
     addr = host + ("" if port == RPC_PORT else f":{port}")
-    ui.banner("This computer is ready to help.", [
+    if far:
+        addr = info["hostname"] + ("" if port == RPC_PORT else f":{port}")    # its name works on the private network
+    ui.banner("This computer is ready to help" + (" from far away." if far else "."), [
         f"{info['hostname']} · {hw.ram_total_gb:.0f} GB RAM · {hw.physical_cores} cores · address {addr}",
         "",
         "On your main computer, type:   " + ui.c(ui.BOLD, "tlav cluster"),
@@ -218,12 +245,18 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
     if not chosen and host.startswith("127."):
         print(ui.c(ui.ORANGE, "  ! This computer isn't connected to a network, so no other computer can reach it.")
               + "\n    Connect it to Wi-Fi or Ethernet, then run `tlav worker` again.\n")
-    print(ui.c(ui.DIM, "  Home networks you trust only. Ctrl+C stops sharing."))
+    if far:
+        print(ui.c(ui.DIM, f"  On your private network ({host}): only your own computers can reach it. Ctrl+C stops sharing."))
+    else:
+        print(ui.c(ui.DIM, "  Home networks you trust only. Ctrl+C stops sharing."))
     print(ui.c(ui.DIM, "  Share at every start:  tlav service install --worker"))
     print()
 
+    # the model parts it receives are kept in Tlav's own folder (not ~/.cache), so `tlav uninstall`
+    # removes them too: they can be many GB
+    env = dict(os.environ, LLAMA_CACHE=str(cache_dir()))
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-                            bufsize=1)
+                            bufsize=1, env=env)
     act, tail = Activity(), []
 
     def _read():
@@ -241,7 +274,7 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
     for name in ("SIGTERM", "SIGHUP"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), _quit)
-    last, frame = None, 0
+    last, frame, stopping = None, 0, False
     try:
         while proc.poll() is None:
             busy = act.busy_for()
@@ -255,12 +288,12 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
                 sys.stdout.write(f"\r\033[K  {sq} {line}")
                 sys.stdout.flush()
                 frame += 1
-            elif text != last:
+            elif (bool(busy), act.helped) != last:      # in a log: once per change, not every second
                 print("  " + text)
-            last = text
+            last = (bool(busy), act.helped)
             time.sleep(0.25)
     except KeyboardInterrupt:
-        pass
+        stopping = True
     finally:
         if ui.ON:
             sys.stdout.write("\r\033[K")
@@ -274,11 +307,17 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
     code = proc.returncode
     reader.join(timeout=1)
     text = "\n".join(tail)
-    if code not in (0, None, -15, -2, 1) or ("bind" in text.lower() and "fail" in text.lower()):
+    if not stopping or ("bind" in text.lower() and "fail" in text.lower()):
         if "address already in use" in text.lower() or "bind" in text.lower():
             raise RuntimeError(f"Port {port} is already in use: is another `tlav worker` running on this computer? "
                                f"Stop it, or start this one with `tlav worker --port {port + 10}`.")
-        raise RuntimeError("The AI engine stopped unexpectedly:\n  " + "\n  ".join(tail[-6:]))
+        from .server import _SIGNALS, ran_out_of_memory
+        why = ("it ran out of memory" if ran_out_of_memory(text) else _SIGNALS.get(-code) if code and code < 0
+               else None)
+        words = [ln for ln in tail if not re.search(r"client connection|recv returned|peer closed", ln, re.I)]
+        raise RuntimeError("The AI engine stopped unexpectedly" + (f": {why}" if why else "") + "."
+                           + ("\n  " + "\n  ".join(words[-6:]) if words else "")
+                           + "\n  Type `tlav worker` to share this computer again.")
     print("  Stopped sharing this computer.")
 
 
@@ -291,7 +330,9 @@ def scan(timeout: float = 2.0, token: Optional[str] = None, port: int = DISCOVER
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     sock.settimeout(0.3)
     query = make_query(token)
-    dests = targets or ["255.255.255.255", "<broadcast>"]
+    # broadcast reaches the home network; a private network (Tailscale) carries no broadcast, so
+    # each of its computers is asked directly
+    dests = targets or ["255.255.255.255", "<broadcast>"] + [p["ip"] for p in remote.peers()]
     for d in dests:
         try:
             sock.sendto(query, (d, port))
@@ -432,11 +473,28 @@ def to_nodes(workers: List[dict], refresh_latency: bool = True) -> List[Node]:
     return nodes
 
 
-def network_advice(latency_ms: float) -> str:
-    if latency_ms < 1.0:
+def ceiling_tps(latency_ms: float) -> float:
+    """The most tokens per second a helper this far away allows, however fast the computers are:
+    each word waits for a few trips over the network to every helper."""
+    return 1000.0 / (RPC_ROUNDTRIPS_PER_TOKEN * max(latency_ms, 0.5) + RPC_FIXED_MS_PER_TOKEN)
+
+
+def network_advice(latency_ms: float, far: bool = False) -> str:
+    """How good the link is, in plain words (far: the helper is on the private network)."""
+    if latency_ms < 1.0 and not far:
         return "excellent (wired)"
-    if latency_ms < 3.0:
+    if latency_ms < 3.0 and not far:
         return "good"
-    if latency_ms < 8.0:
+    if latency_ms < 8.0 and not far:
         return "ok (Wi-Fi?) - Ethernet will be noticeably faster"
-    return "slow - use an Ethernet cable between the computers"
+    cap = ceiling_tps(latency_ms)
+    if not far:
+        return f"slow (at most ~{cap:.0f} tokens/s with this helper) - use an Ethernet cable between the computers"
+    if latency_ms < 30.0:
+        return f"far (at most ~{cap:.0f} tokens/s with this helper)"
+    return f"far away (at most ~{cap:.1f} tokens/s with this helper): worth it only for a model this PC can't run alone"
+
+
+def is_far(endpoint: Optional[str]) -> bool:
+    """Is this helper on the private network (far away), rather than the home network?"""
+    return remote.in_tailnet((endpoint or "").rpartition(":")[0])

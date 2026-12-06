@@ -56,7 +56,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
     port_opt, host_opt = ("--listen-port", "--listen-ip") if "--listen-port" in args else ("--port", "--host")
     if port_opt in args:
         i = args.index(port_opt) + 1
-        host = args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1"
+        host = (args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1").split(",")[0]
         want = int(args[i])
         got = pick_port(host, want, strict=True)
         if got != want and _listening(host, want):
@@ -71,7 +71,9 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             kw["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | NEW_PROCESS_GROUP
         else:
             kw["start_new_session"] = True
-    host = args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1"
+    # several addresses ("127.0.0.1,100.x.y.z": this PC and the private network): Tlav talks to the first
+    host = (args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1").split(",")[0]
+    keyed = "--api-key-file" in args or "--api-key" in args
     for attempt in range(6):
         log = open(config.home() / "server.log", "w")
         t_start = time.time()
@@ -84,7 +86,8 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
         log.close()                          # the engine has its own copy of the file
         port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
         url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
-        config.save_state(server_url=url, server_pid=proc.pid)
+        config.save_state(server_url=url, server_pid=proc.pid, server_keyed=keyed,
+                          server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1")
         if not wait:
             return proc
         t0 = time.time()
@@ -199,10 +202,27 @@ def open_browser(url: str) -> None:
         pass
 
 
+def headers(extra: Optional[dict] = None) -> dict:
+    """What Tlav sends with each request to its engine: the chat's key, when it asks for one."""
+    h = dict(extra or {})
+    if config.load_state().get("server_keyed"):
+        from . import remote
+        h["Authorization"] = "Bearer " + remote.key()
+    return h
+
+
+def browser_url(url: str) -> str:
+    """The address to open in a browser: with the key, when the chat asks for one."""
+    if config.load_state().get("server_keyed"):
+        from . import remote
+        return url.rstrip("/") + "/#key=" + remote.key()
+    return url
+
+
 def stream_chat(url: str, messages: list, max_tokens: int = 1024) -> str:
     body = json.dumps({"messages": messages, "stream": True, "max_tokens": max_tokens}).encode()
     req = urllib.request.Request(url + "/v1/chat/completions", data=body,
-                                 headers={"Content-Type": "application/json"})
+                                 headers=headers({"Content-Type": "application/json"}))
     text = []
     with urllib.request.urlopen(req, timeout=600) as r:
         for raw in r:
@@ -300,7 +320,7 @@ def rss_gb(pid: int) -> Optional[float]:
 
 def get_json(url: str) -> Optional[dict]:
     try:
-        with urllib.request.urlopen(url, timeout=3) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers()), timeout=3) as r:
             return json.load(r)
     except (urllib.error.URLError, OSError, ValueError):
         return None

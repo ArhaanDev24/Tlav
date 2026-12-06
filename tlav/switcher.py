@@ -141,10 +141,11 @@ class Switch:
         from . import cli
         port = engine_port()
         st = config.load_state()
+        host = st.get("server_host") or "127.0.0.1"   # opened to phones and other computers: it stays so
         before = st.get("active")
         try:
             cli._activate_file(f)
-            cli._start_active(port)
+            cli._start_active(port, host)
             self.state = {"state": "ready", "message": f"Now chatting with {name}.", "model": name,
                           "url": config.load_state().get("server_url")}
         except (Exception, SystemExit) as e:  # noqa: BLE001 - always tell the page, never leave it waiting
@@ -155,7 +156,7 @@ class Switch:
             if before:
                 config.save_state(active=before, mode="chat")
                 try:
-                    cli._start_active(port)
+                    cli._start_active(port, host)
                     back = " The model you had is back."
                 except (Exception, SystemExit):  # noqa: BLE001
                     back = " Type  tlav  in a terminal to start your model again."

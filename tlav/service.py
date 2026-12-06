@@ -15,10 +15,12 @@ from typing import List
 LABEL = "com.tlav.{role}"
 
 
-def _command(role: str, host: str, port: int) -> List[str]:
+def _command(role: str, host: str, port: int, far: bool = False) -> List[str]:
     base = [sys.executable, "-m", "tlav"]
     if role == "worker":
-        return base + ["worker"]
+        return base + ["worker"] + (["--remote"] if far else [])
+    if far:       # the private network's address is looked up at each start
+        return base + ["run", "--no-browser", "--foreground", "--remote", "--port", str(port)]
     return base + ["run", "--no-browser", "--foreground", "--host", host, "--port", str(port)]
 
 
@@ -81,9 +83,9 @@ WantedBy=default.target
 """
 
 
-def install(role: str = "server", host: str = "127.0.0.1", port: int = 8080) -> str:
+def install(role: str = "server", host: str = "127.0.0.1", port: int = 8080, far: bool = False) -> str:
     from . import config
-    cmd = _command(role, host, port)
+    cmd = _command(role, host, port, far)
     system = platform.system()
     if system == "Darwin":
         path = _paths(role)["Darwin"]

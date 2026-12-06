@@ -566,7 +566,7 @@ def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
 def count_tokens(url: str, text: str) -> Optional[int]:
     """Tokens in `text` as the running model counts them (None when the engine can't say)."""
     req = urllib.request.Request(url + "/tokenize", data=json.dumps({"content": text}).encode(),
-                                 headers={"Content-Type": "application/json"})
+                                 headers=server.headers({"Content-Type": "application/json"}))
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             toks = json.load(r).get("tokens")
@@ -839,7 +839,7 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
     if think is not None:
         body["chat_template_kwargs"] = {"enable_thinking": think}
     req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
+                                 headers=server.headers({"Content-Type": "application/json"}))
     ans, split, t0, first = Answer(), ThinkSplitter(), time.time(), None
     # Ctrl+C must never land in the middle of drawing a piece of the answer: Python would drop the
     # text it was writing (the answer's first line vanished). While a piece is drawn, a Ctrl+C is
