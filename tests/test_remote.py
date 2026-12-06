@@ -181,3 +181,39 @@ def test_uninstall_removes_what_a_helper_kept(home):
     assert any("cluster helper" in label for label in labels)
     assert "worker_cache" in remove.OWN_ENTRIES and "chat_key" in remove.OWN_ENTRIES
     assert str(cluster.cache_dir()).startswith(str(home))
+
+
+# ------------------------------------------------------------------ setup asks about combining computers
+
+def _answers(monkeypatch, *said):
+    it = iter(said)
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(it))
+
+
+def test_setup_question_no_keeps_this_computer(monkeypatch):
+    _answers(monkeypatch, "")                          # Enter: no (the default)
+    monkeypatch.setattr(cli, "_connect_helpers", lambda *a, **k: pytest.fail("shouldn't look for helpers"))
+    assert cli._ask_cluster(SimpleNamespace()) is False
+
+
+def test_setup_question_own_cluster_finds_helpers_on_the_home_network(monkeypatch):
+    _answers(monkeypatch, "y", "1")
+    seen = {}
+    monkeypatch.setattr(cli, "_connect_helpers", lambda opts, far=False: (seen.update(far=far) or
+                                                                         ({"1.2.3.4:50052": {}}, [])))
+    assert cli._ask_cluster(SimpleNamespace()) is True and seen["far"] is False
+
+
+def test_setup_question_tailscale_waits_for_it_and_can_be_skipped(monkeypatch):
+    monkeypatch.setattr(remote, "private_ip", lambda st=None: None)
+    _answers(monkeypatch, "y", "2", "n", "", "skip")     # yes, Tailscale, don't open the page, not yet, skip
+    monkeypatch.setattr(cli, "_connect_helpers", lambda *a, **k: pytest.fail("not without Tailscale"))
+    assert cli._ask_cluster(SimpleNamespace()) is False
+
+
+def test_setup_question_tailscale_on_finds_far_helpers(monkeypatch):
+    monkeypatch.setattr(remote, "private_ip", lambda st=None: "100.101.1.2")
+    _answers(monkeypatch, "y", "2")
+    seen = {}
+    monkeypatch.setattr(cli, "_connect_helpers", lambda opts, far=False: (seen.update(far=far) or ({}, [])))
+    assert cli._ask_cluster(SimpleNamespace()) is False and seen["far"] is True     # none joined: carries on alone

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import List, Optional
 
 from . import (__version__, anim, benchmark, catalog, chat, cluster, compress, config, discover, engines, finder, gguf,
@@ -670,13 +671,20 @@ def cmd_setup(args):
     if getattr(args, "media", None):
         return _setup_media(args, hw, show)
     config.save_state(purpose=u.key, mode="chat")
+    asked_cluster = False
+    if (interactive and not again and not args.cluster and not getattr(args, "ram", None) and not args.model
+            and not args.hf):
+        asked_cluster = True
+        if _ask_cluster(args):
+            args.cluster = True
+        print()
     with ui.Step("Memory speed") as st, ui.quiet(show):
         if not args.skip_bench and not again:
             benchmark.quick_benchmark()
         nodes = _nodes(args)
         helpers = []
         if (not args.cluster and not getattr(args, "ram", None) and not args.model and not args.hf
-                and not args.yes and sys.stdin.isatty() and not again):
+                and not args.yes and sys.stdin.isatty() and not again and not asked_cluster):
             st.status("looking for helper computers on your network")
             helpers = _quick_helpers()
         workers = f" · plus {len(nodes) - 1} worker computer{'s' if len(nodes) > 2 else ''}" if len(nodes) > 1 else ""
@@ -695,7 +703,8 @@ def cmd_setup(args):
             print()
 
     with ui.Step("Best model") as st:
-        st.status(f"ranking every model for {u.label.lower()} on this computer")
+        st.status(f"ranking every model for {u.label.lower()} on "
+                  f"{'these computers' if len(nodes) > 1 else 'this computer'}")
         with ui.quiet(show) as q:
             plan, files = _resolve_plan(args, nodes)
             if not args.no_draft and not files:
@@ -1437,6 +1446,59 @@ def _clearly_better(together, alone) -> bool:
     return alone is None or together.quality >= alone.quality + 4
 
 
+def _ask_cluster(args) -> bool:
+    """Setup's question: use other computers too? Then how they're connected (the same network:
+    Tlav's own cluster; different places: Tailscale), and find them. True when helpers joined."""
+    _say(ui.c(ui.DIM, "  Other computers with Tlav can lend their memory: together they run a bigger, smarter model."), "  ")
+    if not ui.ask("Combine other computers with this one?", default="n"):
+        return False
+    print()
+    way = _pick_one("How are the computers connected?", [
+        ("Tlav's own cluster", "on the same Wi-Fi or router: nothing else to install", "recommended"),
+        ("Tailscale", "in different places (home, office, a friend's): a free app joins them, encrypted", "")])
+    print()
+    far = way == 1
+    if far and not _tailscale_ready():
+        print("  Carrying on with this computer alone. Later, with Tailscale on:  tlav cluster")
+        return False
+    opts = SimpleNamespace(token=None, discovery_port=cluster.DISCOVERY_PORT, wait=600.0, timeout=2.0)
+    online, notes = _connect_helpers(opts, far=far)
+    if not online:
+        if not notes:
+            print("\n" + (FAR_NOT_FOUND if far else cluster.NOT_FOUND_HELP))
+        print("\n  Carrying on with this computer alone. When your helpers are ready:  tlav cluster")
+        return False
+    print()
+    return True
+
+
+def _tailscale_ready() -> bool:
+    """Is this computer on a private network (Tailscale)? If not, how to get it, and wait for it."""
+    if remote.private_ip():
+        print(f"  {ui.c(ui.GREEN, '■')} Tailscale is on: this computer is {remote.private_ip()} on your private network.")
+        return True
+    print("  Tailscale isn't on this computer yet:")
+    print("    1. Download it (free for personal use): " + ui.c(ui.BOLD, TAILSCALE_URL))
+    print("    2. Install it and sign in. Use the same account on every computer you want to combine.")
+    if ui.ask("Open the download page now?"):
+        server.open_browser(TAILSCALE_URL)
+    while True:
+        try:
+            ans = input(f"  Press Enter when Tailscale is on and signed in {ui.c(ui.DIM, '(or type skip)')}: ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return False
+        if ans.strip().lower() in ("skip", "s", "no", "n", "q"):
+            return False
+        if remote.private_ip():
+            print(f"  {ui.c(ui.GREEN, '■')} Tailscale is on: this computer is {remote.private_ip()} on your private network.")
+            return True
+        print(ui.c(ui.DIM, "  Not yet: Tailscale isn't on or signed in. (Its icon is by the clock; open it and sign in.)"))
+
+
+TAILSCALE_URL = "https://tailscale.com/download"
+
+
 def _quick_helpers(timeout: float = 1.5) -> List[dict]:
     """Helpers that answer a quick search and really accept work (used by setup)."""
     out = []
@@ -1474,16 +1536,39 @@ def _offer_cluster_setup(workers: List[dict]) -> None:
 
 def cmd_cluster_connect(args):
     """`tlav cluster`: find the helper computers by itself, show them live, then offer to use them."""
+    online, notes = _connect_helpers(args)
+    if online:
+        _offer_cluster_setup(list(online.values()))
+    elif not notes:
+        print("\n" + cluster.NOT_FOUND_HELP)
+        if remote.private_ip():
+            print("Helpers far away: on each, with Tailscale on, type  tlav worker --remote")
+
+
+FAR_NOT_FOUND = """No helper computers answered. Check that on each one:
+  1. Tailscale is on and signed in to the same account as this computer.
+  2. Tlav is installed and shows the `tlav worker --remote` screen.
+Still nothing? Add a helper by its name on your private network:  tlav cluster add office-pc"""
+
+
+def _connect_helpers(args, far: bool = False):
+    """Find the helper computers live (home network, and the private network when this PC is on
+    one), show them as they join, and save the ones that accept work. Returns ({endpoint: worker}, notes)."""
     import time as _time
     interactive = sys.stdin.isatty() and ui.ON
     ui.heading("Connect your computers")
-    print("  On each helper computer, install Tlav and type " + ui.c(ui.BOLD, "tlav worker") +
-          ". They show up here by themselves.")
+    if far:
+        print("  On each helper computer: turn Tailscale on (same account), install Tlav and type "
+              + ui.c(ui.BOLD, "tlav worker --remote") + ".")
+        print("  They show up here by themselves, wherever they are.")
+    else:
+        print("  On each helper computer, install Tlav and type " + ui.c(ui.BOLD, "tlav worker") +
+              ". They show up here by themselves.")
     if interactive:
         print(ui.c(ui.DIM, "  Press Enter when all your helpers are here."))
     print()
     saved = cluster.saved_workers()
-    links = anim.Links([("this PC", "your network")], "listening").start()
+    links = anim.Links([("this PC", "your private network" if far else "your network")], "listening").start()
     online, notes, lines = {}, [], {}            # endpoint -> worker; endpoint -> line index
     by_name, shown = {}, []                       # saved-but-offline helpers by computer name; labels shown
     names = [w.get("hostname") for w in saved]
@@ -1551,9 +1636,7 @@ def cmd_cluster_connect(args):
         names = {w.get("hostname") for w in online.values()}
         keep = [w for w in saved if w["endpoint"] not in online and w.get("hostname") not in names]
         cluster.save_workers(keep + list(online.values()))
-        _offer_cluster_setup(list(online.values()))
-    elif not notes:
-        print("\n" + cluster.NOT_FOUND_HELP)
+    return online, notes
 
 
 def cmd_cluster(args):

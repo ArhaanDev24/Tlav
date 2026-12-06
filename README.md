@@ -201,7 +201,7 @@ The card's layers don't take up RAM, and a model that's only a little better but
 
 ## Cluster
 
-Type `tlav worker` on each spare computer, then `tlav cluster` on your main one. It finds them by itself, shows them as they join, and offers to set up a bigger, smarter model their memory can hold together.
+Setup asks whether to combine other computers with this one. Say yes and pick how they're connected: **Tlav's own cluster** (same Wi-Fi or router, nothing else to install) or **Tailscale** (computers in different places; Tlav shows how to get it and waits until it's on). Any time later: type `tlav worker` on each spare computer, then `tlav cluster` on your main one. It finds them by itself, shows them as they join, and offers to set up a bigger, smarter model their memory can hold together.
 
 <p align="center">
   <img src="docs/media/cluster.gif" alt="Tlav connecting two workers and splitting a model across three computers" width="860">

@@ -182,6 +182,12 @@ Yes, you can pool several old computers into one bigger AI machine. Tlav uses ll
  └─────────────────────────────────┘        └───────────────────┘
 ```
 
+**During setup**, Tlav asks *Combine other computers with this one?* Answer **no** and it sets up this computer alone, as usual. Answer **yes** and choose how they're connected:
+1. **Tlav's own cluster**: the computers share a Wi-Fi or router. Nothing else to install: start `tlav worker` on each helper and they appear in setup as they join (press Enter when they're all there).
+2. **Tailscale**: the computers are in different places. If Tailscale isn't on yet, Tlav shows where to get it (and can open the page), then waits until it's on and signed in; type `skip` to carry on alone. Start `tlav worker --remote` on each helper.
+
+Setup then picks the best model for all of them together. Nobody joined? It carries on with this computer alone; `tlav cluster` adds helpers any time.
+
 **On every helper computer:**
 ```bash
 tlav worker
