@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import (__version__, anim, benchmark, catalog, chat, cluster, compress, config, discover, engines, finder, gguf,
-               hardware, hub, media, planner, runtime, server, service, tuner, ui, web)
+               hardware, hub, media, media_find, planner, runtime, server, service, tuner, ui, web)
 
 
 # ------------------------------------------------------------------ helpers
@@ -2169,6 +2169,8 @@ AUTO_UPDATE = {"open", "setup", "chat", "run", "worker", "cluster", "use", "swit
 # ------------------------------------------------------------------ pictures, videos, speech, music
 
 def _recommend_media(kind: str, hw, as_json: bool = False) -> None:
+    if kind in media_find.PIPELINES:
+        media_find.refresh_if_stale()
     budget = planner.system_ram_budget_gb(hw)
     options = media.ranked(kind, hw, budget)
     if as_json:
@@ -2209,6 +2211,8 @@ def _setup_media(args, hw, show: bool) -> None:
     kind = media.KINDS[args.media]
     budget = planner.system_ram_budget_gb(hw)
     with ui.Step("Best model") as st:
+        if kind.key in media_find.PIPELINES:      # what's on Hugging Face now (weekly; offline: the tested ones)
+            media_find.refresh_if_stale(lambda text: st.status(text.strip()))
         st.status(f"choosing the best model to {kind.label.lower()} on this computer")
         options = media.ranked(kind.key, hw, budget)
         wanted = media.by_id(args.model) if getattr(args, "model", None) else None
@@ -2496,7 +2500,7 @@ def cmd_make(args):
                  ("hf", None), ("cluster", False), ("use_gpu", False), ("no_gpu", False)):
         if not hasattr(args, k):
             setattr(args, k, v)
-    have = next((media.by_id(m.id) for m in media.CATALOG if m.kind == args.kind and media.by_id(m.id).present()),
+    have = next((media.by_id(m.id) for m in media.all_models() if m.kind == args.kind and media.by_id(m.id).present()),
                 None)
     if have and not args.again:
         config.save_state(studio={"id": have.id, "kind": have.kind}, mode="studio")

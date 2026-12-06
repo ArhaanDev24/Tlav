@@ -68,10 +68,9 @@ def ensure() -> Optional[Dict]:
     else:
         kw["start_new_session"] = True
     try:
-        log = open(config.home() / "switcher.log", "w")
-        proc = subprocess.Popen([sys.executable, "-m", "tlav", "web-helper", "--port", str(port)],
-                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
-        log.close()
+        with open(config.home() / "switcher.log", "w") as log:      # closed even when the start fails
+            proc = subprocess.Popen([sys.executable, "-m", "tlav", "web-helper", "--port", str(port)],
+                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
     except OSError:
         return None
     config.save_state(switch_pid=proc.pid, switch_port=port)
@@ -140,9 +139,9 @@ class Switch:
 
     def _run(self, f, name: str) -> None:
         from . import cli
+        port = engine_port()
         st = config.load_state()
-        before, url = st.get("active"), st.get("server_url") or "http://127.0.0.1:8080"
-        port = int(url.rsplit(":", 1)[1])
+        before = st.get("active")
         try:
             cli._activate_file(f)
             cli._start_active(port)
@@ -164,9 +163,17 @@ class Switch:
                           "url": config.load_state().get("server_url")}
 
 
+def engine_port() -> int:
+    """The port the chat engine (and so the page) uses; 8080 when it can't be read."""
+    from urllib.parse import urlsplit
+    try:
+        return urlsplit(config.load_state().get("server_url") or "").port or 8080
+    except ValueError:
+        return 8080
+
+
 def _origins() -> List[str]:
-    url = config.load_state().get("server_url") or ""
-    port = url.rsplit(":", 1)[-1] if ":" in url else "8080"
+    port = engine_port()
     return [f"http://127.0.0.1:{port}", f"http://localhost:{port}"]
 
 
@@ -231,7 +238,7 @@ def make_handler(switch: Switch):
             if self.path != "/switch":
                 return self._send(404, {"error": "unknown"})
             try:
-                n = min(int(self.headers.get("Content-Length") or 0), 65536)
+                n = max(0, min(int(self.headers.get("Content-Length") or 0), 65536))   # never read "until the end"
                 path = json.loads(self.rfile.read(n) or b"{}").get("path") or ""
             except (ValueError, AttributeError):
                 return self._send(400, {"error": "bad request"})

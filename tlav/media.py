@@ -90,6 +90,15 @@ class MediaModel:
     card_work_gb: float = 0.0
     min_card_gb: float = 0.0
     max_seq: int = 0
+    # llama.cpp models: the type of their projector file (what the engine does with them, see support.py)
+    projector: str = ""
+    clone: bool = False      # a voice model that copies a voice from a recording you give it
+    params_b: float = 0.0
+    arch: str = ""
+    downloads: int = 0
+    estimated: bool = False  # found on Hugging Face: its quality and speed are estimated, not tested
+    base: str = ""           # the original model on Hugging Face: any publisher's GGUF of it can serve the
+                             # main part (whose pattern then matches their file names too)
 
     @property
     def download_gb(self) -> float:
@@ -106,6 +115,8 @@ class MediaModel:
 
 
 HF_SD_TURBO = "Green-Sky/SD-Turbo-GGUF"
+# the main part's compressions, as publishers name them (Q4_K_M, Q4_K, Q8_0, BF16 ...)
+QG = r"(?P<q>Q\d_K(?:_[MSL])?|Q\d_\d|BF16|F16)"
 # Tiny decoders: the last step of a picture (latents -> pixels) in ~3 s instead of ~25-50 s on a
 # processor, with a practically identical result. Used when there's no graphics card.
 TAESD = File("tae", "madebyollin/taesd", "diffusion_pytorch_model.safetensors", 9.3)
@@ -132,37 +143,42 @@ CATALOG: List[MediaModel] = [
                defaults={"width": 512, "height": 512, "steps": 1, "cfg_scale": 1.0, "sampler": "euler"},
                can_edit=True),
     MediaModel("flux2-klein-4b", "pictures", "FLUX.2 klein 4B", "sd",
-               [File("diffusion_model", "leejet/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_0.gguf", 2346),
+               [File("diffusion_model", "leejet/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_0.gguf", 2346,
+                     r"(?i)flux[-_.]?2[-_.]klein[-_.]4b[-_.]" + QG + r"\.gguf"),
                 QWEN3_4B,
                 File("vae", "black-forest-labs/FLUX.2-small-decoder", "full_encoder_small_decoder.safetensors", 238),
                 TAEF2],
                quality=84, ref_seconds=570, ram_gb=6.5,
                about="detailed, natural pictures that follow long descriptions; can change a picture you give it",
+               base="black-forest-labs/FLUX.2-klein-4B",
                defaults={"width": 768, "height": 768, "steps": 4, "cfg_scale": 1.0, "sampler": "euler"},
                can_edit=True),
     MediaModel("z-image-turbo", "pictures", "Z-Image Turbo", "sd",
-               [File("diffusion_model", "leejet/Z-Image-Turbo-GGUF", "z_image_turbo-Q4_K.gguf", 3685),
+               [File("diffusion_model", "leejet/Z-Image-Turbo-GGUF", "z_image_turbo-Q4_K.gguf", 3685,
+                     r"(?i)z[-_]image[-_]turbo[-_.]" + QG + r"\.gguf"),
                 QWEN3_4B,
                 File("vae", "Comfy-Org/z_image_turbo", "split_files/vae/ae.safetensors", 320), TAEF1],
                quality=88, ref_seconds=3000, ram_gb=8.5,
                about="photo-like pictures and readable text in images; best with a graphics card",
+               base="Tongyi-MAI/Z-Image-Turbo",
                defaults={"width": 1024, "height": 1024, "steps": 8, "cfg_scale": 1.0, "sampler": "euler"}),
     # ---- video
     MediaModel("wan21-1.3b", "video", "Wan 2.1 (1.3B)", "sd",
-               [File("diffusion_model", "samuelchristlie/Wan2.1-T2V-1.3B-GGUF", "Wan2.1-T2V-1.3B-Q4_K_M.gguf", 937),
+               [File("diffusion_model", "samuelchristlie/Wan2.1-T2V-1.3B-GGUF", "Wan2.1-T2V-1.3B-Q4_K_M.gguf", 937,
+                     r"(?i)wan2\.1[-_]t2v[-_]1\.3b[-_.]" + QG + r"\.gguf"),
                 UMT5, WAN_VAE, TAEW21],
                quality=60, ref_seconds=1500, ram_gb=7.0,
-               about="short low-resolution clips (2 seconds, 480×288) from a description",
+               about="short low-resolution clips (2 seconds, 480×288) from a description", base="Wan-AI/Wan2.1-T2V-1.3B",
                defaults={"width": 480, "height": 288, "steps": 20, "cfg_scale": 6.0, "frames": 33, "fps": 16,
                          "sampler": "euler", "flow_shift": 3.0}),
     # Wan 2.2's 5B model: sharper, longer, better motion; its own decoder packs 4x more per step, so it
     # costs ~4x the 1.3B's time, not 10x. Recipe: stable-diffusion.cpp docs/dgl/wan/wan2-2-ti2v-5b-txt2video.dgl
     MediaModel("wan22-ti2v-5b", "video", "Wan 2.2 TI2V (5B)", "sd",
                [File("diffusion_model", "QuantStack/Wan2.2-TI2V-5B-GGUF", "Wan2.2-TI2V-5B-Q4_K_M.gguf", 3274,
-                     r"Wan2\.2-TI2V-5B-(?P<q>Q8_0|Q6_K|Q5_K_M|Q4_K_M|Q3_K_M)\.gguf"),
+                     r"(?i)wan2\.2[-_]ti2v[-_]5b[-_.]" + QG + r"\.gguf"),
                 UMT5, WAN22_VAE, TAEW22],
                quality=80, ref_seconds=6600, ram_gb=10.0, min_ram_gb=9.2,
-               about="sharp clips with natural motion (2 seconds, 832×480)",
+               about="sharp clips with natural motion (2 seconds, 832×480)", base="Wan-AI/Wan2.2-TI2V-5B",
                defaults={"width": 832, "height": 480, "steps": 20, "cfg_scale": 5.0, "frames": 49, "fps": 24,
                          "sampler": "euler", "flow_shift": 5.0}),
     # Wan 2.2's best: two 14B experts (one sketches the motion, the other paints the detail), one at a
@@ -198,26 +214,28 @@ CATALOG: List[MediaModel] = [
                 File("mmproj", "ggml-org/Kokoro-82M-GGUF", "mmproj-Kokoro-82M-F16.gguf", 198)],
                quality=80, ref_seconds=20, ram_gb=0.8,
                about="clear, natural English voices (American and British), very fast",
-               # "speed": the engine can change how fast it reads (Qwen3-TTS can't: llama.cpp refuses speed for it)
-               defaults={"voice": "af_heart", "speed": True}, languages="English"),
+               defaults={"voice": "af_heart"}, languages="English", projector="kokoro", params_b=0.08),
     MediaModel("qwen3-tts", "voice", "Qwen3-TTS 1.7B", "llama",
                [File("model", "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF", "Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf", 988),
                 File("mmproj", "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF",
                      "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf", 425)],
                quality=86, ref_seconds=30, ram_gb=2.6,
                about="many languages; copies a voice from a short recording you give it",
-               languages="Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian"),
+               languages="Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian",
+               projector="qwen3tts_gen", clone=True, params_b=1.7),
     # ---- writing down speech
     MediaModel("qwen3-asr-0.6b", "listen", "Qwen3-ASR 0.6B", "llama",
                [File("model", "ggml-org/Qwen3-ASR-0.6B-GGUF", "Qwen3-ASR-0.6B-Q8_0.gguf", 768),
                 File("mmproj", "ggml-org/Qwen3-ASR-0.6B-GGUF", "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf", 204)],
                quality=78, ref_seconds=12, ram_gb=1.6,
-               about="writes down speech in 30 languages, quickly", languages="30 languages"),
+               about="writes down speech in 30 languages, quickly", languages="30 languages", projector="qwen3a",
+               params_b=0.6),
     MediaModel("qwen3-asr-1.7b", "listen", "Qwen3-ASR 1.7B", "llama",
                [File("model", "ggml-org/Qwen3-ASR-1.7B-GGUF", "Qwen3-ASR-1.7B-Q8_0.gguf", 2065),
                 File("mmproj", "ggml-org/Qwen3-ASR-1.7B-GGUF", "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", 340)],
                quality=86, ref_seconds=30, ram_gb=3.2,
-               about="more accurate writing down of speech, also with noise and accents", languages="30 languages"),
+               about="more accurate writing down of speech, also with noise and accents", languages="30 languages",
+               projector="qwen3a", params_b=1.7),
     # ---- songs
     # MiniMax Music 3: an 8B composer (melody and words, 25 frames a second) and a 2.4B renderer, the
     # best open song model. Strong on a graphics card (faster than real time on big ones), slow on a
@@ -267,13 +285,21 @@ CATALOG: List[MediaModel] = [
                [File("model", "ggml-org/YuE2-3B-GGUF", "YuE2-3B-Q8_0.gguf", 2202),
                 File("mmproj", "ggml-org/YuE2-3B-GGUF", "mmproj-YuE2-3B-BF16.gguf", 2960)],
                quality=75, ref_seconds=580, ram_gb=9.0, args=["-c", "24576"],
-               about="songs with vocals and instruments from a style and lyrics (48 kHz stereo)"),
+               about="songs with vocals and instruments from a style and lyrics (48 kHz stereo)",
+               projector="yue2_gen", params_b=3.0),
 ]
+
+
+def all_models() -> List[MediaModel]:
+    """The models Tlav has tested, plus the ones found on Hugging Face that the engine runs."""
+    from . import media_find
+    known = {m.id for m in CATALOG}
+    return CATALOG + [m for m in media_find.found() if m.id not in known]
 
 
 def by_id(model_id: str) -> Optional[MediaModel]:
     """The model, with the files chosen for this computer when it was set up."""
-    m = next((m for m in CATALOG if m.id == model_id), None)
+    m = next((m for m in all_models() if m.id == model_id), None)
     return chosen(m) if m else None
 
 
@@ -341,6 +367,35 @@ def newer_repos(m: MediaModel, search=None) -> List[str]:
     return repos
 
 
+def publishers(m: MediaModel, search=None) -> List[str]:
+    """Other GGUF releases of the same original model on Hugging Face, most used first: if the tested
+    one goes away (or lacks a part), another publisher's files serve. Looked up at most once a week."""
+    if not m.base:
+        return []
+    seen = (config.load_state().get("media_found") or {}).get(m.id + ":pub") or {}
+    if search is None and time.time() - seen.get("at", 0) < 7 * 86400:
+        return list(seen.get("repos") or [])
+    try:
+        repos = (search or _search_base)(m.base)
+    except Exception:  # noqa: BLE001 - offline: the tested release
+        return []
+    allf = dict(config.load_state().get("media_found") or {})
+    allf[m.id + ":pub"] = {"at": time.time(), "repos": repos[:8]}
+    config.save_state(media_found=allf)
+    return repos[:8]
+
+
+def _search_base(base: str) -> List[str]:
+    from . import hub
+    q = urllib.parse.urlencode({"filter": f"base_model:quantized:{base}", "sort": "downloads", "direction": "-1",
+                                "limit": "20"})
+    with urllib.request.urlopen(hub._request(f"{hub.HF}/api/models?{q}&filter=gguf"), timeout=30) as r:
+        return [x["id"] for x in json.load(r) if not EDITED.search(x["id"])]
+
+
+EDITED = re.compile(r"abliterat|uncensor|nsfw|merge", re.I)     # someone's changed copy, not the model
+
+
 def _search_author(author: str, words: str) -> List[str]:
     from . import hub
     url = f"{hub.HF}/api/models?author={urllib.parse.quote(author)}&search={urllib.parse.quote(words)}&limit=100"
@@ -361,7 +416,9 @@ def resolve(m: MediaModel, hw: Hardware, budget_gb: float, lister=None, search=N
     if not any(f.pattern for f in m.files):
         return m
     lister = lister or _files_in
-    for repo in newer_repos(m, search) + [m.files[0].repo]:
+    repos = newer_repos(m, search) + [m.files[0].repo]
+    repos += [r for r in publishers(m, search) if r not in repos]
+    for repo in repos:
         try:
             got = _resolve_in(m, repo, hw, budget_gb, lister)
         except Exception:  # noqa: BLE001 - Hugging Face unreachable: the tested files
@@ -464,7 +521,7 @@ def ranked(kind: str, hw: Hardware, budget_gb: float) -> List[MediaModel]:
     """The models of this kind that fit in memory, best first: the best quality that still finishes
     in a time people wait for; when none does, the quickest."""
     k = KINDS[kind]
-    fits = [m for m in CATALOG if m.kind == kind and (m.min_ram_gb or m.ram_gb) <= budget_gb]
+    fits = [m for m in all_models() if m.kind == kind and (m.min_ram_gb or m.ram_gb) <= budget_gb]
     card = hw.uses_gpu or hw.gpu == "metal"
     wait = k.patience if card or not k.patience_cpu else k.patience_cpu
     quick = sorted([m for m in fits if estimate_seconds(m, hw) <= wait], key=lambda m: -m.quality)
@@ -482,7 +539,7 @@ def better_than(m: MediaModel, hw: Hardware, budget_gb: float) -> Optional[Media
 
 def too_small(kind: str) -> float:
     """The least memory any model of this kind needs."""
-    return min(m.min_ram_gb or m.ram_gb for m in CATALOG if m.kind == kind)
+    return min(m.min_ram_gb or m.ram_gb for m in all_models() if m.kind == kind)
 
 
 def say_time(seconds: float) -> str:
@@ -801,8 +858,13 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
 
 def page_info(m: MediaModel, hw: Hardware) -> Dict:
     """What the browser page needs to know about the model."""
+    from . import support
+    defaults = dict(m.defaults)
+    if m.kind == "voice":
+        defaults["speed"] = support.speed(m.projector)   # the engine refuses a speed for the others
+        defaults["clone"] = m.clone                       # it has a voice encoder: give it a recording to copy
     return {"kind": m.kind, "engine": m.engine, "model": m.name, "id": m.id, "about": m.about,
-            "defaults": m.defaults, "can_edit": m.can_edit, "languages": m.languages,
+            "defaults": defaults, "can_edit": m.can_edit, "languages": m.languages,
             "estimate": say_time(estimate_seconds(m, hw)), "unit": KINDS[m.kind].unit}
 
 

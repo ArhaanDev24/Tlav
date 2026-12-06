@@ -13,15 +13,17 @@ def by_id(i):
     return next(m for m in media.CATALOG if m.id == i)
 
 
-def test_only_kokoro_reads_at_another_speed():
-    assert by_id("kokoro").defaults.get("speed") is True
-    assert not by_id("qwen3-tts").defaults.get("speed")
+HW = Hardware(os_name="Linux", os_version="x", arch="x86_64", cpu_model="x", physical_cores=4, logical_cores=8)
 
 
-def test_the_page_gets_told():
-    hw = Hardware(os_name="Linux", os_version="x", arch="x86_64", cpu_model="x", physical_cores=4, logical_cores=8)
-    assert media.page_info(by_id("kokoro"), hw)["defaults"]["speed"] is True
-    assert "speed" not in media.page_info(by_id("qwen3-tts"), hw)["defaults"]
+def test_the_page_is_told_what_the_engine_allows():
+    k, q = media.page_info(by_id("kokoro"), HW)["defaults"], media.page_info(by_id("qwen3-tts"), HW)["defaults"]
+    assert k["speed"] is True and q["speed"] is False          # llama.cpp refuses a speed for Qwen3-TTS
+    assert k["clone"] is False and q["clone"] is True          # Kokoro has no voice encoder: no recording to copy
+
+
+def test_the_voice_to_copy_is_offered_only_when_it_works():
+    assert 'voice: D.clone ? "audio/*" : ""' in STUDIO
 
 
 def test_speed_is_not_an_engine_argument(tmp_path):

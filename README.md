@@ -139,7 +139,7 @@ When a file is far bigger than your model can read, the chat box says so ("This 
 
 ## Make things
 
-Not only chat. Pick one of the **Create** options when Tlav asks what you'd like to do (Images, Video, Text to speech, Speech to text, Music), or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav shows the three best models for that job on your computer, with how long each takes, and you choose; it reads the model's real file list on Hugging Face, takes its newest release, and the least compressed version that fits your memory; it downloads it and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. If a model can't start, Tlav repairs damaged downloads and falls back to the processor by itself. A **History** button keeps everything you made, so you can reopen, save or delete it later (it's kept in that browser on that computer). Nothing leaves your computer.
+Not only chat. Pick one of the **Create** options when Tlav asks what you'd like to do (Images, Video, Text to speech, Speech to text, Music), or type `tlav make pictures` (or `video`, `voice`, `listen`, `music`). Tlav shows the three best models for that job on your computer, with how long each takes, and you choose (voice and listening models are found on Hugging Face each week, and only those the engine really runs are offered); it reads the model's real file list on Hugging Face, takes its newest release, and the least compressed version that fits your memory; it downloads it and opens a page for it in your browser. You give it a description, a picture or a recording, and get a file back to save. If a model can't start, Tlav repairs damaged downloads and falls back to the processor by itself. A **History** button keeps everything you made, so you can reopen, save or delete it later (it's kept in that browser on that computer). Nothing leaves your computer.
 
 | `tlav make …` | What you get | Models it chooses from | Measured on 4 processor cores (AVX-512), no graphics card |
 |---|---|---|---|
@@ -154,6 +154,8 @@ Not only chat. Pick one of the **Create** options when Tlav asks what you'd like
 On a slow computer Tlav prefers the quicker model and says so; with a graphics card (or an Apple chip) it goes for the better one. One model runs at a time, so the memory stays free for it.
 
 ## How it picks
+
+**Every model comes from Hugging Face, checked against the engine.** Each week Tlav scans Hugging Face (trusted GGUF publishers plus the most downloaded and trending models from anyone), keeps original models (no merges, role-play tunes or "uncensored" edits; a new lab counts once people really use its model), reads each file's header, and offers only what the exact llama.cpp build it ships can run. Speech and music models are found the same way, from their real files. No account or key needed.
 
 First Tlav asks what you'd like to do. Then it shows the three strongest models for that which run smoothly on **your** machine, and you choose (Enter takes the recommended one; answering no to the download takes you back to the question):
 

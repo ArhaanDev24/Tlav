@@ -1,8 +1,8 @@
 from tlav import catalog, compress, discover, hardware, planner
 
 
-def _repo(id_, base, pipeline="text-generation"):
-    return {"id": id_, "pipeline_tag": pipeline, "createdAt": "2026-08-01T00:00:00Z", "downloads": 10,
+def _repo(id_, base, pipeline="text-generation", downloads=10):
+    return {"id": id_, "pipeline_tag": pipeline, "createdAt": "2026-08-01T00:00:00Z", "downloads": downloads,
             "tags": ["gguf", f"base_model:{base}", f"base_model:quantized:{base}"]}
 
 
@@ -10,7 +10,8 @@ def test_only_official_general_models_pass():
     assert discover.acceptable(_repo("bartowski/Qwen_Qwen3.8-27B-GGUF", "Qwen/Qwen3.8-27B")) == "Qwen/Qwen3.8-27B"
     assert discover.acceptable(_repo("x/Qwen3-8B-abliterated-GGUF", "Qwen/Qwen3-8B")) is None
     assert discover.acceptable(_repo("x/Cydonia-GGUF", "TheDrummer/Cydonia-24B")) is None   # not a lab
-    assert discover.acceptable(_repo("x/Qwen3-VL-GGUF", "Qwen/Qwen3-VL-8B-Instruct")) is None
+    # models that also see pictures are offered too (Tlav adds their picture part)
+    assert discover.acceptable(_repo("x/Qwen3-VL-GGUF", "Qwen/Qwen3-VL-8B-Instruct")) == "Qwen/Qwen3-VL-8B-Instruct"
     assert discover.acceptable(_repo("x/whisper-GGUF", "openai/whisper", pipeline="automatic-speech-recognition")) is None
 
 
@@ -77,3 +78,50 @@ def test_lookup_tables_do_not_count_as_streamed():
     m = catalog.get("qwen3.5-9b")
     q = catalog.QUANT_BY_NAME["Q4_K_M"]
     assert m.active_gb(q) < m.weights_gb(q)
+
+
+def test_any_publisher_but_only_plain_copies():
+    # outside the trusted publishers, only a copy named after the original counts
+    assert discover.acceptable(_repo("someone/Qwen4-35B-A3B-GGUF", "Qwen/Qwen4-35B-A3B"), trusted=False) == "Qwen/Qwen4-35B-A3B"
+    assert discover.acceptable(_repo("someone/Qwen4-35B-A3B-Strata", "Qwen/Qwen4-35B-A3B"), trusted=False) is None
+    assert discover.acceptable(_repo("lab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF", "Qwen/Qwen3.8-Flash-Next"), trusted=False) is None
+
+
+def test_new_labs_count_when_popular():
+    # a lab Tlav has never heard of: its own GGUF release, once people really use it
+    assert discover.acceptable(_repo("ornith-ai/Ornith-1.5-9B-GGUF", "ornith-ai/Ornith-1.5-9B", downloads=4_900_000),
+                               trusted=False) == "ornith-ai/Ornith-1.5-9B"
+    assert discover.acceptable(_repo("ornith-ai/Ornith-1.5-9B-GGUF", "ornith-ai/Ornith-1.5-9B", downloads=300),
+                               trusted=False) is None
+    # someone else's copy of an unknown lab's model: only from a trusted publisher, and popular
+    assert discover.acceptable(_repo("x/Ornith-1.5-9B-GGUF", "ornith-ai/Ornith-1.5-9B", downloads=900_000), trusted=False) is None
+    assert discover.acceptable(_repo("bartowski/Ornith-1.5-9B-GGUF", "ornith-ai/Ornith-1.5-9B", downloads=900_000)) == "ornith-ai/Ornith-1.5-9B"
+
+
+def test_the_whole_hub_is_asked_too():
+    urls = []
+    discover.list_candidates(lister=lambda url: urls.append(url) or [])
+    assert any("sort=trendingScore" in u and "author=" not in u for u in urls)
+    assert any("sort=downloads" in u and "author=" not in u for u in urls)
+
+
+def test_models_the_engine_cant_load_are_left_out(monkeypatch):
+    from tlav import finder, gguf
+    monkeypatch.setattr(finder, "repo_files", lambda repo: {"Q4_K_M": ("m-Q4_K_M.gguf", 5 * 1024 ** 3)})
+    info = gguf.GGUFInfo(arch="brand-new-arch", name="x", metadata={}, n_params=8_000_000_000)
+    monkeypatch.setattr(gguf, "read_remote", lambda repo, fn: info)
+    assert discover.measure({"repo": "a/b-GGUF", "base": "a/b", "created": "2026-10", "downloads": 9}) is None
+
+
+def test_a_new_labs_model_must_be_an_original(monkeypatch):
+    listing = [_repo("bartowski/Ornith-1.5-9B-GGUF", "ornith-ai/Ornith-1.5-9B", downloads=900_000),
+               _repo("bartowski/TheDrummer_Cydonia-24B-v4.3-GGUF", "TheDrummer/Cydonia-24B-v4.3", downloads=900_000)]
+    pages = {"ornith-ai/Ornith-1.5-9B": {"tags": ["transformers"]},
+             "TheDrummer/Cydonia-24B-v4.3": {"tags": ["base_model:mistralai/Mistral-Small-3.2-24B"]}}
+
+    def lister(url):
+        if "/api/models/" in url:
+            return pages[url.split("/api/models/", 1)[1]]
+        return listing if "author=bartowski" in url else []
+    found = discover.list_candidates(lister=lister)
+    assert "ornith-ai/ornith-1.5-9b" in found and "thedrummer/cydonia-24b-v4.3" not in found

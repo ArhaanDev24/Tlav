@@ -143,20 +143,24 @@ class GGUFInfo:
 
     @property
     def kv_heads(self) -> int:
-        v = self._a("attention.head_count_kv", self._a("attention.head_count", 1))
-        if isinstance(v, list):
-            v = max(v) if v else 1
-        return int(v)
+        # per-layer counts are arrays, which the header reader skips (None): use the next best number
+        for v in (self._a("attention.head_count_kv"), self._a("attention.head_count")):
+            if isinstance(v, list):
+                v = max(v) if v else None
+            if isinstance(v, (int, float)) and v > 0:
+                return int(v)
+        return 1
 
     @property
     def head_dim(self) -> int:
         k = self._a("attention.key_length")
         if k:
             return int(k)
-        heads = self._a("attention.head_count", 1)
+        heads = self._a("attention.head_count")
         if isinstance(heads, list):
-            heads = max(heads)
-        return int(self._a("embedding_length", 4096)) // max(1, int(heads))
+            heads = max(heads) if heads else None
+        heads = heads if isinstance(heads, (int, float)) and heads > 0 else 1
+        return int(self._a("embedding_length", 4096) or 4096) // max(1, int(heads))
 
     @property
     def expert_count(self) -> int:

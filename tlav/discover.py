@@ -31,17 +31,22 @@ LABS = {
 }
 
 # Words that mark edited or niche models even when the base model is official.
-SKIP = re.compile(r"abliterat|uncensor|heretic|nsfw|roleplay|-rp\b|merge|distill|preview|"
-                  r"-base\b|-pt\b|guard|embed|rerank|reward|-vl\b|vlm|omni|video|vision|\dv\b|-v-|"
+# (Models that also see pictures are welcome: Tlav adds their picture part when there's memory for it.)
+SKIP = re.compile(r"abliterat|obliterat|uncensor|heretic|nsfw|roleplay|-rp\b|merge|distill|preview|research|"
+                  r"-base\b|-pt\b|guard|embed|rerank|reward|video|"
                   r"ocr|tts|asr|audio|speech|-mtp\b|math|qat|unquantized|-1m\b", re.I)
 CHAT_SUFFIX = re.compile(r"[-_](it|instruct|chat)([-_]\d+)?$", re.I)
 
 TEXT_PIPELINES = {None, "text-generation", "image-text-to-text", "conversational"}
+# Beyond the trusted publishers, all of Hugging Face: its most downloaded and its trending GGUF models
+GLOBAL_SORTS = (("downloads", 300), ("trendingScore", 150))
+POPULAR = 50_000            # monthly downloads that make a model from a lab Tlav doesn't know worth offering
 MAX_PARAMS_B = 130          # bigger than any cluster of old PCs can hold
 REFRESH_DAYS = 7
 
 
-FORMAT = 3     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches
+FORMAT = 4     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches;
+               # 4: all of Hugging Face, checked against the engine
 
 
 def _get(url: str):
@@ -59,16 +64,29 @@ def base_of(tags: List[str]) -> Optional[str]:
     return None
 
 
-def acceptable(repo: dict) -> Optional[str]:
-    """The base model id if this GGUF repo is an official, general-purpose model."""
+def _plain(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", _clean(re.sub(r"[-_.]gguf$", "", name, flags=re.I)).lower())
+
+
+def acceptable(repo: dict, trusted: bool = True) -> Optional[str]:
+    """The base model id if this GGUF repo is an original, general-purpose model, as it was released.
+
+    trusted: from a publisher whose GGUF files are consistently right. Any other publisher's repo
+    counts only when it is a plain copy of the original (named after it), so an edited model
+    ("Strata", "Looped", ...) is never offered under the original's name."""
     if repo.get("pipeline_tag") not in TEXT_PIPELINES:
         return None
     base = base_of(repo.get("tags", []))
-    if not base or "/" not in base or base.split("/")[0].lower() not in LABS:
+    if not base or "/" not in base or SKIP.search(base) or SKIP.search(repo["id"]):
         return None
-    if SKIP.search(base) or SKIP.search(repo["id"]):
+    org, author = base.split("/")[0].lower(), repo["id"].split("/")[0].lower()
+    if not trusted and _plain(repo["id"].split("/")[1]) != _plain(base.split("/")[1]):
         return None
-    return base
+    if org in LABS:
+        return base
+    # a lab Tlav doesn't know yet: its own GGUF release, or a popular one from a trusted publisher
+    popular = (repo.get("downloads") or 0) >= POPULAR
+    return base if (author == org or (trusted and popular)) and (repo.get("downloads") or 0) >= POPULAR // 5 else None
 
 
 def list_candidates(per_publisher: int = 100, lister=None) -> Dict[str, dict]:
@@ -76,9 +94,10 @@ def list_candidates(per_publisher: int = 100, lister=None) -> Dict[str, dict]:
     lister = lister or _get
     found: Dict[str, dict] = {}
     reached = 0
-    for author in QUANTIZERS:
-        q = urllib.parse.urlencode({"author": author, "filter": "gguf", "sort": "downloads", "direction": "-1",
-                                    "limit": str(per_publisher)})
+    queries = [({"author": a, "sort": "downloads", "limit": per_publisher}, True) for a in QUANTIZERS]
+    queries += [({"sort": s, "limit": n}, False) for s, n in GLOBAL_SORTS]
+    for params, trusted in queries:
+        q = urllib.parse.urlencode(dict(params, filter="gguf", direction="-1"))
         try:
             repos = lister(f"{HF}/api/models?{q}&expand[]=tags&expand[]=createdAt&expand[]=downloads"
                            f"&expand[]=pipeline_tag")
@@ -86,12 +105,17 @@ def list_candidates(per_publisher: int = 100, lister=None) -> Dict[str, dict]:
             continue
         reached += 1
         for r in repos:
-            base = acceptable(r)
+            base = acceptable(r, trusted=trusted or r["id"].split("/")[0].lower() in QUANTIZERS)
             if base and base.lower() not in found:
                 found[base.lower()] = {"repo": r["id"], "base": base, "created": (r.get("createdAt") or "")[:7],
                                        "downloads": r.get("downloads", 0)}
     if not reached:
         raise ConnectionError("Hugging Face can't be reached right now")
+    # A lab Tlav doesn't know: only its own original models, never a fine-tune or merge of someone
+    # else's (an original's page names no base model; a changed copy names the one it came from)
+    for b, c in list(found.items()):
+        if c["base"].split("/")[0].lower() not in LABS and not _original(c["base"], lister):
+            found.pop(b)
     # A base (pre-chat) model whose chat version is also listed: keep only the chat version.
     names = {b for b in found}
     for b in list(found):
@@ -99,6 +123,18 @@ def list_candidates(per_publisher: int = 100, lister=None) -> Dict[str, dict]:
                                              for n in names):
             found.pop(b)
     return found
+
+
+def _original(base: str, lister) -> bool:
+    try:
+        info = lister(f"{HF}/api/models/{base}")
+    except Exception:  # noqa: BLE001 - can't tell: leave it out
+        return False
+    if not isinstance(info, dict):
+        return False
+    tags = info.get("tags") or []
+    card = info.get("cardData") or {}
+    return not card.get("base_model") and not any(t.startswith("base_model:") for t in tags)
 
 
 def _clean(name: str) -> str:
@@ -116,7 +152,15 @@ def _pretty(base: str) -> str:
 
 
 def measure(entry: dict) -> Optional[dict]:
-    """Read the real file header of one candidate and build a catalog entry."""
+    """Read the real file header of one candidate and build a catalog entry (None: not offered).
+    One odd model never stops the search for the others."""
+    try:
+        return _measure(entry)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _measure(entry: dict) -> Optional[dict]:
     try:
         files = finder.repo_files(entry["repo"])
         if not any(q in files for q in ("Q4_K_M", "Q4_K_S", "IQ4_XS", "Q5_K_M", "Q8_0")):
@@ -125,6 +169,9 @@ def measure(entry: dict) -> Optional[dict]:
         info = gguf.read_remote(entry["repo"], fn)
     except Exception:
         return None
+    from . import support
+    if not support.runs_arch(info.arch):
+        return None          # the engine Tlav ships can't load this kind of model yet
     pb = info.n_params / 1e9
     if pb > MAX_PARAMS_B or info.layers < 8 or info.stream_params < 0.05e9:
         return None          # not a whole model (a helper file or one part of a split model)

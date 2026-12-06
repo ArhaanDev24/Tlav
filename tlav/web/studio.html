@@ -357,7 +357,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   addEventListener("resize", grow);
   prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
 
-  const ACCEPT = { pictures: "image/*", listen: "audio/*,video/*", voice: "audio/*" }[kind];
+  // a voice to copy only for models that can (a voice encoder in the model's files): the others refuse it
+  const ACCEPT = { pictures: "image/*", listen: "audio/*,video/*", voice: D.clone ? "audio/*" : "" }[kind];
   const fileInput = $("file");
   if (ACCEPT) fileInput.accept = ACCEPT;
   const takeFile = async (file) => {
