@@ -194,24 +194,79 @@ def test_a_pip_install_is_told_about_a_new_version(monkeypatch, capsys):
     assert "99.0.0 is out" in capsys.readouterr().out
 
 
-def test_every_version_says_what_it_added():
-    # a release without a line here would update people silently: add one to tlav/data/whats_new.json
-    news = dict(update.whats_new())
-    assert __version__ in news and all(len(i) < 160 for items in news.values() for i in items)
+def test_every_version_says_what_it_added_in_professional_notes():
+    # a release without notes would update people silently: add one to tlav/data/whats_new.json
+    news = {v: changes for v, _, changes in update.whats_new()}
+    assert __version__ in news
+    for v, changes in news.items():
+        for kind, text in changes:
+            assert kind in update.KINDS, (v, kind)
+            assert len(text) < 140 and "!" not in text and text.endswith("."), (v, text)
+            assert text[0].isupper() or text.startswith("`"), (v, text)
 
 
-def test_after_an_update_people_see_what_is_new_since_their_version(monkeypatch, capsys):
+def _state(monkeypatch, tmp_path, **state):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    monkeypatch.delenv(update.JUST_UPDATED, raising=False)
+    if state:
+        from tlav import config
+        config.save_state(**state)
+
+
+def test_first_start_of_a_new_version_shows_notes_since_the_last_seen(monkeypatch, tmp_path, capsys):
+    from tlav import config
+    _state(monkeypatch, tmp_path, active={"id": "m"}, notes_seen="0.12.1")
+    update.announce()
+    out = capsys.readouterr().out
+    assert f"What's new in Tlav {__version__}" in out and "0.12.2" in out
+    assert "Tailscale" not in out                                 # 0.12.1 they had already
+    assert config.load_state()["notes_seen"] == __version__
+    update.announce()
+    assert capsys.readouterr().out == ""                          # once only
+
+
+def test_updated_by_code_that_did_not_record_notes_still_shows_them(monkeypatch, tmp_path, capsys):
+    # 0.12.2 and older install the new version without knowing about release notes
+    _state(monkeypatch, tmp_path, hardware={"ram_gb": 32}, active={"id": "m"})
+    update.announce()
+    out = capsys.readouterr().out
+    assert f"What's new in Tlav {__version__}" in out and __version__ in out
+
+
+def test_restart_after_auto_update_uses_the_old_version(monkeypatch, tmp_path, capsys):
+    _state(monkeypatch, tmp_path, active={"id": "m"})
+    monkeypatch.setenv(update.JUST_UPDATED, "0.12.2")
+    update.announce()
+    out = capsys.readouterr().out
+    assert "0.12.3" in out and "0.12.2  " not in out and "Earlier" not in out      # 0.12.2 they had
+
+
+def test_a_fresh_install_shows_no_notes(monkeypatch, tmp_path, capsys):
+    from tlav import config
+    _state(monkeypatch, tmp_path)
+    update.announce()
+    assert capsys.readouterr().out == "" and config.load_state()["notes_seen"] == __version__
+
+
+def test_restarted_process_never_updates_twice(monkeypatch):
     monkeypatch.setenv(update.JUST_UPDATED, "0.11.1")
     monkeypatch.setattr(update, "latest_version", lambda timeout: pytest.fail("no second update check"))
     update.auto_update(["setup"])
+
+
+def test_update_aliases():
+    from tlav import cli
+    for word in ("update", "updates", "upgrade"):
+        assert cli.build_parser().parse_args([word]).func is cli.cmd_update
+
+
+def test_notes_shown_once_and_a_bad_since_shows_the_latest(capsys):
+    assert update.show_whats_new(since="nonsense", limit=1)
     out = capsys.readouterr().out
-    assert "What's new" in out and "Tailscale" in out and "quality after compression" not in out   # 0.11.1 they had
-    assert update.os.environ[update.JUST_UPDATED] == "1"          # programs it starts don't repeat it
-    update.auto_update(["setup"])
-    assert "What's new" not in capsys.readouterr().out
+    assert "Earlier releases" in out and "nonsense" not in out
 
 
 def test_whats_new_lists_versions_newest_first_within_range():
-    vs = [v for v, _ in update.whats_new(since="0.10.0", upto="0.11.1")]
+    vs = [v for v, _, _ in update.whats_new(since="0.10.0", upto="0.11.1")]
     assert vs == ["0.11.1", "0.11.0", "0.10.2", "0.10.1"]
     assert update.whats_new(since=__version__) == []

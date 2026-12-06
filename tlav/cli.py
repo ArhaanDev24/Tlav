@@ -941,6 +941,7 @@ def cmd_update(args):
     if not update.newer(latest):
         print("  That's the newest version.")
         update.show_whats_new(limit=1)        # what it added
+        update.seen()
         return
     print(f"  Tlav {latest} is out. What changed: https://github.com/ArhaanDev24/Tlav/commits/main")
     if not update.installed_by_installer():
@@ -959,8 +960,10 @@ def cmd_whats_new(args):
     """`tlav whats-new`: what the recent versions added, in a few plain lines."""
     from . import update
     print(f"  You have Tlav {__version__}.")
-    if not update.show_whats_new(since=args.since, limit=args.count if not args.since else 99):
+    if not update.show_whats_new(since=args.since, limit=args.count if not args.since else 99,
+                                 title=None if args.since else "Release notes"):
         print("  Nothing new to show.")
+    update.seen()
 
 
 def cmd_open(args):
@@ -2188,7 +2191,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--port", type=_number(1, 65535, int, "port"), default=8970)
     s.set_defaults(func=lambda a: __import__("tlav.switcher").switcher.serve(a.port))
 
-    s = sub.add_parser("update", help="get the newest Tlav (it also tells you when one is out)")
+    s = sub.add_parser("update", aliases=["updates", "upgrade"], help="get the newest Tlav (it also tells you when one is out)")
     s.add_argument("-y", "--yes", action="store_true", help="don't ask before updating")
     s.set_defaults(func=cmd_update)
 
@@ -2767,6 +2770,7 @@ def main(argv=None):
     if args.cmd in AUTO_UPDATE:
         from . import update
         update.auto_update(argv)       # newer version out? install it and restart with this same command
+        update.announce()              # the first start of a new version shows what it changed
     try:
         args.func(args)
     except KeyboardInterrupt:

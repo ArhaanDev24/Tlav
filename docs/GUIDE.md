@@ -407,15 +407,17 @@ Tlav keeps itself up to date. Every time you open it (`tlav`, `tlav chat`, `tlav
   Updated to Tlav 0.4.3.
 ```
 
-Right after an update, Tlav shows in a few lines what's new since the version you had:
+The first time a new version starts, Tlav shows its release notes, grouped as New, Improved and Fixed. It shows them once, covers every version since the one you had, and works however the update happened (by itself, `tlav update`, or pip):
 
 ```
-  What's new
-  0.12.1  ■ Setup asks whether to combine other computers: on the same Wi-Fi
-            (Tlav's own cluster) or in different places (Tailscale).
+  What's new in Tlav 0.12.4
+  0.12.4  ·  6 Dec 2026
+    Fixed     Release notes are now shown after every update, including
+              updates started from older versions.
+    Improved  Release notes are grouped as New, Improved and Fixed.
 ```
 
-`tlav whats-new` shows it again any time (`--count 10` for more versions).
+`tlav whats-new` shows them again any time (`--count 10` for more versions). `tlav updates` and `tlav upgrade` work the same as `tlav update`.
 
 A new version is seen the moment it's published (Tlav asks GitHub directly rather than a copy that can be minutes old) and installed exactly as published. A copy installed with `pip` can't update itself; it says when a newer version is out and the command to get it.
 

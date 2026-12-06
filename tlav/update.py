@@ -208,43 +208,95 @@ NEWS = Path(__file__).parent / "data" / "whats_new.json"
 SHOWN = 3            # versions shown after an update; `tlav whats-new` shows more
 
 
-def whats_new(since: Optional[str] = None, upto: str = __version__) -> List[Tuple[str, List[str]]]:
-    """[(version, [what it added])], newest first: the versions after `since` up to this one."""
+KINDS = ("New", "Improved", "Fixed")
+
+
+def whats_new(since: Optional[str] = None, upto: str = __version__) -> List[Tuple[str, str, List[Tuple[str, str]]]]:
+    """[(version, date, [(type, text)])], newest first: the versions after `since` up to `upto`."""
     try:
         entries = json.loads(NEWS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
+    since = since if since and re.search(r"\d", since) else None      # not a version: show the latest
     out = []
-    for e in entries:
-        v, items = e.get("version"), [str(i) for i in e.get("items") or []]
-        if not v or not items or parse(v) > parse(upto) or (since and parse(v) <= parse(since)):
+    for e in entries if isinstance(entries, list) else []:
+        v = e.get("version") if isinstance(e, dict) else None
+        changes = [(str(c.get("type", "New")), str(c.get("text", "")).strip())
+                   for c in (e.get("changes") or []) if isinstance(c, dict)] if v else []
+        changes = [c for c in changes if c[1]]
+        if not changes or parse(v) > parse(upto) or (since and parse(v) <= parse(since)):
             continue
-        out.append((v, items))
+        out.append((v, str(e.get("date", "")), changes))
     return sorted(out, key=lambda x: parse(x[0]), reverse=True)
 
 
-def show_whats_new(since: Optional[str] = None, limit: int = SHOWN) -> bool:
-    """Print what's new in plain lines. True when there was something to show."""
+def _date(d: str) -> str:
+    """2026-12-06 -> 6 Dec 2026 (left as is when it isn't a date)."""
+    import datetime
+    try:
+        x = datetime.date.fromisoformat(d)
+    except (TypeError, ValueError):
+        return d
+    return f"{x.day} {x.strftime('%b')} {x.year}"
+
+
+def show_whats_new(since: Optional[str] = None, limit: int = SHOWN, title: Optional[str] = None) -> bool:
+    """Print the release notes. True when there was something to show."""
     from . import ui
     news = whats_new(since)
     if not news:
         return False
     import textwrap
-    width = max(50, min(ui.width(), 110)) - 14       # broken between words, under the text, never mid-line
+    col = max(len(k) for k in KINDS) + 2
+    width = max(50, min(ui.width(), 110)) - 6 - col
     print()
-    print("  " + ui.c(ui.BOLD, "What's new"))
-    for v, items in news[:limit]:
-        for i, item in enumerate(items):
-            tag = ui.c(ui.DIM, f"{v:<8}") if i == 0 else " " * 8
-            lines = textwrap.wrap(item, width) or [""]
-            print(f"  {tag}{ui.c(ui.ORANGE, '■')} {lines[0]}")
+    print("  " + ui.c(ui.BOLD, title or f"What's new in Tlav {__version__}"))
+    for v, date, changes in news[:limit]:
+        print("  " + ui.c(ui.DIM, f"{v}  ·  {_date(date)}" if date else v))
+        for kind, text in changes:
+            lines = textwrap.wrap(text.replace("`", ""), width) or [""]
+            print(f"    {ui.c(ui.ORANGE, f'{kind:<{col}}')}{lines[0]}")
             for more in lines[1:]:
-                print(" " * 12 + more)
+                print(" " * (4 + col) + more)
     if len(news) > limit:
-        more = len(news) - limit
-        print(ui.c(ui.DIM, f"  ...and {more} earlier update{'s' if more > 1 else ''}:  tlav whats-new --count {len(news)}"))
+        print(ui.c(ui.DIM, f"  Earlier releases:  tlav whats-new --count {len(news)}"))
     print()
     return True
+
+
+def _used_before(state: dict) -> bool:
+    return any(state.get(k) for k in ("hardware", "active", "studio", "purpose", "cluster"))
+
+
+def seen(version: str = __version__) -> None:
+    """Remember that this version's notes have been shown."""
+    from . import config
+    try:
+        config.save_state(notes_seen=version)
+    except OSError:
+        pass
+
+
+def announce() -> None:
+    """At the start of Tlav: the first run of a new version shows its release notes, once.
+
+    Works however the update happened (by itself, `tlav update`, the Windows update window, pip),
+    because it compares the version with the last one whose notes were shown."""
+    from . import config
+    state = config.load_state()
+    last = state.get("notes_seen")
+    just = os.environ.get(JUST_UPDATED, "")
+    if not last and re.fullmatch(r"\d+(\.\d+)*", just):
+        last = just                                    # restarted by an update from that version
+    if last and parse(str(last)) >= parse(__version__):
+        if last != __version__:
+            seen()                                     # went back to an older version: nothing to show
+        return
+    if last:
+        show_whats_new(since=str(last))
+    elif _used_before(state):
+        show_whats_new(limit=1)                        # updated by a version that didn't record this
+    seen()
 
 
 def restart(argv: List[str], old: str = "") -> None:
@@ -259,12 +311,8 @@ def restart(argv: List[str], old: str = "") -> None:
 
 def auto_update(argv: List[str]) -> None:
     """At the start of Tlav: update to the newest version if there is one, then carry on."""
-    just = os.environ.get(JUST_UPDATED)
-    if just:
-        if re.fullmatch(r"\d+(\.\d+)*", just):
-            show_whats_new(since=just)              # the version it came from: what's new since then
-            os.environ[JUST_UPDATED] = "1"          # programs it starts don't show it again
-        return
+    if os.environ.get(JUST_UPDATED):
+        return                                   # restarted after updating: never update twice in a row
     if disabled():
         return
     if not installed_by_installer():

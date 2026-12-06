@@ -256,3 +256,13 @@ def test_setup_doesnt_ask_where_it_cant_be_answered_or_doesnt_apply(monkeypatch)
     assert not _drive_setup(monkeypatch, ["--yes"])                                   # no questions at all
     assert not _drive_setup(monkeypatch, [], str(len(planner.PURPOSES) + 1))         # pictures: one computer
     assert not _drive_setup(monkeypatch, ["--cluster"], "1")                          # already decided
+
+
+def test_cluster_add_refuses_bad_and_public_addresses(monkeypatch):
+    from tlav import cluster
+    monkeypatch.setattr(cluster, "scan", lambda **k: pytest.fail("not contacted"))
+    for bad in (":::", "1.2.3.4:99999", "1.2.3.4:abc", "a b"):
+        with pytest.raises(ValueError, match="isn't an address"):
+            cluster.add_worker(bad)
+    with pytest.raises(ValueError, match="open internet"):
+        cluster.add_worker("8.8.8.8")

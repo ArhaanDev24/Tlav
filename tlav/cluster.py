@@ -399,7 +399,15 @@ def save_workers(workers: List[dict]) -> None:
 
 def add_worker(address: str, token: Optional[str] = None, port: int = DISCOVERY_PORT) -> dict:
     """Add a worker by IP (asks it for its info) or by explicit ip:rpcport."""
-    host, _, rpc_port = address.partition(":")
+    host, _, rpc_port = address.strip().partition(":")
+    if not host or not re.fullmatch(r"[\w.-]+", host) or (rpc_port and not (
+            rpc_port.isdigit() and 1 <= int(rpc_port) <= 65535)):
+        raise ValueError(f"'{address}' isn't an address. Use the one on the helper's screen, like 192.168.1.20 "
+                         "or 192.168.1.20:50052.")
+    if remote.is_public(host):
+        # the engine's connection isn't encrypted: never across the open internet
+        raise ValueError(f"{host} is on the open internet, and Tlav doesn't send work there. For a computer "
+                         "in another place, use Tailscale:  tlav worker --remote  on it.")
     replies = scan(timeout=2.0, token=token, port=port, targets=[host])
     if replies:
         w = replies[0]

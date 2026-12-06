@@ -1,24 +1,29 @@
 [
- {"version": "0.12.3", "items": [
-  "After each update, Tlav shows in a few lines what's new. Any time:  tlav whats-new"]},
- {"version": "0.12.2", "items": [
-  "Updates arrive the moment they're published (no more waiting minutes for a new version)."]},
- {"version": "0.12.1", "items": [
-  "Setup asks whether to combine other computers: on the same Wi-Fi (Tlav's own cluster) or in different places (Tailscale)."]},
- {"version": "0.12.0", "items": [
-  "Combine computers in different places over Tailscale: `tlav worker --remote` on the faraway one.",
-  "Your chat from anywhere: `tlav run --remote` gives a link for your phone or laptop, protected by a key.",
-  "Steadier starts: small models no longer fail their first start, and helper computers say why they stopped."]},
- {"version": "0.11.1", "items": [
-  "Every model list shows quality after compression, speed, and how long a 100-word answer takes."]},
- {"version": "0.11.0", "items": [
-  "Models are found across all of Hugging Face, not a fixed list: chat, read-aloud, speech-to-text and music.",
-  "Chat models that can see pictures are offered too."]},
- {"version": "0.10.2", "items": [
-  "Read-aloud works with voices that can't change speed (the slider shows only where it works)."]},
- {"version": "0.10.1", "items": [
-  "Export a chat: continue it with another model, copy it for another AI, or download it."]},
- {"version": "0.10.0", "items": [
-  "Switch models from the web chat's menu, keeping the conversation.",
-  "Voice typing: the mic next to the paperclip."]}
+ {"version": "0.12.4", "date": "2026-12-06", "changes": [
+  {"type": "Fixed", "text": "Release notes are now shown after every update, including updates started from older versions."},
+  {"type": "Improved", "text": "Release notes are grouped as New, Improved and Fixed."},
+  {"type": "Improved", "text": "`tlav updates` and `tlav upgrade` are accepted as `tlav update`."}]},
+ {"version": "0.12.3", "date": "2026-12-06", "changes": [
+  {"type": "New", "text": "Release notes are displayed after each update and with `tlav whats-new`."}]},
+ {"version": "0.12.2", "date": "2026-12-06", "changes": [
+  {"type": "Fixed", "text": "New versions are detected immediately after release instead of after a cache delay."}]},
+ {"version": "0.12.1", "date": "2026-12-06", "changes": [
+  {"type": "New", "text": "Setup offers to combine computers on the same network or in different locations through Tailscale."}]},
+ {"version": "0.12.0", "date": "2026-12-06", "changes": [
+  {"type": "New", "text": "Computers in different locations can form a cluster over Tailscale with `tlav worker --remote`."},
+  {"type": "New", "text": "The web chat can be opened from other devices with `tlav run --remote`, protected by an access key."},
+  {"type": "Fixed", "text": "Small models no longer fail on their first start."},
+  {"type": "Improved", "text": "Cluster helpers report the reason when they stop."}]},
+ {"version": "0.11.1", "date": "2026-12-06", "changes": [
+  {"type": "Improved", "text": "Model lists show quality after compression, speed and the expected time for a 100-word answer."}]},
+ {"version": "0.11.0", "date": "2026-12-06", "changes": [
+  {"type": "New", "text": "Models are discovered across Hugging Face for chat, text-to-speech, speech-to-text and music."},
+  {"type": "New", "text": "Vision-capable chat models are offered."}]},
+ {"version": "0.10.2", "date": "2026-12-05", "changes": [
+  {"type": "Fixed", "text": "Read-aloud works with voices that do not support speed control; the speed slider appears only where supported."}]},
+ {"version": "0.10.1", "date": "2026-12-05", "changes": [
+  {"type": "New", "text": "Chats can be exported to continue with another model, copied for another assistant, or downloaded."}]},
+ {"version": "0.10.0", "date": "2026-12-05", "changes": [
+  {"type": "New", "text": "Models can be switched from the web chat menu without losing the conversation."},
+  {"type": "New", "text": "Voice input is available from the microphone button in the web chat."}]}
 ]
