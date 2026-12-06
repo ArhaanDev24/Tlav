@@ -2239,7 +2239,7 @@ def friendly_error(e: BaseException) -> str:
         return runtime.blocked_message(e.filename if isinstance(e.filename, str) else None)
     if isinstance(e, urllib.error.HTTPError):
         mine = config.load_state().get("server_url") or "-"
-        if e.code == 401 and str(getattr(e, "url", "") or "").startswith(mine):
+        if e.code == 401 and str(e.filename or "").startswith(mine):     # (e.url breaks on Python 3.8 without a body)
             return "The AI engine asked for the chat's key and didn't accept Tlav's. Restart it: `tlav stop`, then `tlav`."
         if e.code in (401, 403, 404):
             return ("Hugging Face doesn't have that (it may be misspelled, private, or need you to accept its "

@@ -73,7 +73,10 @@ def test_scan_asks_each_private_network_computer_directly(monkeypatch):
     port = s.getsockname()[1]
     s.close()
     info = {"hostname": "office-pc", "rpc_host": "127.0.0.7", "rpc_port": 50052, "hardware": None, "gbps": 9.0}
-    r = cluster.DiscoveryResponder(info, port=port, bind="127.0.0.7")
+    try:
+        r = cluster.DiscoveryResponder(info, port=port, bind="127.0.0.7")
+    except OSError:
+        pytest.skip("this system has only 127.0.0.1 on its loopback (macOS)")
     r.start()
     try:
         monkeypatch.setattr(remote, "peers", lambda max_age=30.0: [])
@@ -122,6 +125,14 @@ def test_chat_opened_to_other_devices_asks_for_a_key(home):
     assert old[old.index("--api-key") + 1] == remote.key()
     k = remote.key()
     assert remote.key() == k and remote.key(new=True) != k          # kept, until a new one is asked for
+
+
+def test_the_engines_own_refusal_isnt_blamed_on_hugging_face(home):
+    import urllib.error
+    config.save_state(server_url="http://127.0.0.1:8080")
+    mine = urllib.error.HTTPError("http://127.0.0.1:8080/v1/chat/completions", 401, "x", {}, None)
+    assert "chat's key" in cli.friendly_error(mine)
+    assert "misspelled" in cli.friendly_error(urllib.error.HTTPError("https://huggingface.co/x", 401, "x", {}, None))
 
 
 def test_tlav_sends_the_key_itself(home):
