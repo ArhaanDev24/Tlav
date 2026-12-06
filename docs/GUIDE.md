@@ -406,6 +406,8 @@ Tlav keeps itself up to date. Every time you open it (`tlav`, `tlav chat`, `tlav
   Updated to Tlav 0.4.3.
 ```
 
+A new version is seen the moment it's published (Tlav asks GitHub directly rather than a copy that can be minutes old) and installed exactly as published. A copy installed with `pip` can't update itself; it says when a newer version is out and the command to get it.
+
 It also updates the AI engine when a new version uses a different build, so computers in a cluster always match. Your models, chats and settings are kept. With no internet, Tlav just starts as it is. Two Tlav windows never update at the same time, and on Windows the update works even though Windows locks a running program.
 
 To update right now: `tlav update`, or run the install command again (it notices Tlav is already installed and only updates). To turn automatic updates off: set `TLAV_NO_AUTO_UPDATE=1`.

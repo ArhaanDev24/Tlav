@@ -13,6 +13,7 @@ and the old launcher is deleted on a later start.
 Turn it off with TLAV_NO_AUTO_UPDATE=1 (or TLAV_NO_UPDATE_CHECK=1).
 """
 
+import json
 import os
 import re
 import subprocess
@@ -40,17 +41,55 @@ def newer(latest: Optional[str], current: str = __version__) -> bool:
     return bool(latest) and parse(latest) > parse(current)
 
 
-def latest_version(timeout: float = 5.0) -> Optional[str]:
-    """The newest published version, or None if it can't be read right now."""
-    try:
-        req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "tlav/" + __version__,
-                                                           "Cache-Control": "no-cache"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            text = r.read(4096).decode("utf-8", "replace")
-    except Exception:  # noqa: BLE001 - offline, blocked, slow: just don't know
-        return None
-    m = re.search(r"""__version__\s*=\s*["']([0-9][0-9A-Za-z.\-]*)["']""", text)
+API = "https://api.github.com/repos/ArhaanDev24/Tlav"
+_found = {"sha": None}                   # the newest commit, once known: the update installs exactly it
+
+
+def _fetch(url: str, timeout: float, accept: Optional[str] = None) -> str:
+    headers = {"User-Agent": "tlav/" + __version__, "Cache-Control": "no-cache"}
+    if accept:
+        headers["Accept"] = accept
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
+        return r.read(65536).decode("utf-8", "replace")
+
+
+def _version_in(text: str) -> Optional[str]:
+    m = re.search(r"""__version__\s*=\s*["']([0-9][0-9A-Za-z.\-]*)["']""", text or "")
     return m.group(1) if m else None
+
+
+def latest_version(timeout: float = 5.0) -> Optional[str]:
+    """The newest published version, or None if it can't be read right now.
+
+    GitHub's API first: it answers with the newest commit at once. The plain file address is kept
+    by a cache for up to 5 minutes, so a version pushed a minute ago looked "not out yet" and the
+    computer kept running the old one (setup then lacked what had just been added)."""
+    if os.environ.get("TLAV_VERSION_URL"):          # a test or a mirror: exactly that address
+        try:
+            return _version_in(_fetch(os.environ["TLAV_VERSION_URL"], timeout))
+        except Exception:  # noqa: BLE001 - offline, blocked, slow: just don't know
+            return None
+    try:
+        sha = json.loads(_fetch(f"{API}/commits/main", timeout, "application/vnd.github+json"))["sha"]
+        v = _version_in(_fetch(f"{API}/contents/tlav/__init__.py?ref={sha}", timeout, "application/vnd.github.raw"))
+        if v and re.fullmatch(r"[0-9a-f]{40}", sha):
+            _found["sha"] = sha
+            return v
+    except Exception:  # noqa: BLE001 - the API limits how often one address may ask: the file then
+        pass
+    for url in (f"{VERSION_URL}?t={int(time.time())}", VERSION_URL):     # (a new address skips the cache)
+        try:
+            return _version_in(_fetch(url, timeout))
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
+def source() -> str:
+    """What to install: the exact newest commit when known (a cached main.zip can be minutes old)."""
+    if os.environ.get("TLAV_SOURCE") or not _found["sha"]:
+        return SOURCE
+    return f"https://github.com/ArhaanDev24/Tlav/archive/{_found['sha']}.zip"
 
 
 def disabled() -> bool:
@@ -75,7 +114,7 @@ def installed_by_installer() -> bool:
 
 def _pip_cmd() -> List[str]:
     return [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-            "--upgrade", "--force-reinstall", SOURCE]
+            "--upgrade", "--force-reinstall", source()]
 
 
 def _engine_cmd() -> List[str]:
@@ -175,7 +214,15 @@ def restart(argv: List[str]) -> None:
 
 def auto_update(argv: List[str]) -> None:
     """At the start of Tlav: update to the newest version if there is one, then carry on."""
-    if disabled() or os.environ.get(JUST_UPDATED) or not installed_by_installer():
+    if disabled() or os.environ.get(JUST_UPDATED):
+        return
+    if not installed_by_installer():
+        # installed with pip (or from a copy of the code): Tlav can't replace it, but says so
+        latest = latest_version(timeout=2.0)
+        if newer(latest):
+            from . import ui
+            print(ui.c(ui.DIM, f"  Tlav {latest} is out (you have {__version__}). Update:  "
+                               f"pip install --upgrade {SOURCE}"))
         return
     if os.name == "nt":
         clean_old_launchers()
@@ -225,7 +272,7 @@ def run_update() -> bool:
     if os.name == "nt":
         # couldn't replace the files while Tlav runs: finish in a small window after it exits
         script = Path(tempfile.gettempdir()) / "tlav-update.cmd"
-        script.write_text(windows_script(sys.executable, SOURCE), encoding="ascii", errors="replace")
+        script.write_text(windows_script(sys.executable, source()), encoding="ascii", errors="replace")
         subprocess.Popen(["cmd", "/c", str(script)], creationflags=0x00000010, close_fds=True)
         print("  A small window is finishing the update. When it says it's done, type `tlav` again.")
         return False

@@ -217,3 +217,42 @@ def test_setup_question_tailscale_on_finds_far_helpers(monkeypatch):
     seen = {}
     monkeypatch.setattr(cli, "_connect_helpers", lambda opts, far=False: (seen.update(far=far) or ({}, [])))
     assert cli._ask_cluster(SimpleNamespace()) is False and seen["far"] is True     # none joined: carries on alone
+
+
+class _Stop(Exception):
+    pass
+
+
+def _drive_setup(monkeypatch, argv, *said):
+    """Run `tlav setup` as in a terminal, up to the model choice; returns whether it asked about clusters."""
+    asked = []
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cli.hardware, "detect", lambda: hardware.simulated(16))
+    monkeypatch.setattr(cli.benchmark, "cached_or_run", lambda *a, **k: {"effective_gbps": 16.0})
+    monkeypatch.setattr(cli.benchmark, "quick_benchmark", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_decide_gpu", lambda hw, args: None)
+    monkeypatch.setattr(cli, "_ask_cluster", lambda args: asked.append(True) or False)
+    monkeypatch.setattr(cli, "_quick_helpers", lambda *a, **k: [])
+    monkeypatch.setattr(cli, "_setup_media", lambda *a, **k: None)
+
+    def stop(*a, **k):
+        raise _Stop
+    monkeypatch.setattr(cli, "_resolve_plan", stop)
+    _answers(monkeypatch, *said)
+    args = cli.build_parser().parse_args(["setup", "--skip-bench"] + argv)
+    try:
+        args.func(args)
+    except (_Stop, SystemExit):         # (--cluster with no helpers saved stops before the pick)
+        pass
+    return bool(asked)
+
+
+def test_setup_asks_about_combining_computers_for_a_chat(monkeypatch):
+    assert _drive_setup(monkeypatch, [], "1")                          # everyday chat
+    assert _drive_setup(monkeypatch, ["--for", "thinking"])            # purpose given: still asked
+
+
+def test_setup_doesnt_ask_where_it_cant_be_answered_or_doesnt_apply(monkeypatch):
+    assert not _drive_setup(monkeypatch, ["--yes"])                                   # no questions at all
+    assert not _drive_setup(monkeypatch, [], str(len(planner.PURPOSES) + 1))         # pictures: one computer
+    assert not _drive_setup(monkeypatch, ["--cluster"], "1")                          # already decided

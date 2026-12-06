@@ -139,3 +139,56 @@ def test_windows_update_finishes_after_tlav_exits():
 def test_both_version_numbers_match():
     toml = (Path(__file__).parent.parent / "pyproject.toml").read_text()
     assert re.search(r'^version = "([^"]+)"', toml, re.M).group(1) == __version__
+
+
+def test_a_version_pushed_a_minute_ago_is_seen_at_once(monkeypatch):
+    # the plain file address is cached for 5 minutes; GitHub's API isn't
+    monkeypatch.delenv("TLAV_VERSION_URL", raising=False)
+    monkeypatch.delenv("TLAV_SOURCE", raising=False)
+    sha = "a" * 40
+    seen = []
+
+    def fetch(url, timeout, accept=None):
+        seen.append(url)
+        if url.endswith("/commits/main"):
+            return '{"sha": "%s"}' % sha
+        if "/contents/" in url:
+            return '__version__ = "9.9.9"\n'
+        return '__version__ = "0.0.1"\n'                  # the cached file: old
+    monkeypatch.setattr(update, "_fetch", fetch)
+    update._found["sha"] = None
+    assert update.latest_version() == "9.9.9"
+    assert update.source() == f"https://github.com/ArhaanDev24/Tlav/archive/{sha}.zip"   # exactly that version
+    assert update.source() in update._pip_cmd()
+
+
+def test_when_the_api_says_no_the_file_still_answers(monkeypatch):
+    import urllib.error
+    monkeypatch.delenv("TLAV_VERSION_URL", raising=False)
+    seen = []
+
+    def fetch(url, timeout, accept=None):
+        seen.append(url)
+        if "api.github.com" in url:
+            raise urllib.error.HTTPError(url, 403, "rate limited", {}, None)
+        return '__version__ = "1.2.3"\n'
+    monkeypatch.setattr(update, "_fetch", fetch)
+    update._found["sha"] = None
+    assert update.latest_version() == "1.2.3" and "?t=" in seen[-1]     # a fresh address skips the cache
+    assert update.source() == update.SOURCE
+
+    def offline(url, timeout, accept=None):
+        raise OSError("offline")
+    monkeypatch.setattr(update, "_fetch", offline)
+    assert update.latest_version() is None
+
+
+def test_a_pip_install_is_told_about_a_new_version(monkeypatch, capsys):
+    monkeypatch.delenv("TLAV_NO_AUTO_UPDATE", raising=False)
+    monkeypatch.delenv("TLAV_NO_UPDATE_CHECK", raising=False)
+    monkeypatch.delenv(update.JUST_UPDATED, raising=False)
+    monkeypatch.setattr(update, "installed_by_installer", lambda: False)
+    monkeypatch.setattr(update, "latest_version", lambda timeout: "99.0.0")
+    monkeypatch.setattr(update, "install_latest", lambda **k: pytest.fail("can't replace a pip install"))
+    update.auto_update(["setup"])
+    assert "99.0.0 is out" in capsys.readouterr().out
