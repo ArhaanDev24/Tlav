@@ -135,6 +135,16 @@ class Plan:
         return len(self.nodes) > 1
 
     @property
+    def quality_original(self) -> float:
+        """The model's score before compression (quality is this times what the compression keeps)."""
+        return self.quality / self.quant.retention if self.quant.retention else self.quality
+
+    @property
+    def seconds_per_100_words(self) -> float:
+        """How long a 100-word answer takes to write (about 133 tokens)."""
+        return 133 / self.est_tps if self.est_tps > 0 else float("inf")
+
+    @property
     def label(self) -> str:
         s = f"{self.model.name} @ {self.quant.name}"
         return s + (f" across {len(self.nodes)} computers" if self.is_cluster else "")
@@ -142,7 +152,9 @@ class Plan:
     def to_dict(self) -> dict:
         d = {"model": self.model.id, "quant": self.quant.name, "ctx": self.ctx, "kv": self.kv,
              "memory_gb": round(self.memory_gb, 2), "est_tps": round(self.est_tps, 1),
-             "quality": round(self.quality, 1)}
+             "quality": round(self.quality, 1), "quality_original": round(self.quality_original, 1),
+             "retention": round(self.quant.retention, 4), "bpw": self.quant.bpw,
+             "seconds_per_100_words": round(self.seconds_per_100_words, 1) if self.est_tps > 0 else None}
         if self.is_cluster:
             d["nodes"] = [n.endpoint or "local" for n in self.nodes]
             d["split"] = self.split

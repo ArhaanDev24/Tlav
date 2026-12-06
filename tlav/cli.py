@@ -54,6 +54,34 @@ def _where(p: planner.Plan) -> str:
     return " + ".join(f"{_node_label(n, p.nodes)}:{s}L" for n, s in zip(p.nodes, p.split))
 
 
+def _feel(tps: float) -> str:
+    return "fast" if tps >= 15 else "comfortable" if tps >= 6 else "steady" if tps >= 2.5 else "slow"
+
+
+def _secs(x: float) -> str:
+    return "-" if x == float("inf") else f"{x:.0f} s" if x < 90 else f"{x / 60:.1f} min"
+
+
+def _facts(p: planner.Plan) -> dict:
+    """What a model will be like on this computer, in words: one place, so every list says the same."""
+    est = "~" if p.model.estimated else ""
+    ctx = f"{p.ctx // 1024}K" if p.ctx >= 1024 else str(p.ctx)
+    runs = [_where(p) if p.is_cluster or p.gpu_layers else "processor and RAM", f"{p.memory_gb:.1f} GB",
+            f"{ctx} context"] + (["+ helper model"] if p.draft else [])
+    return {
+        "compression": f"{p.quant.name} · {p.quant.bpw:.1f} bits",
+        "kept": f"{p.quant.retention * 100:.1f}%",
+        "quality": f"{est}{p.quality:.0f}",
+        "original": f"{est}{p.quality_original:.0f}",
+        "quality_line": f"quality {est}{p.quality:.0f} ({est}{p.quality_original:.0f} uncompressed) · "
+                        f"{p.quant.name} keeps ~{p.quant.retention * 100:.1f}%",
+        "speed_line": f"~{p.est_tps:.1f} tokens/s ({_feel(p.est_tps)}) · 100 words in ~{_secs(p.seconds_per_100_words)}",
+        "runs_line": " · ".join(runs),
+        "words": _secs(p.seconds_per_100_words),
+        "feel": _feel(p.est_tps),
+    }
+
+
 def _node_label(n, nodes) -> str:
     """A computer's short name; with its port when two helpers share a name (two on one PC)."""
     name = n.name.split(".")[0]
@@ -71,22 +99,25 @@ def _say(text: str, indent: str = "") -> None:
 
 
 def _print_plans(plans, top):
-    if sys.stdout.isatty() and ui.width() < 92:            # a narrow window: two short lines per model
+    """Every listed model with its quality after compression and how it will run here."""
+    if sys.stdout.isatty() and ui.width() < 100:            # a narrow window: three short lines per model
         for i, p in enumerate(plans[:top], 1):
-            q = ("~" if p.model.estimated else "") + f"{p.quality:.0f}"
+            f = _facts(p)
             print(f"{i:<3}{p.model.name} · {p.quant.name}{' +draft' if p.draft else ''}")
-            _say(f"   {p.memory_gb:.1f} GB · {p.est_tps:.1f} t/s · quality {q} · {_where(p)}", "   ")
-        if any(p.model.estimated for p in plans[:top]):
-            print("~ quality estimated from size and release date")
-        return
-    print(f"{'#':<3}{'Model':<30}{'Compression':<13}{'RAM use':>8}{'Speed':>12}{'Quality':>9}  {'Context':<8}Where")
-    for i, p in enumerate(plans[:top], 1):
-        extra = " +draft" if p.draft else ""
-        print(f"{i:<3}{p.model.name[:29]:<30}{p.quant.name:<13}{p.memory_gb:>6.1f}GB"
-              f"{p.est_tps:>8.1f} t/s{('~' if p.model.estimated else '') + f'{p.quality:.1f}':>9}  "
-              f"{p.ctx:<8}{_where(p)}{extra}")
+            _say(f"   {f['quality_line']}", "   ")
+            _say(f"   {f['speed_line']} · {f['runs_line']}", "   ")
+    else:
+        print(f"{'#':<3}{'Model':<28}{'Compression':<12}{'Kept':>7}{'Quality':>9}{'(orig)':>7}{'RAM':>8}"
+              f"{'Speed':>11}{'100 words':>11}  {'Context':<8}Where")
+        for i, p in enumerate(plans[:top], 1):
+            f = _facts(p)
+            print(f"{i:<3}{p.model.name[:27]:<28}{p.quant.name:<12}{f['kept']:>7}{f['quality']:>9}"
+                  f"{'(' + f['original'] + ')':>7}{p.memory_gb:>6.1f}GB{p.est_tps:>7.1f} t/s{f['words']:>11}  "
+                  f"{p.ctx:<8}{_where(p)}{' +draft' if p.draft else ''}")
+    _say("Quality: out of 100, after compression (uncompressed in brackets) · "
+         "Kept: how much of the original the compression keeps.")
     if any(p.model.estimated for p in plans[:top]):
-        print("~ quality estimated from size and release date (model found on Hugging Face)")
+        _say("~ quality estimated from size and release date (model found on Hugging Face)")
 
 
 def _cluster_notes(plan: planner.Plan) -> None:
@@ -206,6 +237,11 @@ def _pick_one(title: str, rows: List[tuple]) -> int:
     width = max(len(r[0]) for r in rows) + 2
     for i, (name, details, tag) in enumerate(rows, 1):
         badge = f"  {ui.c(ui.GREEN if i == 1 else ui.ORANGE, tag)}" if tag else ""
+        if isinstance(details, list):       # several lines of facts under the name
+            print(f"     {ui.c(ui.BOLD, str(i))}  {ui.c(ui.BOLD, name)}{badge}")
+            for line in details:
+                _say(f"        {line}", "        ")
+            continue
         print(f"     {ui.c(ui.BOLD, str(i))}  {name:<{width}}{ui.c(ui.DIM, details)}{badge}")
     return _ask_number(len(rows), 1) - 1
 
@@ -386,15 +422,19 @@ def cmd_search(args):
           f"{'cluster' if len(nodes) > 1 else 'machine'}...\n")
     results = finder.search(args.query, nodes, limit=args.top, task=args.task, min_tps=args.min_tps,
                             min_quant=_min_quant(args))
-    print(f"{'Repository':<52}{'Params':>8}  {'Best fit':<12}{'RAM':>7}{'Speed':>11}  Downloads")
+    print(f"{'Repository':<46}{'Params':>8}  {'Best fit':<12}{'Kept':>7}{'Quality':>13}{'RAM':>8}{'Speed':>11}"
+          f"{'100 words':>11}  Downloads")
     for r in results:
         params = f"{r.model.params_b:.1f}B" if r.info else "?"
         if r.plan:
-            p = r.plan
-            fit = f"{p.quant.name:<12}{p.memory_gb:>5.1f}GB{p.est_tps:>7.1f} t/s"
+            p, f = r.plan, _facts(r.plan)
+            fit = (f"{p.quant.name:<12}{f['kept']:>7}{f['quality'] + ' (' + f['original'] + ')':>13}"
+                   f"{p.memory_gb:>6.1f}GB{p.est_tps:>7.1f} t/s{f['words']:>11}")
         else:
-            fit = f"{'-':<12}{(r.error or 'too big/slow'):<23}"[:35]
-        print(f"{r.repo[:51]:<52}{params:>8}  {fit}  {r.downloads:,}")
+            fit = f"{'-':<12}{(r.error or 'too big/slow'):<57}"[:69]
+        print(f"{r.repo[:45]:<46}{params:>8}  {fit}  {r.downloads:,}")
+    if any(r.plan for r in results):
+        print("Quality after compression (uncompressed in brackets), estimated from size and release date.")
     print("\nInstall one with:  tlav setup --hf <repository>")
 
 
@@ -669,7 +709,7 @@ def cmd_setup(args):
         smart = _tags([p.quality for p in choices], True, "most capable")
         tags = [t or m for t, m in zip(tags, smart)]
         k = _pick_one("Which model?", [(f"{p.model.name} · {p.quant.name}",
-                                        f"{p.memory_gb:>4.1f} GB · ~{p.est_tps:.1f} tokens/s · quality {p.quality:.0f}", t)
+                                        [_facts(p)["quality_line"], _facts(p)["speed_line"], _facts(p)["runs_line"]], t)
                                        for p, t in zip(choices, tags)])
         print()
         if k:
@@ -680,7 +720,8 @@ def cmd_setup(args):
         others = [p for p in ranked if p is not plan and p.model.id != plan.model.id]
         ui.detail(f"{plan.model.name}: {finder.why(plan, others[0] if others else None, args.min_tps)}")
         if not choices and others[:2]:
-            ui.detail("also considered: " + ", ".join(f"{p.model.name} ({p.est_tps:.1f} tokens/s)" for p in others[:2]))
+            ui.detail("also considered: " + ", ".join(f"{p.model.name} · {p.quant.name} (quality {_facts(p)['quality']}, "
+                                                      f"{p.est_tps:.1f} tokens/s)" for p in others[:2]))
     if plan.draft:
         ui.detail(f"plus {plan.draft.name} as a helper: same answers, usually faster")
     gpu_note = _gpu_note(plan, hw)
