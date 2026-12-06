@@ -229,6 +229,7 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 | `tlav run --remote` | Your chat from anywhere, on your private network (`tlav remote-key` shows the link) |
 | `tlav stop` | Free the memory |
 | `tlav update` | Update now (Tlav also updates itself every time you open it) |
+| `tlav whats-new` | What the recent updates added (also shown right after each update) |
 | `tlav use` | Switch to another downloaded model, or get a new one |
 | `tlav remove` | Delete models you no longer need |
 | `tlav uninstall` | Remove Tlav completely |

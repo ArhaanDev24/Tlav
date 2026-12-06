@@ -202,9 +202,54 @@ def install_latest(quiet: bool = True) -> bool:
     return True
 
 
-def restart(argv: List[str]) -> None:
-    """Run the same command again, now with the new version's code."""
-    env = dict(os.environ, **{JUST_UPDATED: "1"})
+# ------------------------------------------------------------------ what's new
+
+NEWS = Path(__file__).parent / "data" / "whats_new.json"
+SHOWN = 3            # versions shown after an update; `tlav whats-new` shows more
+
+
+def whats_new(since: Optional[str] = None, upto: str = __version__) -> List[Tuple[str, List[str]]]:
+    """[(version, [what it added])], newest first: the versions after `since` up to this one."""
+    try:
+        entries = json.loads(NEWS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for e in entries:
+        v, items = e.get("version"), [str(i) for i in e.get("items") or []]
+        if not v or not items or parse(v) > parse(upto) or (since and parse(v) <= parse(since)):
+            continue
+        out.append((v, items))
+    return sorted(out, key=lambda x: parse(x[0]), reverse=True)
+
+
+def show_whats_new(since: Optional[str] = None, limit: int = SHOWN) -> bool:
+    """Print what's new in plain lines. True when there was something to show."""
+    from . import ui
+    news = whats_new(since)
+    if not news:
+        return False
+    import textwrap
+    width = max(50, min(ui.width(), 110)) - 14       # broken between words, under the text, never mid-line
+    print()
+    print("  " + ui.c(ui.BOLD, "What's new"))
+    for v, items in news[:limit]:
+        for i, item in enumerate(items):
+            tag = ui.c(ui.DIM, f"{v:<8}") if i == 0 else " " * 8
+            lines = textwrap.wrap(item, width) or [""]
+            print(f"  {tag}{ui.c(ui.ORANGE, '■')} {lines[0]}")
+            for more in lines[1:]:
+                print(" " * 12 + more)
+    if len(news) > limit:
+        more = len(news) - limit
+        print(ui.c(ui.DIM, f"  ...and {more} earlier update{'s' if more > 1 else ''}:  tlav whats-new --count {len(news)}"))
+    print()
+    return True
+
+
+def restart(argv: List[str], old: str = "") -> None:
+    """Run the same command again, now with the new version's code (it shows what's new since `old`)."""
+    env = dict(os.environ, **{JUST_UPDATED: old or "1"})
     cmd = [sys.executable, "-m", "tlav"] + list(argv)
     sys.stdout.flush()
     if os.name == "nt":
@@ -214,7 +259,13 @@ def restart(argv: List[str]) -> None:
 
 def auto_update(argv: List[str]) -> None:
     """At the start of Tlav: update to the newest version if there is one, then carry on."""
-    if disabled() or os.environ.get(JUST_UPDATED):
+    just = os.environ.get(JUST_UPDATED)
+    if just:
+        if re.fullmatch(r"\d+(\.\d+)*", just):
+            show_whats_new(since=just)              # the version it came from: what's new since then
+            os.environ[JUST_UPDATED] = "1"          # programs it starts don't show it again
+        return
+    if disabled():
         return
     if not installed_by_installer():
         # installed with pip (or from a copy of the code): Tlav can't replace it, but says so
@@ -238,7 +289,7 @@ def auto_update(argv: List[str]) -> None:
             print(ui.c(ui.DIM, f"  Couldn't update right now; carrying on with Tlav {__version__}."))
             return
     print(ui.c(ui.DIM, f"  Updated to Tlav {latest}."))
-    restart(argv)
+    restart(argv, old=__version__)
 
 
 # ------------------------------------------------------------------ `tlav update`
@@ -256,6 +307,7 @@ def windows_script(python: str, source: str) -> str:
         "  echo The update didn't finish. Check your internet connection and run: tlav update",
         ") else (",
         f'  "{python}" -m tlav install-runtime --if-changed',
+        f'  "{python}" -m tlav whats-new --since {__version__}',
         "  echo.",
         "  echo Tlav is up to date. Close this window and type: tlav",
         ")",

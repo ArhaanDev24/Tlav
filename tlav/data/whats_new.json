@@ -1,0 +1,24 @@
+[
+ {"version": "0.12.3", "items": [
+  "After each update, Tlav shows in a few lines what's new. Any time:  tlav whats-new"]},
+ {"version": "0.12.2", "items": [
+  "Updates arrive the moment they're published (no more waiting minutes for a new version)."]},
+ {"version": "0.12.1", "items": [
+  "Setup asks whether to combine other computers: on the same Wi-Fi (Tlav's own cluster) or in different places (Tailscale)."]},
+ {"version": "0.12.0", "items": [
+  "Combine computers in different places over Tailscale: `tlav worker --remote` on the faraway one.",
+  "Your chat from anywhere: `tlav run --remote` gives a link for your phone or laptop, protected by a key.",
+  "Steadier starts: small models no longer fail their first start, and helper computers say why they stopped."]},
+ {"version": "0.11.1", "items": [
+  "Every model list shows quality after compression, speed, and how long a 100-word answer takes."]},
+ {"version": "0.11.0", "items": [
+  "Models are found across all of Hugging Face, not a fixed list: chat, read-aloud, speech-to-text and music.",
+  "Chat models that can see pictures are offered too."]},
+ {"version": "0.10.2", "items": [
+  "Read-aloud works with voices that can't change speed (the slider shows only where it works)."]},
+ {"version": "0.10.1", "items": [
+  "Export a chat: continue it with another model, copy it for another AI, or download it."]},
+ {"version": "0.10.0", "items": [
+  "Switch models from the web chat's menu, keeping the conversation.",
+  "Voice typing: the mic next to the paperclip."]}
+]

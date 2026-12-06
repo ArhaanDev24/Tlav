@@ -393,6 +393,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav list` | Downloaded models |
 | `tlav remove [NAME…]` / `--all` | Delete downloaded models to free disk space (Tlav stays installed); with no name it lists them and asks |
 | `tlav update [-y]` | Get the newest Tlav and the matching AI engine |
+| `tlav whats-new` | What the recent updates added (also shown after each update) |
 | `tlav uninstall [--keep-models]` | Remove Tlav completely: models, AI engine, chats, settings, startup services and the `tlav` command |
 
 Everything lives in `~/.tlav` (change it with `TLAV_HOME`).
@@ -405,6 +406,16 @@ Tlav keeps itself up to date. Every time you open it (`tlav`, `tlav chat`, `tlav
   Updating Tlav 0.4.2 to 0.4.3...
   Updated to Tlav 0.4.3.
 ```
+
+Right after an update, Tlav shows in a few lines what's new since the version you had:
+
+```
+  What's new
+  0.12.1  ■ Setup asks whether to combine other computers: on the same Wi-Fi
+            (Tlav's own cluster) or in different places (Tailscale).
+```
+
+`tlav whats-new` shows it again any time (`--count 10` for more versions).
 
 A new version is seen the moment it's published (Tlav asks GitHub directly rather than a copy that can be minutes old) and installed exactly as published. A copy installed with `pip` can't update itself; it says when a newer version is out and the command to get it.
 

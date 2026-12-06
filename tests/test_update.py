@@ -31,7 +31,7 @@ def installed(home, monkeypatch):
     monkeypatch.setattr(update, "latest_version", lambda timeout: "9.0.0")
     calls = {"install": 0, "restart": []}
     monkeypatch.setattr(update, "install_latest", lambda quiet=True: calls.__setitem__("install", calls["install"] + 1) or True)
-    monkeypatch.setattr(update, "restart", lambda argv: calls["restart"].append(list(argv)))
+    monkeypatch.setattr(update, "restart", lambda argv, old="": calls["restart"].append(list(argv)))
     return calls
 
 
@@ -192,3 +192,26 @@ def test_a_pip_install_is_told_about_a_new_version(monkeypatch, capsys):
     monkeypatch.setattr(update, "install_latest", lambda **k: pytest.fail("can't replace a pip install"))
     update.auto_update(["setup"])
     assert "99.0.0 is out" in capsys.readouterr().out
+
+
+def test_every_version_says_what_it_added():
+    # a release without a line here would update people silently: add one to tlav/data/whats_new.json
+    news = dict(update.whats_new())
+    assert __version__ in news and all(len(i) < 160 for items in news.values() for i in items)
+
+
+def test_after_an_update_people_see_what_is_new_since_their_version(monkeypatch, capsys):
+    monkeypatch.setenv(update.JUST_UPDATED, "0.11.1")
+    monkeypatch.setattr(update, "latest_version", lambda timeout: pytest.fail("no second update check"))
+    update.auto_update(["setup"])
+    out = capsys.readouterr().out
+    assert "What's new" in out and "Tailscale" in out and "quality after compression" not in out   # 0.11.1 they had
+    assert update.os.environ[update.JUST_UPDATED] == "1"          # programs it starts don't repeat it
+    update.auto_update(["setup"])
+    assert "What's new" not in capsys.readouterr().out
+
+
+def test_whats_new_lists_versions_newest_first_within_range():
+    vs = [v for v, _ in update.whats_new(since="0.10.0", upto="0.11.1")]
+    assert vs == ["0.11.1", "0.11.0", "0.10.2", "0.10.1"]
+    assert update.whats_new(since=__version__) == []

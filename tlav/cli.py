@@ -940,6 +940,7 @@ def cmd_update(args):
         sys.exit("Couldn't check for updates right now (no internet?). Try again later.")
     if not update.newer(latest):
         print("  That's the newest version.")
+        update.show_whats_new(limit=1)        # what it added
         return
     print(f"  Tlav {latest} is out. What changed: https://github.com/ArhaanDev24/Tlav/commits/main")
     if not update.installed_by_installer():
@@ -950,6 +951,16 @@ def cmd_update(args):
         return
     if update.run_update():
         print(f"  Updated to Tlav {latest}. Type `tlav` to start it.")
+        # the new version knows what it added: ask it (this program still runs the old code)
+        subprocess.run([sys.executable, "-m", "tlav", "whats-new", "--since", __version__])
+
+
+def cmd_whats_new(args):
+    """`tlav whats-new`: what the recent versions added, in a few plain lines."""
+    from . import update
+    print(f"  You have Tlav {__version__}.")
+    if not update.show_whats_new(since=args.since, limit=args.count if not args.since else 99):
+        print("  Nothing new to show.")
 
 
 def cmd_open(args):
@@ -2032,6 +2043,7 @@ HELP_SECTIONS = [
     ]),
     ("Updates", [
         ("tlav update", "update now (Tlav also updates itself when you open it)"),
+        ("tlav whats-new", "what the recent updates added"),
     ]),
     ("Remove Tlav from this computer", [
         ("tlav uninstall", "remove Tlav, its models, chats and settings (asks first)"),
@@ -2287,6 +2299,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--host", default="0.0.0.0")
     s.add_argument("--port", type=_port, default=8080)
     s.set_defaults(func=cmd_service)
+
+    s = sub.add_parser("whats-new", aliases=["news", "changes"], help="what the recent updates added")
+    s.add_argument("--count", type=_number(1, 100, int, "whole number"), default=5, help="how many versions")
+    s.add_argument("--since", help=argparse.SUPPRESS)       # used right after an update
+    s.set_defaults(func=cmd_whats_new)
 
     s = sub.add_parser("remote-key", help="show the key that phones and other computers need for the web chat")
     s.add_argument("--new", action="store_true", help="make a new key: links shared before stop working")
