@@ -75,7 +75,7 @@ def test_worker_keeps_answering_after_a_connection_reset(monkeypatch):
     deadline = time.time() + 3
     while not fake.sent and time.time() < deadline:
         time.sleep(0.02)
-    r._stop.set()
+    r._halt.set()
     r.join(2)
     assert fake.sent and json.loads(fake.sent[0][0])["type"] == "worker"
 

@@ -178,16 +178,16 @@ class DiscoveryResponder(threading.Thread):
         self.sock.bind((bind, port))
         _no_udp_reset(self.sock)
         self.sock.settimeout(0.5)
-        self._stop = threading.Event()
+        self._halt = threading.Event()
 
     def run(self):
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             try:
                 data, addr = self.sock.recvfrom(4096)
             except socket.timeout:
                 continue
             except OSError:
-                if self._stop.is_set():
+                if self._halt.is_set():
                     break                     # closed by stop()
                 # Windows: "connection reset" after a reply reached a search that had already ended;
                 # the worker must keep answering the next searches
@@ -201,7 +201,7 @@ class DiscoveryResponder(threading.Thread):
                     pass
 
     def stop(self):
-        self._stop.set()
+        self._halt.set()
         self.sock.close()
 
 
