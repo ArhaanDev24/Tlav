@@ -725,6 +725,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // Basic markdown for replies (models write **bold**, `code`, bullets and headings). Everything is
   // escaped first, so a reply can never inject HTML into the page; math is drawn in its own boxes.
   const md = (s) => {
+    // \u0000 and \u0001 mark math and code boxes below: the same characters in the text itself must not
+    s = String(s ?? "").replace(/[\u0000\u0001]/g, "");
     const f = fences(s); s = f.text;
     const boxes = [];
     s = s.replace(MATH_RE, (whole, d1, d2, d3, inl) => {
@@ -1287,8 +1289,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     } else {                                               // no question: spread evenly, favour dense passages
       score = ch.map((c, i) => 1 + new Set(terms(c)).size / 200 + (i === 0 || i === ch.length - 1 ? 5 : 0));
     }
-    const pick = new Set([0]);
-    let used = ch[0].length;
+    // the opening passage is kept when it fits; a first passage longer than the whole budget is not
+    const pick = new Set(ch[0].length + 8 <= maxChars ? [0] : []);
+    let used = pick.size ? ch[0].length : 0;
     const order = q.size ? ch.map((_, i) => i).sort((a, b) => score[b] - score[a])
       : (() => { const k = Math.max(2, Math.floor(maxChars / avg)), o = [ch.length - 1]; for (let j = 0; j < k; j++) o.push(Math.round(j * (ch.length - 1) / Math.max(1, k - 1))); return o.concat(ch.map((_, i) => i).sort((a, b) => score[b] - score[a])); })();
     for (const i of order) {
@@ -1296,6 +1299,10 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (q.size && score[i] <= 0 && used > maxChars * .6) break;
       if (used + ch[i].length + 8 > maxChars) continue;
       pick.add(i); used += ch[i].length + 8;
+    }
+    if (!pick.size) {                                       // every passage is longer than the budget: the best one, cut
+      const cut = Math.max(0, maxChars - 4);
+      return { text: ch[q.size ? order[0] : 0].slice(0, cut).trimEnd() + " […]", kept: cut / clean.length };
     }
     const keep = [...pick].sort((a, b) => a - b);
     // a table's column names (a line of words above lines of numbers): repeated in front of rows picked

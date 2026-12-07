@@ -141,7 +141,7 @@ def modern_llvm() -> Optional[Path]:
     brew = shutil.which("brew")
     if brew:
         try:
-            cands.append(subprocess.run([brew, "--prefix", "llvm"], capture_output=True, text=True,
+            cands.append(subprocess.run([brew, "--prefix", "llvm"], capture_output=True, text=True, errors="replace",
                                         timeout=20).stdout.strip())
         except (OSError, subprocess.SubprocessError):
             pass
@@ -238,7 +238,7 @@ def install_llamafile() -> Path:
     launcher.write_text(LAUNCHER)
     launcher.chmod(0o755)
     try:
-        out = subprocess.run(["sh", str(exe), "--version"], capture_output=True, text=True, timeout=120)
+        out = subprocess.run(["sh", str(exe), "--version"], capture_output=True, text=True, errors="replace", timeout=120)
         ok = "llamafile" in (out.stdout + out.stderr).lower()
     except (OSError, subprocess.SubprocessError):
         ok = False
@@ -365,7 +365,7 @@ def help_text(tool: str) -> str:
         text = ""
         if exe:
             try:
-                res = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=30)
+                res = subprocess.run([exe, "--help"], capture_output=True, text=True, errors="replace", timeout=30)
                 text = res.stdout + res.stderr
             except (OSError, subprocess.SubprocessError):
                 pass
@@ -385,7 +385,7 @@ def engine_version() -> str:
         exe = find("llama-server") or find("llama-cli")
         if exe:
             try:
-                out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20)
+                out = subprocess.run([exe, "--version"], capture_output=True, text=True, errors="replace", timeout=20)
                 m = re.search(r"commit\s+([0-9a-f]{6,})", out.stdout + out.stderr)
                 _ENGINE = m.group(1) if m else ""
             except (OSError, subprocess.SubprocessError):

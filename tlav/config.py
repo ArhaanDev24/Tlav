@@ -28,12 +28,39 @@ def _state_file() -> Path:
     return home() / "state.json"
 
 
+# The type each saved setting has. A value of another type (a file edited by hand, a damaged disk,
+# a setting an older Tlav saved differently) counts as not set, instead of crashing every command.
+_TYPES = {
+    dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "calibration", "benchmark"),
+    list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
+    int: ("server_pid", "switch_pid", "switch_port"),
+    str: ("server_url", "server_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
+          "runtime_bin", "setup_best"),
+}
+
+
+def _sane(st: dict) -> dict:
+    for kind, keys in _TYPES.items():
+        for k in keys:
+            v = st.get(k)
+            if v is not None and (not isinstance(v, kind) or (kind is int and isinstance(v, bool))):
+                del st[k]
+    act = st.get("active")
+    if act and not (isinstance(act.get("path"), str) and all(isinstance(act.get(k) or {}, dict) for k in ("plan", "settings"))):
+        del st["active"]                  # the set-up model's record is unreadable: set it up again
+    if st.get("studio") and not isinstance(st["studio"].get("id"), str):
+        del st["studio"]
+    if not all(isinstance(w, dict) and isinstance(w.get("endpoint"), str) for w in st.get("cluster") or []):
+        st["cluster"] = [w for w in st["cluster"] if isinstance(w, dict) and isinstance(w.get("endpoint"), str)]
+    return st
+
+
 def load_state() -> dict:
     try:
         st = json.loads(_state_file().read_text())
     except (OSError, ValueError):
         return {}
-    return st if isinstance(st, dict) else {}     # a damaged file must not crash every command
+    return _sane(st) if isinstance(st, dict) else {}     # a damaged file must not crash every command
 
 
 def save_state(**updates) -> dict:

@@ -158,6 +158,16 @@ def _ago(secs: float) -> str:
 
 # ------------------------------------------------------------------ worker side
 
+def _no_udp_reset(sock: socket.socket) -> None:
+    """Windows: a UDP message to a computer with nothing listening makes the next receive fail with
+    "connection reset" (it reports the other side's refusal). Discovery has no use for that."""
+    if hasattr(socket, "SIO_UDP_CONNRESET"):
+        try:
+            sock.ioctl(socket.SIO_UDP_CONNRESET, False)
+        except (OSError, ValueError):
+            pass
+
+
 class DiscoveryResponder(threading.Thread):
     def __init__(self, info: dict, token: Optional[str] = None, port: int = DISCOVERY_PORT,
                  bind: str = "0.0.0.0"):
@@ -166,6 +176,7 @@ class DiscoveryResponder(threading.Thread):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((bind, port))
+        _no_udp_reset(self.sock)
         self.sock.settimeout(0.5)
         self._stop = threading.Event()
 
@@ -176,10 +187,18 @@ class DiscoveryResponder(threading.Thread):
             except socket.timeout:
                 continue
             except OSError:
-                break
+                if self._stop.is_set():
+                    break                     # closed by stop()
+                # Windows: "connection reset" after a reply reached a search that had already ended;
+                # the worker must keep answering the next searches
+                time.sleep(0.05)
+                continue
             msg = parse(data)
             if msg and msg.get("type") == "query" and _token_ok(self.token, msg.get("token")):
-                self.sock.sendto(make_reply(self.info), addr)
+                try:
+                    self.sock.sendto(make_reply(self.info), addr)
+                except OSError:
+                    pass
 
     def stop(self):
         self._stop.set()
@@ -328,6 +347,7 @@ def scan(timeout: float = 2.0, token: Optional[str] = None, port: int = DISCOVER
     """Broadcast (or unicast to `targets`) and collect worker replies."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    _no_udp_reset(sock)
     sock.settimeout(0.3)
     query = make_query(token)
     # broadcast reaches the home network; a private network (Tailscale) carries no broadcast, so
@@ -344,6 +364,9 @@ def scan(timeout: float = 2.0, token: Optional[str] = None, port: int = DISCOVER
         try:
             data, addr = sock.recvfrom(65536)
         except socket.timeout:
+            continue
+        except OSError:
+            # Windows reports "connection reset" on UDP when a computer asked has no worker running
             continue
         msg = parse(data)
         if msg and msg.get("type") == "worker":

@@ -249,3 +249,27 @@ console.log("export ok");
     console.log("chat key ok");
   })().catch((e) => { console.error(e); process.exit(1); });
 }
+
+{
+  // a first passage longer than the whole budget must not overfill the model
+  const lib4 = lib;
+  const doc4 = "Intro sentence about things and stuff without a full stop ".repeat(25) + "\n\n"
+    + Array.from({ length: 200 }, (_, i) => `Paragraph ${i} about budget numbers and revenue ${i * 7}. `.repeat(8)).join("\n\n");
+  for (const q of ["revenue 700", ""]) {
+    const r = lib4.squeeze(doc4, q, 400);
+    assert(r.text.length <= 400, `squeeze kept ${r.text.length} chars for a 400 budget`);
+  }
+  console.log("squeeze budget ok");
+}
+
+{
+  // the answer renderer uses \u0000 and \u0001 as markers: the same characters in an answer broke it
+  const p5 = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "index.html"), "utf8");
+  const escDef = p5.match(/  const esc = \(t\) => [^\n]*/)[0];
+  const mdLib = new Function(escDef + "\n" + p5.slice(p5.indexOf("  // ---------- math."), p5.indexOf("  const el = (tag")) + "; return { md };")();
+  for (const s of ["\u00010\u0001", "a \u00001\u0000 b", "<img src=x onerror=alert(1)>"]) {
+    const out = mdLib.md(s);
+    assert(!/undefined|<img/.test(out), `md(${JSON.stringify(s)}) gave ${out}`);
+  }
+  console.log("answer renderer ok");
+}

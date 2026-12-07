@@ -105,7 +105,7 @@ def real_benchmark(model_path: str, threads: int, bench_bin: str, gpu_layers: Op
     if gpu_layers is not None:
         cmd += ["-ngl", str(gpu_layers)]
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+        out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=900)
     except (OSError, subprocess.SubprocessError):
         return None
     m = re.search(r"\[.*\]", out.stdout, re.S)

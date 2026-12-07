@@ -1,4 +1,12 @@
 [
+ {"version": "0.12.5", "date": "2026-12-07", "changes": [
+  {"type": "Fixed", "text": "Cluster discovery on Windows no longer fails when a computer on the network is not running a helper."},
+  {"type": "Fixed", "text": "Helper computers on Windows keep answering searches after a search ends early."},
+  {"type": "Fixed", "text": "Status checks no longer fail on Windows systems whose language uses accented characters."},
+  {"type": "Fixed", "text": "Long files are compressed within the model's memory limit even when their first passage is very long."},
+  {"type": "Fixed", "text": "Answers containing unusual control characters display correctly in the web chat."},
+  {"type": "Fixed", "text": "A damaged settings file no longer stops Tlav from starting."},
+  {"type": "Fixed", "text": "Output piped into another program no longer ends with a broken pipe error."}]},
  {"version": "0.12.4", "date": "2026-12-06", "changes": [
   {"type": "Fixed", "text": "Release notes are now shown after every update, including updates started from older versions."},
   {"type": "Improved", "text": "Release notes are grouped as New, Improved and Fixed."},

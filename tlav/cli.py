@@ -2775,6 +2775,13 @@ def main(argv=None):
         args.func(args)
     except KeyboardInterrupt:
         sys.exit(130)
+    except BrokenPipeError:
+        # the output went to a program that stopped reading (`tlav models | head`): nothing to report
+        try:
+            sys.stdout = open(os.devnull, "w")
+        except OSError:
+            pass
+        sys.exit(0)
     except (RuntimeError, ConnectionError, KeyError, OSError, ValueError, subprocess.SubprocessError) as e:
         if os.environ.get("TLAV_DEBUG"):
             raise

@@ -539,7 +539,8 @@ def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
         k = max(2, int(max_chars / avg))
         order = [len(ch) - 1] + [round(j * (len(ch) - 1) / max(1, k - 1)) for j in range(k)]
         order += sorted(range(len(ch)), key=lambda i: -score[i])
-    pick, used = {0}, len(ch[0])
+    # the opening passage is kept when it fits; a first passage longer than the whole budget is not
+    pick, used = ({0}, len(ch[0])) if len(ch[0]) + 8 <= max_chars else (set(), 0)
     for i in order:
         if i in pick:
             continue
@@ -549,6 +550,9 @@ def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
             continue
         pick.add(i)
         used += len(ch[i]) + 8
+    if not pick:                                      # every passage is longer than the budget: the best one, cut
+        best = order[0] if q else 0
+        return ch[best][:max(0, max_chars - 4)].rstrip() + " […]", max(0, max_chars - 4) / max(1, len(clean))
     header = _table_header(clean.split("\n"))
     out, last = [], -1
     for i in sorted(pick):

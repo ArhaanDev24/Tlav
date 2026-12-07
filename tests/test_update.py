@@ -205,6 +205,9 @@ def test_every_version_says_what_it_added_in_professional_notes():
             assert text[0].isupper() or text.startswith("`"), (v, text)
 
 
+_VS = [v for v, _, _ in update.whats_new()]          # newest first
+
+
 def _state(monkeypatch, tmp_path, **state):
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
     monkeypatch.delenv(update.JUST_UPDATED, raising=False)
@@ -215,11 +218,11 @@ def _state(monkeypatch, tmp_path, **state):
 
 def test_first_start_of_a_new_version_shows_notes_since_the_last_seen(monkeypatch, tmp_path, capsys):
     from tlav import config
-    _state(monkeypatch, tmp_path, active={"id": "m"}, notes_seen="0.12.1")
+    _state(monkeypatch, tmp_path, active={"id": "m"}, notes_seen=_VS[2])
     update.announce()
     out = capsys.readouterr().out
-    assert f"What's new in Tlav {__version__}" in out and "0.12.2" in out
-    assert "Tailscale" not in out                                 # 0.12.1 they had already
+    assert f"What's new in Tlav {__version__}" in out and f"{_VS[1]}  ·" in out
+    assert f"{_VS[2]}  ·" not in out                              # the version they had already
     assert config.load_state()["notes_seen"] == __version__
     update.announce()
     assert capsys.readouterr().out == ""                          # once only
@@ -235,10 +238,10 @@ def test_updated_by_code_that_did_not_record_notes_still_shows_them(monkeypatch,
 
 def test_restart_after_auto_update_uses_the_old_version(monkeypatch, tmp_path, capsys):
     _state(monkeypatch, tmp_path, active={"id": "m"})
-    monkeypatch.setenv(update.JUST_UPDATED, "0.12.2")
+    monkeypatch.setenv(update.JUST_UPDATED, _VS[1])
     update.announce()
     out = capsys.readouterr().out
-    assert "0.12.3" in out and "0.12.2  " not in out and "Earlier" not in out      # 0.12.2 they had
+    assert f"{_VS[0]}  ·" in out and f"{_VS[1]}  ·" not in out and "Earlier" not in out   # the one they had
 
 
 def test_a_fresh_install_shows_no_notes(monkeypatch, tmp_path, capsys):

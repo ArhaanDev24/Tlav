@@ -108,7 +108,7 @@ def _sysfs_cores() -> int:
 
 def _run(cmd: List[str], timeout: int = 10) -> str:
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
         return out.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""

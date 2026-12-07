@@ -53,7 +53,7 @@ def _cli_json(*args: str) -> Optional[dict]:
     if not exe:
         return None
     try:
-        out = subprocess.run([exe, *args], capture_output=True, text=True, timeout=5)
+        out = subprocess.run([exe, *args], capture_output=True, text=True, errors="replace", timeout=5)
         return json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip() else None
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None

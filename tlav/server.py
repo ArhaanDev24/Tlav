@@ -272,7 +272,7 @@ def pid_alive(pid: Optional[int]) -> bool:
         return False
     if os.name == "nt":
         out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-                             capture_output=True, text=True).stdout
+                             capture_output=True, text=True, errors="replace").stdout
         return f'"{pid}"' in out
     try:
         # reap it if we started it ourselves (a finished child stays a "zombie" until reaped)
@@ -311,7 +311,7 @@ def rss_gb(pid: int) -> Optional[float]:
             m = re.search(r"VmRSS:\s+(\d+) kB", open(f"/proc/{pid}/status").read())
             return int(m.group(1)) / 1024 ** 2 if m else None
         if os.name != "nt":
-            out = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout
+            out = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, errors="replace").stdout
             return int(out.strip()) / 1024 ** 2 if out.strip() else None
     except (OSError, ValueError):
         pass
@@ -351,13 +351,13 @@ def is_engine(pid: Optional[int]) -> bool:
     try:
         if os.name == "nt":
             out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-                                 capture_output=True, text=True).stdout.lower()
+                                 capture_output=True, text=True, errors="replace").stdout.lower()
             return any(k in out for k in ENGINE_EXES)
         cmdline = f"/proc/{pid}/cmdline"
         if os.path.exists(cmdline):
             data = open(cmdline, "rb").read()
             return any(k.encode() in data for k in ENGINE_EXES + ("llamafile",))
-        out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+        out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, errors="replace").stdout
         # llamafile (the engine on older Macs) runs under its loader, with its own path as an argument
         return any(k in out for k in ENGINE_EXES + ("llamafile",))
     except OSError:
@@ -380,7 +380,7 @@ def _strays(skip: Optional[int] = None) -> List[int]:
         return []
     home = str(config.home())
     try:
-        out = subprocess.run(["ps", "-axwwo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(["ps", "-axwwo", "pid=,command="], capture_output=True, text=True, errors="replace", timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         return []
     found = []

@@ -104,7 +104,7 @@ def install(role: str = "server", host: str = "127.0.0.1", port: int = 8080, far
         path.write_text(systemd_unit(role, cmd))
         try:
             for step in (["daemon-reload"], ["enable", "--now", path.name]):
-                subprocess.run(["systemctl", "--user"] + step, check=True, capture_output=True, text=True)
+                subprocess.run(["systemctl", "--user"] + step, check=True, capture_output=True, text=True, errors="replace")
         except (subprocess.CalledProcessError, FileNotFoundError):
             raise RuntimeError(
                 f"Saved the service file ({path}), but this system has no user service manager running "
