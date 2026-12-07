@@ -17,7 +17,7 @@ from . import config, server, ui
 # Everything Tlav itself creates inside its home folder.
 OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "chat_history", "state.json",
                "discovered.json", "media_models.json", "catalog.json", "server.log", "compress.log", "switcher.log", ".updating",
-               "worker_cache", "chat_key")
+               "worker_cache", "chat_key", "service-server.log", "service-worker.log")
 
 
 def _home() -> Path:
@@ -226,7 +226,8 @@ def plan() -> List[Tuple[str, List[Path], int]]:
         out.append(("Model parts kept for the main computer (cluster helper)", [home / "worker_cache"],
                     _size(home / "worker_cache")))
     data = [home / n for n in ("chats", "chat_history", "web", "studio", "state.json", "discovered.json", "catalog.json",
-                                "media_models.json", "chat_key", "server.log", "compress.log", "switcher.log")
+                                "media_models.json", "chat_key", "server.log", "compress.log", "switcher.log",
+                                "service-server.log", "service-worker.log")
             if (home / n).exists()]
     if data:
         out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))

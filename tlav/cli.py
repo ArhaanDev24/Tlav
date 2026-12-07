@@ -1360,8 +1360,12 @@ def _open_chat(url: str, system=None, info=None, think=None, restart="active"):
     info = info or chat.running_info(server.status())
     if restart == "active":
         def restart_model():
+            # where it ran (another port; opened to phones with --remote): it comes back there
+            from .switcher import engine_port
+            host = config.load_state().get("server_host") or "127.0.0.1"
+            port = engine_port()
             server.stop()
-            return _start_active()
+            return _start_active(port, host)
         managed = bool(config.load_state().get("active")) and bool(_chat_url())
         restart = restart_model if managed else None
     chat.Chat(url, info, system=system, think=think, restart=restart).loop()

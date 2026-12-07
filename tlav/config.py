@@ -31,7 +31,8 @@ def _state_file() -> Path:
 # The type each saved setting has. A value of another type (a file edited by hand, a damaged disk,
 # a setting an older Tlav saved differently) counts as not set, instead of crashing every command.
 _TYPES = {
-    dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "calibration", "benchmark"),
+    dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "benchmark"),
+    (int, float): ("calibration",),
     list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
     int: ("server_pid", "switch_pid", "switch_port"),
     str: ("server_url", "server_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
@@ -43,7 +44,7 @@ def _sane(st: dict) -> dict:
     for kind, keys in _TYPES.items():
         for k in keys:
             v = st.get(k)
-            if v is not None and (not isinstance(v, kind) or (kind is int and isinstance(v, bool))):
+            if v is not None and (not isinstance(v, kind) or (kind is not bool and isinstance(v, bool))):
                 del st[k]
     act = st.get("active")
     if act and not (isinstance(act.get("path"), str) and all(isinstance(act.get(k) or {}, dict) for k in ("plan", "settings"))):

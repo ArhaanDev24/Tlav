@@ -1,4 +1,10 @@
 [
+ {"version": "0.12.6", "date": "2026-12-07", "changes": [
+  {"type": "Fixed", "text": "Speed estimates use this computer's measured speed again; version 0.12.5 discarded it."},
+  {"type": "Fixed", "text": "The terminal chat no longer closes when an answer's math ends a line with a backslash."},
+  {"type": "Fixed", "text": "A model restarted after a crash returns on the same port and stays reachable from other devices."},
+  {"type": "Fixed", "text": "A model whose layers are too large for the graphics card is only chosen when it fits in RAM."},
+  {"type": "Fixed", "text": "Uninstalling removes the macOS service logs."}]},
  {"version": "0.12.5", "date": "2026-12-07", "changes": [
   {"type": "Fixed", "text": "Cluster discovery on Windows no longer fails when a computer on the network is not running a helper."},
   {"type": "Fixed", "text": "Helper computers on Windows keep answering searches after a search ends early."},

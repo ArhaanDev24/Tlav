@@ -55,7 +55,7 @@ def _group(s: str, i: int) -> Tuple[str, int]:
             j += 1
         return s[i + 1:], len(s)
     if s[i] == "\\":
-        m = re.match(r"\\([A-Za-z]+|.)", s[i:])
+        m = re.match(r"\\([A-Za-z]+|.|$)", s[i:], re.S)
         return m.group(0), i + len(m.group(0))
     return s[i], i + 1
 
@@ -78,7 +78,7 @@ def to_text(tex: str) -> str:
     while i < len(s):
         ch = s[i]
         if ch == "\\":
-            m = re.match(r"\\([A-Za-z]+|.)", s[i:])
+            m = re.match(r"\\([A-Za-z]+|.|$)", s[i:], re.S)     # a backslash can end a line
             name, i = m.group(1), i + len(m.group(0))
             if name in ("frac", "dfrac", "tfrac", "cfrac"):
                 a, i = _group(s, i)

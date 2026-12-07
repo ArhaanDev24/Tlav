@@ -236,11 +236,11 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
             mem = need + overhead_gb(model)
             if mem <= main.budget:
                 gl = gpu_layers_fit(model, quant, ctx, kv, main.hw) if main.hw.gpu != "metal" else 0
-                if gl:
-                    # the card holds its layers (with their chat memory); the rest must fit the RAM budget
-                    on_card = need * gl / max(1, model.layers)
-                    if mem - on_card > system_ram_budget_gb(main.hw) + 1e-9:
-                        continue
+                # the card holds its layers (with their chat memory); the rest must fit the RAM budget
+                # (all of it when the card can't take even one layer)
+                on_card = need * gl / max(1, model.layers)
+                if mem - on_card > system_ram_budget_gb(main.hw) + 1e-9:
+                    continue
                 tps = _cluster_tps(model, quant, nodes, [1.0], ctx, kv)
                 return Plan(model, quant, ctx, mem, tps, model.score(task) * quant.retention, kv,
                             nodes=list(nodes), split=[model.layers], gpu_layers=gl)

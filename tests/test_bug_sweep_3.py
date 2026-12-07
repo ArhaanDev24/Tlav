@@ -115,3 +115,82 @@ def test_output_into_a_closed_pipe_ends_quietly():
     p.stdout.close()
     err = p.stderr.read().decode()
     assert p.wait(30) == 0 and "Broken pipe" not in err
+
+
+def test_a_model_the_graphics_card_cannot_take_must_fit_the_ram(monkeypatch):
+    # a card too small for even one layer added its memory to the budget, though everything went to RAM
+    from tlav import catalog, planner
+    monkeypatch.setattr(planner, "gpu_layers_fit", lambda *a: 0)     # layers bigger than the card
+    from tlav.hardware import Hardware
+    q = catalog.QUANT_BY_NAME["Q4_K_M"]
+    models = catalog.load()
+    for ram in range(4, 65, 2):
+        hw = Hardware(os_name="Linux", os_version="x", arch="x86_64", cpu_model="x", physical_cores=8,
+                      logical_cores=16, ram_total_gb=ram, gpu="cuda", gpu_name="GeForce GTX 1050", gpu_vram_gb=4.0,
+                      gpu_offload=True, disk_free_gb=900)
+        assert hw.uses_gpu
+        sys_budget = planner.system_ram_budget_gb(hw)
+        for plan in filter(None, (planner.evaluate(m, q, hw, 40.0) for m in models)):
+            assert plan.memory_gb <= sys_budget + 1e-6, (ram, plan.model.id)
+
+
+def test_a_backslash_at_the_end_of_a_maths_line_does_not_end_the_chat():
+    # "$$x\<newline>$$" or a trailing "\" raised AttributeError inside the stream: the terminal chat quit
+    from tlav import texmath
+    assert texmath.render("$$x\\\n$$").strip() == "x"
+    st = texmath.Stream()
+    out = "".join(st.feed(ch) for ch in "Here: $$a+b\\") + st.flush()
+    assert "a" in out
+
+
+def test_uninstall_knows_every_file_tlav_writes_in_its_folder():
+    # the macOS service logs were left behind (and a custom TLAV_HOME was never removed)
+    import pathlib
+    import re
+    from tlav import remove
+    src = "".join(f.read_text(encoding="utf-8") for f in pathlib.Path(remove.__file__).parent.glob("*.py"))
+    written = set(re.findall(r'home\(\) / "([^"/]+)"', src)) | {f"service-{r}.log" for r in ("server", "worker")}
+    written -= {".tlav", ".local"}                      # the folder itself; the launcher link outside it
+    assert written <= set(remove.OWN_ENTRIES) | {".updating"}, written - set(remove.OWN_ENTRIES)
+
+
+def test_every_setting_tlav_saves_survives_loading(monkeypatch, tmp_path):
+    # the damaged-state check took the speed calibration (a number) for a dict and dropped it
+    from tlav import config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    real = {"active": {"path": "/m/x.gguf", "draft_path": None, "plan": {"model": "x"}, "settings": {"ctx": 4096}},
+            "hardware": {"ram_total_gb": 32}, "studio": {"id": "sd", "kind": "image"}, "media_choice": {"sd": {}},
+            "hints_seen": {"media:x": 1}, "benchmark": {"effective_gbps": 20.0}, "calibration": 0.85,
+            "cluster": [{"endpoint": "10.0.0.5:50052"}], "studio_processor": ["sd"], "studio_args": ["--port", "1"],
+            "server_rpc": [], "server_pid": 123, "switch_pid": 456, "switch_port": 8970,
+            "server_url": "http://127.0.0.1:8080", "server_host": "127.0.0.1", "purpose": "everyday", "mode": "chat",
+            "notes_seen": "0.12.5", "web_token": "t", "studio_running": "sd", "runtime_bin": "/r/bin",
+            "setup_best": "x", "server_keyed": False}
+    config.save_state(**real)
+    assert config.load_state() == real
+    config.save_state(calibration=1)
+    assert config.load_state()["calibration"] == 1
+
+
+def test_a_model_restarted_mid_chat_comes_back_where_it_ran(monkeypatch, tmp_path):
+    # it came back on 127.0.0.1:8080: a chat opened to phones (--remote) or on another port lost them
+    from tlav import chat, cli, config, server
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    config.save_state(active={"path": "/m/x.gguf", "settings": {}}, server_url="http://127.0.0.1:8091",
+                      server_host="127.0.0.1,100.64.0.7")
+    calls = []
+    monkeypatch.setattr(server, "stop", lambda: True)
+    monkeypatch.setattr(cli, "_start_active", lambda port=8080, host="127.0.0.1": calls.append((port, host)) or "u")
+    monkeypatch.setattr(cli, "_chat_url", lambda: "http://127.0.0.1:8091")
+    got = {}
+
+    class FakeChat:
+        def __init__(self, url, info, system=None, think=None, restart=None):
+            got["restart"] = restart
+
+        def loop(self):
+            pass
+    monkeypatch.setattr(chat, "Chat", FakeChat)
+    cli._open_chat("http://127.0.0.1:8091", info={"model": "x"})
+    got["restart"]()
+    assert calls == [(8091, "127.0.0.1,100.64.0.7")]
