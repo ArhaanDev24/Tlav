@@ -83,6 +83,12 @@ def _facts(p: planner.Plan) -> dict:
     }
 
 
+def _choice_row(p: planner.Plan, tag: str = "") -> tuple:
+    """One short line per model when setup asks which to download: size, speed, quality."""
+    return (p.model.name, f"{p.model.weights_gb(p.quant):.1f} GB · {_feel(p.est_tps)}, "
+                          f"~{p.est_tps:.1f} tokens/s · quality {_facts(p)['quality']}", tag)
+
+
 def _node_label(n, nodes) -> str:
     """A computer's short name; with its port when two helpers share a name (two on one PC)."""
     name = n.name.split(".")[0]
@@ -722,9 +728,7 @@ def cmd_setup(args):
         tags = _tags([p.est_tps for p in choices], True, "fastest")
         smart = _tags([p.quality for p in choices], True, "most capable")
         tags = [t or m for t, m in zip(tags, smart)]
-        k = _pick_one("Which model?", [(f"{p.model.name} · {p.quant.name}",
-                                        [_facts(p)["quality_line"], _facts(p)["speed_line"], _facts(p)["runs_line"]], t)
-                                       for p, t in zip(choices, tags)])
+        k = _pick_one("Which model?", [_choice_row(p, t) for p, t in zip(choices, tags)])
         print()
         if k:
             plan = choices[k]
@@ -732,7 +736,8 @@ def cmd_setup(args):
                 plan = planner.attach_draft(plan)
     if not (args.model or args.hf) and ranked:
         others = [p for p in ranked if p is not plan and p.model.id != plan.model.id]
-        ui.detail(f"{plan.model.name}: {finder.why(plan, others[0] if others else None, args.min_tps)}")
+        if not choices:                     # a choice from the list needs no reason given
+            ui.detail(f"{plan.model.name}: {finder.why(plan, others[0] if others else None, args.min_tps)}")
         if not choices and others[:2]:
             ui.detail("also considered: " + ", ".join(f"{p.model.name} · {p.quant.name} (quality {_facts(p)['quality']}, "
                                                       f"{p.est_tps:.1f} tokens/s)" for p in others[:2]))

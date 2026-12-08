@@ -177,14 +177,12 @@ Everyday picks on a 2013 iMac:
 
 <sub>Try yours: <code>tlav recommend</code>, or <code>tlav recommend --for thinking</code> (fast, code)</sub>
 
-Every model in a list shows what it will be like on **your** computer: its quality after compression next to the uncompressed score, how much the compression keeps, the speed and how long a 100-word answer takes, and where it runs:
+When setup asks which model to download, each choice is one line: the download size, the speed and the quality on **your** computer. `tlav recommend` shows the full details, such as compression, context and where the model runs.
 
 ```
 ? Which model?
-   1  Qwen3.5 9B · Q4_K_M  recommended
-      quality 78 (80 uncompressed) · Q4_K_M keeps ~97.5%
-      ~4.6 tokens/s (steady) · 100 words in ~29 s
-      processor and RAM · 6.3 GB · 8K context
+   1  Qwen3.5 9B            5.1 GB · steady, ~4.6 tokens/s · quality 78  recommended
+   2  Qwen3.5 4B            3.3 GB · comfortable, ~6.4 tokens/s · quality 73  fastest
 ```
 
 **Have a graphics card?** Setup asks first, only when the card can hold part of a model. Then it picks for the card's memory and tells you how much fits:

@@ -44,13 +44,22 @@ def test_every_listed_model_shows_it(monkeypatch, capsys):
         assert out.count("%") >= len(shown)
 
 
-def test_the_setup_picker_shows_three_lines_per_model(monkeypatch, capsys):
+def test_the_setup_picker_shows_one_short_line_per_model(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda *_: "2")
     ps = plans()[:3]
-    k = cli._pick_one("Which model?", [(p.model.name, [cli._facts(p)["quality_line"], cli._facts(p)["speed_line"],
-                                                      cli._facts(p)["runs_line"]], "") for p in ps])
+    k = cli._pick_one("Which model?", [cli._choice_row(p, t) for p, t in zip(ps, ["recommended", "fastest", ""])])
     out = capsys.readouterr().out
-    assert k == 1 and out.count("uncompressed") == 3 and out.count("100 words") == 3
+    lines = [ln for ln in out.splitlines() if ln.strip()[:1].isdigit()]
+    assert k == 1 and len(lines) == 3
+    for p, ln in zip(ps, lines):
+        assert p.model.name in ln and "GB" in ln and "tokens/s" in ln and "quality" in ln
+        assert not any(w in ln for w in ("uncompressed", "keeps", "context", "100 words", p.quant.name))
+        assert len(ui_plain(ln)) <= 100
+
+
+def ui_plain(s):
+    import re
+    return re.sub(r"\x1b\[[0-9;]*m", "", s)
 
 
 def test_json_has_the_facts():
