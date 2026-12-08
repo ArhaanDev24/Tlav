@@ -1,4 +1,6 @@
 [
+ {"version": "0.12.8", "date": "2026-12-08", "changes": [
+  {"type": "Improved", "text": "The speed in setup's model list is labelled tokens/s, like quality."}]},
  {"version": "0.12.7", "date": "2026-12-08", "changes": [
   {"type": "Improved", "text": "Choosing a model in setup shows one line per model: download size, speed and quality."}]},
  {"version": "0.12.6", "date": "2026-12-07", "changes": [
