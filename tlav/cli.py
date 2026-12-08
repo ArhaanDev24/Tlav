@@ -86,7 +86,7 @@ def _facts(p: planner.Plan) -> dict:
 def _choice_row(p: planner.Plan, tag: str = "") -> tuple:
     """One short line per model when setup asks which to download: size, speed, quality."""
     return (p.model.name, f"{p.model.weights_gb(p.quant):.1f} GB · {_feel(p.est_tps)}, "
-                          f"~{p.est_tps:.1f} tokens/s · quality {_facts(p)['quality']}", tag)
+                          f"tokens/s ~{p.est_tps:.1f} · quality {_facts(p)['quality']}", tag)
 
 
 def _node_label(n, nodes) -> str:

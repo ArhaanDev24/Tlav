@@ -181,8 +181,8 @@ When setup asks which model to download, each choice is one line: the download s
 
 ```
 ? Which model?
-   1  Qwen3.5 9B            5.1 GB · steady, ~4.6 tokens/s · quality 78  recommended
-   2  Qwen3.5 4B            3.3 GB · comfortable, ~6.4 tokens/s · quality 73  fastest
+   1  Qwen3.5 9B            5.1 GB · steady, tokens/s ~4.6 · quality 78  recommended
+   2  Qwen3.5 4B            3.3 GB · comfortable, tokens/s ~6.4 · quality 73  fastest
 ```
 
 **Have a graphics card?** Setup asks first, only when the card can hold part of a model. Then it picks for the card's memory and tells you how much fits:
