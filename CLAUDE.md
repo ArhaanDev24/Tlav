@@ -32,3 +32,15 @@ Node.js and blocks when it cannot run. If a skill is blocked with "node: not
 found", tell the user to install Node.js (https://nodejs.org); if it is blocked
 with "Cannot find module ... check-gstack.cjs", the hook file is missing from
 this checkout. Do not work around either block.
+
+## LinkedIn posts (always follow when writing a LinkedIn post for the user)
+
+Short, concise, professional. Every post must pass all seven:
+
+1. **Curiosity gap:** the first line makes a reader stop scrolling: a surprising fact or an open question, answered later in the post.
+2. **Authority anchor:** one real, specific proof early (a measured number, something built or tested). Never invent facts.
+3. **Slippery slide:** each line pulls into the next. Short sentences, no filler, no throat-clearing intro.
+4. **Four-line rule:** paragraphs of at most four short lines, easy to read on a phone. No emoji bullet lists, no heavy formatting.
+5. **Dwell anchor:** one concrete detail worth pausing on (a number, a trade-off, a small surprise), so readers stay longer.
+6. **Payoff contract:** deliver exactly what the hook promised. In a series, end by saying what the next post will show.
+7. **Read-aloud test:** it must sound like a person talking, not ChatGPT. No "Here's the thing", "game-changer", "In today's world", "Let's dive in", hype words, or a wall of hashtags.
