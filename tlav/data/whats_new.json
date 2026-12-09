@@ -1,4 +1,6 @@
 [
+ {"version": "0.12.9", "date": "2026-12-09", "changes": [
+  {"type": "New", "text": "`tlav pack FOLDER` takes Tlav, its AI engine and a model to a computer with no internet; `install.py` in that folder sets it all up there."}]},
  {"version": "0.12.8", "date": "2026-12-08", "changes": [
   {"type": "Improved", "text": "The speed in setup's model list is labelled tokens/s, like quality."}]},
  {"version": "0.12.7", "date": "2026-12-08", "changes": [
