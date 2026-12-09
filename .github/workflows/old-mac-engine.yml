@@ -1,0 +1,160 @@
+# The AI engine for Intel Macs older than the ready-made llama.cpp build (that one needs macOS 13.3).
+# Apple's compiler on macOS before 10.15 can't build llama.cpp (its C++ library lacks std::filesystem),
+# so without this those Macs only got llamafile, which can't join a cluster. Here the exact llama.cpp
+# release Tlav pins is built for macOS 10.12 and newer, with LLVM's own C++ library inside each
+# program (so nothing newer than 10.12 is needed), with rpc-server, in three processor levels.
+# Every program is checked: it must ask the system for nothing newer than 10.12, run, and share a
+# model over the network with the official build of the same release.
+# Change LLAMA_TAG together with PINNED_TAG in tlav/runtime.py.
+name: Old Mac engine
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/old-mac-engine.yml"]
+
+permissions:
+  contents: write
+
+env:
+  LLAMA_TAG: b12791
+  LLVM_TAG: llvmorg-19.1.7
+  MAC_MIN: "10.12"
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Tools
+        run: brew install ninja
+
+      # libc++ and libc++abi, built for macOS 10.12: the system's own C++ library on those Macs is
+      # too old (no std::filesystem). Any use of something newer than 10.12 stops the build.
+      - name: C++ library for macOS 10.12
+        run: |
+          set -e
+          git clone -q --depth 1 --filter=blob:none --sparse --branch "$LLVM_TAG" https://github.com/llvm/llvm-project
+          git -C llvm-project sparse-checkout set runtimes libcxx libcxxabi libunwind cmake llvm/cmake llvm/utils third-party
+          cmake -S llvm-project/runtimes -B cxx-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/cxx" \
+            -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" \
+            -DLIBCXX_ENABLE_SHARED=OFF -DLIBCXXABI_ENABLE_SHARED=OFF \
+            -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON \
+            -DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXXABI_INCLUDE_TESTS=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF \
+            -DCMAKE_CXX_FLAGS="-Werror=unguarded-availability -Werror=unguarded-availability-new" \
+            -DCMAKE_C_FLAGS="-Werror=unguarded-availability -Werror=unguarded-availability-new"
+          ninja -C cxx-build install-cxx install-cxxabi
+          ls cxx/lib cxx/include/c++/v1 | head -5
+
+      - name: llama.cpp
+        run: |
+          git clone -q --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp
+          git -C llama.cpp log -1 --format='%h %s'
+
+      - name: Build (three processor levels)
+        run: |
+          set -e
+          CXX_DIR="$PWD/cxx"
+          AVAIL="-Werror=unguarded-availability -Werror=unguarded-availability-new"
+          for level in avx2 avx sse; do
+            case $level in
+              avx2) CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON" ;;
+              avx)  CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+              sse)  CPU="-DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+            esac
+            cmake -S llama.cpp -B "build-$level" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" \
+              -DCMAKE_CXX_FLAGS="-nostdinc++ -isystem $CXX_DIR/include/c++/v1 -D_LIBCPP_DISABLE_AVAILABILITY $AVAIL" \
+              -DCMAKE_C_FLAGS="$AVAIL" \
+              -DCMAKE_EXE_LINKER_FLAGS="-nostdlib++ $CXX_DIR/lib/libc++.a" \
+              -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+              -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF \
+              -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_BLAS=OFF -DGGML_ACCELERATE=OFF \
+              -DGGML_RPC=ON -DGGML_RPC_RDMA=OFF $CPU
+            cmake --build "build-$level" -j 4 --target llama-server llama-cli ggml-rpc-server llama-quantize \
+              llama-perplexity llama-bench llama-imatrix llama-completion
+            cp "build-$level/bin/llama-completion" "test-completion-$level"     # for the checks only
+            mkdir -p "dist-$level"
+            for t in llama-server llama-cli ggml-rpc-server llama-quantize llama-perplexity llama-bench llama-imatrix; do
+              cp "build-$level/bin/$t" "dist-$level/"
+            done
+            cp llama.cpp/LICENSE "dist-$level/LICENSE-llama.cpp.txt"
+            cp llvm-project/libcxx/LICENSE.TXT "dist-$level/LICENSE-libc++.txt"
+          done
+
+      # Nothing may need a newer macOS than 10.12: the programs say so in their header, link only the
+      # system's basic library (never its C++ library), and leave no system call to "maybe there".
+      - name: Check they need nothing newer than macOS 10.12
+        run: |
+          set -e
+          for f in dist-*/llama-* dist-*/ggml-rpc-server; do
+            min=$(otool -l "$f" | awk '/LC_VERSION_MIN_MACOSX/{v=1} v&&/version/{print $2; exit}')
+            build=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{v=1} v&&/minos/{print $2; exit}')
+            echo "$f: min=$min build=$build"
+            [ "$min" = "$MAC_MIN" ] || [ "$build" = "$MAC_MIN" ] || { echo "  needs macOS ${min}${build}"; exit 1; }
+            libs=$(otool -L "$f" | tail -n +2 | awk '{print $1}')
+            echo "$libs" | sed 's/^/    /'
+            if echo "$libs" | grep -v -E '^/usr/lib/libSystem\.B\.dylib$' | grep -q .; then
+              echo "  links more than the system's basic library"; exit 1
+            fi
+            weak=$(nm -m "$f" | grep "(undefined) weak" || true)
+            if [ -n "$weak" ]; then echo "  uses system calls newer than $MAC_MIN:"; echo "$weak"; exit 1; fi
+          done
+
+      - name: Check they run and share a model with the official build
+        run: |
+          set -e
+          curl -sSfL -o tiny.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories15M-q4_0.gguf
+          curl -sSfL -o official.tar.gz "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/llama-$LLAMA_TAG-bin-macos-x64.tar.gz"
+          mkdir official && tar -xzf official.tar.gz -C official
+          OFFICIAL_CLI=$(find official -name llama-completion -type f | head -1)
+          OFFICIAL_RPC=$(find official \( -name 'rpc-server' -o -name 'ggml-rpc-server' \) -type f | head -1)
+          echo "official: $OFFICIAL_CLI $OFFICIAL_RPC"
+          official_commit=$("$OFFICIAL_CLI" --version 2>&1 | grep -o '([0-9a-f]*)' | head -1)
+          for level in avx2 avx sse; do
+            d="dist-$level"
+            v=$("$d/llama-server" --version 2>&1)
+            echo "$level: $v"
+            echo "$v" | grep -q "($(git -C llama.cpp rev-parse --short=7 HEAD)" || { echo "  wrong engine version"; exit 1; }
+            [ "$(echo "$v" | grep -o '([0-9a-f]*)' | head -1)" = "$official_commit" ] || { echo "  differs from the official build"; exit 1; }
+            # on its own
+            "./test-completion-$level" -m tiny.gguf -p "Once upon a time" -n 16 -no-cnv --temp 0 2>/dev/null | tee "alone-$level.txt"
+            grep -q -i "once upon a time" "alone-$level.txt"
+            # this build as the helper, the official build as the main computer
+            "$d/ggml-rpc-server" -p 50052 > "rpc-$level.log" 2>&1 &
+            pid=$!; sleep 3
+            "$OFFICIAL_CLI" -m tiny.gguf --rpc 127.0.0.1:50052 -ngl 99 -p "Once upon a time" -n 16 -no-cnv --temp 0 \
+              2>"main-$level.log" | tee "shared-$level.txt"
+            kill $pid || true
+            grep -q -i "once upon a time" "shared-$level.txt" || { cat "main-$level.log" | tail -20; exit 1; }
+            grep -q -i "RPC" "main-$level.log" && grep -i "RPC" "main-$level.log" | head -3
+            cmp -s "alone-$level.txt" "shared-$level.txt" && echo "  same answer alone and shared" || echo "  answers differ (printed above)"
+            # the official build as the helper, this one as the main computer
+            "$OFFICIAL_RPC" -p 50053 > "rpc2-$level.log" 2>&1 &
+            pid=$!; sleep 3
+            "./test-completion-$level" -m tiny.gguf --rpc 127.0.0.1:50053 -ngl 99 -p "Once upon a time" -n 16 -no-cnv --temp 0 \
+              2>"main2-$level.log" | tee "shared2-$level.txt"
+            kill $pid || true
+            grep -q -i "once upon a time" "shared2-$level.txt" || { tail -20 "main2-$level.log"; exit 1; }
+          done
+
+      - name: Package
+        run: |
+          for level in avx2 avx sse; do
+            tar -czf "tlav-engine-macos-x64-$level.tar.gz" -C "dist-$level" .
+          done
+          ls -la tlav-engine-*.tar.gz
+          shasum -a 256 tlav-engine-*.tar.gz
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rel="old-mac-engine-$LLAMA_TAG"
+          gh release view "$rel" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$rel" --repo "${{ github.repository }}" --title "AI engine for older Intel Macs ($LLAMA_TAG)" \
+              --notes "llama.cpp $LLAMA_TAG (MIT) built for Intel Macs on macOS $MAC_MIN and newer, with LLVM's libc++ (Apache-2.0 with LLVM exception) inside, rpc-server included. avx2: Macs from 2013 on; avx: 2011-2012; sse: older."
+          gh release upload "$rel" tlav-engine-macos-x64-*.tar.gz --clobber --repo "${{ github.repository }}"
