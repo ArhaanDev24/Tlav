@@ -666,7 +666,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
       <div>
         <h1 id="hero-title" aria-label="Old PCs. New minds."><span class="ln" aria-hidden="true" data-split>Old PCs.</span><span class="ln" aria-hidden="true"><span data-split>New minds</span><span class="dot"></span></span></h1>
         <div class="meta">
-          <p class="lead">Tlav turns the computer you already own into a private AI. It picks the best model for your machine, shrinks it to fit and runs it, all offline.</p>
+          <p class="lead">Tlav turns the computer you already own into a private AI. It installs the AI engine, picks the best model for your machine, shrinks it to fit and runs it for you, all offline.</p>
           <div class="ctas">
             <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
             <a class="btn ghost" href="#fit">What can I run?</a>
@@ -674,7 +674,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
           <ul class="trust"><li>Works offline</li><li>macOS, Linux, Windows</li><li>MIT licensed</li></ul>
         </div>
       </div>
-      <figure class="term" id="term" aria-label="Tlav in a terminal: it measures a 16 GB machine, asks what the AI is for, checks 51 models, picks Qwen3.5 9B, compresses it from 16.7 to 5.7 GB keeping 97.5% of its quality, and answers a question offline.">
+      <figure class="term" id="term" aria-label="Tlav in a terminal: it measures a computer with 16 GB of RAM, asks what the AI is for, checks 51 models, picks Qwen3.5 9B, compresses it from 16.7 to 5.7 GB keeping 97.5% of its quality, and answers a question offline.">
         <canvas class="sculpt" id="morph" role="img" aria-label="Pixels assembling into a chip, an upward arrow and the letters AI"></canvas>
         <div class="term-bar"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg><span aria-hidden="true" class="mach" id="termMach">tlav · 2013 iMac, 16 GB</span><span class="cap"><b id="morphCap">your old hardware</b><span class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i></span></span></div>
         <div class="term-body" id="termBody" aria-hidden="true"></div>
@@ -810,8 +810,8 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
           <button type="button" data-k="2"><span>Give me three dinner ideas</span><svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></button>
           <span class="plabel">On this computer</span>
           <div class="device" role="group" aria-label="Computer" id="device">
-            <button type="button" data-d="0" aria-pressed="true">16 GB desktop<small>Qwen3.5 9B</small></button>
-            <button type="button" data-d="1">4 GB laptop<small>Qwen3 4B</small></button>
+            <button type="button" data-d="0" aria-pressed="true">16 GB RAM desktop<small>Qwen3.5 9B</small></button>
+            <button type="button" data-d="1">4 GB RAM laptop<small>Qwen3 4B</small></button>
           </div>
         </div>
         <div class="chatwrap">
@@ -834,7 +834,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
       <div class="clu reveal">
         <div class="clu-stage">
           <div class="clu-top">
-            <span class="eyebrow">16 GB computers, linked on your home network</span>
+            <span class="eyebrow">Computers with 16 GB of RAM, linked on your home network</span>
             <div class="clu-n" id="cluN" role="radiogroup" aria-label="How many computers">
               <button type="button" role="radio" data-n="1" aria-checked="false" tabindex="-1">1</button>
               <button type="button" role="radio" data-n="2" aria-checked="true">2</button>
@@ -958,7 +958,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
             <rect class="l" x="5" y="3" width="2" height="3"/><rect class="l" x="4" y="6" width="4" height="1"/><rect class="l" x="5" y="7" width="2" height="1"/></svg></span>
           <h3>Updates itself</h3>
           <p>Every time you open it, Tlav checks for a newer version and installs it. Your models and settings stay.</p>
-          <div class="out">Updated to Tlav <i>0.12.10</i>. Your models are kept.</div>
+          <div class="out">Updated to Tlav <i>0.12.11</i>. Your models are kept.</div>
         </article>
         <article class="feat reveal" style="transition-delay:.12s">
           <span class="tile"><svg class="ic ic-bin" viewBox="0 0 12 12" aria-hidden="true">
@@ -1160,7 +1160,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
       { busy: "Checking 51 models", done: ["Qwen3.5 2B", " fits · it can reason"], ms: 1100 },
       { busy: "Compressing", done: ["3.6 → 1.9 GB", " · 99.9% kept"], ms: 1000 },
       { ask: "Terminal or web?", pick: "terminal" },
-      { you: "Is my 4 GB laptop too old for AI?" },
+      { you: "Is my laptop with 4 GB of RAM too old for AI?" },
       { think: ["Thinking it through", "Blowing on the cartridge"], ms: 1800 },
       { answer: "Not at all. A small model like this one fits in about 2 GB, thinks before it answers and works offline, at a steady reading pace." } ] },
   ];

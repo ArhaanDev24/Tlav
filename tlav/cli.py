@@ -350,7 +350,7 @@ def cmd_bench(args):
     if not model:
         sys.exit("No model to benchmark; pass --model PATH or run `tlav setup` first.")
     hw = hardware.detect()
-    _check_model_file(model)
+    model = str(_check_model_file(model))
     print(f"Running llama-bench on {Path(model).name} ...")
     r = benchmark.real_benchmark(model, hw.physical_cores, runtime.require("llama-bench"))
     if not r:
@@ -371,12 +371,14 @@ def cmd_models(args):
         try:
             print(f"Hand-scored catalog updated: {catalog.update()} models.")
         except Exception as e:
-            print(f"Hand-scored catalog not updated ({str(e)[:60]}); using the built-in one.")
+            import urllib.error
+            why = "no internet" if isinstance(e, (urllib.error.URLError, OSError)) else str(e)[:60]
+            print(f"Hand-scored catalog not updated ({why}); using the built-in one.")
         print("Searching Hugging Face for new original models from trusted publishers...")
         try:
             found = discover.update()
         except Exception as e:
-            sys.exit(f"Could not reach Hugging Face ({e}).")
+            sys.exit(friendly_error(e))
         print(f"{len(found)} more models are now part of every search. `tlav models` lists them all.")
         return
     print(f"{'ID':<22}{'Name':<28}{'Params':>8}  Q4_K_M size  Tags")
@@ -820,7 +822,7 @@ def cmd_setup(args):
                 print()
                 return cmd_setup(args)
 
-    s = tuner.settings(plan, hw, low_ram=args.low_ram)
+    s = tuner.settings(plan, hw, low_ram=args.low_ram, fast_kv=not getattr(args, "kv_chosen", False))
     if proj:
         s["mmproj"] = str(proj)
     top = getattr(args, "_ranked", None) or []
@@ -1277,7 +1279,7 @@ def cmd_run(args):
         nodes = nodes or [planner.Node(hw, benchmark.cached_or_run()["effective_gbps"])]
         plan = _plan_for_file(path, nodes, args.kv, force_split=args.force_split)
         if plan:
-            s = tuner.settings(plan, hw, low_ram=args.low_ram)
+            s = tuner.settings(plan, hw, low_ram=args.low_ram, fast_kv=not getattr(args, "kv_chosen", False))
             if plan.is_cluster:
                 _cluster_notes(plan)
         else:
@@ -1298,6 +1300,9 @@ def cmd_run(args):
 
 def cmd_status(args):
     st = server.status()
+    if args.json:                          # only JSON, so other programs can read it
+        print(json.dumps(st, indent=2, default=str))
+        return
     if not st["running"]:
         print("Tlav is not running. Type `tlav` to start your model and chat.")
     else:
@@ -1331,8 +1336,6 @@ def cmd_status(args):
         print(f"Set up to {media.KINDS[studio.kind].label.lower()}: {studio.name}"
               + ("  (plain `tlav` opens it)" if config.load_state().get("mode") == "studio" else
                  f"  (`tlav make {studio.kind}` opens it)"))
-    if args.json:
-        print(json.dumps(st, indent=2, default=str))
 
 
 def cmd_stop(args):
@@ -1450,7 +1453,7 @@ def cmd_pack(args):
         man = pack.pack(folder, model=args.model, target=args.target, with_model=not args.no_model,
                         say=lambda t: print("  " + t))
     except (RuntimeError, OSError) as e:
-        sys.exit(str(e))
+        sys.exit(friendly_error(e))
     what = man["main_model"] or "no model (a cluster helper)"
     print(f"\nPacked in {folder}: Tlav {man['tlav']}, the AI engine for {man['os']} ({man['arch']}), {what}.")
     print("On the computer with no internet (it needs Python 3.8 or newer), run:")
@@ -1462,7 +1465,7 @@ def cmd_unpack(args):
     try:
         done = pack.unpack(Path(args.folder).expanduser().resolve(), say=lambda t: print("  " + t))
     except (RuntimeError, OSError) as e:
-        sys.exit(str(e))
+        sys.exit(friendly_error(e))
     if done["model"]:
         print(f"\nReady, with no internet: {done['model']}. Type  tlav  to chat.")
         if not done["fits"]:
@@ -2061,6 +2064,14 @@ def _number(low: float, high: float, kind=float, what: str = "number"):
     return parse
 
 
+class _KvChosen(argparse.Action):
+    """--kv given on the command line: Tlav keeps that format instead of choosing one itself."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        namespace.kv_chosen = True
+
+
 def _port(v: str) -> int:
     try:
         p = int(v)
@@ -2180,8 +2191,9 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--aggressive", action="store_true", help="allow Q3_K_M compression to fit bigger models")
         s.add_argument("--max-quality", action="store_true",
                        help="only near-lossless compression (Q6_K/Q8_0, <0.5%% measured change)")
-        s.add_argument("--kv", choices=["q8_0", "f16"], default=planner.DEFAULT_KV,
-                       help="context cache precision (q8_0 halves its memory)")
+        s.add_argument("--kv", choices=["q8_0", "f16"], default=planner.DEFAULT_KV, action=_KvChosen,
+                       help="context cache precision (q8_0 halves its memory; f16 reads prompts faster on a "
+                            "processor, and Tlav uses it when there's room)")
         s.add_argument("--cluster", action="store_true", help="also use saved `tlav worker` computers")
         s.add_argument("--no-draft", action="store_true", help="disable speculative decoding")
         if not simulate:
@@ -2289,7 +2301,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--cluster", action="store_true", help="use saved workers (with --model)")
     s.add_argument("--force-split", action="store_true",
                    help="with --cluster: split across machines even if the model fits here")
-    s.add_argument("--kv", choices=["q8_0", "f16"], default=planner.DEFAULT_KV)
+    s.add_argument("--kv", choices=["q8_0", "f16"], default=planner.DEFAULT_KV, action=_KvChosen)
     s.add_argument("--no-draft", action="store_true")
     s.add_argument("--foreground", action="store_true", help=argparse.SUPPRESS)  # default; used by services
     run_opts(s)

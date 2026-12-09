@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Your old computer can run a private AI.</b><br>
-  Tlav picks the best model it can handle, shrinks it to fit and starts a chat. Offline, with one command.
+  Tlav installs the AI engine (llama.cpp), picks the best model your computer can handle, shrinks it to fit and runs it for you. One command, then chat offline.
 </p>
 
 <p align="center">

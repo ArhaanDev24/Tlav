@@ -8,13 +8,24 @@ from .hardware import Hardware
 from .planner import Plan
 
 
-def settings(plan: Plan, hw: Hardware, low_ram: bool = False) -> dict:
+def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = True) -> dict:
+    """fast_kv: on a processor, keep the chat memory uncompressed when there is room for it (False when
+    the person chose its format with --kv)."""
     # Decoding is memory-bound: more threads than physical cores only adds
     # contention, and hyper-threads hurt on old Intel CPUs.
     threads = max(1, hw.physical_cores)
     budget = plan.nodes[0].budget if plan.nodes else 0
     local_share = plan.split[0] / plan.model.layers if plan.is_cluster and plan.model.layers else 1.0
     headroom = budget - plan.memory_gb * local_share
+    if (fast_kv and plan.kv not in ("f16", "f32", "bf16") and not plan.is_cluster and not low_ram
+            and not hw.uses_gpu and hw.gpu != "metal"):
+        # A compressed chat memory (q8_0) halves its size, but on a processor the engine reads a prompt
+        # 2-4x slower with it (measured: 35 vs 127 tokens/s with 4,000 tokens already in the chat), so a
+        # long system prompt or file took minutes before the first word. Uncompressed when it fits.
+        from .planner import KV_BYTES
+        extra = plan.model.kv_cache_gb(plan.ctx, KV_BYTES["f16"]) - plan.model.kv_cache_gb(plan.ctx, KV_BYTES[plan.kv])
+        if headroom - extra >= 1.0:
+            plan.kv, plan.memory_gb, headroom = "f16", plan.memory_gb + extra, headroom - extra
     small = low_ram or hw.ram_total_gb < 12
     s = {
         "threads": threads,

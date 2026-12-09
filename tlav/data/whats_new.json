@@ -1,4 +1,12 @@
 [
+ {"version": "0.12.11", "date": "2026-12-09", "changes": [
+  {"type": "Improved", "text": "After a long system prompt or file, the first answer comes about 3x sooner on computers without a graphics card."},
+  {"type": "New", "text": "Models and AI engines are checked against the SHA-256 that Hugging Face and GitHub list; a damaged download is deleted."},
+  {"type": "Fixed", "text": "`install.py` installs the Tlav its pack was made with, even when an older pack is in the same folder."},
+  {"type": "Improved", "text": "To get the faster first answer for a model you already have, type `tlav use` with its name."},
+  {"type": "Fixed", "text": "`tlav status --json` prints only JSON, so other programs can read it."},
+  {"type": "Fixed", "text": "`tlav pack` and `tlav models --update` say plainly when there's no internet."},
+  {"type": "Fixed", "text": "The web chat's key file is private to you from the moment it is made."}]},
  {"version": "0.12.10", "date": "2026-12-09", "changes": [
   {"type": "New", "text": "Intel Macs on macOS 10.12 to 13.2 get a ready-made AI engine that needs no compiler and can join a cluster."},
   {"type": "Improved", "text": "A Mac on the universal engine switches to it with this update, or with `tlav worker`."},

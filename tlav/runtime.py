@@ -94,11 +94,36 @@ def _say(text: str) -> None:
         print(text)
 
 
+_DIGESTS: Dict[str, Dict[str, str]] = {}
+
+
+def release_digest(url: str) -> Optional[str]:
+    """The SHA-256 GitHub lists for a release file (None when it can't say: offline, rate-limited, an
+    older release without one, or not a GitHub release at all)."""
+    m = re.match(r"https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/([^/?#]+)$", url)
+    if not m:
+        return None
+    repo, tag, name = m.groups()
+    key = f"{repo}@{tag}"
+    if key not in _DIGESTS:
+        try:
+            req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
+                                         headers={"User-Agent": "tlav", "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                _DIGESTS[key] = {a["name"]: a.get("digest") or "" for a in json.load(r).get("assets", [])}
+        except Exception:  # noqa: BLE001 - the check is a bonus: without it, the download is used as before
+            _DIGESTS[key] = {}
+    digest = _DIGESTS[key].get(name, "")
+    return digest.split(":", 1)[1].lower() if digest.startswith("sha256:") else None
+
+
 def _fetch(url: str, dest: Path, what: str) -> None:
-    """Download with a live progress bar in the step line."""
+    """Download with a live progress bar in the step line, checked against the SHA-256 GitHub lists."""
+    import hashlib
     import time
     from . import ui
     req = urllib.request.Request(url, headers={"User-Agent": "tlav"})
+    h = hashlib.sha256()
     with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         done, t0, last = 0, time.time(), 0.0
@@ -107,6 +132,7 @@ def _fetch(url: str, dest: Path, what: str) -> None:
             if not chunk:
                 break
             f.write(chunk)
+            h.update(chunk)
             done += len(chunk)
             now = time.time()
             if STATUS and total and now - last > 0.2:
@@ -116,6 +142,11 @@ def _fetch(url: str, dest: Path, what: str) -> None:
         dest.unlink(missing_ok=True)
         raise ConnectionError(f"The download of the {what} stopped part way ({done / 1024 ** 2:.0f} of "
                               f"{total / 1024 ** 2:.0f} MB). Check the connection and run the same command again.")
+    want = release_digest(url)
+    if want and h.hexdigest() != want:
+        dest.unlink(missing_ok=True)
+        raise ConnectionError(f"The {what} didn't arrive intact (it doesn't match the checksum GitHub lists for it), "
+                              "so Tlav deleted it. Run the same command again.")
     if not STATUS:
         print(f"  {what}: {done / 1024 ** 2:.0f} MB")
 

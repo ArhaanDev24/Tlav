@@ -88,7 +88,7 @@ def test_a_web_page_saved_instead_of_a_model_is_caught(tmp_path, monkeypatch):
         def read(self, n): return self.data.read(n)
         def __enter__(self): return self
         def __exit__(self, *a): return False
-    monkeypatch.setattr(hub.urllib.request, "urlopen", lambda req, timeout=0: R())
+    monkeypatch.setattr(hub, "_open", lambda req, timeout=0: (R(), None))
     with pytest.raises(ValueError, match="web page"):
         hub._download_once("a/b", "m.gguf", tmp_path / "m.gguf", quiet=True)
     assert not (tmp_path / "m.gguf").exists() and not (tmp_path / "m.gguf.part").exists()

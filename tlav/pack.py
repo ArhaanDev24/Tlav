@@ -90,7 +90,11 @@ if sys.version_info < (3, 8):
     sys.exit("Tlav needs Python 3.8 or newer (this is %d.%d)." % sys.version_info[:2])
 home = Path(os.environ.get("TLAV_HOME") or Path.home() / ".tlav").expanduser()
 venv = home / "venv"
-wheel = sorted(glob.glob(str(here / "tlav-*.whl")))[-1]
+try:                       # the wheel this pack was made with (an older one may sit next to it)
+    import json
+    wheel = str(here / json.loads((here / "tlav-pack.json").read_text(encoding="utf-8"))["wheel"])
+except (OSError, ValueError, KeyError):
+    wheel = max(glob.glob(str(here / "tlav-*.whl")), key=os.path.getmtime)
 print("Installing Tlav from this folder (no internet needed)...")
 if not (venv / "pyvenv.cfg").exists():
     r = subprocess.call([sys.executable, "-m", "venv", str(venv)])
@@ -162,6 +166,8 @@ def pack(folder: Path, model: Optional[str] = None, target: Optional[str] = None
     hw = hardware.detect()
     man = {"tlav": __version__, "engine_tag": runtime.llama_tag(), "models": [], "main_model": None}
     say("adding Tlav itself")
+    for old in folder.glob("tlav-*.whl"):         # an earlier pack's Tlav: only this one goes
+        old.unlink()
     man["wheel"] = make_wheel(folder).name
     (folder / "install.py").write_text(INSTALL_PY, encoding="utf-8")
 

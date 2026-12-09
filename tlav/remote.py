@@ -166,11 +166,14 @@ def key(new: bool = False) -> str:
             pass
     k = secrets.token_urlsafe(18)
     tmp = path.with_name(".chat_key.tmp")
-    tmp.write_text(k + "\n")
     try:
-        os.chmod(tmp, 0o600)
+        tmp.unlink()
     except OSError:
         pass
+    # readable by this user only from the very start (not made first and locked a moment later)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(k + "\n")
     os.replace(tmp, path)
     return k
 

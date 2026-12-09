@@ -1,5 +1,6 @@
 """Minimal Hugging Face downloader (stdlib only, resumable)."""
 
+import hashlib
 import json
 import os
 import re
@@ -113,6 +114,11 @@ def download(repo: str, filename: str, dest_dir: Optional[Path] = None, quiet: b
     for attempt in range(retries + 1):
         try:
             return _download_once(repo, filename, dest, quiet)
+        except Damaged:
+            if attempt >= 1:
+                raise                  # damaged twice: a disk or memory problem, not bad luck
+            if not quiet:
+                sys.stderr.write(f"\n  {filename} arrived damaged; downloading it again...\n")
         except urllib.error.HTTPError as e:
             if e.code == 416 and part.exists() and (not filename.endswith(".gguf") or _looks_like_gguf(part)):
                 os.replace(part, dest)  # it had all arrived; only the final rename was missed
@@ -145,15 +151,54 @@ def _looks_like_gguf(path: Path) -> bool:
         return False
 
 
+class Damaged(ValueError):
+    """The file that arrived isn't the one Hugging Face has (its SHA-256 differs)."""
+
+
+class _Checksum(urllib.request.HTTPRedirectHandler):
+    """Hugging Face sends a model file's SHA-256 (X-Linked-Etag) with its redirect to the download
+    server: note it on the way, so the file can be checked once it has arrived."""
+
+    def __init__(self):
+        self.sha256 = None
+
+    def note(self, headers) -> None:
+        tag = (headers.get("X-Linked-Etag") or "").replace("W/", "").strip('" ').lower()
+        if re.fullmatch(r"[0-9a-f]{64}", tag):
+            self.sha256 = tag
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        self.note(headers)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open(req, timeout: float):
+    """(response, the file's SHA-256 when Hugging Face said it, else None)."""
+    check = _Checksum()
+    r = urllib.request.build_opener(check).open(req, timeout=timeout)
+    check.note(r.headers)                      # a mirror that answers without a redirect
+    return r, check.sha256
+
+
+def _hash_file(path: Path, h) -> None:
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+
+
 def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
     part = dest.with_suffix(dest.suffix + ".part")
     have = part.stat().st_size if part.exists() else 0
     req = _request(f"{HF}/{repo}/resolve/main/{filename}")
     if have:
         req.add_header("Range", f"bytes={have}-")
-    with urllib.request.urlopen(req, timeout=60) as r:
+    r, sha256 = _open(req, 60)
+    with r:
         if have and r.status != 206:  # server ignored the range: start over
             have = 0
+        digest = hashlib.sha256() if sha256 else None
+        if digest and have:
+            _hash_file(part, digest)           # what came before the connection dropped
         total = int(r.headers.get("Content-Length", 0)) + have
         need = total - have
         free = shutil.disk_usage(dest.parent).free
@@ -169,6 +214,8 @@ def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
                 if not chunk:
                     break
                 f.write(chunk)
+                if digest:
+                    digest.update(chunk)
                 done += len(chunk)
                 now = time.time()
                 if PROGRESS and total and (now - last > 0.2 or done == total):
@@ -197,5 +244,9 @@ def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
         part.unlink()          # a web page (a Wi-Fi login or a network filter) arrived instead of the model
         raise ValueError(f"Got a web page instead of {filename} (often a Wi-Fi login page or a network filter). "
                          "Open any website to check you're online, then run the same command again.")
+    if digest and digest.hexdigest() != sha256:
+        part.unlink()          # a disk or network error changed it on the way: never keep a damaged model
+        raise Damaged(f"{filename} didn't arrive intact (it doesn't match Hugging Face's checksum), so Tlav "
+                      "deleted it. Run the same command again to download it again.")
     os.replace(part, dest)
     return dest

@@ -8,7 +8,7 @@ Everything Tlav does, in detail. For the short version, see the [README](../READ
 2. **Asks what the AI is for**: everyday chat, fast answers, deep thinking (step-by-step reasoning, slower) or coding. The pick depends on it.
 3. **Benchmarks** memory bandwidth, which decides how fast a model can talk on a CPU, and self-calibrates against real runs.
 4. **Finds the best model** for *this* PC: it ranks the catalog by your specs, then checks the top five against the files that really exist on Hugging Face (exact sizes, no weights downloaded) and tells you why the winner won. Any GGUF on Hugging Face works too (`tlav search`).
-5. **Makes it use less RAM** with measured, near-lossless compression and a compressed context cache, then **verifies the quality**.
+5. **Makes it use less RAM** with measured, near-lossless compression (and a compressed context cache when memory is tight), then **verifies the quality**.
 6. **Speeds it up** with speculative decoding, which gives exactly the same answers, faster.
 7. **Measures it**: one quick speed test on the installed model; if your PC is slower than expected, Tlav offers a faster pick.
 8. **Opens the Tlav chat** in your terminal. A web chat and an OpenAI-compatible API run too, and it can start at boot as an always-on AI box.
@@ -70,8 +70,8 @@ Tlav's AI engines aren't signed either, so Windows may block them too. Tlav then
 ```bash
 tlav doctor                   # what Tlav sees
 tlav recommend                # ranked models for this machine
-tlav recommend --ram 16       # simulate a 16 GB machine
-tlav recommend --ram 16 --ram 16   # simulate two 16 GB machines working together
+tlav recommend --ram 16       # simulate a computer with 16 GB of RAM
+tlav recommend --ram 16 --ram 16   # simulate two computers with 16 GB of RAM each, working together
 ```
 
 Typical picks for a 2013 iMac (quad-core Haswell, DDR3-1600):
@@ -82,7 +82,7 @@ Typical picks for a 2013 iMac (quad-core Haswell, DDR3-1600):
 | 4 GB | Qwen3.5 2B @ Q8_0 | ~2.3 GB | ~8 tok/s |
 | 8 GB | Qwen3.5 4B @ Q5_K_M | ~3.8 GB | ~5 tok/s |
 | 16 GB | Qwen3.5 9B @ Q4_K_M | ~6.7 GB | ~2.5–3 tok/s |
-| **two 16 GB PCs** | **Qwen3.6 35B-A3B (MoE) @ Q4_K_M, split across both** | ~11 GB each | ~7 tok/s on Ethernet |
+| **two PCs with 16 GB of RAM each** | **Qwen3.6 35B-A3B (MoE) @ Q4_K_M, split across both** | ~11 GB each | ~7 tok/s on Ethernet |
 
 `tlav setup --min-tps 5` prefers faster models, and `tlav setup --task code` picks coding models.
 
@@ -290,7 +290,7 @@ Tlav fixes what it can by itself:
 
 ```bash
 tlav recommend                     # ranked for this PC, with the why
-tlav recommend --ram 8             # what an 8 GB machine would get
+tlav recommend --ram 8             # what a computer with 8 GB of RAM would get
 tlav models --update               # refresh the list from Hugging Face now
 tlav search "gemma 4"              # any GGUF on Hugging Face, judged for this PC
 tlav setup --hf unsloth/gemma-4-12b-it-GGUF
@@ -341,7 +341,7 @@ Everything below is **measured**, not assumed.
 |---|---|---|---|
 | **Weight compression** (quantization) | 16 → ~5 bits per weight, 3–4× smaller | Q8/Q6: practically none; Q5: ~1%; Q4_K_M: ~1–3% | Measures perplexity vs the original; any level over 3% is rejected and Tlav steps up a level |
 | **Importance-matrix compression** | Same size, protects the weights that matter most | Measured on a 0.5B model: Q3_K_M loss halved (+8.2% → +3.9%) | Tries standard *and* importance-matrix compression, keeps whichever measures better |
-| **Compressed context cache** (q8_0 KV) | Halves the memory for conversation history: 2× longer chats, or a bigger model | Measured: +0.3–0.5% | `--kv-check` measures it on your model; above 0.5% it falls back to full precision |
+| **Compressed context cache** (q8_0 KV) | Halves the memory for conversation history: 2× longer chats, or a bigger model | Measured: +0.3–0.5% | Used when memory is tight. On a processor it reads long prompts 2–4× slower, so with a spare GB Tlav keeps the cache uncompressed. `--kv-check` measures the quality change on your model; `--kv` picks the format yourself |
 | **Speculative decoding** | (speed) | **Zero**: the output is identical | Tested: Qwen2.5 3B went **9.6 → 15.7 tok/s** with byte-identical output |
 | **Built-in multi-token prediction** (Qwen3.5, Qwen3.6 and other models that ship it) | (speed) | None: same model and quality; exact wording can differ slightly | The model's own prediction layers draft a few words ahead and the model checks them in one pass. Switched on by itself when the file has them. Measured: Qwen3.5 9B on a 4-core PC went **4.3 → 5.5–6.0 tok/s** |
 | **Right-sized buffers** | Up to 8 GB: llama-server's default prompt cache and extra chat slots | None | One slot for one user; the prompt cache only gets truly spare RAM |
@@ -457,6 +457,22 @@ tlav uninstall         # remove Tlav completely (asks first)
 curl http://127.0.0.1:8080/v1/chat/completions -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Hello from my old iMac!"}]}'
 ```
+
+`tlav run --detach` keeps it running in the background (`tlav stop` ends it), and `tlav service install` starts it with the computer, for a box that is always on.
+
+**From another computer** (a build server, a pipeline, your laptop): start it with `--host 0.0.0.0`, which opens it to your home or office network. It then asks for a key, so nobody else on the network can use it. `tlav remote-key` shows the key; send it as a bearer token, the way OpenAI clients send theirs:
+
+```bash
+tlav run --host 0.0.0.0 --detach     # on the computer with the model
+tlav remote-key                      # shows the key
+```
+
+```bash
+curl http://192.168.1.20:8080/v1/chat/completions -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" -d '{"messages":[{"role":"user","content":"Hello"}]}'
+```
+
+In an OpenAI library, set the base URL to `http://192.168.1.20:8080/v1` and the API key to the same key (any model name works: the one Tlav runs answers). The address is the one `tlav run` prints for other computers, without its `#key=` part. From far away, use `--remote` with Tailscale instead (see [Your chat from anywhere](#your-chat-from-anywhere)); Tlav never opens it to the internet. `tlav remote-key --new` makes a new key, and the old one stops working at the next start.
 
 ## How the planner decides
 
