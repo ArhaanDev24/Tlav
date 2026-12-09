@@ -631,6 +631,69 @@ def install_prebuilt(hw: Hardware) -> Optional[Path]:
     return None
 
 
+# Tlav's own build of the pinned llama.cpp release for Intel Macs older than the ready-made one (13.3):
+# made for macOS 10.12 and newer with its own C++ library inside, so no compiler is needed, and with
+# rpc-server, so these Macs join a cluster too (.github/workflows/old-mac-engine.yml). One per
+# processor level: avx2 (Macs from 2013 on), avx (2011-2012), sse (older).
+OLD_MAC_URL = ("https://github.com/ArhaanDev24/Tlav/releases/download/old-mac-engine-{tag}/"
+               "tlav-engine-macos-x64-{level}.tar.gz")
+OLD_MAC_MIN = (10, 12)
+
+
+def old_mac_level(hw: Hardware) -> str:
+    flags = set(hw.cpu_flags)
+    if {"avx2", "fma", "f16c", "bmi2"} <= flags:
+        return "avx2"
+    return "avx" if "avx" in flags else "sse"
+
+
+def old_mac_build_fits(hw: Hardware) -> bool:
+    """An Intel Mac the ready-made engine is too new for, but Tlav's own build runs on."""
+    return (hw.os_name == "macOS" and hw.arch == "x86_64" and OLD_MAC_MIN <= mac_version() < (13, 3)
+            and llama_tag() != "latest" and config.load_state().get("old_mac_engine_failed") != llama_tag())
+
+
+def install_old_mac(hw: Hardware) -> Optional[Path]:
+    """Download Tlav's engine made for this Mac; None (with the reason in WHY_NOT) if it can't be used."""
+    import urllib.error
+    global _ENGINE
+    tag, level = llama_tag(), old_mac_level(hw)
+    rt = config.runtime_dir()
+    rt.mkdir(parents=True, exist_ok=True)
+    dest = rt / f"tlav-engine-macos-x64-{level}.tar.gz"
+    try:
+        _say("downloading the AI engine made for this Mac (no compiler needed)")
+        _fetch(OLD_MAC_URL.format(tag=tag, level=level), dest, "AI engine")
+    except urllib.error.HTTPError as e:
+        dest.unlink(missing_ok=True)
+        if e.code != 404:
+            raise
+        WHY_NOT.append(f"the engine made for older Macs: there's none for engine build {tag} yet")
+        return None
+    target = rt / "old-mac"
+    shutil.rmtree(target, ignore_errors=True)
+    with tarfile.open(dest) as t:
+        _untar(t, target)
+    dest.unlink()
+    server = target / "llama-server"
+    if not server.exists():
+        WHY_NOT.append("the engine made for older Macs: the download was incomplete")
+        return None
+    for p in target.iterdir():
+        if p.is_file() and not p.name.endswith(".txt"):
+            p.chmod(p.stat().st_mode | 0o111)
+    why = engine_starts(server)
+    if why:
+        WHY_NOT.append(f"the engine made for older Macs: {why}")
+        shutil.rmtree(target, ignore_errors=True)
+        config.save_state(old_mac_engine_failed=tag)      # not tried again for this build
+        return None
+    _HELP_CACHE.clear()
+    _ENGINE = None
+    config.save_state(runtime_bin=str(target), runtime_source="old-mac:" + tag, runtime_gpu=False)
+    return target
+
+
 SIXTY_FOUR = ("x86_64", "arm64")
 
 
@@ -651,8 +714,21 @@ def install(hw: Hardware, prefer: str = "auto") -> Path:
         raise RuntimeError(f"This computer runs a 32-bit system ({hw.arch}). AI models need a 64-bit system: "
                            "most computers from 2008 on can run one (a 64-bit Windows or Linux).")
     del WHY_NOT[:]
+    if prefer in ("auto", "prebuilt") and old_mac_build_fits(hw):
+        # an Intel Mac before macOS 13.3: Tlav's own ready-made build, no compiler, cluster included
+        try:
+            p = install_old_mac(hw)
+            if p:
+                return p
+        except EngineBlocked:
+            raise
+        except Exception as e:  # noqa: BLE001 - building here or the universal engine may still work
+            WHY_NOT.append("the engine made for older Macs: " + ("no connection" if isinstance(e, OSError)
+                                                                 else str(e)[:60]))
     if needs_llvm(hw) and prefer != "source" and not modern_llvm():
         # macOS before 10.15: Apple's compiler can't build the engine; the universal one runs as is
+        if WHY_NOT:
+            _say(WHY_NOT[-1] + "; using the universal engine (llamafile) instead")
         return install_llamafile()
     if prefer in ("auto", "prebuilt"):
         try:
@@ -694,6 +770,10 @@ def needs_gpu_engine(hw: Hardware) -> bool:
 
 def platform_note(hw: Hardware) -> str:
     if hw.os_name == "macOS" and hw.arch == "x86_64":
+        if old_mac_build_fits(hw):
+            v = ".".join(map(str, mac_version()))
+            return (f"Intel Mac on macOS {v}: Tlav downloads its ready-made AI engine made for this Mac "
+                    "(no compiler needed, and it can join a cluster).")
         if needs_llvm(hw):
             v = ".".join(map(str, mac_version()))
             if modern_llvm():

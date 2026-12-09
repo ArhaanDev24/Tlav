@@ -12,6 +12,7 @@ def _mac(tmp_path, monkeypatch, version, llvm=None):
     monkeypatch.setattr(runtime, "modern_llvm", lambda: llvm)
     monkeypatch.setattr(runtime, "_fetch_source", lambda dest: dest / "llama.cpp")
     monkeypatch.setattr(runtime, "_ensure_cmake", lambda: "cmake")
+    monkeypatch.setattr(runtime, "install_old_mac", lambda hw: None)     # its download: tested below
     hw = hardware.simulated(16, os_name="macOS")
     return dataclasses.replace(hw, arch="x86_64")
 
@@ -76,8 +77,8 @@ def test_a_failed_build_shows_the_real_error_not_makes_last_lines(tmp_path, monk
     assert "error: something odd" in msg and "brew" not in msg
 
 
-def test_an_old_mac_without_llvm_gets_the_universal_engine(tmp_path, monkeypatch):
-    hw = _mac(tmp_path, monkeypatch, (10, 13))
+def test_a_mac_before_10_12_without_llvm_gets_the_universal_engine(tmp_path, monkeypatch):
+    hw = _mac(tmp_path, monkeypatch, (10, 11))
     got = []
     monkeypatch.setattr(runtime, "install_llamafile", lambda: got.append("llamafile") or tmp_path)
     monkeypatch.setattr(runtime, "build_from_source", lambda hw: got.append("build"))
@@ -142,3 +143,142 @@ def test_an_engine_check_that_fails_is_named_not_mistaken_for_the_processor(tmp_
                    "failed (cosmoaddr2line /Users/a/.tlav/runtime/llamafile/bin/../llamafile 12a6992)\n")
     msg = server.why_failed(log, -4)
     assert "internal check" in msg and "mu_semaphore_futex" in msg and "processor met" not in msg
+
+
+# ---------------------------------------------------------------- Tlav's engine made for older Macs
+
+import io
+import tarfile
+
+_real_install_old_mac = runtime.install_old_mac
+
+
+def _engine_tar(dest, files=("llama-server", "ggml-rpc-server", "llama-cli")):
+    with tarfile.open(dest, "w:gz") as t:
+        for name in files + ("LICENSE-llama.cpp.txt",):
+            data = b"#!/bin/sh\necho version\n"
+            info = tarfile.TarInfo("./" + name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+
+
+def _cpu(hw, *flags):
+    return dataclasses.replace(hw, cpu_flags=list(flags))
+
+
+def test_each_mac_gets_the_engine_for_its_processor(tmp_path, monkeypatch):
+    hw = _mac(tmp_path, monkeypatch, (10, 13))
+    assert runtime.old_mac_level(_cpu(hw, "avx", "avx2", "fma", "f16c", "bmi2")) == "avx2"   # 2013 on
+    assert runtime.old_mac_level(_cpu(hw, "avx", "f16c")) == "avx"                            # 2011-2012
+    assert runtime.old_mac_level(_cpu(hw, "sse4_1")) == "sse"                                 # older
+
+
+def test_the_engine_made_for_older_macs_covers_10_12_to_13_2_on_intel(tmp_path, monkeypatch):
+    hw = _mac(tmp_path, monkeypatch, (10, 13))
+    for version, fits in (((10, 11), False), ((10, 12), True), ((10, 14), True), ((12, 7), True),
+                          ((13, 2), True), ((13, 3), False), ((14, 0), False)):
+        monkeypatch.setattr(runtime, "mac_version", lambda v=version: v)
+        assert runtime.old_mac_build_fits(hw) is fits, version
+    assert not runtime.old_mac_build_fits(dataclasses.replace(hw, arch="arm64"))
+    monkeypatch.setenv("TLAV_LLAMA_TAG", "latest")              # no build of an unknown release
+    assert not runtime.old_mac_build_fits(hw)
+
+
+def test_an_old_mac_downloads_its_engine_with_cluster_support_no_compiler(tmp_path, monkeypatch):
+    from tlav import config
+    hw = _cpu(_mac(tmp_path, monkeypatch, (10, 13)), "avx")
+    monkeypatch.setattr(runtime, "install_old_mac", _real_install_old_mac)     # the real download step
+    urls = []
+    monkeypatch.setattr(runtime, "_fetch", lambda url, dest, what: urls.append(url) or _engine_tar(dest))
+    monkeypatch.setattr(runtime, "engine_starts", lambda server: "")
+    monkeypatch.setattr(runtime, "install_llamafile", lambda: pytest.fail("got the universal engine"))
+    monkeypatch.setattr(runtime, "build_from_source", lambda hw: pytest.fail("built it"))
+    path = runtime.install(hw)
+    assert urls == [f"https://github.com/ArhaanDev24/Tlav/releases/download/old-mac-engine-{runtime.PINNED_TAG}/"
+                    "tlav-engine-macos-x64-avx.tar.gz"]
+    assert config.load_state()["runtime_source"] == "old-mac:" + runtime.PINNED_TAG
+    assert runtime.find("rpc-server") == str(path / "ggml-rpc-server")     # it can join a cluster
+    assert not runtime.is_llamafile()
+    assert "join a cluster" in runtime.platform_note(hw)
+
+
+
+
+def test_without_that_engine_an_old_mac_still_gets_the_universal_one(tmp_path, monkeypatch):
+    import urllib.error
+    hw = _mac(tmp_path, monkeypatch, (10, 13))
+    monkeypatch.setattr(runtime, "install_old_mac", _real_install_old_mac)
+
+    def missing(url, dest, what):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    monkeypatch.setattr(runtime, "_fetch", missing)
+    got = []
+    monkeypatch.setattr(runtime, "install_llamafile", lambda: got.append("llamafile") or tmp_path)
+    runtime.install(hw)
+    assert got == ["llamafile"]
+    assert "none for engine build" in runtime.WHY_NOT[0]
+
+
+def test_an_engine_that_doesnt_start_on_this_mac_is_not_tried_again(tmp_path, monkeypatch):
+    hw = _mac(tmp_path, monkeypatch, (10, 12))
+    monkeypatch.setattr(runtime, "install_old_mac", _real_install_old_mac)
+    monkeypatch.setattr(runtime, "_fetch", lambda url, dest, what: _engine_tar(dest))
+    monkeypatch.setattr(runtime, "engine_starts", lambda server: "it doesn't start on this computer (dyld)")
+    monkeypatch.setattr(runtime, "install_llamafile", lambda: tmp_path)
+    runtime.install(hw)
+    assert "dyld" in runtime.WHY_NOT[0]
+    assert not (tmp_path / "runtime" / "old-mac").exists()
+    assert not runtime.old_mac_build_fits(hw)                  # next update: no second download
+
+
+def test_with_llvm_an_old_mac_prefers_the_ready_made_engine(tmp_path, monkeypatch):
+    hw = _mac(tmp_path, monkeypatch, (10, 13), _fake_llvm(tmp_path))
+    got = []
+    monkeypatch.setattr(runtime, "install_old_mac", lambda hw: got.append("ready-made") or tmp_path)
+    monkeypatch.setattr(runtime, "build_from_source", lambda hw: got.append("build"))
+    runtime.install(hw)
+    assert got == ["ready-made"]
+
+
+def test_an_old_mac_on_the_universal_engine_gets_the_cluster_one_after_an_update(tmp_path, monkeypatch):
+    import argparse
+    from tlav import cli, config
+    hw = _mac(tmp_path, monkeypatch, (10, 14))
+    config.save_state(runtime_source="llamafile:" + runtime.LLAMAFILE_TAG)
+    monkeypatch.setattr(runtime, "find", lambda tool: "/x/llama-server")
+    monkeypatch.setattr(hardware, "detect", lambda: hw)
+    got = []
+    monkeypatch.setattr(runtime, "install", lambda *a, **k: got.append("install") or tmp_path)
+    cli.cmd_install_runtime(argparse.Namespace(if_changed=True, source=False, prebuilt=False))
+    assert got == ["install"]
+
+
+def test_an_old_mac_too_small_for_models_can_still_be_a_helper(tmp_path, monkeypatch):
+    import argparse
+    from tlav import cli, cluster, config
+    hw = _mac(tmp_path, monkeypatch, (10, 13))
+    hw = dataclasses.replace(hw, ram_total_gb=2.0, ram_available_gb=1.0)
+    config.save_state(runtime_source="llamafile:" + runtime.LLAMAFILE_TAG)
+    have = {"rpc": False}
+    monkeypatch.setattr(runtime, "find", lambda tool: "/x/ggml-rpc-server" if have["rpc"] or tool != "rpc-server" else None)
+    monkeypatch.setattr(hardware, "detect", lambda: hw)
+    monkeypatch.setattr(runtime, "install", lambda hw: have.update(rpc=True) or tmp_path)
+    monkeypatch.setattr(cluster, "worker_host", lambda host, remote: None)
+    ran = []
+    monkeypatch.setattr(cluster, "run_worker", lambda **k: ran.append(k))
+    cli.cmd_worker(argparse.Namespace(host="0.0.0.0", remote=False, port=50052, token=None, discovery_port=50053,
+                                      no_cache=False, threads=None, mem=None))
+    assert have["rpc"] and len(ran) == 1
+
+
+def test_a_mac_too_old_for_any_cluster_engine_says_so(tmp_path, monkeypatch):
+    import argparse
+    from tlav import cli, config
+    hw = _mac(tmp_path, monkeypatch, (10, 11))
+    config.save_state(runtime_source="llamafile:" + runtime.LLAMAFILE_TAG)
+    monkeypatch.setattr(runtime, "find", lambda tool: None if tool == "rpc-server" else "/x/llama-server")
+    monkeypatch.setattr(hardware, "detect", lambda: hw)
+    with pytest.raises(SystemExit) as e:
+        cli.cmd_worker(argparse.Namespace(host="0.0.0.0", remote=False, port=50052, token=None,
+                                          discovery_port=50053, no_cache=False, threads=None, mem=None))
+    assert "can't share its memory" in str(e.value)

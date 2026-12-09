@@ -312,7 +312,9 @@ def cmd_doctor(args):
     rt = runtime.status()
     print("\nRuntime (llama.cpp):", "installed" if rt["llama-server"] else "not installed (`tlav install-runtime`)")
     print("Cluster support:    ", "yes" if rt["rpc-server"] else
-          "no (the universal engine can't join a cluster; chat works)" if runtime.is_llamafile() else
+          ("no (type `tlav install-runtime` to get the engine made for this Mac, which can)"
+           if runtime.old_mac_build_fits(hw) else "no (the universal engine can't join a cluster; chat works)")
+          if runtime.is_llamafile() else
           "no (reinstall runtime: `tlav install-runtime`)")
     from . import update
     latest = update.check()
@@ -458,11 +460,14 @@ def cmd_install_runtime(args):
         if not runtime.find("llama-server"):
             return                     # not installed yet: setup installs the right one
         if runtime.is_llamafile() and (config.load_state().get("runtime_source") or "").endswith(":" + runtime.LLAMAFILE_TAG):
-            return                     # the universal engine, already the version this Tlav uses
-        if ((config.load_state().get("runtime_source") or "").endswith(":" + runtime.llama_tag())
+            if not runtime.old_mac_build_fits(hardware.detect()):
+                return                 # the universal engine, already the version this Tlav uses
+            print("  This Mac can now use an AI engine made for it, which also joins a cluster; getting it.")
+        elif ((config.load_state().get("runtime_source") or "").endswith(":" + runtime.llama_tag())
                 and not runtime.needs_gpu_engine(hardware.detect())):
             return                     # already the right build: nothing to say
-        print("  This version uses a newer AI engine build; updating it so your computers keep working together.")
+        else:
+            print("  This version uses a newer AI engine build; updating it so your computers keep working together.")
     hw = hardware.detect()
     note = runtime.platform_note(hw)
     if note:
@@ -1416,14 +1421,19 @@ def cmd_chat(args):
 # ------------------------------------------------------------------ cluster
 
 def cmd_worker(args):
-    if runtime.is_llamafile() and not runtime.find("rpc-server"):
+    hw = hardware.detect() if not runtime.find("rpc-server") else None
+    if hw and runtime.is_llamafile() and not runtime.old_mac_build_fits(hw):
         sys.exit("This computer uses the universal AI engine (llamafile), which can't share its memory with "
                  "other computers. It can still run models on its own: type `tlav`.")
     cluster.worker_host(args.host, args.remote)     # an internet address, or no private network: say so first
-    if not runtime.find("rpc-server"):
-        hw = hardware.detect()
+    if hw:
+        # also on a computer too small to run a model itself: sharing its memory only needs this part
         print("This computer needs the AI engine with cluster support; installing it now.")
         runtime.install(hw)
+        if not runtime.find("rpc-server"):
+            sys.exit("Couldn't get the AI engine with cluster support on this computer"
+                     + (": " + "; ".join(runtime.WHY_NOT) if runtime.WHY_NOT else "")
+                     + ". It can still run models on its own: type `tlav`.")
     cluster.run_worker(host=args.host, port=args.port, token=args.token, discovery_port=args.discovery_port,
                        cache=not args.no_cache, threads=args.threads, mem_mb=args.mem, far=args.remote)
 

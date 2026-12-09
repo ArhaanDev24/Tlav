@@ -63,18 +63,6 @@ case "$(uname -m)" in
     exit 1 ;;
 esac
 
-# Intel Macs on macOS 10.15 to 13.2 build the AI engine here, which needs Apple's command line tools.
-# (Older macOS uses Tlav's universal engine and newer macOS a ready-made one: neither needs them.)
-if [ "$(uname)" = "Darwin" ] && [ "$(uname -m)" = "x86_64" ] && ! xcode-select -p >/dev/null 2>&1; then
-  MACV="$(sw_vers -productVersion 2>/dev/null || echo 0)"
-  if "$PY" -c 'import sys; v = tuple(int(x) for x in (sys.argv[1].split(".") + ["0"])[:2]); sys.exit(0 if (10, 15) <= v < (13, 3) else 1)' "$MACV"; then
-    say "  Intel Mac on macOS $MACV: Apple's command line tools are needed to build the AI engine."
-    say "  Starting their installer; run this command again when it finishes."
-    xcode-select --install || true
-    exit 0
-  fi
-fi
-
 # From a checkout (./install.sh), install that folder; piped from the website, download the latest Tlav.
 SRC_DIR=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then

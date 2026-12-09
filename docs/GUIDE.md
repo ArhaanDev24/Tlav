@@ -50,12 +50,9 @@ Tlav's AI engines aren't signed either, so Windows may block them too. Tlav then
 - **A work or school PC:** ask IT to allow the programs in `%USERPROFILE%\.tlav\runtime`.
 
 ### Intel Macs (2010–2020), including the 2013 iMac
-Tlav builds llama.cpp from source with AVX2 on and Metal off (old Mac GPUs are slower than the CPU for this). You need Apple's command line tools once:
-```bash
-xcode-select --install
-```
+**On macOS 10.12 (Sierra) to 13.2**, Tlav downloads its own ready-made build of the AI engine, made for older Intel Macs: no compiler, no Apple command line tools, no Homebrew. It's the same llama.cpp release every other computer runs, with Metal off (old Mac GPUs are slower than the processor for this), in three versions for the processor (Macs from 2013 on, 2011–2012, and older), and it **can join a cluster**, as a helper or as the main computer. It's built and checked on GitHub (`.github/workflows/old-mac-engine.yml`): each program must ask macOS for nothing newer than 10.12, run, and share a model with the official build. If it doesn't start on a Mac, Tlav says why and falls back (below).
 
-**On macOS older than 10.15 (Catalina)**, Apple's compiler is too old to build the AI engine, so Tlav uses [llamafile](https://github.com/mozilla-ai/llamafile) instead: Mozilla's ready-made, universal build of the same engine, which runs on Intel Macs from OS X 10.11 on. It downloads once (about 370 MB) and needs nothing else. It's somewhat slower than an engine built for your exact processor and can't join a cluster. You don't need Homebrew (it no longer installs on Intel Macs) or anything else. Making pictures, videos, speech and music needs macOS 10.15 or newer. Not sure which macOS you have? Run `sw_vers`.
+**On OS X 10.11**, or if that engine doesn't start, Tlav uses [llamafile](https://github.com/mozilla-ai/llamafile) instead: Mozilla's ready-made, universal build of the same engine, which runs on Intel Macs from OS X 10.11 on. It downloads once (about 370 MB) and needs nothing else. It's somewhat slower and can't join a cluster. A Mac already on llamafile gets the cluster engine with the next `tlav update`, or with `tlav worker`. Making pictures, videos, speech and music needs macOS 10.15 or newer. Not sure which macOS you have? Run `sw_vers`.
 
 ## What will my machine run?
 
