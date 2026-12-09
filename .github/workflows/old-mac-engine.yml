@@ -35,6 +35,11 @@ jobs:
           set -e
           git clone -q --depth 1 --filter=blob:none --sparse --branch "$LLVM_TAG" https://github.com/llvm/llvm-project
           git -C llvm-project sparse-checkout set runtimes libcxx libcxxabi libunwind cmake llvm/cmake llvm/utils third-party
+          # setting a file's time: utimensat arrived in macOS 10.13; libc++'s other way (utimes) is there on 10.12
+          f=llvm-project/libcxx/src/filesystem/time_utils.h
+          sed -i '' 's/^#if defined(UTIME_OMIT)$/#if defined(UTIME_OMIT) \&\& !defined(__APPLE__)/' "$f"
+          grep -n "UTIME_OMIT" "$f"
+          grep -q 'defined(UTIME_OMIT) && !defined(__APPLE__)' "$f"
           cmake -S llvm-project/runtimes -B cxx-build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" \
