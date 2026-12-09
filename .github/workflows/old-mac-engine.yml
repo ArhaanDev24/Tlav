@@ -41,7 +41,7 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$PWD/cxx" \
             -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" \
             -DLIBCXX_ENABLE_SHARED=OFF -DLIBCXXABI_ENABLE_SHARED=OFF \
-            -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON \
+            -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON -DLIBCXXABI_USE_LLVM_UNWINDER=OFF \
             -DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXXABI_INCLUDE_TESTS=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF \
             -DCMAKE_CXX_FLAGS="-Werror=unguarded-availability -Werror=unguarded-availability-new" \
             -DCMAKE_C_FLAGS="-Werror=unguarded-availability -Werror=unguarded-availability-new"
