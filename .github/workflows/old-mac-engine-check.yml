@@ -1,0 +1,73 @@
+# Checks the released engines for older Intel Macs (old-mac-engine.yml builds them) the way people get
+# them: downloaded from the release. Each must run a model on its own, and really share one over the
+# network with the official llama.cpp build of the same release, both ways: the main computer's log
+# must show every layer placed on the helper.
+name: Old Mac engine check
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Old Mac engine"]
+    types: [completed]
+  push:
+    paths: [".github/workflows/old-mac-engine-check.yml"]
+
+env:
+  LLAMA_TAG: b12791
+
+jobs:
+  check:
+    runs-on: macos-15-intel
+    steps:
+      - name: Download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          gh release download "old-mac-engine-$LLAMA_TAG" --repo "${{ github.repository }}" --pattern 'tlav-engine-macos-x64-*.tar.gz'
+          for level in avx2 avx sse; do mkdir "e-$level" && tar -xzf "tlav-engine-macos-x64-$level.tar.gz" -C "e-$level"; done
+          curl -sSfL -o official.tar.gz "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/llama-$LLAMA_TAG-bin-macos-x64.tar.gz"
+          mkdir official && tar -xzf official.tar.gz -C official
+          curl -sSfL -o tiny.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories15M-q4_0.gguf
+
+      - name: Run alone and share both ways
+        run: |
+          set -e
+          O=$(dirname "$(find official -name llama-cli -type f | head -1)")
+          official=$("$O/llama-server" --version 2>&1 | grep -o 'commit [0-9a-f]*')
+          echo "official: $official"
+          shared() {   # $1: main computer's llama-cli, $2: helper's rpc-server, $3: port, $4: label
+            "$2" -p "$3" > "helper-$4.log" 2>&1 &
+            local pid=$!; sleep 3
+            "$1" -m tiny.gguf --rpc "127.0.0.1:$3" -ngl 99 -p "Once upon a time" -n 16 -no-cnv --temp 0 -lv 4 \
+              2> "main-$4.log" > "answer-$4.txt" || true
+            kill $pid || true
+            echo "--- $4"; cat "answer-$4.txt"; echo
+            grep -E "offloaded|RPC0\[127.0.0.1:$3\] model buffer" "main-$4.log"
+            grep -q "offloaded 7/7 layers" "main-$4.log" || { echo "not every layer went to the helper"; tail -30 "main-$4.log"; exit 1; }
+            grep -q "RPC0\[127.0.0.1:$3\] model buffer size" "main-$4.log" || { echo "nothing was placed on the helper"; exit 1; }
+            grep -q "Accepted client connection" "helper-$4.log" || { echo "the helper saw no connection"; cat "helper-$4.log"; exit 1; }
+            grep -q -i "once upon a time, there was" "answer-$4.txt" || { echo "no answer"; exit 1; }
+          }
+          for level in avx2 avx sse; do
+            E="e-$level"
+            v=$("$E/llama-server" --version 2>&1 | grep -o 'commit [0-9a-f]*')
+            echo "== $level: $v"
+            [ "$v" = "$official" ] || { echo "not the official build's commit"; exit 1; }
+            # the old Mac as the helper, the official build as the main computer
+            shared "$O/llama-completion" "$E/ggml-rpc-server" 50052 "official-main-$level"
+            # the old Mac as the main computer (its llama-server, as Tlav runs it), the official build as the helper
+            "$O/ggml-rpc-server" -p 50053 > "helper-mac-$level.log" 2>&1 &
+            hp=$!; sleep 3
+            "$E/llama-server" -m tiny.gguf --rpc 127.0.0.1:50053 -ngl 99 --port 8090 -lv 4 > "main-mac-$level.log" 2>&1 &
+            sp=$!
+            for i in $(seq 60); do curl -s http://127.0.0.1:8090/health | grep -q ok && break; sleep 1; done
+            curl -s http://127.0.0.1:8090/completion -d '{"prompt":"Once upon a time","n_predict":16,"temperature":0}' \
+              | python3 -c "import sys, json; print(json.load(sys.stdin)['content'])" | tee "answer-mac-$level.txt"
+            kill $sp $hp || true; sleep 2
+            grep -E "offloaded|RPC0\[127.0.0.1:50053\] model buffer" "main-mac-$level.log"
+            grep -q "offloaded 7/7 layers" "main-mac-$level.log" || { echo "not every layer went to the helper"; tail -30 "main-mac-$level.log"; exit 1; }
+            grep -q "RPC0\[127.0.0.1:50053\] model buffer size" "main-mac-$level.log" || { echo "nothing was placed on the helper"; exit 1; }
+            grep -q "Accepted client connection" "helper-mac-$level.log" || { echo "the helper saw no connection"; exit 1; }
+            grep -q -i "there was" "answer-mac-$level.txt" || { echo "no answer"; exit 1; }
+          done
