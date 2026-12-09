@@ -94,6 +94,8 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 On the universal engine, chat (including files and pictures) works; making pictures, videos, speech and music needs a newer system, and so does joining a cluster. Windows 7: use Python 3.8.10 (the last for Windows 7) and PowerShell 5.1; whether its engine starts depends on the PC, and Tlav says so plainly if it doesn't. 32-bit systems can't run AI models.
 
+**No internet there?** `tlav pack FOLDER` on a computer with internet puts Tlav, the AI engine and your model in one folder; on the offline one, `python3 FOLDER/install.py` sets it all up. See [the guide](docs/GUIDE.md#a-computer-with-no-internet-airgapped).
+
 Windows says **"An Application Control policy has blocked this file"**? That PC only runs signed programs (Smart App Control). Run the install command again: Tlav then starts through Python. If Windows blocks the AI engine too, Tlav tells you what to do; see [the guide](docs/GUIDE.md#windows-an-application-control-policy-has-blocked-this-file).
 
 ## See it work
@@ -223,6 +225,7 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 | `tlav make pictures` | Pictures, `video`, `voice` (read aloud), `listen` (write down speech) or `music`, in your browser |
 | `tlav run` | Web chat + OpenAI-compatible API |
 | `tlav worker` | Lend this PC to a cluster |
+| `tlav pack FOLDER` | Take Tlav to a computer with no internet |
 | `tlav cluster` | Find your helper computers and use them |
 | `tlav run --remote` | Your chat from anywhere, on your private network (`tlav remote-key` shows the link) |
 | `tlav stop` | Free the memory |

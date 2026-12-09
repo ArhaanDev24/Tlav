@@ -42,6 +42,17 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1    # Windows
 ```
 </details>
 
+### A computer with no internet (airgapped)
+Set Tlav up once on a computer with internet, then carry it over in one folder (a USB stick, say):
+
+```bash
+tlav pack /media/usb/tlav                  # Tlav, this computer's AI engine and the model in use
+tlav pack /media/usb/tlav --for windows    # the engine for another kind of computer (also: linux, linux-arm, mac, mac-intel, old-mac, windows-arm)
+tlav pack /media/usb/tlav --no-model       # engine only, for a cluster helper
+```
+
+On the computer with no internet (it needs Python 3.8 or newer), run `python3 /media/usb/tlav/install.py` (Windows: `py E:\tlav\install.py`). It installs Tlav from the folder into its usual place, puts the engine and the model there, and fits the model's settings to that computer's memory and processor. Then type `tlav`. Nothing is downloaded there: Tlav goes in as a wheel made from its own files, so pip needs no internet. If the engine is for another kind of computer, Tlav says which `--for` to pack instead; if it doesn't start there (an older Linux, say), it says why. `tlav doctor` and `tlav recommend` need no internet either, to see what a machine can run before you pack.
+
 ### Windows: "An Application Control policy has blocked this file"
 Some Windows PCs only run signed programs: Windows 11's **Smart App Control** (on by default on many new PCs), or a work or school PC's app-control rules. On those, Windows refuses `tlav.exe`, the little launcher Python's installer makes. The installer notices this and starts Tlav through Python itself instead (`%USERPROFILE%\.tlav\bin\tlav.cmd`), so `tlav` still works. If you installed before 0.9.2, run the install command again.
 
@@ -381,6 +392,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav make pictures\|video\|voice\|listen\|music` | Set up (or open) a model that makes things, in the browser (`--again` to pick again) |
 | `tlav recommend --for pictures` | What this PC can make, how long one result takes, and which model Tlav picks |
 | `tlav worker [--remote]` | Share this PC's RAM and CPU with a main computer (--remote: one far away, over your private network) |
+| `tlav pack FOLDER [--for KIND] [--no-model]` | Tlav, the AI engine and a model in one folder, for a computer with no internet (there: `python3 FOLDER/install.py`) |
 | `tlav cluster` | Find helper computers live, save them, offer a bigger model |
 | `tlav cluster scan/add/list/remove/clear` | Manage workers by hand |
 | `tlav service install [--worker]` | Start at login (launchd / systemd / Task Scheduler): an always-on AI box |

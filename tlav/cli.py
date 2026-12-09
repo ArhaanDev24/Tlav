@@ -1438,6 +1438,39 @@ def cmd_worker(args):
                        cache=not args.no_cache, threads=args.threads, mem_mb=args.mem, far=args.remote)
 
 
+def pack_targets():
+    from . import pack
+    return pack.TARGETS
+
+
+def cmd_pack(args):
+    from . import pack
+    folder = Path(args.folder).expanduser().resolve()
+    try:
+        man = pack.pack(folder, model=args.model, target=args.target, with_model=not args.no_model,
+                        say=lambda t: print("  " + t))
+    except (RuntimeError, OSError) as e:
+        sys.exit(str(e))
+    what = man["main_model"] or "no model (a cluster helper)"
+    print(f"\nPacked in {folder}: Tlav {man['tlav']}, the AI engine for {man['os']} ({man['arch']}), {what}.")
+    print("On the computer with no internet (it needs Python 3.8 or newer), run:")
+    print(f"  {'py' if man['os'] == 'Windows' else 'python3'} {Path(args.folder) / 'install.py'}")
+
+
+def cmd_unpack(args):
+    from . import pack
+    try:
+        done = pack.unpack(Path(args.folder).expanduser().resolve(), say=lambda t: print("  " + t))
+    except (RuntimeError, OSError) as e:
+        sys.exit(str(e))
+    if done["model"]:
+        print(f"\nReady, with no internet: {done['model']}. Type  tlav  to chat.")
+        if not done["fits"]:
+            print("  It's tight for this computer's memory: answers may be slow. A smaller model fits better.")
+    else:
+        print("\nThe AI engine is ready. To share this computer with a cluster, type  tlav worker")
+
+
 def _worker_summary(w: dict) -> str:
     hw = w.get("hardware") or {}
     return f"{hw.get('ram_total_gb', 0):.0f} GB RAM, {hw.get('physical_cores', '?')} cores" if hw else "size unknown"
@@ -2303,6 +2336,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--threads", type=_number(1, 1024, int, "whole number"))
     s.add_argument("--mem", type=_number(64, 4194304, int, "whole number"), help="limit shared memory, in MB")
     s.set_defaults(func=cmd_worker)
+
+    s = sub.add_parser("pack", help="put Tlav, its AI engine and a model in one folder for a computer with no internet")
+    s.add_argument("folder", help="where to put them (a USB stick, say)")
+    s.add_argument("--model", help="which downloaded model (default: the one in use)")
+    s.add_argument("--no-model", action="store_true", help="engine only, for a cluster helper")
+    s.add_argument("--for", dest="target", choices=sorted(pack_targets()),
+                   help="the engine for another kind of computer (default: one like this)")
+    s.set_defaults(func=cmd_pack)
+
+    s = sub.add_parser("unpack", help="set Tlav up from a pack folder, with no internet")
+    s.add_argument("folder")
+    s.set_defaults(func=cmd_unpack)
 
     s = sub.add_parser("cluster", help="manage the computers that work together")
     s.add_argument("action", choices=["connect", "scan", "add", "remove", "list", "clear"], nargs="?",
