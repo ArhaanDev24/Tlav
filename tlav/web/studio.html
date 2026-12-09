@@ -591,6 +591,21 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   };
   const fmtLeft = (s) => s == null ? "" : s < 5 ? "almost done" : s < 60 ? `about ${Math.max(5, Math.round(s / 5) * 5)}s left`
     : s < 3600 ? `about ${Math.round(s / 60)} min left` : `about ${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min left`;
+  // A failed picture or video, in plain words. The engine names a place in its own recipe ("line 59,
+  // column 14: diffusion compute failed"), which means nothing to a person: most often the computer or
+  // its graphics card ran out of memory for that size, so say that and what to try.
+  const sdError = (msg, w, h, n, noun) => {
+    msg = String(msg || "").replace(/^(line \d+, column \d+:\s*)+/i, "").trim();
+    if (/compute failed|out of memory|alloc|device lost|memory/i.test(msg)) {
+      const size = w && h ? ` at ${w}×${h}` : "";
+      const big = w && h && w * h > 768 * 768;
+      return `It didn't work: the engine couldn't finish the ${noun || "picture"}${size}${n > 1 ? `, ${n} at once` : ""}. ` +
+        "Most often the computer or its graphics card ran out of memory. " +
+        `Try ${big ? "a smaller size (Square 768 or 512)" : "a smaller size"}${n > 1 ? " and one at a time" : ""}, ` +
+        "and close other programs. The engine's own words are in server.log in Tlav's folder (.tlav).";
+    }
+    return "It didn't work: " + (msg || "the engine stopped") + ".";
+  };
   // ---------- end of progress
 
   // ---------- pictures and videos (stable-diffusion.cpp)
@@ -607,7 +622,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       const s = await (await call(`/sdcpp/v1/jobs/${job.id}`)).json();
       const p = s.progress || {};
       if (s.status === "completed") return s.result;
-      if (s.status === "failed") throw new Error("It didn't work: " + ((s.error && (s.error.message || s.error)) || "the engine stopped") + ".");
+      if (s.status === "failed") throw new Error(sdError(s.error && (s.error.message || s.error), body.width, body.height,
+        body.batch_count, INFO.kind === "video" ? "clip" : "picture"));
       if (s.status === "cancelled") { if (cancelled) return null; throw new Error("It was stopped."); }
       const name = STAGES[p.stage] || "Working";
       const n = p.unit === "steps" && p.total ? ` · step ${p.completed} of ${p.total}` : "";

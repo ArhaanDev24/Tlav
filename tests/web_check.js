@@ -148,7 +148,17 @@ console.log("code blocks, edit and retry ok");
 // Create pages: % done and time left from the pace of the steps
 {
   const p0 = studio.indexOf("  // ---------- progress:"), p1 = studio.indexOf("  // ---------- end of progress");
-  const P = new Function(studio.slice(p0, p1) + "; return { progressNote, fmtLeft };")();
+  const P = new Function(studio.slice(p0, p1) + "; return { progressNote, fmtLeft, sdError };")();
+  // the engine's "line 59, column 14: diffusion compute failed" becomes plain words with what to try
+  const e1 = P.sdError("line 59, column 14: diffusion compute failed", 1024, 1024, 1, "picture");
+  if (/line \d|column/.test(e1) || !e1.includes("1024×1024") || !e1.includes("Square 768") || !e1.includes("memory"))
+    throw new Error("sdError: " + e1);
+  const e2 = P.sdError("out of memory", 512, 512, 3, "picture");
+  if (!e2.includes("3 at once") || !e2.includes("one at a time") || e2.includes("Square 768")) throw new Error("sdError: " + e2);
+  const e3 = P.sdError("line 3, column 1: the prompt is empty", 512, 512, 1);
+  if (e3 !== "It didn't work: the prompt is empty.") throw new Error("sdError: " + e3);
+  if (P.sdError("", 0, 0, 1) !== "It didn't work: the engine stopped.") throw new Error("sdError empty");
+  console.log("studio errors ok");
   const sm = [];
   let r = P.progressNote(sm, 0, 0, 20); assert(r.pct === 0 && r.left == null, "no guess before it starts");
   r = P.progressNote(sm, 30, 1, 20); assert(r.pct === 5 && r.left == null, "the first step (with warm-up) isn't used for the pace");

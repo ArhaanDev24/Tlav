@@ -4,6 +4,7 @@
   {"type": "New", "text": "Models and AI engines are checked against the SHA-256 that Hugging Face and GitHub list; a damaged download is deleted."},
   {"type": "Fixed", "text": "`install.py` installs the Tlav its pack was made with, even when an older pack is in the same folder."},
   {"type": "Improved", "text": "To get the faster first answer for a model you already have, type `tlav use` with its name."},
+  {"type": "Fixed", "text": "When a picture or clip can't be made, the page says why in plain words and what to try."},
   {"type": "Fixed", "text": "`tlav status --json` prints only JSON, so other programs can read it."},
   {"type": "Fixed", "text": "`tlav pack` and `tlav models --update` say plainly when there's no internet."},
   {"type": "Fixed", "text": "The web chat's key file is private to you from the moment it is made."}]},
