@@ -119,3 +119,11 @@ def test_relocate_follows_worker_by_name(monkeypatch):
     moved = cluster.relocate(saved)
     assert moved == {"192.168.1.20:50052": "192.168.1.31:50052"}
     assert store["w"][0]["endpoint"] == "192.168.1.31:50052"
+
+
+def test_the_same_engine_build_printed_shorter_is_not_a_mismatch(monkeypatch):
+    from tlav import runtime
+    monkeypatch.setattr(runtime, "engine_version", lambda: "46ba8b700")      # the official build
+    assert cluster.engine_mismatch({"endpoint": "x:1", "engine": "46ba8b7"}) is None   # an old Mac's
+    assert cluster.engine_mismatch({"endpoint": "x:1", "engine": "46ba8c1"})
+

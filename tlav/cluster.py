@@ -85,7 +85,8 @@ def worker_info(rpc_host: str, rpc_port: int, hw: hardware.Hardware, gbps: float
 def engine_mismatch(worker: dict) -> Optional[str]:
     """A warning if the worker runs a different llama.cpp build (they can't work together)."""
     theirs, ours = worker.get("engine"), runtime.engine_version()
-    if theirs and ours and theirs != ours:
+    # the same commit can be printed shorter or longer (46ba8b7 / 46ba8b700): one starts the other
+    if theirs and ours and not (theirs.startswith(ours) or ours.startswith(theirs)):
         return (f"{worker.get('hostname', worker['endpoint'])} runs AI engine build {theirs}, this PC runs {ours}. "
                 "Different builds can't share a model: run `tlav update` on both computers so they match.")
     return None

@@ -56,6 +56,8 @@ jobs:
       - name: llama.cpp
         run: |
           git clone -q --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp
+          # print the commit as long as the official build does (it has the whole history): 46ba8b700
+          git -C llama.cpp config core.abbrev 9
           git -C llama.cpp log -1 --format='%h %s'
 
       - name: Build (three processor levels)
@@ -121,7 +123,7 @@ jobs:
           # "version: ... (build N, commit 46ba8b7)": the commit is what Tlav compares between computers
           official_commit=$("$OFFICIAL_CLI" --version 2>&1 | grep -o 'commit [0-9a-f]*' | head -1)
           echo "official build: $official_commit"
-          [ "$official_commit" = "commit $(git -C llama.cpp rev-parse --short=7 HEAD)" ] || { echo "official build isn't $LLAMA_TAG"; exit 1; }
+          [ "$official_commit" = "commit $(git -C llama.cpp rev-parse --short=9 HEAD)" ] || { echo "official build isn't $LLAMA_TAG"; exit 1; }
           for level in avx2 avx sse; do
             d="dist-$level"
             v=$("$d/llama-server" --version 2>&1)
