@@ -118,13 +118,15 @@ jobs:
           OFFICIAL_CLI=$(find official -name llama-completion -type f | head -1)
           OFFICIAL_RPC=$(find official \( -name 'rpc-server' -o -name 'ggml-rpc-server' \) -type f | head -1)
           echo "official: $OFFICIAL_CLI $OFFICIAL_RPC"
-          official_commit=$("$OFFICIAL_CLI" --version 2>&1 | grep -o '([0-9a-f]*)' | head -1)
+          # "version: ... (build N, commit 46ba8b7)": the commit is what Tlav compares between computers
+          official_commit=$("$OFFICIAL_CLI" --version 2>&1 | grep -o 'commit [0-9a-f]*' | head -1)
+          echo "official build: $official_commit"
+          [ "$official_commit" = "commit $(git -C llama.cpp rev-parse --short=7 HEAD)" ] || { echo "official build isn't $LLAMA_TAG"; exit 1; }
           for level in avx2 avx sse; do
             d="dist-$level"
             v=$("$d/llama-server" --version 2>&1)
             echo "$level: $v"
-            echo "$v" | grep -q "($(git -C llama.cpp rev-parse --short=7 HEAD)" || { echo "  wrong engine version"; exit 1; }
-            [ "$(echo "$v" | grep -o '([0-9a-f]*)' | head -1)" = "$official_commit" ] || { echo "  differs from the official build"; exit 1; }
+            [ "$(echo "$v" | grep -o 'commit [0-9a-f]*' | head -1)" = "$official_commit" ] || { echo "  differs from the official build"; exit 1; }
             # on its own
             "./test-completion-$level" -m tiny.gguf -p "Once upon a time" -n 16 -no-cnv --temp 0 2>/dev/null | tee "alone-$level.txt"
             grep -q -i "once upon a time" "alone-$level.txt"
