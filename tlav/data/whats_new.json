@@ -1,4 +1,8 @@
 [
+ {"version": "0.12.12", "date": "2026-12-09", "changes": [
+  {"type": "Fixed", "text": "When memory runs short, a picture or clip is made smaller by itself instead of failing, and the page says so."},
+  {"type": "Improved", "text": "Several pictures that don't fit at once are made one at a time, at the size you picked."}
+ ]},
  {"version": "0.12.11", "date": "2026-12-09", "changes": [
   {"type": "Improved", "text": "After a long system prompt or file, the first answer comes about 3x sooner on computers without a graphics card."},
   {"type": "New", "text": "Models and AI engines are checked against the SHA-256 that Hugging Face and GitHub list; a damaged download is deleted."},

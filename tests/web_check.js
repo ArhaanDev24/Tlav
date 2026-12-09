@@ -148,7 +148,7 @@ console.log("code blocks, edit and retry ok");
 // Create pages: % done and time left from the pace of the steps
 {
   const p0 = studio.indexOf("  // ---------- progress:"), p1 = studio.indexOf("  // ---------- end of progress");
-  const P = new Function(studio.slice(p0, p1) + "; return { progressNote, fmtLeft, sdError };")();
+  const P = new Function(studio.slice(p0, p1) + "; return { progressNote, fmtLeft, sdError, smallerSize, memoryFail };")();
   // the engine's "line 59, column 14: diffusion compute failed" becomes plain words with what to try
   const e1 = P.sdError("line 59, column 14: diffusion compute failed", 1024, 1024, 1, "picture");
   if (/line \d|column/.test(e1) || !e1.includes("1024×1024") || !e1.includes("Square 768") || !e1.includes("memory"))
@@ -158,6 +158,14 @@ console.log("code blocks, edit and retry ok");
   const e3 = P.sdError("line 3, column 1: the prompt is empty", 512, 512, 1);
   if (e3 !== "It didn't work: the prompt is empty.") throw new Error("sdError: " + e3);
   if (P.sdError("", 0, 0, 1) !== "It didn't work: the engine stopped.") throw new Error("sdError empty");
+  // when memory runs short it goes smaller by itself: about half the pixels, same shape, never under 256
+  const sz = (w, h, st) => JSON.stringify(P.smallerSize(w, h, st));
+  if (sz(1024, 1024) !== "[704,704]" || sz(704, 704) !== "[448,448]" || sz(448, 448) !== "[256,256]" || sz(256, 256) !== "null")
+    throw new Error("smallerSize squares");
+  if (sz(1024, 576) !== "[704,384]" || sz(832, 480, 32) !== "[576,320]") throw new Error("smallerSize shapes " + sz(1024, 576) + sz(832, 480, 32));
+  if (!P.memoryFail("line 59, column 14: diffusion compute failed") || P.memoryFail("the prompt is empty")) throw new Error("memoryFail");
+  const e4 = P.sdError("diffusion compute failed", 448, 448, 1, "picture", true);
+  if (!e4.includes("down to 448×448") || e4.includes("Square 768")) throw new Error("sdError tried: " + e4);
   console.log("studio errors ok");
   const sm = [];
   let r = P.progressNote(sm, 0, 0, 20); assert(r.pct === 0 && r.left == null, "no guess before it starts");

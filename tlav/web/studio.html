@@ -594,10 +594,20 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   // A failed picture or video, in plain words. The engine names a place in its own recipe ("line 59,
   // column 14: diffusion compute failed"), which means nothing to a person: most often the computer or
   // its graphics card ran out of memory for that size, so say that and what to try.
-  const sdError = (msg, w, h, n, noun) => {
+  const memoryFail = (msg) => /compute failed|out of memory|alloc|device lost|memory/i.test(String(msg || ""));
+  // When memory runs short, Tlav makes it smaller by itself (like squeezing a long chat to fit): about half
+  // the pixels, same shape, in the steps the model takes (64 for pictures, 32 for clips), never under 256.
+  const smallerSize = (w, h, step) => {
+    step = step || 64;
+    const a = Math.max(256, Math.floor(w * Math.SQRT1_2 / step) * step), b = Math.max(256, Math.floor(h * Math.SQRT1_2 / step) * step);
+    return a * b >= w * h ? null : [a, b];
+  };
+  const sdError = (msg, w, h, n, noun, tried) => {
     msg = String(msg || "").replace(/^(line \d+, column \d+:\s*)+/i, "").trim();
-    if (/compute failed|out of memory|alloc|device lost|memory/i.test(msg)) {
+    if (memoryFail(msg)) {
       const size = w && h ? ` at ${w}×${h}` : "";
+      if (tried) return `It didn't work: there wasn't enough memory for the ${noun || "picture"}, even after Tlav tried smaller sizes down to ${w}×${h}. ` +
+        "Close other programs and try again, or pick a smaller model. The engine's own words are in server.log in Tlav's folder (.tlav).";
       const big = w && h && w * h > 768 * 768;
       return `It didn't work: the engine couldn't finish the ${noun || "picture"}${size}${n > 1 ? `, ${n} at once` : ""}. ` +
         "Most often the computer or its graphics card ran out of memory. " +
@@ -622,14 +632,53 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       const s = await (await call(`/sdcpp/v1/jobs/${job.id}`)).json();
       const p = s.progress || {};
       if (s.status === "completed") return s.result;
-      if (s.status === "failed") throw new Error(sdError(s.error && (s.error.message || s.error), body.width, body.height,
-        body.batch_count, INFO.kind === "video" ? "clip" : "picture"));
+      if (s.status === "failed") {
+        const raw = String((s.error && (s.error.message || s.error)) || "");
+        const e = new Error(sdError(raw, body.width, body.height, body.batch_count, INFO.kind === "video" ? "clip" : "picture"));
+        e.raw = raw; e.memory = memoryFail(raw); throw e;
+      }
       if (s.status === "cancelled") { if (cancelled) return null; throw new Error("It was stopped."); }
       const name = STAGES[p.stage] || "Working";
       const n = p.unit === "steps" && p.total ? ` · step ${p.completed} of ${p.total}` : "";
       t.step(`${name}${what && p.stage === "sampling" ? " " + what : ""}${n}`, p.completed || 0, p.unit === "steps" ? p.total : 0);
       if (s.preview && s.preview.b64_json) t.preview("data:image/png;base64," + s.preview.b64_json);
     }
+  }
+
+  // A job that runs out of memory doesn't just fail: Tlav tries again by itself, the way a long chat gets
+  // squeezed to fit. Several pictures at once become one at a time; a failed finishing step (the decoder)
+  // is done in tiles; then it goes smaller (about half the pixels each time, up to 3 times). It says what it did.
+  async function sdMake(t, path, body, what) {
+    const noun = INFO.kind === "video" ? "clip" : "picture", step = INFO.kind === "video" ? 32 : 64;
+    const asked = `${body.width}×${body.height}`;
+    let w = body.width, h = body.height, tiles = false, smaller = 0;
+    const one = async (b, shrink) => {
+      for (;;) {
+        try { return await sdJob(t, path, Object.assign({}, b, { width: w, height: h }, tiles ? { vae_tiling_params: { enabled: true } } : {}), what); }
+        catch (e) {
+          if (!e.memory || !shrink) throw e;
+          if (!tiles && /vae|decod/i.test(e.raw || "")) { tiles = true; t.step("Not enough memory to finish it in one go. Finishing it in tiles…", 0, 0); continue; }
+          const s = smaller < 3 && smallerSize(w, h, step);
+          if (!s) { if (smaller) e.message = sdError(e.raw, w, h, 1, noun, true); throw e; }
+          smaller++; tiles = true; [w, h] = s;
+          t.step(`Not enough memory for ${asked}. Trying ${w}×${h}…`, 0, 0);
+        }
+      }
+    };
+    let res;
+    try { res = await one(body, !(body.batch_count > 1)); }   // several at once: first try them one at a time
+    catch (e) {
+      if (!e.memory || !(body.batch_count > 1)) throw e;
+      res = { images: [] };                          // several at once didn't fit: make them one at a time
+      for (let i = 0; i < body.batch_count; i++) {
+        t.step(`Not enough memory for ${body.batch_count} at once. Making them one at a time (${i + 1} of ${body.batch_count})…`, 0, 0);
+        const r = await one(Object.assign({}, body, { batch_count: 1 }), true);
+        if (!r) { if (!res.images.length) return null; break; }
+        res.images.push(...(r.images || []));
+      }
+    }
+    if (res && smaller) res.note = `Made at ${w}×${h}: there wasn't enough memory for ${asked} on this computer.`;
+    return res;
   }
 
   function picturesUI() {
@@ -658,7 +707,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       }
       const t = turn(text, g);
       try {
-        const res = await sdJob(t, "/sdcpp/v1/img_gen", body, "");
+        const res = await sdMake(t, "/sdcpp/v1/img_gen", body, "");
         t.finish();
         if (!res) { t.out.appendChild(el("p", "stage", "Stopped.")); return; }
         const grid = t.results();
@@ -673,6 +722,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
           acts.append(save); if (INFO.can_edit) acts.append(again);
           card.append(pic, acts); grid.appendChild(card);
         });
+        if (res.note) t.out.appendChild(el("p", "stage", res.note));
         toBottom();
         const urls = [...grid.querySelectorAll("img.reveal")].map((im) => im.src);
         remember(text, g, await Promise.all(urls.map(async (u, i) => ({ type: "image", blob: await blobOf(u), name: `tlav-${stamp()}-${i + 1}.png` }))));
@@ -704,14 +754,16 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       if (D.flow_shift) body.sample_params.flow_shift = D.flow_shift;      // otherwise the model's own
       const t = turn(text, null);
       try {
-        const res = await sdJob(t, "/sdcpp/v1/vid_gen", body, "the frames");
+        const res = await sdMake(t, "/sdcpp/v1/vid_gen", body, "the frames");
         t.finish();
         if (!res || !res.b64_json) { if (!res) t.out.appendChild(el("p", "stage", "Stopped.")); return; }
         const mime = res.mime_type || "video/webm", url = b64ToUrl(res.b64_json, mime);
         const card = el("div", "card wide");
         const v = el("video"); v.src = url; v.controls = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.muted = true;
         const acts = el("div", "acts"); acts.appendChild(html(`<a class="btn main" download="tlav-${stamp()}.${res.output_format || "webm"}" href="${url}">Save</a>`));
-        card.append(v, acts); t.results().appendChild(card); toBottom();
+        card.append(v, acts); t.results().appendChild(card);
+        if (res.note) t.out.appendChild(el("p", "stage", res.note));
+        toBottom();
         remember(text, null, [{ type: "video", blob: await blobOf(url), name: `tlav-${stamp()}.${res.output_format || "webm"}` }]);
       } catch (err) { t.fail(err.message); }
     };
