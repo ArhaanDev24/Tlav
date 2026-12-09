@@ -184,6 +184,7 @@ def test_the_engine_made_for_older_macs_covers_10_12_to_13_2_on_intel(tmp_path, 
     assert not runtime.old_mac_build_fits(hw)
 
 
+@pytest.mark.skipif(runtime.EXE != "", reason="the engine for older Macs only runs on a Mac (no .exe)")
 def test_an_old_mac_downloads_its_engine_with_cluster_support_no_compiler(tmp_path, monkeypatch):
     from tlav import config
     hw = _cpu(_mac(tmp_path, monkeypatch, (10, 13)), "avx")

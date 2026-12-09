@@ -42,6 +42,7 @@ def test_models_update_offline_has_no_raw_error(monkeypatch, capsys):
     assert str(e.value) == "Hugging Face can't be reached right now"
 
 
+@pytest.mark.skipif(__import__("os").name == "nt", reason="install.py changes the Windows user's PATH")
 def test_a_pack_made_again_installs_the_new_tlav_not_an_older_one(tmp_path, monkeypatch):
     # install.py took the last wheel by name: tlav-0.12.9 sorts after tlav-0.12.11, so packing a newer
     # Tlav into the same folder installed the old one

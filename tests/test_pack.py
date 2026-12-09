@@ -15,7 +15,7 @@ def _online(tmp_path, monkeypatch):
     monkeypatch.setenv("TLAV_HOME", str(home))
     eng = home / "runtime" / "prebuilt" / "llama-b1"
     eng.mkdir(parents=True)
-    for n in ("llama-server", "ggml-rpc-server", "libggml-base.so.1"):
+    for n in ("llama-server" + runtime.EXE, "ggml-rpc-server" + runtime.EXE, "libggml-base.so.1"):
         (eng / n).write_text("#!/bin/sh\necho ok\n")
     models = config.models_dir()
     (models / "Qwen3.5-9B-Q4_K_M.gguf").write_bytes(b"GGUF" + b"\0" * 100)
@@ -50,7 +50,7 @@ def test_a_pack_carries_tlav_the_engine_and_the_model_in_use_with_its_picture_pa
     usb = tmp_path / "usb"
     assert (usb / "install.py").exists() and (usb / man["wheel"]).exists()
     assert sorted(man["models"]) == ["Qwen3.5-9B-Q4_K_M.gguf", "mmproj-Qwen3.5-9B-F16.gguf"]
-    assert (usb / "engine" / "files" / "ggml-rpc-server").exists()
+    assert (usb / "engine" / "files" / ("ggml-rpc-server" + runtime.EXE)).exists()
     assert (man["os"], man["engine_source"]) == ("Linux", "prebuilt:b12791")
     assert json.loads((usb / pack.MANIFEST).read_text())["main_model"] == "Qwen3.5-9B-Q4_K_M.gguf"
 
@@ -67,7 +67,7 @@ def test_the_offline_computer_gets_the_engine_and_the_model_fitted_to_it(tmp_pat
     assert (config.models_dir() / "mmproj-Qwen3.5-9B-F16.gguf").exists()
     st = config.load_state()
     assert st["runtime_source"] == "prebuilt:b12791"
-    assert runtime.find("rpc-server") == str(tmp_path / "offline" / "runtime" / "packed" / "ggml-rpc-server")
+    assert runtime.find("rpc-server") == str(tmp_path / "offline" / "runtime" / "packed" / ("ggml-rpc-server" + runtime.EXE))
 
 
 def test_a_cluster_helper_pack_has_only_the_engine(tmp_path, monkeypatch):
@@ -101,6 +101,7 @@ def test_an_engine_that_doesnt_run_there_is_said_plainly_and_removed(tmp_path, m
     assert not (tmp_path / "offline" / "runtime" / "packed").exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the engine for older Macs only runs on a Mac (no .exe)")
 def test_packing_for_old_macs_takes_all_three_and_the_mac_picks_its_own(tmp_path, monkeypatch):
     import io
     import tarfile
