@@ -167,6 +167,12 @@ console.log("code blocks, edit and retry ok");
   const e4 = P.sdError("diffusion compute failed", 448, 448, 1, "picture", true);
   if (!e4.includes("down to 448×448") || e4.includes("Square 768")) throw new Error("sdError tried: " + e4);
   console.log("studio errors ok");
+  // a picture to change only for models that can: Z-Image's engine stops on one (z_image.hpp:867)
+  assert(/pictures: INFO\.can_edit \? "image\/\*" : ""/.test(studio), "attach offered only to models that can change a picture");
+  assert(/const g = INFO\.can_edit \? given : null/.test(studio), "a picture is never sent to a model that can't use it");
+  // after a crash the page reads why (the keeper writes it): only memory makes it go smaller
+  assert(/<script id="crash" type="application\/json">null<\/script>/.test(studio), "a place for the crash note");
+  assert(/if \(note && !note\.memory\) throw new Error\(notMemory\(note\)\)/.test(studio), "a crash that isn't memory isn't retried smaller");
   const sm = [];
   let r = P.progressNote(sm, 0, 0, 20); assert(r.pct === 0 && r.left == null, "no guess before it starts");
   r = P.progressNote(sm, 30, 1, 20); assert(r.pct === 5 && r.left == null, "the first step (with warm-up) isn't used for the pace");

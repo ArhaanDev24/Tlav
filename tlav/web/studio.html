@@ -273,6 +273,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   <input type="file" id="file" hidden>
 </form>
 <script id="tlav" type="application/json">/*TLAV_INFO*/</script>
+<script id="crash" type="application/json">null</script>
 <script>
 (() => {
   "use strict";
@@ -357,8 +358,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   addEventListener("resize", grow);
   prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
 
-  // a voice to copy only for models that can (a voice encoder in the model's files): the others refuse it
-  const ACCEPT = { pictures: "image/*", listen: "audio/*,video/*", voice: D.clone ? "audio/*" : "" }[kind];
+  // a voice to copy only for models that can (a voice encoder in the model's files): the others refuse it.
+  // A picture to change only for models that can: Z-Image's engine stops on one (it leaves the picture
+  // out of its position table, then fails its own check: z_image.hpp "txt + img == pe")
+  const ACCEPT = { pictures: INFO.can_edit ? "image/*" : "", listen: "audio/*,video/*", voice: D.clone ? "audio/*" : "" }[kind];
   const fileInput = $("file");
   if (ACCEPT) fileInput.accept = ACCEPT;
   const takeFile = async (file) => {
@@ -635,6 +638,18 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     return false;
   };
   const DOWN = "The engine stopped and didn't start again. Type `tlav` in a terminal to start it, then try a smaller size.";
+  // Why it stopped: Tlav's keeper writes it into this page before starting the engine again
+  // ({time, memory, text}). Only memory gets better with a smaller picture.
+  const crashNote = async (since) => {
+    try {
+      const page = await (await fetch("/", { cache: "no-store" })).text();
+      const m = page.match(/<script id="crash" type="application\/json">([\s\S]*?)<\/script>/);
+      const note = m && JSON.parse(m[1]);
+      return note && note.time >= since - 5000 ? note : null;
+    } catch (e) { return null; }
+  };
+  const notMemory = (note) => `It didn't work: the engine stopped, and not for lack of memory: ${note.text}. ` +
+    "Tlav has started it again: try another description or size. The engine's own words are in server.log in Tlav's folder (.tlav).";
   async function sdJob(t, path, body, what) {
     t.step("Sending it to the engine…", 0, 0);
     const job = await (await call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -674,13 +689,15 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     let w = body.width, h = body.height, tiles = false, smaller = 0;
     const one = async (b, shrink) => {
       for (;;) {
+        const since = Date.now();
         try { return await sdJob(t, path, Object.assign({}, b, { width: w, height: h }, tiles ? { vae_tiling_params: { enabled: true } } : {}), what); }
         catch (e) {
           if (e.down) {
-            t.step(e.crashed ? `The engine stopped (most often: not enough memory for ${w}×${h}). Starting it again…`
-              : "Waiting for the engine to start…", 0, 0);
+            t.step(e.crashed ? "The engine stopped. Starting it again…" : "Waiting for the engine to start…", 0, 0);
             if (!(await engineBack())) throw new Error(DOWN);
             if (!e.crashed) continue;          // it was only starting: send the same one again
+            const note = await crashNote(since);
+            if (note && !note.memory) throw new Error(notMemory(note));   // a smaller one wouldn't help
           }
           if (!e.memory || !shrink) throw e;
           if (!tiles && /vae|decod/i.test(e.raw || "")) { tiles = true; t.step("Not enough memory to finish it in one go. Finishing it in tiles…", 0, 0); continue; }
@@ -726,7 +743,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       const batch = +$("batch").value || 1;
       const body = { prompt: text, width: w, height: h, seed: -1, batch_count: batch, preview: "proj", preview_interval: 1,
         output_format: "png", sample_params: { sample_steps: steps, sample_method: D.sampler || "euler", guidance: { txt_cfg: D.cfg_scale || 1 } } };
-      const g = given;
+      const g = INFO.can_edit ? given : null;      // never to a model that can't change a picture
       if (g) {
         if (INFO.id === "sd-turbo") { body.init_image = g.dataUrl; body.strength = +$("strength").value; body.sample_params.sample_steps = Math.max(steps, 2); }
         else body.ref_images = [g.dataUrl];

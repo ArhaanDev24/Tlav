@@ -177,6 +177,23 @@ def ran_out_of_memory(text: str) -> bool:
     return any(w in low for w in _NO_MEMORY) or bool(re.search(r"allocation of size \d+ failed", low))
 
 
+def crash_reason(text: str, code=None) -> dict:
+    """Why a running engine stopped, from its log and how it ended: {"memory": ran out of memory?,
+    "text": in plain words}. Only memory gets better with a smaller picture; the rest doesn't."""
+    if ran_out_of_memory(text):
+        return {"memory": True, "text": "the computer or its graphics card ran out of memory"}
+    line = next((ln.strip() for ln in reversed(text.splitlines()) if "GGML_ASSERT" in ln or "unassert(" in ln
+                 or re.search(r"assert(ion)?\b.*failed", ln, re.I)), "")
+    if line:
+        line = re.sub(r"^.*[\\/](src[\\/])", r"\1", line)     # the build machine's folders mean nothing here
+        return {"memory": False, "text": "it hit one of its own checks (" + line[:200] + ")"}
+    if code in (-9, 137, 9):
+        return {"memory": True, "text": _SIGNALS[9]}
+    if code is not None and code < 0 and -code in _SIGNALS:
+        return {"memory": False, "text": _SIGNALS[-code]}
+    return {"memory": False, "text": f"the engine stopped unexpectedly (exit code {code})"}
+
+
 def why_failed(log_path, code=None) -> str:
     """Turn the engine's log (and how it ended) into a plain reason for a failed start."""
     try:

@@ -24,6 +24,11 @@ open(count, "w").write(str(n))
 plan = {plan!r}.split(",")
 todo = plan[min(n, len(plan)) - 1]
 print("engine start", n, flush=True)
+if todo == "A":                                  # stops on one of its own checks (not memory)
+    time.sleep(1.0)
+    print(r"D:\a\sd\src\model/diffusion/z_image.hpp:867: GGML_ASSERT(txt->ne[1] + img->ne[1] == pe->ne[3]) failed",
+          flush=True)
+    sys.exit(134)
 if todo != "-":
     time.sleep(1.0)
     sys.exit(int(todo))
@@ -172,3 +177,42 @@ def test_it_waits_for_the_port_before_starting_again():
     keeper.wait_for_port(["sd-server", "--listen-ip", "127.0.0.1", "--listen-port", str(port)], sleep)
     assert len(calls) == 3 and keeper.port_free("127.0.0.1", port)
     assert keeper._address(["x", "--host", "0.0.0.0,10.0.0.2", "--port", "9000"]) == ("127.0.0.1", 9000)
+
+
+def test_the_page_learns_why_the_engine_stopped(tmp_path, home):
+    # a crash on one of the engine's own checks is not memory: the page must not shrink the picture
+    # and blame memory (a Z-Image picture given a picture to change did exactly that)
+    from tlav import web
+    page = web.prepare_studio({"kind": "pictures", "id": "z-image-turbo"})
+    exe = engine(tmp_path, "A,9,-")
+    env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(keeper.__file__))))
+    k = subprocess.Popen([sys.executable, "-m", "tlav.keeper", str(home / "server.log"), str(exe),
+                          "--serve-html-path", str(page), "--listen-port", str(free_port())], env=env)
+    config.save_state(keeper_pid=k.pid)
+    assert until(lambda: starts(tmp_path) == 2)
+    note = config.load_state()["studio_crash"]
+    assert note["memory"] is False and "z_image.hpp:867" in note["text"] and "D:\\a" not in note["text"]
+    assert '"memory": false' in page.read_text() and "own checks" in page.read_text()
+    assert until(lambda: starts(tmp_path) == 3)        # the second time the system stopped it: memory
+    assert until(lambda: '"memory": true' in page.read_text())
+    server.stop()
+    assert until(lambda: k.poll() is not None)
+
+
+def test_crash_reasons_in_plain_words():
+    r = server.crash_reason("sampling started\nsrc/model/diffusion/z_image.hpp:867: GGML_ASSERT(x) failed", 134)
+    assert r["memory"] is False and "own checks" in r["text"]
+    assert server.crash_reason("ggml_vulkan: Device memory allocation of size 9 failed", 1)["memory"] is True
+    assert server.crash_reason("", -9)["memory"] is True
+    assert server.crash_reason("", -11) == {"memory": False, "text": "it crashed (segmentation fault)"}
+    assert server.crash_reason("", 5)["memory"] is False
+
+
+def test_the_crash_note_survives_odd_text(tmp_path):
+    from tlav import web
+    page = tmp_path / "p.html"
+    page.write_text('<script id="crash" type="application/json">null</script>')
+    assert web.note_crash(page, {"text": "</script><b>x", "memory": False})
+    assert "</script><b>" not in page.read_text() and page.read_text().count("</script>") == 1
+    page.write_text("<html>an older page</html>")
+    assert not web.note_crash(page, {"text": "x"})

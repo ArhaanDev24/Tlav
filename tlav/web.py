@@ -6,6 +6,7 @@ shows the same name, speed and old-computer status lines as the terminal.
 """
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -50,3 +51,21 @@ def prepare_studio(info: dict) -> Path:
     page = STUDIO.read_text(encoding="utf-8").replace("/*TLAV_INFO*/", data, 1)
     (out / "index.html").write_text(page, encoding="utf-8")
     return out / "index.html"
+
+
+_CRASH = re.compile(r'(<script id="crash" type="application/json">)(.*?)(</script>)', re.S)
+
+
+def note_crash(page: Path, note: Optional[dict]) -> bool:
+    """Write why the engine stopped into the Studio page (the keeper does, before starting it again), so
+    the page can tell a crash from running out of memory. False when the page has no place for it."""
+    try:
+        text = page.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    data = json.dumps(note).replace("</", "<\\/")
+    new, n = _CRASH.subn(lambda m: m.group(1) + data + m.group(3), text, count=1)
+    if not n:
+        return False
+    page.write_text(new, encoding="utf-8")
+    return True

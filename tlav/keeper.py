@@ -29,14 +29,24 @@ def pid_file() -> Path:
     return config.home() / PID_FILE
 
 
-def _out_of_memory(code: int, log: Path) -> bool:
-    if code in (-9, 137, -1073741571, 3221225725):   # killed by the system / Windows stack overflow
-        return True
+def why(code: int, log: Path) -> dict:
+    """Why the engine stopped: {"memory": bool, "text": plain words} (see server.crash_reason)."""
+    from . import server
     try:
-        from . import server
-        return server.ran_out_of_memory(log.read_text(errors="ignore")[-20000:])
+        text = log.read_text(errors="ignore")[-20000:]
     except OSError:
-        return False
+        text = ""
+    # only what this run of the engine wrote (the log keeps the earlier runs)
+    text = text.rsplit("--- The engine stopped; Tlav started it again ---", 1)[-1]
+    return server.crash_reason(text, code)
+
+
+def tell_page(cmd, note: dict) -> None:
+    """Write the reason into the page the engine serves (it reads it again when it starts), so the
+    page can tell a crash from running out of memory."""
+    if "--serve-html-path" in cmd[:-1]:
+        from . import web
+        web.note_crash(Path(cmd[cmd.index("--serve-html-path") + 1]), note)
 
 
 def _address(cmd):
@@ -114,7 +124,10 @@ def run(cmd, log: Path, sleep=time.sleep, now=time.time) -> int:
             return 1
         t = now()
         crashes = [c for c in crashes if t - c < WINDOW] + [t]
-        config.save_state(studio_crash={"time": int(t), "code": code, "memory": _out_of_memory(code, log)})
+        reason = why(code, log)
+        note = {"time": int(t * 1000), "code": code, "memory": reason["memory"], "text": reason["text"]}
+        config.save_state(studio_crash=note)
+        tell_page(cmd, note)
         if len(crashes) > LIMIT:
             with open(log, "a") as out:
                 out.write(f"\n--- The engine stopped {len(crashes)} times in a few minutes; Tlav gave up ---\n")

@@ -1,4 +1,8 @@
 [
+ {"version": "0.12.16", "date": "2026-12-10", "changes": [
+  {"type": "Fixed", "text": "Z-Image no longer offers to change a picture you give it: its engine stopped on one, and the page blamed memory."},
+  {"type": "Fixed", "text": "When the picture engine stops for a reason other than memory, the page says why instead of shrinking the picture."}
+ ]},
  {"version": "0.12.15", "date": "2026-12-10", "changes": [
   {"type": "Fixed", "text": "If the picture engine stops mid-picture, Tlav starts it again and makes the picture smaller instead of failing."},
   {"type": "Fixed", "text": "On Windows, Tlav's engines left running by mistake are found and stopped, so they no longer hold the memory."},
