@@ -88,7 +88,9 @@ Typical picks for a 2013 iMac (quad-core Haswell, DDR3-1600):
 
 ## The Tlav chat
 
-`tlav` (or `tlav chat`) opens a chat in your terminal and starts your model if it isn't running. While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: drive…*, *Rewinding the cassette with a pencil…*, *Counting to 640K…*), then the Tlav square follows the words as they are written, with the speed shown after each answer. Conversations are kept on your disk only.
+`tlav` (or `tlav chat`) opens a chat in your terminal and starts your model if it isn't running. Conversations are kept on your disk only.
+
+While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: drive…*, *Counting to 640K…*). After each answer it shows the speed.
 
 ```
   ■ Tlav  Qwen3.5 9B  Q4_K_M
@@ -115,34 +117,88 @@ Typical picks for a 2013 iMac (quad-core Haswell, DDR3-1600):
 | `/stop` | stop the model and free its memory |
 | `"""` | start/end a message with several lines |
 
-Old turns are left out automatically when a long chat no longer fits the model's memory. `tlav chat --model file.gguf` chats with any file; `tlav chat --url http://host:8080` with a Tlav on another PC.
+- A pasted email or list arrives as one message.
+- When a long chat no longer fits the model's memory, the oldest turns are left out by themselves.
+- `tlav chat --model file.gguf` chats with any model file. `tlav chat --url http://host:8080` chats with a Tlav on another PC.
 
 ### The web chat
 
-Choose **web** and Tlav opens its own chat page, served by your own computer: it works with no internet, and on phones too (`tlav run --host 0.0.0.0`, then open the address it prints). It shows the same status lines and Tlav square as the terminal, with the speed after each answer. Reasoning sits in a collapsed "Thought for 12s" section, and there's a Stop button. Conversations stay in that browser.
+Choose **web** and Tlav opens its own chat page, served by your computer.
 
-**Attach files** with the paperclip, by dragging them onto the page or by pasting them: text, code, CSV, JSON, web pages, PDF, Word (.docx), Excel (.xlsx, every sheet) and PowerPoint (.pptx). PDFs "protected" with an empty password (they open without asking, but block printing or copying: many bank statements and official forms) are read like any other; only a PDF that asks for a password is refused. Pasting a whole document (over 12,000 characters) into the message box attaches it as a file, so it is compressed the same way and the box stays free for your question. When a file is far too big for the model (less than 15% of it fits), a notice in the chat box names the model, says how much fits and what to do; under 5% it says plainly that the file is too big. Tlav reads them in the browser, so they never leave your computer, and gives their text to the model with your question. Pictures go to the model itself when it can look at them (Qwen3.5, Qwen3.6 and Gemma 4: setup adds the small extra part they need, the "projector", when there's memory to spare; `--no-pictures` skips it). Pictures are scaled to at most 1024 pixels first. Models that only read text, scanned PDFs (no text inside) and password-protected PDFs get a short message instead. Models that can also hear take recordings the same way. A file longer than the model's memory is **compressed to fit**: repeated page headers, footers and page numbers go first, then Tlav keeps the passages that matter most for your question (for "summarise this", passages spread through the whole file) in their original order, with `[…]` where parts were left out. Ask a follow-up and the full file is compressed again for the new question. The chip says before you send that a file will be compressed, and a note after the answer says how much of it was used.
+- It works with no internet, and on phones too (`tlav run --host 0.0.0.0`, then open the address it prints).
+- There's a **Stop** button. Reasoning sits in a collapsed "Thought for 12s" section.
+- If port 8080 is taken by another program, Tlav uses the next free one and tells you, so it never talks to someone else's model.
 
-**Change a question or get another answer.** Point at one of your messages and press the pencil to edit it: the chat continues from there with the new question. **Retry** under the newest answer asks again; every answer is kept, and **‹ 1/2 ›** flips between them (the one shown is what the model reads next). **Code** comes in its own box with its language (and a small badge in that language's colours), light colours, and two small icons: **Copy** and **Save** (Save downloads it with the right file ending, like `code.py`).
+#### Files
 
-**Tlav's logo sits on the message box** and reacts to what happens: its orange corner circles while the model thinks, takes bites of a file you attach, hops after a fast answer and greys out for a nap when nothing happens for a few minutes. While an answer comes, a short note from it says what is happening (Reading the file · 45%, Thinking · 12s, Writing · 24 tokens/s) and then how it went (Done in 8.1s · 412 tokens, Stopped, or what went wrong). Tap it for a tip that fits the moment (for example when the chat is filling the model's memory). It never asks the model anything. **Hide Tlav** under the message box puts it away.
+Attach with the paperclip, by dragging onto the page, or by pasting.
 
-**Switch models from the page.** When more than one chat model is downloaded, the model's name at the top has a small arrow: it opens the models on this computer (size, which one is in use, which can see pictures, and a warning when one is too big to run well here). Pick one and Tlav stops the current model and loads that one on the same address, so your chats stay; the next answers come from the new model, and a line in the chat marks the change. If the new one won't start, Tlav says why in plain words and starts the one you had again. A tiny helper on your computer does this for the page (it only listens on this computer, only answers Tlav's own page, only switches between models already downloaded, and ends a minute after the model stops). On a phone using the chat over the network the menu isn't shown: switch with `tlav use` on the computer.
+- **Types**: text, code, CSV, JSON, web pages, PDF, Word (.docx), Excel (.xlsx, every sheet) and PowerPoint (.pptx).
+- **PDFs**: ones "protected" with an empty password (they open without asking but block printing or copying, like many bank statements) work normally. Only a PDF that asks for a password is refused. Scanned PDFs (no text inside) get a short message.
+- **Tables** keep their column names. A PDF table that comes out one cell per line is put back into rows, so the model doesn't mix up two number columns.
+- **Pasting a whole document** (over 12,000 characters) attaches it as a file, so the box stays free for your question.
+- **Pictures** go to models that can see (Qwen3.5, Qwen3.6, Gemma 4), scaled to 1024 pixels at most. Setup adds the small extra part they need (the "projector") when there's memory; `--no-pictures` skips it. Models that can hear take recordings the same way.
+- **Private**: files are read in your browser and never leave your computer.
 
-**Voice typing.** The mic next to the paperclip turns speech into text as you talk, added after anything already in the box; press it again, press Escape or send to stop. It uses the browser's built-in speech service (Chrome, Edge and Safari; not Firefox): Chrome and Edge send your voice to Google or Microsoft to turn it into text, so it needs internet. Tlav tells you this the first time and asks before starting. Browsers only allow the microphone on the computer running Tlav (or over https), so it is off on other devices.
+**Long files are compressed to fit.**
 
-**Export a chat.** The export button at the top (it appears once a chat has messages) has three choices:
-- **Continue with** a model: another of your models (Tlav loads it first, as in the model menu) or this one in a fresh chat. The new chat starts with a *Carried over* card: open it to see exactly what the model got. The model reads it before your next message, so you can just carry on ("so what about…").
-- **Copy for another AI**: a short version of the chat (about 7,000 tokens at most) to paste into ChatGPT, Claude or any other assistant.
-- **Download the whole chat**: every message word for word, as a Markdown (.md) file.
+- Tlav measures a file with the model's own tokenizer, not a guess. IDs, dates and numbers can take 2-3× the room of plain English.
+- Page headers, footers and page numbers go first. Then it keeps the passages that matter most for your question (for "summarise this", passages from the whole file), in order, with `[…]` where parts were left out.
+- The chip says before you send that a file will be compressed. A note after the answer says how much was used.
+- If a file is far too big (under 15% fits), the chat box names the model and says what to do. Under 5% it says plainly that the file is too big.
+- While the model reads, the status shows **Reading the file · N%**. If an answer still comes back empty, Tlav compresses more and asks again by itself.
+- A follow-up question compresses the file again for the new question. A follow-up that isn't about the file leaves it as the model already read it, so the answer starts at once.
 
-Shortening needs no model and takes under a second: the newest messages go over word for word (up to 60% of the room), older ones are cut to their most telling passages with the same compression Tlav uses for big files, and only when even that doesn't fit are the oldest left out (the card says how many). Nothing is reworded or made up. A carried chat takes at most half of the next model's memory, leaving the rest for new questions; attached files are named but not copied over (attach them again if the new model should read them).
+#### Edit, Retry and code
 
-Your chats are listed on the left (a **Chats** button on phones), grouped by day: open one to carry on, or delete it with the × on its row. They're kept in that browser only. **New chat** (and opening another chat) stops the answer being written first: the model stops too, so it's free for the next question.
+- Point at one of your messages and press the **pencil** to change it. The chat continues from there.
+- **Retry** asks again. Every answer is kept, and **‹ 1/2 ›** flips between them (the one shown is what the model reads next).
+- **Code** comes in its own box with its language, plus **Copy** and **Save** (Save downloads it with the right ending, like `code.py`).
 
-File sizes are measured with the model's own tokenizer, not guessed: a page of IDs, dates and numbers can take 2-3× the tokens of plain English, and a guess used to overfill the model so it had no room left to answer. Before a question is sent, Tlav counts the whole thing and compresses the file further if it still wouldn't fit; if an answer still comes back empty, it compresses more and asks again by itself. While the model reads a long file the status shows **Reading the file · N%**. A follow-up that isn't about the file (no words in common with it) leaves the file exactly as the model already read it, so the engine reuses that reading and starts answering at once.
+#### Reasoning
 
-If the usual port (8080) is taken by another program, Tlav starts on the next free one and tells you, so it never ends up talking to someone else's model.
+- The **Reasoning** switch appears only when the model can reason (Tlav asks the model itself).
+- With it on, a live *Thinking…* line shows, and you can open it.
+- If a small model thinks in circles without answering, Tlav asks again with reasoning off, so you still get an answer.
+
+#### Tlav's logo
+
+- It sits on the message box and reacts: its orange corner circles while the model thinks, it takes bites of a file, hops after a fast answer, and greys out for a nap after a few quiet minutes.
+- A short note says what's happening (Reading the file · 45%, Thinking · 12s, Writing · 24 tokens/s) and how it went (Done in 8.1s · 412 tokens, Stopped, or what went wrong).
+- Tap it for a tip that fits the moment (for example when the chat is filling the model's memory). It never asks the model anything. **Hide Tlav** puts it away.
+
+#### Switching models
+
+- With more than one chat model downloaded, the model's name at the top opens a menu: size, which one is in use, which can see pictures, and a warning when one is too big to run well.
+- Pick one and Tlav loads it on the same address. Your chats stay, and a line marks the change. If it won't start, Tlav says why and starts the one you had again.
+- A tiny helper does this. It only listens on this computer, only answers Tlav's own page, only switches between downloaded models, and ends a minute after the model stops.
+- On a phone the menu isn't shown. Switch with `tlav use` on the computer.
+
+#### Voice typing
+
+- The **mic** next to the paperclip turns speech into text as you talk. Press it again, press Escape or send to stop.
+- It uses the browser's speech service (Chrome, Edge, Safari; not Firefox). Chrome and Edge send your voice to Google or Microsoft, so it needs internet. Tlav says so and asks the first time.
+- Browsers only allow the mic on the computer running Tlav (or over https), so it's off on other devices.
+
+#### Export a chat
+
+The export button at the top (once a chat has messages) has three choices:
+
+- **Continue with** a model: another of yours, or this one fresh. The new chat starts with a *Carried over* card that shows exactly what the model got, so you can just carry on.
+- **Copy for another AI**: a short version (about 7,000 tokens at most) to paste into ChatGPT, Claude or any other assistant.
+- **Download the whole chat** word for word, as a Markdown (.md) file.
+
+How shortening works:
+
+- No model is needed, and it takes under a second. Nothing is reworded or made up.
+- The newest messages go over word for word (up to 60% of the room). Older ones keep their most telling passages. Only if that still doesn't fit are the oldest left out (the card says how many).
+- A carried chat takes at most half of the next model's memory. Attached files are named but not copied, so attach them again if needed.
+
+#### Your chats
+
+- Chats are listed on the left (a **Chats** button on phones), grouped by day. Open one to carry on, or delete it with ×.
+- They're kept in that browser only.
+- **New chat** (or opening another chat) stops the answer being written, and the model stops too.
 
 ## Make pictures, videos, speech and music
 

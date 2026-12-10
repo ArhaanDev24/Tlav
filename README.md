@@ -119,25 +119,21 @@ Windows says **"An Application Control policy has blocked this file"**? That PC 
 
 ## Chat
 
-Type `tlav` and choose **terminal** or **browser**. Everything stays on your computer.
+Type `tlav`, then pick **terminal** or **browser**. Nothing leaves your computer.
 
-**Attach files** in the browser with the paperclip, by dragging them in or pasting: PDF (also the ones that open without a password but are "protected" against printing or copying), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), web pages, text, code, CSV and JSON. Pasting a whole document into the message box attaches it too. They're read on your computer, never uploaded. A file too long for the model is compressed to the parts that matter for your question, and a follow-up question compresses it again for the new one.
+- **Files**: drop in a PDF, Word, Excel, PowerPoint, web page, code, CSV or JSON. Long files are trimmed to what matters for your question.
+- **Pictures**: Qwen3.5, Qwen3.6 and Gemma 4 can look at photos, screenshots and charts.
+- **Your chats** are listed on the left. **New chat** stops the answer and starts fresh.
+- **Edit** any question, **Retry** for another answer, flip between answers with ‹ 1/2 ›.
+- **Code** comes in a box with Copy and Save.
+- **Switch models** from the name at the top, keeping the conversation.
+- **Voice typing** with the mic (your browser's speech service, so it needs internet).
+- **Export** a chat to another model, to another AI, or as a Markdown file.
+- **Reasoning** on or off, for models that can think step by step.
 
-**Your chats stay listed** on the left of the web chat (in the browser, on your computer): open an older one any time, or delete it. **New chat** stops the answer being written and starts fresh. The **Reasoning** switch appears only when the model can reason (Tlav asks the model itself); with it on, the answer shows a live *Thinking…* line you can open, and if a small model thinks itself in circles without answering, Tlav asks again with reasoning off so you still get an answer. In the terminal, `/think on` and `/think off` do the same, and a pasted email or list arrives as one message.
+Terminal: `/file PATH` · `/new` · `/think on` · `/save` · `/stats` · `/web`
 
-**Edit, Retry and code boxes.** Edit any of your messages (the pencil) to ask again from there, press **Retry** for another answer and flip between answers with **‹ 1/2 ›**. Code arrives in its own box with **Copy** and **Save**. Tlav's logo sits on the message box, reacts while the model thinks or takes in a file, gives short status notes (reading %, tokens/s, done in Xs) and a tip when you tap it. Pictures and videos show **% done and time left** while they're made.
-
-When a file is far bigger than your model can read, the chat box says so ("This file is too big for Qwen3.5 2B: only ~1% of it fits…") and what to do. Tlav measures a file with the model's own tokenizer, so tables, numbers and IDs (which take 2-3× more room than plain English) are compressed to really fit, and it shows **Reading the file · 45%** while the model reads. Follow-up questions that aren't about the file don't make the model read it again. Tables keep their column names: a PDF table that comes out one cell per line is put back into rows, and rows picked from deep in a long table get the column names in front, so the model doesn't mix up two number columns.
-
-**Switch models and talk instead of typing.** With more than one chat model downloaded, the model's name at the top of the web chat opens a menu: pick another and Tlav loads it in a few seconds, keeping the conversation (one model in memory at a time). The **mic** next to the paperclip is voice typing: your words appear in the box as you speak. It uses your browser's own speech service (Chrome, Edge, Safari), which sends your voice to Google, Microsoft or Apple to turn it into text, so it needs internet; Tlav says so the first time.
-
-**Export a chat.** The export button at the top takes the conversation elsewhere: **continue with** another of your models (or this one, fresh), which opens a new chat that already knows what was said, or **copy for another AI** (a short version to paste into ChatGPT, Claude and the like), or **download the whole chat** as a Markdown file. Tlav shortens a long chat to fit the next model by itself, in under a second and without asking a model: the newest messages stay word for word, older ones keep their key sentences, and the oldest are left out only when even that doesn't fit.
-
-**Pictures too.** Qwen3.5, Qwen3.6 and Gemma 4 can look at a photo, a screenshot or a chart: setup adds the small extra part they need when there's memory for it. Attach the picture and ask about it.
-
-**In the terminal**, `/file PATH` gives the chat a PDF, Word, Excel, PowerPoint, web page, text, code, CSV or JSON file (or a picture), compressed to fit the same way; your next question goes with it, and pressing Enter alone asks for a summary.
-
-`/new` fresh chat · `/think on` smarter, slower · `/save` keep it · `/stats` speed and memory · `/web` open the browser
+Everything else is in [the guide](docs/GUIDE.md#the-tlav-chat).
 
 ## Make things
 
