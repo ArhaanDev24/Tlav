@@ -34,7 +34,8 @@ LABS = {
 # (Models that also see pictures are welcome: Tlav adds their picture part when there's memory for it.)
 SKIP = re.compile(r"abliterat|obliterat|uncensor|heretic|nsfw|roleplay|-rp\b|merge|distill|preview|research|"
                   r"-base\b|-pt\b|guard|embed|rerank|reward|video|"
-                  r"ocr|tts|asr|audio|speech|-mtp\b|math|qat|unquantized|-1m\b", re.I)
+                  r"ocr|tts|asr|audio|speech|-mtp\b|math|qat|unquantized|-1m\b|"
+                  r"svg|sql|translat|[-_]mt\d*\b", re.I)   # one-job models (drawing SVG, SQL, translating) aren't chats
 CHAT_SUFFIX = re.compile(r"[-_](it|instruct|chat)([-_]\d+)?$", re.I)
 
 TEXT_PIPELINES = {None, "text-generation", "image-text-to-text", "conversational"}
@@ -45,8 +46,9 @@ MAX_PARAMS_B = 130          # bigger than any cluster of old PCs can hold
 REFRESH_DAYS = 7
 
 
-FORMAT = 4     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches;
+FORMAT = 5     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches;
                # 4: all of Hugging Face, checked against the engine
+               # 5: one-job models (SVG, SQL, translation) left out
 
 
 def _get(url: str):

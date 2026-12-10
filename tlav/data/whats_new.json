@@ -1,4 +1,7 @@
 [
+ {"version": "0.12.13", "date": "2026-12-10", "changes": [
+  {"type": "Fixed", "text": "Models made for one job, like drawing SVG or translating, are no longer offered as a chat."}
+ ]},
  {"version": "0.12.12", "date": "2026-12-09", "changes": [
   {"type": "Fixed", "text": "When memory runs short, a picture or clip is made smaller by itself instead of failing, and the page says so."},
   {"type": "Improved", "text": "Several pictures that don't fit at once are made one at a time, at the size you picked."}

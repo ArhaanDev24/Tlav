@@ -13,6 +13,10 @@ def test_only_official_general_models_pass():
     # models that also see pictures are offered too (Tlav adds their picture part)
     assert discover.acceptable(_repo("x/Qwen3-VL-GGUF", "Qwen/Qwen3-VL-8B-Instruct")) == "Qwen/Qwen3-VL-8B-Instruct"
     assert discover.acceptable(_repo("x/whisper-GGUF", "openai/whisper", pipeline="automatic-speech-recognition")) is None
+    # one-job models from a known lab aren't offered as chats (an SVG drawer was the "fast" pick)
+    assert discover.acceptable(_repo("x/Unlimited-SVG-GGUF", "baidu/Unlimited-SVG")) is None
+    assert discover.acceptable(_repo("x/Hy-MT2-7B-GGUF", "tencent/Hy-MT2-7B")) is None
+    assert discover.acceptable(_repo("x/Qwen3-8B-GGUF", "Qwen/Qwen3-8B")) == "Qwen/Qwen3-8B"
 
 
 def test_publisher_priority_and_base_dedup():
