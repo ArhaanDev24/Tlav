@@ -216,3 +216,53 @@ def test_the_crash_note_survives_odd_text(tmp_path):
     assert "</script><b>" not in page.read_text() and page.read_text().count("</script>") == 1
     page.write_text("<html>an older page</html>")
     assert not web.note_crash(page, {"text": "x"})
+
+
+class _Proc:
+    def __init__(self):
+        self.code = None
+        self.killed = False
+
+    def poll(self):
+        return self.code
+
+    def kill(self):
+        self.killed = True
+        self.code = -9
+
+    def wait(self):
+        return self.code
+
+
+def test_a_stuck_engine_is_ended_so_it_starts_again():
+    clock = [0.0]
+    answers = iter([True] + [False] * 100)
+    proc = _Proc()
+    code, stuck = keeper.watch(proc, ["x", "--listen-port", "1"], sleep=lambda s: clock.__setitem__(0, clock[0] + s),
+                               now=lambda: clock[0], ask=lambda cmd: next(answers), hang=60)
+    assert stuck and proc.killed and code == -9
+    assert 60 <= clock[0] <= 75
+
+
+def test_an_engine_that_never_answered_yet_is_left_alone():
+    clock = [0.0]
+    proc = _Proc()
+
+    def sleep(s):
+        clock[0] += s
+        if clock[0] > 500:
+            proc.code = 0            # it ends on its own later
+    code, stuck = keeper.watch(proc, ["x"], sleep=sleep, now=lambda: clock[0], ask=lambda cmd: False, hang=60)
+    assert not stuck and not proc.killed and code == 0
+
+
+def test_a_busy_engine_that_still_answers_is_left_alone():
+    clock = [0.0]
+    proc = _Proc()
+
+    def sleep(s):
+        clock[0] += s
+        if clock[0] > 1000:
+            proc.code = 0
+    code, stuck = keeper.watch(proc, ["x"], sleep=sleep, now=lambda: clock[0], ask=lambda cmd: True, hang=60)
+    assert not stuck and code == 0

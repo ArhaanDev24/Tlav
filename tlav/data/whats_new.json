@@ -1,4 +1,9 @@
 [
+ {"version": "0.12.17", "date": "2026-12-10", "changes": [
+  {"type": "Improved", "text": "Prompts sent while a picture is being made wait their turn above the box instead of being ignored."},
+  {"type": "Fixed", "text": "Stop always frees the page, even when the engine has stopped answering; a stuck engine is started again."},
+  {"type": "Improved", "text": "A picture you attach is used once, and long sessions keep only the latest results on the page."}
+ ]},
  {"version": "0.12.16", "date": "2026-12-10", "changes": [
   {"type": "Fixed", "text": "Z-Image no longer offers to change a picture you give it: its engine stopped on one, and the page blamed memory."},
   {"type": "Fixed", "text": "When the picture engine stops for a reason other than memory, the page says why instead of shrinking the picture."}

@@ -173,6 +173,12 @@ console.log("code blocks, edit and retry ok");
   // after a crash the page reads why (the keeper writes it): only memory makes it go smaller
   assert(/<script id="crash" type="application\/json">null<\/script>/.test(studio), "a place for the crash note");
   assert(/if \(note && !note\.memory\) throw new Error\(notMemory\(note\)\)/.test(studio), "a crash that isn't memory isn't retried smaller");
+  // the next prompt is always taken: one sent while busy waits its turn, Stop always frees the page
+  assert(/if \(!busy && !running\) return start\(null\);\s*\n.*\n.*\n\s*queue\.push\(snapshot\(\)\)/.test(studio), "a prompt sent while busy is queued");
+  assert(/call\(`\/sdcpp\/v1\/jobs\/\$\{job\.id\}`, \{\}, 20000\)/.test(studio), "polls have a time limit (a stuck engine can't hold the page)");
+  assert(/ac\.abort\(\); setTimeout\(\(\) => \{ if \(!done\) T\.stopped\(\); \}/.test(studio), "Stop frees the page even when the engine doesn't answer");
+  assert(/if \(g && given === g\) dropGiven\(\)/.test(studio), "a picture given to change is used once");
+  assert(/const KEEP = 12;/.test(studio) && /tidyFeed\(\);/.test(studio), "a long session keeps the latest results on the page");
   const sm = [];
   let r = P.progressNote(sm, 0, 0, 20); assert(r.pct === 0 && r.left == null, "no guess before it starts");
   r = P.progressNote(sm, 30, 1, 20); assert(r.pct === 5 && r.left == null, "the first step (with warm-up) isn't used for the pace");

@@ -189,6 +189,9 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 .given-chip img { width: 30px; height: 30px; object-fit: cover; border-radius: 6px; }
 .given-chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 26ch; }
 .given-chip button { border: 0; background: none; color: var(--muted); width: 26px; height: 26px; border-radius: 6px; }
+.queue { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.queue .given-chip { padding-left: 10px; }
+.queue .given-chip b { font-weight: 600; color: var(--muted); }
 .given-chip button:hover { background: var(--soft); color: var(--ink); }
 .hint { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); padding: 0 4px; }
 .hint kbd { font: 10.5px var(--mono); padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--ink); }
@@ -261,6 +264,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   <div class="dock">
     <div class="opts" id="opts"></div>
     <div id="givenRow" hidden></div>
+    <div id="queueRow" class="queue" hidden></div>
     <div class="compose" id="compose" data-drop="Drop it here">
       <div class="side" id="leftTools"></div>
       <textarea id="prompt" rows="1"></textarea>
@@ -356,7 +360,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const refresh = () => { go.classList.toggle("ready", ready() && !busy); };
   prompt.addEventListener("input", () => { grow(); refresh(); });
   addEventListener("resize", grow);
-  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+  prompt.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    else if (e.key === "ArrowUp" && !prompt.value && lastSent) { e.preventDefault(); prompt.value = lastSent; grow(); refresh(); }
+  });
 
   // a voice to copy only for models that can (a voice encoder in the model's files): the others refuse it.
   // A picture to change only for models that can: Z-Image's engine stops on one (it leaves the picture
@@ -377,11 +384,12 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     if (file.type.startsWith("image/")) { const im = el("img"); im.src = dataUrl; im.alt = ""; chip.appendChild(im); }
     chip.appendChild(el("span", "nm", file.name));
     const x = el("button"); x.type = "button"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + file.name); x.textContent = "×";
-    x.onclick = () => { given = null; row.hidden = true; row.textContent = ""; syncGiven(); refresh(); };
+    x.onclick = dropGiven;
     chip.appendChild(x); row.appendChild(chip);
     syncGiven(); refresh();
     if (kind === "listen") $("listenBox").firstChild.textContent = "Ready: press the arrow to write it down.";
   };
+  function dropGiven() { given = null; const row = $("givenRow"); row.hidden = true; row.textContent = ""; syncGiven(); refresh(); }
   const syncGiven = () => { const sr = $("strength-row"); if (sr) sr.hidden = !(given && INFO.id === "sd-turbo"); };
   fileInput.onchange = () => { takeFile(fileInput.files[0]); fileInput.value = ""; };
   if (ACCEPT) {
@@ -400,6 +408,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
   const b64ToUrl = (b64, mime) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: mime })); };
   let cancelNow = null;
+  let turnAC = null;     // every request of the running turn: Stop ends them all, so the page is always freed
+  let lastSent = "";     // ArrowUp in an empty box brings it back
 
   // ---------- history: everything made here is kept in this browser (IndexedDB holds real files:
   // pictures, videos, sound), so it is still there after the page is closed or the computer restarts
@@ -474,7 +484,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     const e = await DB.get(id); if (!e) return;
     histOpen(false); showErr(""); openId = id;
     shownUrls.forEach((u) => URL.revokeObjectURL(u)); shownUrls = [];
-    feed.textContent = "";
+    clearFeed();
     const me = el("div", "me");
     if (e.given) { const g = el("div", "given"); if (e.given.image) { const im = el("img"); im.src = e.given.image; im.alt = ""; g.appendChild(im); } g.appendChild(el("span", null, e.given.name)); me.appendChild(g); }
     if (e.prompt) me.appendChild(document.createTextNode(e.prompt));
@@ -506,9 +516,14 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     }
     scroller.scrollTop = 0;
   }
+  // the pictures on the page are kept in History: let the browser drop the page's own copies
+  function clearFeed() {
+    feed.querySelectorAll("img, video, a[href^='blob:']").forEach((m) => { const u = m.src || m.href; if (u && u.startsWith("blob:") && !shownUrls.includes(u)) URL.revokeObjectURL(u); });
+    feed.textContent = "";
+  }
   function newOne() {
     if (busy) return;
-    openId = null; feed.textContent = ""; feed.appendChild(welcome()); showErr(""); histOpen(false); prompt.focus();
+    openId = null; clearFeed(); feed.appendChild(welcome()); showErr(""); histOpen(false); prompt.focus();
   }
 
   function turn(text, givenNow) {
@@ -531,9 +546,16 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       secs.textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)} min ${s % 60}s`;
       verb.textContent = verbs[Math.floor(s / 4) % verbs.length] + "…";
     }, 500);
-    out.querySelector(".stopbtn").onclick = () => { if (cancelNow) cancelNow(); };
+    const ac = turnAC = new AbortController();
+    let done = false;
+    // Stop: ask the engine to stop (it stops within a step), and whatever happens free the page soon after,
+    // even when the engine doesn't answer at all
+    out.querySelector(".stopbtn").onclick = () => {
+      if (cancelNow) try { cancelNow(); } catch (e) {}
+      setTimeout(() => { if (done) return; ac.abort(); setTimeout(() => { if (!done) T.stopped(); }, 400); }, 1500);
+    };
     busy = true; fxBusy = true; refresh(); $("mark").classList.add("moving");
-    return {
+    const T = {
       out,
       // the pixel bar, how much is done (%) and about how long is left; once the counted part is
       // over (finishing a picture, saving a video) the bar stays full and it says it's almost done
@@ -549,6 +571,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       },
       preview(src) { let im = out.querySelector(".live"); if (!im) { im = el("img", "live"); im.alt = "What it looks like so far"; out.querySelector(".work").appendChild(im); } im.src = src; },
       finish() {
+        if (done) return; done = true; if (turnAC === ac) turnAC = null;
         clearInterval(tick); busy = false; fxBusy = false; cancelNow = null; refresh(); $("mark").classList.remove("moving");
         out.querySelector(".mark").classList.remove("moving");
         const w = out.querySelector(".work"); if (w) w.remove();
@@ -557,18 +580,33 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         verb.textContent = `made in ${secs.textContent || "a moment"}`; secs.textContent = "";
         const r = out.getBoundingClientRect(); ripples.push({ x: r.left + 30, y: r.top + 14, t0: performance.now(), k: .7 });
       },
-      fail(msg) { this.finish(); verb.textContent = ""; out.appendChild(el("p", "err", msg)); },
+      fail(msg) {
+        if (done) return;
+        if (ac.signal.aborted) return T.stopped();          // stopped by the person: not a failure
+        T.finish(); verb.textContent = ""; out.appendChild(el("p", "err", msg));
+        if (!out.querySelector(".results") && !prompt.value && !queue.length) { prompt.value = lastSent; grow(); refresh(); }   // try it again
+      },
+      stopped() { if (done) return; T.finish(); out.appendChild(el("p", "stage", "Stopped.")); },
+      get aborted() { return ac.signal.aborted; },
       results() { let g = out.querySelector(".results"); if (!g) { g = el("div", "results"); out.appendChild(g); } return g; },
     };
+    return T;
   }
 
-  async function call(path, opts) {
+  async function call(path, opts, limit) {
     let r;
-    try { r = await fetch(path, opts); } catch (e) {
+    const o = Object.assign({}, opts || {}), mine = turnAC, ctl = new AbortController();
+    const outer = o.signal || (mine && mine.signal);
+    if (outer) { if (outer.aborted) ctl.abort(); else outer.addEventListener("abort", () => ctl.abort(), { once: true }); }
+    let late = false;
+    const timer = limit ? setTimeout(() => { late = true; ctl.abort(); }, limit) : 0;
+    o.signal = ctl.signal;
+    try { r = await fetch(path, o); } catch (e) {
+      if (late) { const slow = new Error("The engine didn't answer in time."); slow.slow = true; throw slow; }
       if (e.name === "AbortError") throw e;
       const down = new Error("Tlav's engine isn't answering. Is it still running? Type `tlav` in a terminal to start it again.");
       down.down = true; throw down;
-    }
+    } finally { clearTimeout(timer); }
     if (!r.ok) {
       let msg = "";
       try { const j = await r.json(); msg = (j.error && (j.error.message || j.error)) || j.message || ""; } catch (e) {}
@@ -630,10 +668,11 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   // The engine itself stopped (most often the system stopped it for using too much memory): Tlav's keeper
   // starts it again by itself. Wait for it (a few minutes at most); false when it doesn't come back.
   const engineBack = async (wait = 180000, every = 2000) => {
-    const until = Date.now() + wait;
+    const until = Date.now() + wait, sig = turnAC && turnAC.signal;
     while (Date.now() < until) {
       await new Promise((ok) => setTimeout(ok, every));
-      try { if ((await fetch("/sdcpp/v1/models/status", { cache: "no-store" })).ok) return true; } catch (e) {}
+      if (sig && sig.aborted) { const e = new Error("Stopped."); e.name = "AbortError"; throw e; }
+      try { if ((await fetch("/sdcpp/v1/models/status", { cache: "no-store", signal: sig })).ok) return true; } catch (e) { if (sig && sig.aborted) throw e; }
     }
     return false;
   };
@@ -655,11 +694,19 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     const job = await (await call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
     let cancelled = false;
     cancelNow = () => { cancelled = true; fetch(`/sdcpp/v1/jobs/${job.id}/cancel`, { method: "POST" }).catch(() => {}); t.step("Stopping…", 0, 0); };
+    let quiet = 0, queuedAt = 0;      // since when the engine hasn't answered; since when it is waiting
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 800));
       let s;
-      try { s = await (await call(`/sdcpp/v1/jobs/${job.id}`)).json(); }
+      try { s = await (await call(`/sdcpp/v1/jobs/${job.id}`, {}, 20000)).json(); quiet = 0; }
       catch (e) {
+        if (e.slow) {
+          if (cancelled) return null;
+          quiet = quiet || Date.now();
+          if (Date.now() - quiet < 60000) { t.step("The engine is slow to answer. Waiting…", 0, 0); continue; }
+          // stuck: Tlav's keeper ends a stuck engine and starts it again; wait for that like for a crash
+          e.down = true;
+        }
         if (!e.down) throw e;
         if (cancelled) return null;
         // it stopped in the middle of this one: almost always the memory ran out
@@ -673,7 +720,11 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         e.raw = raw; e.memory = memoryFail(raw); throw e;
       }
       if (s.status === "cancelled") { if (cancelled) return null; throw new Error("It was stopped."); }
-      const name = STAGES[p.stage] || "Working";
+      // still queued after a few seconds: the engine is finishing something else first (one that was stopped
+      // finishes its current step; another tab's)
+      queuedAt = s.status === "queued" ? queuedAt || Date.now() : 0;
+      const name = queuedAt && Date.now() - queuedAt > 2500
+        ? (s.queue_position > 1 ? `Waiting its turn (${s.queue_position - 1} before it)` : "Finishing the earlier one first") : STAGES[p.stage] || "Working";
       const n = p.unit === "steps" && p.total ? ` · step ${p.completed} of ${p.total}` : "";
       t.step(`${name}${what && p.stage === "sampling" ? " " + what : ""}${n}`, p.completed || 0, p.unit === "steps" ? p.total : 0);
       if (s.preview && s.preview.b64_json) t.preview("data:image/png;base64," + s.preview.b64_json);
@@ -767,6 +818,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         });
         if (res.note) t.out.appendChild(el("p", "stage", res.note));
         toBottom();
+        if (g && given === g) dropGiven();       // used: the next prompt starts fresh ("Change this one" to go on)
         const urls = [...grid.querySelectorAll("img.reveal")].map((im) => im.src);
         remember(text, g, await Promise.all(urls.map(async (u, i) => ({ type: "image", blob: await blobOf(u), name: `tlav-${stamp()}-${i + 1}.png` }))));
       } catch (err) { t.fail(err.message); }
@@ -1304,6 +1356,63 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   }
 
   ({ pictures: picturesUI, video: videoUI, voice: voiceUI, listen: listenUI, music: musicUI }[kind] || picturesUI)();
+
+  // ---------- one way in for every kind: a prompt sent while one is being made waits its turn (shown above the
+  // box, with × to drop it) instead of being ignored; the box is cleared once it is sent (ArrowUp brings it back)
+  const queue = [];
+  const fields = () => [...form.querySelectorAll("input, select, textarea")].filter((f) => f.id && f.type !== "file");
+  const snapshot = () => ({ text: prompt.value, given, values: fields().map((f) => [f.id, f.type === "checkbox" ? f.checked : f.value]) });
+  const restore = (q) => {
+    for (const [id, v] of q.values) { const f = $(id); if (f) { if (f.type === "checkbox") f.checked = v; else f.value = v; } }
+    given = q.given;
+  };
+  const showQueue = () => {
+    const row = $("queueRow"); row.textContent = ""; row.hidden = !queue.length;
+    queue.forEach((q, i) => {
+      const chip = el("span", "given-chip");
+      chip.append(el("b", null, i ? `Then` : "Next"), el("span", "nm", (q.text.trim() || "(no words)").replace(/\s+/g, " ")));
+      const x = el("button"); x.type = "button"; x.textContent = "×"; x.title = "Don't make this one"; x.setAttribute("aria-label", "Don't make this one");
+      x.onclick = () => { queue.splice(queue.indexOf(q), 1); showQueue(); };
+      chip.appendChild(x); row.appendChild(chip);
+    });
+  };
+  const own = form.onsubmit;
+  let running = false;
+  // q: a waiting one (its words and settings are put in, then what the person is typing comes back)
+  const start = async (q) => {
+    const draft = q ? snapshot() : null;
+    if (q) restore(q);
+    const text = prompt.value;
+    running = true;
+    let p;
+    try { p = own.call(form, { preventDefault() {} }); } catch (e) { running = false; p = null; }
+    if (busy) lastSent = text;
+    if (draft) { restore(draft); grow(); refresh(); }
+    else if (busy && kind !== "listen" && prompt.value === text) { prompt.value = ""; grow(); refresh(); }
+    try { await p; } catch (e) {} finally { running = false; }
+    tidyFeed();
+    if (!busy && queue.length) { const next = queue.shift(); showQueue(); start(next); }
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (!busy && !running) return start(null);
+    if (kind === "listen") return showErr("Wait for this one to finish (or Stop it), then give the next recording.");
+    if (!prompt.value.trim() && !(kind === "music" && $("tags") && $("tags").value.trim())) return;
+    queue.push(snapshot()); showQueue();
+    prompt.value = ""; grow(); refresh(); showErr("");
+  };
+  // a long session keeps only the latest results on the page (all of them are in History), so it stays light
+  const KEEP = 12;
+  function tidyFeed() {
+    const outs = [...feed.querySelectorAll(":scope > .out")];
+    if (outs.length <= KEEP) return;
+    for (const o of outs.slice(0, outs.length - KEEP)) {
+      o.querySelectorAll("img, video, a[href^='blob:']").forEach((m) => { const u = m.src || m.href; if (u && u.startsWith("blob:")) URL.revokeObjectURL(u); });
+      const me = o.previousElementSibling; if (me && me.classList.contains("me")) me.remove();
+      o.remove();
+    }
+    if (!feed.querySelector(".older")) { const n = el("p", "older stage", "Earlier results are in History (top left)."); feed.prepend(n); }
+  }
   grow(); refresh();
   if (!prompt.hidden) prompt.focus();
 

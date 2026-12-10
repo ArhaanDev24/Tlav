@@ -20,6 +20,8 @@ from . import config
 LIMIT = 3            # restarts...
 WINDOW = 600         # ...within this many seconds; more means something is broken: give up
 PAUSE = 2.0          # let the memory and the port free up before starting again
+HANG = 120           # an engine that hasn't answered for this long is stuck: start it again
+CHECK = 10           # how often to ask it (seconds)
 
 PID_FILE = "engine.pid"
 EXIT_FILE = "engine.exit"
@@ -85,7 +87,42 @@ def wait_for_port(cmd, sleep=time.sleep, seconds: float = 90) -> None:
         sleep(1)
 
 
-def run(cmd, log: Path, sleep=time.sleep, now=time.time) -> int:
+def answers(cmd, timeout: float = 8) -> bool:
+    """Does the engine answer at all? (sd-server answers this while it paints: its own thread.)"""
+    import urllib.request
+    host, port = _address(cmd)
+    if not port:
+        return True
+    path = "/sdcpp/v1/models/status" if "--listen-port" in cmd else "/health"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))    # never through a proxy
+    try:
+        with opener.open(f"http://{'[' + host + ']' if ':' in host else host}:{port}{path}", timeout=timeout) as r:
+            return r.status < 500
+    except Exception:
+        return False
+
+
+def watch(proc, cmd, sleep=time.sleep, now=time.time, ask=answers, hang: float = HANG) -> tuple:
+    """Wait for the engine to stop. One that is still running but hasn't answered for `hang` seconds
+    (after it answered once) is stuck, and nothing on the page can free it: end it, so it starts again.
+    Returns (exit code, True when it was stuck)."""
+    last_ok, last_ask = None, 0.0
+    while True:
+        code = proc.poll()
+        if code is not None:
+            return code, False
+        t = now()
+        if t - last_ask >= CHECK:
+            last_ask = t
+            if ask(cmd):
+                last_ok = t
+            elif last_ok is not None and t - last_ok >= hang:
+                proc.kill()
+                return proc.wait(), True
+        sleep(1)
+
+
+def run(cmd, log: Path, sleep=time.sleep, now=time.time, ask=answers) -> int:
     """Start the engine and keep it running. Returns when it was stopped, or gave up."""
     state = {"proc": None, "stopping": False}
 
@@ -115,16 +152,20 @@ def run(cmd, log: Path, sleep=time.sleep, now=time.time) -> int:
         if not first:
             config.save_state(server_pid=state["proc"].pid)
         first = False
-        code = state["proc"].wait()
+        code, stuck = watch(state["proc"], cmd, sleep, now, ask)
         if state["stopping"]:
             return 0
+        if stuck:
+            with open(log, "a") as out:
+                out.write(f"\n--- The engine stopped answering for {HANG} seconds; Tlav ended it ---\n")
         if config.load_state().get("keeper_pid") != os.getpid():
             # it stopped while starting (Tlav hadn't taken it on yet): Tlav says why, no restart
             (config.home() / EXIT_FILE).write_text(str(code))
             return 1
         t = now()
         crashes = [c for c in crashes if t - c < WINDOW] + [t]
-        reason = why(code, log)
+        reason = ({"memory": False, "text": f"it stopped answering for {HANG // 60} minutes, so Tlav ended it"}
+                  if stuck else why(code, log))
         note = {"time": int(t * 1000), "code": code, "memory": reason["memory"], "text": reason["text"]}
         config.save_state(studio_crash=note)
         tell_page(cmd, note)

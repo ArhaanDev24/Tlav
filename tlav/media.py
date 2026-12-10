@@ -821,7 +821,8 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
     threads = str(max(1, hw.physical_cores or 1))
     if m.engine == "sd":
         args = ["--listen-ip", host, "--listen-port", str(port), "--serve-html-path", str(page),
-                "--output-dir", str(m.folder() / "made"), "--model-dir", str(m.folder()), "-t", threads]
+                "--output-dir", str(m.folder() / "made"), "--model-dir", str(m.folder()), "-t", threads,
+                "--completed-ttl-seconds", "120"]     # the page takes each result at once: don't hold old ones
         card = hw.uses_gpu or hw.gpu == "metal"
         both = {"vae", "tae"} <= {f.role for f in m.files}
         for f in m.files:
