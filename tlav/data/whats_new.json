@@ -1,4 +1,9 @@
 [
+ {"version": "0.12.15", "date": "2026-12-10", "changes": [
+  {"type": "Fixed", "text": "If the picture engine stops mid-picture, Tlav starts it again and makes the picture smaller instead of failing."},
+  {"type": "Fixed", "text": "On Windows, Tlav's engines left running by mistake are found and stopped, so they no longer hold the memory."},
+  {"type": "Improved", "text": "When other programs hold most of the memory, Tlav says so at the start instead of failing every picture."}
+ ]},
  {"version": "0.12.14", "date": "2026-12-10", "changes": [
   {"type": "Improved", "text": "When the picked model answers slowly, setup names a quicker one you can get with `tlav setup --for fast`."},
   {"type": "Fixed", "text": "In a container or service with a memory limit, Tlav plans for that limit instead of the whole computer's RAM."},

@@ -12,7 +12,7 @@ import urllib.request
 import webbrowser
 from typing import List, Optional
 
-from . import config, runtime
+from . import config, keeper, runtime
 
 
 def port_free(host: str, port: int, strict: bool = False) -> bool:
@@ -48,8 +48,9 @@ def log_path():
 
 
 def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool = False,
-          exe: Optional[str] = None) -> subprocess.Popen:
-    """Start an engine (llama-server, or sd-server for pictures and videos) and wait until it answers."""
+          exe: Optional[str] = None, keep: bool = False) -> subprocess.Popen:
+    """Start an engine (llama-server, or sd-server for pictures and videos) and wait until it answers.
+    keep: run it through Tlav's keeper (tlav/keeper.py), which starts it again if it dies later on."""
     exe = exe or runtime.require("llama-server")
     args = list(args)
     # sd-server spells its address options differently; Tlav uses llama-server's names throughout
@@ -75,10 +76,22 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
     host = (args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1").split(",")[0]
     keyed = "--api-key-file" in args or "--api-key" in args
     for attempt in range(6):
-        log = open(config.home() / "server.log", "w")
+        cmd, env = [exe] + args, None
+        if keep:
+            for name in (keeper.PID_FILE, keeper.EXIT_FILE):
+                try:
+                    (config.home() / name).unlink()
+                except OSError:
+                    pass
+            # the keeper writes the engine's log itself; its own few words go to keeper.log
+            cmd = [sys.executable, "-m", "tlav.keeper", str(log_path())] + cmd
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+                [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))] +
+                ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
+        log = open(config.home() / ("keeper.log" if keep else "server.log"), "w")
         t_start = time.time()
         try:
-            proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=env, **kw)
         except OSError as e:
             log.close()
             runtime.check_not_blocked(e, exe)
@@ -86,7 +99,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
         log.close()                          # the engine has its own copy of the file
         port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
         url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
-        config.save_state(server_url=url, server_pid=proc.pid, server_keyed=keyed,
+        config.save_state(server_url=url, server_pid=None if keep else proc.pid, keeper_pid=None, server_keyed=keyed,
                           server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1")
         if not wait:
             return proc
@@ -95,17 +108,40 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             if proc.poll() is not None:
                 if _port_taken(time.time() - t_start) and port_opt in args and attempt < 5:
                     break                    # the port is still resting after an engine stopped: next one
-                raise EngineStopped(why_failed(config.home() / "server.log", proc.returncode))
+                raise EngineStopped(why_failed(config.home() / "server.log", _engine_code(proc, keep)))
             if healthy(url) and proc.poll() is None:
+                if keep:
+                    # the keeper takes it on from here: from now on it starts the engine again if it dies
+                    config.save_state(server_pid=_kept_pid(), keeper_pid=proc.pid)
                 return proc
             time.sleep(0.5 if time.time() - t0 < 10 else 1)
         else:
             _end(proc.pid)                   # don't leave it loading in the background, holding memory
+            if keep and _kept_pid():
+                _end(_kept_pid())            # (Windows ends the keeper at once, without its engine)
             config.save_state(server_pid=None)
             raise RuntimeError(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
         i = args.index(port_opt) + 1
         args[i] = str(pick_port(host, int(args[i]) + 1, strict=True))
     return proc
+
+
+def _kept_pid() -> Optional[int]:
+    """The engine the keeper started (its number changes each time the keeper starts it again)."""
+    try:
+        return int((config.home() / keeper.PID_FILE).read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _engine_code(proc, keep: bool) -> Optional[int]:
+    """How the engine ended (through the keeper: the code it passed on)."""
+    if not keep:
+        return proc.returncode
+    try:
+        return int((config.home() / keeper.EXIT_FILE).read_text().strip())
+    except (OSError, ValueError):
+        return proc.returncode
 
 
 def _port_taken(seconds: float) -> bool:
@@ -364,6 +400,22 @@ def is_engine(pid: Optional[int]) -> bool:
         return True   # can't tell: fall back to trusting the saved PID
 
 
+def _is_keeper(pid: int) -> bool:
+    """Is this process really Tlav's keeper? (A saved number can belong to another program later.)"""
+    try:
+        if os.name == "nt":
+            out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                                 capture_output=True, text=True, errors="replace").stdout.lower()
+            return f'"{pid}"' in out and "python" in out
+        if os.path.exists(f"/proc/{pid}/cmdline"):
+            return b"tlav.keeper" in open(f"/proc/{pid}/cmdline", "rb").read()
+        out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
+                             errors="replace").stdout
+        return "tlav.keeper" in out
+    except OSError:
+        return False
+
+
 def _listening(host: str, port: int) -> bool:
     import socket
     try:
@@ -373,12 +425,43 @@ def _listening(host: str, port: int) -> bool:
         return False
 
 
+def _strays_windows(home: str, skip: Optional[int] = None) -> List[int]:
+    """Windows: Tlav's own engines (and keepers) still running that Tlav lost track of. Each can hold
+    several GB of RAM and of the graphics card's memory, so the next model runs out of memory."""
+    names = " or ".join(f"Name='{n}.exe'" for n in ENGINE_EXES) + " or Name='python.exe' or Name='pythonw.exe'"
+    script = (f'Get-CimInstance Win32_Process -Filter "{names}" | '
+              'ForEach-Object { "$($_.ProcessId)`t$($_.ExecutablePath)`t$($_.CommandLine)" }')
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                             capture_output=True, text=True, errors="replace", timeout=30,
+                             creationflags=0x08000000).stdout                 # CREATE_NO_WINDOW
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return _windows_strays_in(out, home, skip)
+
+
+def _windows_strays_in(out: str, home: str, skip: Optional[int] = None) -> List[int]:
+    """The PowerShell listing (pid, program, command line per line): keepers first, then engines."""
+    keepers, engines = [], []
+    low_home = home.lower().rstrip("\\/") + "\\"
+    for line in out.splitlines():
+        pid, _, rest = line.strip().partition("\t")
+        exe, _, cmd = rest.partition("\t")
+        if not pid.isdigit() or int(pid) == skip or int(pid) == os.getpid():
+            continue
+        if "tlav.keeper" in cmd and home.lower() in cmd.lower():
+            keepers.append(int(pid))
+        elif exe.lower().startswith(low_home) and os.path.basename(exe.replace("\\", "/")).lower()[:-4] in ENGINE_EXES:
+            engines.append(int(pid))
+    return keepers + engines
+
+
 def _strays(skip: Optional[int] = None) -> List[int]:
     """Engines started from Tlav's own folder that Tlav lost track of (after a crash or a failed
-    start): they would keep holding memory. Only Tlav's own engines count."""
-    if os.name == "nt":
-        return []
+    start): they would keep holding memory. Only Tlav's own engines (and their keepers) count."""
     home = str(config.home())
+    if os.name == "nt":
+        return _strays_windows(home, skip)
     try:
         out = subprocess.run(["ps", "-axwwo", "pid=,command="], capture_output=True, text=True, errors="replace", timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -392,6 +475,9 @@ def _strays(skip: Optional[int] = None) -> List[int]:
         if pid.isdigit() and int(pid) != skip and exe.startswith(home) and \
                 os.path.basename(exe) in ENGINE_EXES:
             found.append(int(pid))
+        elif pid.isdigit() and int(pid) not in (skip, os.getpid()) and " -m tlav.keeper " in f" {cmd} " \
+                and f" {home}{os.sep}" in cmd:
+            found.insert(0, int(pid))             # a keeper: first, so it doesn't start its engine again
         elif pid.isdigit() and int(pid) != skip and os.path.basename(exe).startswith(".ape") and \
                 f"{home}/runtime/llamafile/" in cmd and " --server" in cmd:
             found.append(int(pid))              # llamafile, started by Tlav, running under its loader
@@ -401,6 +487,10 @@ def _strays(skip: Optional[int] = None) -> List[int]:
 def _end(pid: int) -> None:
     if os.name == "nt":
         subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+        for _ in range(100):                 # until it has really gone and given its memory back
+            if not pid_alive(pid):
+                return
+            time.sleep(0.1)
         return
     try:
         os.kill(pid, signal.SIGTERM)
@@ -420,6 +510,12 @@ def _end(pid: int) -> None:
 def stop() -> bool:
     """Stop Tlav's engine (and any it lost track of). True when one was running."""
     st = config.load_state()
+    kept = st.get("keeper_pid")
+    kept = bool(kept and pid_alive(kept) and _is_keeper(kept)) and kept
+    if kept:
+        _end(kept)                           # first, so it doesn't start the engine again (it ends it too)
+        config.save_state(keeper_pid=None)
+    st = config.load_state()
     pid = st.get("server_pid")
     mine = pid_alive(pid) and is_engine(pid)
     if mine:
@@ -429,4 +525,4 @@ def stop() -> bool:
         _end(other)
     if pid:
         config.save_state(server_pid=None)   # gone now (or the number belongs to another program)
-    return bool(mine or strays)
+    return bool(kept or mine or strays)

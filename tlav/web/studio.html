@@ -563,7 +563,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     let r;
     try { r = await fetch(path, opts); } catch (e) {
       if (e.name === "AbortError") throw e;
-      throw new Error("Tlav's engine isn't answering. Is it still running? Type `tlav` in a terminal to start it again.");
+      const down = new Error("Tlav's engine isn't answering. Is it still running? Type `tlav` in a terminal to start it again.");
+      down.down = true; throw down;
     }
     if (!r.ok) {
       let msg = "";
@@ -606,8 +607,9 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     msg = String(msg || "").replace(/^(line \d+, column \d+:\s*)+/i, "").trim();
     if (memoryFail(msg)) {
       const size = w && h ? ` at ${w}×${h}` : "";
-      if (tried) return `It didn't work: there wasn't enough memory for the ${noun || "picture"}, even after Tlav tried smaller sizes down to ${w}×${h}. ` +
-        "Close other programs and try again, or pick a smaller model. The engine's own words are in server.log in Tlav's folder (.tlav).";
+      if (tried) return `It didn't work: there wasn't enough free memory for the ${noun || "picture"}, even after Tlav tried smaller sizes down to ${w}×${h}. ` +
+        "Other programs are holding most of this computer's memory (a browser with many tabs, games, other AI apps): close some of them and try again. " +
+        "The engine's own words are in server.log in Tlav's folder (.tlav).";
       const big = w && h && w * h > 768 * 768;
       return `It didn't work: the engine couldn't finish the ${noun || "picture"}${size}${n > 1 ? `, ${n} at once` : ""}. ` +
         "Most often the computer or its graphics card ran out of memory. " +
@@ -622,6 +624,17 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const STAGES = { queued: "Waiting its turn", waiting: "Waiting its turn", preparing: "Loading the model (the first time takes longest)",
     conditioning: "Reading your description", sampling: "Painting", vae_encode: "Looking at your picture", vae_decode: "Finishing the details",
     encoding: "Saving", upscaling: "Enlarging" };
+  // The engine itself stopped (most often the system stopped it for using too much memory): Tlav's keeper
+  // starts it again by itself. Wait for it (a few minutes at most); false when it doesn't come back.
+  const engineBack = async (wait = 180000, every = 2000) => {
+    const until = Date.now() + wait;
+    while (Date.now() < until) {
+      await new Promise((ok) => setTimeout(ok, every));
+      try { if ((await fetch("/sdcpp/v1/models/status", { cache: "no-store" })).ok) return true; } catch (e) {}
+    }
+    return false;
+  };
+  const DOWN = "The engine stopped and didn't start again. Type `tlav` in a terminal to start it, then try a smaller size.";
   async function sdJob(t, path, body, what) {
     t.step("Sending it to the engine…", 0, 0);
     const job = await (await call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -629,7 +642,14 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     cancelNow = () => { cancelled = true; fetch(`/sdcpp/v1/jobs/${job.id}/cancel`, { method: "POST" }).catch(() => {}); t.step("Stopping…", 0, 0); };
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 800));
-      const s = await (await call(`/sdcpp/v1/jobs/${job.id}`)).json();
+      let s;
+      try { s = await (await call(`/sdcpp/v1/jobs/${job.id}`)).json(); }
+      catch (e) {
+        if (!e.down) throw e;
+        if (cancelled) return null;
+        // it stopped in the middle of this one: almost always the memory ran out
+        e.crashed = true; e.memory = true; e.raw = "out of memory: the engine stopped"; throw e;
+      }
       const p = s.progress || {};
       if (s.status === "completed") return s.result;
       if (s.status === "failed") {
@@ -656,6 +676,12 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       for (;;) {
         try { return await sdJob(t, path, Object.assign({}, b, { width: w, height: h }, tiles ? { vae_tiling_params: { enabled: true } } : {}), what); }
         catch (e) {
+          if (e.down) {
+            t.step(e.crashed ? `The engine stopped (most often: not enough memory for ${w}×${h}). Starting it again…`
+              : "Waiting for the engine to start…", 0, 0);
+            if (!(await engineBack())) throw new Error(DOWN);
+            if (!e.crashed) continue;          // it was only starting: send the same one again
+          }
           if (!e.memory || !shrink) throw e;
           if (!tiles && /vae|decod/i.test(e.raw || "")) { tiles = true; t.step("Not enough memory to finish it in one go. Finishing it in tiles…", 0, 0); continue; }
           const s = smaller < 3 && smallerSize(w, h, step);

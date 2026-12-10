@@ -2660,7 +2660,7 @@ def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=Non
         _after_music_crash(m, hw, say or print)
     args = media.engine_args(m, hw, page, host, port)
     try:
-        server.start(args, detach=True, exe=exe)
+        server.start(args, detach=True, exe=exe, keep=m.engine == "sd")
     except server.EngineStopped as first:
         args = _studio_second_try(m, hw, page, host, port, exe, first, say)
     config.save_state(studio_running=m.id, studio_args=args)
@@ -2711,7 +2711,7 @@ def _studio_second_try(m, hw, page, host, port, exe, first, say) -> list:
     if m.engine == "sd" and hw.uses_gpu and "--offload-to-cpu" not in args and not bad:
         args.append("--offload-to-cpu")
     try:
-        server.start(args, detach=True, exe=exe)
+        server.start(args, detach=True, exe=exe, keep=m.engine == "sd")
     except server.EngineStopped as second:
         if m.id in (config.load_state().get("studio_processor") or []) and not bad:
             config.save_state(studio_processor=[i for i in config.load_state()["studio_processor"] if i != m.id])
@@ -2736,6 +2736,10 @@ def _open_studio(m, port: int = 8080, hw=None) -> None:
         return args
     same = settled(state.get("studio_args")) == settled(media.engine_args(m, hw, page, "127.0.0.1", port))
     running = st["running"] and state.get("studio_running") == m.id and same
+    note = None
+    if not running:
+        server.stop()                   # Tlav's own engines first (also ones it lost track of): then count
+        note = _free_memory_note(m, hw)
     with ui.Step("Starting") as step:
         step.status("loading the model (the first time can take a minute)")
         if running:
@@ -2745,7 +2749,24 @@ def _open_studio(m, port: int = 8080, hw=None) -> None:
     server.open_browser(url)
     _tell_better_media(m, hw)
     print(f"\n  Opened {url} in your browser ({media.KINDS[m.kind].label.lower()}).")
+    if note:
+        print(ui.c(ui.ORANGE, "  ! ") + note)
     print("  Tlav keeps running in the background: `tlav` brings you back, `tlav stop` frees its memory.")
+
+
+def _free_memory_note(m, hw) -> Optional[str]:
+    """With Tlav's own engines stopped, is enough memory free for this model? When other programs hold
+    most of it, every picture fails whatever its size: say so at the start, in plain words."""
+    try:
+        total, free = hardware._ram()
+    except Exception:  # noqa: BLE001 - only a hint
+        return None
+    need = m.ram_gb if not hw.uses_gpu else max(1.5, m.ram_gb - (hw.gpu_vram_gb or 0) * 0.75)
+    if free + 0.5 >= need:
+        return None
+    return (f"Only {free:.1f} GB of this computer's {total:.0f} GB of memory is free: other programs use the rest.\n"
+            f"    {m.name} needs about {need:.1f} GB, so it may fail until some of them are closed "
+            "(a browser with many tabs, games, other AI apps).")
 
 
 def _tell_better_media(m, hw) -> None:
