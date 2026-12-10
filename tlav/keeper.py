@@ -39,6 +39,42 @@ def _out_of_memory(code: int, log: Path) -> bool:
         return False
 
 
+def _address(cmd):
+    """The engine's address from its options (sd-server's names, or llama-server's)."""
+    host, port = "127.0.0.1", None
+    for i, a in enumerate(cmd[:-1]):
+        if a in ("--listen-port", "--port"):
+            port = int(cmd[i + 1]) if cmd[i + 1].isdigit() else None
+        elif a in ("--listen-ip", "--host"):
+            host = cmd[i + 1].split(",")[0]
+    return ("127.0.0.1" if host == "0.0.0.0" else host), port
+
+
+def port_free(host: str, port: int) -> bool:
+    import socket
+    s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET)
+    if os.name != "nt":
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # as the engines do: only a listener blocks it
+    try:
+        s.bind((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def wait_for_port(cmd, sleep=time.sleep, seconds: float = 90) -> None:
+    """After a crash some systems (macOS, Windows) keep the port closed for up to a minute; an engine
+    started before then can't listen and stops at once. Wait for it (the page waits longer)."""
+    host, port = _address(cmd)
+    if not port:
+        return
+    t0 = time.time()
+    while time.time() - t0 < seconds and not port_free(host, port):
+        sleep(1)
+
+
 def run(cmd, log: Path, sleep=time.sleep, now=time.time) -> int:
     """Start the engine and keep it running. Returns when it was stopped, or gave up."""
     state = {"proc": None, "stopping": False}
@@ -85,6 +121,7 @@ def run(cmd, log: Path, sleep=time.sleep, now=time.time) -> int:
             config.save_state(server_pid=None)
             return code or 1
         sleep(PAUSE)
+        wait_for_port(cmd, sleep)
         if state["stopping"]:
             return 0
 

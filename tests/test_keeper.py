@@ -140,7 +140,7 @@ def test_start_with_the_keeper_and_recover_from_a_kill(tmp_path, home):
     assert server.is_engine(first) and server.status()["running"]
     os.kill(first, signal.SIGKILL)                  # what the system does when memory runs out
     assert until(lambda: config.load_state().get("server_pid") not in (None, first))
-    assert until(lambda: server.healthy(st["server_url"]))
+    assert until(lambda: server.healthy(st["server_url"]), 60), (home / "server.log").read_text()[-2000:]
     assert config.load_state()["studio_crash"]["memory"] is True
     assert server.stop()
     assert until(lambda: not server.pid_alive(st["keeper_pid"]))
@@ -153,3 +153,22 @@ def test_a_failed_start_through_the_keeper_says_why(tmp_path, home):
         server.start(["--listen-ip", "127.0.0.1", "--listen-port", str(free_port())], detach=True,
                      exe=str(exe), keep=True)
     assert starts(tmp_path) == 1
+
+
+def test_it_waits_for_the_port_before_starting_again():
+    # after a crash macOS and Windows can keep the port closed for a while: an engine started too
+    # soon stops at once
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(1)
+    port = s.getsockname()[1]
+    calls = []
+
+    def sleep(_):
+        calls.append(1)
+        if len(calls) == 3:
+            s.close()
+
+    keeper.wait_for_port(["sd-server", "--listen-ip", "127.0.0.1", "--listen-port", str(port)], sleep)
+    assert len(calls) == 3 and keeper.port_free("127.0.0.1", port)
+    assert keeper._address(["x", "--host", "0.0.0.0,10.0.0.2", "--port", "9000"]) == ("127.0.0.1", 9000)
