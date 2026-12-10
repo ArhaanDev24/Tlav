@@ -156,6 +156,65 @@ def parse_mac_features(text: str) -> List[str]:
     return sorted(flags)
 
 
+def parse_cgroup_limit(limit: str, usage: str = "") -> Optional[tuple]:
+    """A container's memory limit (cgroup v2 `memory.max` or v1 `memory.limit_in_bytes`) and what it
+    already uses, in GB. None when there is no limit ("max", or v1's near-2**63 "unlimited")."""
+    limit = (limit or "").strip()
+    if not limit.isdigit() or int(limit) >= 1 << 60:
+        return None
+    used = int(usage.strip()) if (usage or "").strip().isdigit() else 0
+    return int(limit) / GB, used / GB
+
+
+def _cgroup_dirs(text: str) -> List[tuple]:
+    """From /proc/self/cgroup: (limit file, usage file) for this process's memory group and each parent
+    up to the root, for cgroup v2 ("0::/path") and v1 (a line naming the memory controller)."""
+    out = []
+    for line in text.splitlines():
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        if parts[0] == "0" and parts[1] == "":
+            base, lim, use = "/sys/fs/cgroup", "memory.max", "memory.current"
+        elif "memory" in parts[1].split(","):
+            base, lim, use = "/sys/fs/cgroup/memory", "memory.limit_in_bytes", "memory.usage_in_bytes"
+        else:
+            continue
+        path = parts[2].strip().strip("/")
+        while True:
+            d = os.path.join(base, path) if path else base
+            out.append((os.path.join(d, lim), os.path.join(d, use)))
+            if not path:
+                break
+            path = os.path.dirname(path)
+    return out
+
+
+def _cgroup_limit() -> Optional[tuple]:
+    """The tightest memory limit on this process's groups (a container, a systemd service...)."""
+    try:
+        with open("/proc/self/cgroup") as f:
+            dirs = _cgroup_dirs(f.read())
+    except OSError:
+        dirs = []
+    best = None
+    for lim, use in dirs:
+        try:
+            with open(lim) as f:
+                text = f.read()
+        except OSError:
+            continue
+        try:
+            with open(use) as f:
+                used = f.read()
+        except OSError:
+            used = ""
+        got = parse_cgroup_limit(text, used)
+        if got and (best is None or got[0] - got[1] < best[0] - best[1]):
+            best = got
+    return best
+
+
 # ---------------------------------------------------------------- probes
 
 def _ram() -> tuple:
@@ -163,9 +222,16 @@ def _ram() -> tuple:
     if system == "Linux":
         try:
             with open("/proc/meminfo") as f:
-                return parse_meminfo(f.read())
+                total, avail = parse_meminfo(f.read())
         except OSError:
             pass
+        else:
+            # in a container (Docker --memory, Kubernetes) /proc/meminfo shows the whole host: a model
+            # planned for that gets the container killed. Its own limit counts.
+            box = _cgroup_limit()
+            if box and box[0] < total:
+                total, avail = box[0], max(0.0, min(avail, box[0] - box[1]))
+            return total, avail
     elif system == "Darwin":
         total = _int(_run(["sysctl", "-n", "hw.memsize"]))
         vm = _run(["vm_stat"])

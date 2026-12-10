@@ -874,7 +874,7 @@ def ready_path(m: MediaModel) -> str:
 
 def is_ready(url: str, m: MediaModel) -> bool:
     try:
-        with urllib.request.urlopen(url + ready_path(m), timeout=3) as r:
+        with config.local_open(url + ready_path(m), timeout=3) as r:
             return r.status == 200
     except (urllib.error.URLError, OSError):
         return False

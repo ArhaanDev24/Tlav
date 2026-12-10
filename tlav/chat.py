@@ -572,7 +572,7 @@ def count_tokens(url: str, text: str) -> Optional[int]:
     req = urllib.request.Request(url + "/tokenize", data=json.dumps({"content": text}).encode(),
                                  headers=server.headers({"Content-Type": "application/json"}))
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with config.local_open(req, timeout=30) as r:
             toks = json.load(r).get("tokens")
         return len(toks) if isinstance(toks, list) else None
     except (OSError, ValueError, urllib.error.URLError):
@@ -863,7 +863,7 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
         except (ValueError, OSError):
             old_int = None
     try:
-        with urllib.request.urlopen(req, timeout=3600) as r:
+        with config.local_open(req, timeout=3600) as r:
             for raw in r:
                 line = raw.decode("utf-8", "ignore").strip()
                 if not line.startswith("data:"):

@@ -184,7 +184,7 @@ def healthy(url: str) -> bool:
     """The engine answers: llama-server's /health, or the picture engine's model status."""
     for path in ("/health", "/sdcpp/v1/models/status"):
         try:
-            with urllib.request.urlopen(url + path, timeout=3) as r:
+            with config.local_open(url + path, timeout=3) as r:
                 if r.status == 200:
                     return True
         except urllib.error.HTTPError as e:
@@ -224,7 +224,7 @@ def stream_chat(url: str, messages: list, max_tokens: int = 1024) -> str:
     req = urllib.request.Request(url + "/v1/chat/completions", data=body,
                                  headers=headers({"Content-Type": "application/json"}))
     text = []
-    with urllib.request.urlopen(req, timeout=600) as r:
+    with config.local_open(req, timeout=600) as r:
         for raw in r:
             line = raw.decode("utf-8", "ignore").strip()
             if not line.startswith("data:"):
@@ -320,7 +320,7 @@ def rss_gb(pid: int) -> Optional[float]:
 
 def get_json(url: str) -> Optional[dict]:
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers()), timeout=3) as r:
+        with config.local_open(urllib.request.Request(url, headers=headers()), timeout=3) as r:
             return json.load(r)
     except (urllib.error.URLError, OSError, ValueError):
         return None

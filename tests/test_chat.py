@@ -242,7 +242,7 @@ def test_ctrl_c_while_a_piece_is_drawn_finishes_drawing_it_then_stops(monkeypatc
 
         def __exit__(self, *a):
             return False
-    monkeypatch.setattr(chat.urllib.request, "urlopen", lambda *a, **k: Resp(b"".join(lines)))
+    monkeypatch.setattr(chat.config, "local_open", lambda *a, **k: Resp(b"".join(lines)))
     drawn = []
 
     def on_text(kind, text):

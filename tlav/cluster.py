@@ -343,6 +343,37 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
 
 # ------------------------------------------------------------------ main side
 
+_NUMBERS = {"ram_total_gb": float, "ram_available_gb": float, "disk_free_gb": float, "gpu_vram_gb": float,
+            "physical_cores": int, "logical_cores": int}
+
+
+def clean_reply(msg: dict) -> dict:
+    """A worker's reply arrives from anyone on the network: keep only well-formed fields, so an odd
+    or older reply can't crash the scan or the planner (a text RAM size, a list for the hardware)."""
+    out = {k: v for k, v in msg.items() if k not in ("hardware", "gbps", "hostname", "version", "engine")}
+    for k in ("hostname", "version", "engine"):
+        if isinstance(msg.get(k), str):
+            out[k] = msg[k][:80]
+    g = msg.get("gbps")
+    out["gbps"] = float(g) if isinstance(g, (int, float)) and not isinstance(g, bool) and 0 < g < 5000 else None
+    hw = msg.get("hardware")
+    if isinstance(hw, dict):
+        clean = {}
+        for k, v in hw.items():
+            want = _NUMBERS.get(k)
+            if want:
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e6:
+                    clean[k] = want(v)
+            elif isinstance(v, (str, bool)) or (k == "cpu_flags" and isinstance(v, list)
+                                                and all(isinstance(x, str) for x in v)):
+                clean[k] = v
+        out["hardware"] = clean
+    else:
+        out["hardware"] = None
+    return out
+
+
+
 def scan(timeout: float = 2.0, token: Optional[str] = None, port: int = DISCOVERY_PORT,
          targets: Optional[List[str]] = None) -> List[dict]:
     """Broadcast (or unicast to `targets`) and collect worker replies."""
@@ -378,7 +409,12 @@ def scan(timeout: float = 2.0, token: Optional[str] = None, port: int = DISCOVER
             # The address the reply came from and the one the worker advertises can differ
             # (several network cards, VPNs, a worker bound to localhost). Keep both; the
             # caller uses whichever one actually answers.
-            hosts = [h for h in dict.fromkeys([msg.get("rpc_host"), addr[0]]) if h and h != "0.0.0.0"]
+            # never an internet address: the engine's link isn't encrypted (as `tlav cluster add` refuses)
+            hosts = [h for h in dict.fromkeys([msg.get("rpc_host"), addr[0]])
+                     if h and h != "0.0.0.0" and not remote.is_public(h)]
+            if not hosts:
+                continue
+            msg = clean_reply(msg)
             msg["candidates"] = [f"{h}:{port_}" for h in hosts]
             msg["endpoint"] = msg["candidates"][0] if msg["candidates"] else f"{addr[0]}:{port_}"
             if not any(e in found for e in msg["candidates"]):

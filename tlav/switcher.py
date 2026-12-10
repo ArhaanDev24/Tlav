@@ -38,9 +38,8 @@ def _alive(st: dict) -> bool:
 
 
 def _answers(port) -> bool:
-    import urllib.request
     try:
-        with urllib.request.urlopen(f"http://{HOST}:{port}/ping", timeout=1.5) as r:
+        with config.local_open(f"http://{HOST}:{port}/ping", timeout=1.5) as r:
             return r.status == 200
     except Exception:  # noqa: BLE001
         return False

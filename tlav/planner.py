@@ -169,7 +169,7 @@ class Plan:
 
 
 def _node_gbps(node: Node, model: Model, quant: Quant, weights_here_gb: float) -> float:
-    gbps = node.gbps
+    gbps = max(node.gbps or 0.0, 0.5)      # a damaged saved benchmark (0 or missing) must not stop every pick
     if quant.name.startswith("IQ") and node.hw.simd in ("baseline", "avx"):
         gbps *= 0.65  # lattice codebooks decode slowly without AVX2 (e.g. pre-2013 Intel)
     if node.hw.gpu == "metal":

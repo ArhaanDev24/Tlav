@@ -1,4 +1,10 @@
 [
+ {"version": "0.12.14", "date": "2026-12-10", "changes": [
+  {"type": "Improved", "text": "When the picked model answers slowly, setup names a quicker one you can get with `tlav setup --for fast`."},
+  {"type": "Fixed", "text": "In a container or service with a memory limit, Tlav plans for that limit instead of the whole computer's RAM."},
+  {"type": "Fixed", "text": "With a proxy set on the computer, Tlav reaches its own engine at once instead of waiting 15 minutes."},
+  {"type": "Fixed", "text": "Finding helper computers never adds one at an internet address, and odd replies no longer stop the search."}
+ ]},
  {"version": "0.12.13", "date": "2026-12-10", "changes": [
   {"type": "Fixed", "text": "Models made for one job, like drawing SVG or translating, are no longer offered as a chat."}
  ]},

@@ -3,6 +3,7 @@
 import json
 import os
 import time
+import urllib.request
 from pathlib import Path
 
 
@@ -80,3 +81,14 @@ def save_state(**updates) -> dict:
                 raise
             time.sleep(0.05)
     return state
+
+
+# Tlav's own engines (this PC, or a helper or chat on the person's own network) are never behind a
+# proxy. urllib follows HTTP_PROXY for every address, 127.0.0.1 too, so on a work computer with a proxy
+# set Tlav couldn't reach its own engine and waited 15 minutes for nothing.
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def local_open(req, timeout: float = 30):
+    """urlopen for Tlav's own engines: straight there, never through a proxy."""
+    return _LOCAL.open(req, timeout=timeout)

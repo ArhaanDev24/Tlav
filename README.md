@@ -177,6 +177,8 @@ Everyday picks on a 2013 iMac:
 | 16 GB | Qwen3.5 9B | ~3 tok/s |
 | **2 × 16 GB** | **Gemma 4 26B-A4B, split across both** | ~5 tok/s |
 
+<sub>Processor only, no graphics card. Tlav offers to use a graphics card with its own memory (NVIDIA, AMD or Intel Arc) and always uses an Apple chip's graphics, which is usually much faster. Want speed over smarts? <code>tlav setup --for fast</code> (10.6 tok/s measured on a 4-core PC).</sub>
+
 <sub>Try yours: <code>tlav recommend</code>, or <code>tlav recommend --for thinking</code> (fast, code)</sub>
 
 When setup asks which model to download, each choice is one line: the download size, the speed and the quality on **your** computer. `tlav recommend` shows the full details, such as compression, context and where the model runs.

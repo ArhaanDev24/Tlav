@@ -142,6 +142,31 @@ def _cluster_notes(plan: planner.Plan) -> None:
               "while); it keeps a copy, so later starts are quick.")
 
 
+def _fast_hint(plan, speed: float, nodes, args) -> Optional[str]:
+    """A slow pick (under reading speed): name what `--for fast` would pick here, when it's clearly quicker.
+    People reading 3 tokens/s often don't know a lighter model answers three times faster."""
+    if not speed or speed >= 5 or plan.is_cluster or getattr(args, "purpose", None) == "fast" or not nodes:
+        return None
+    keep = planner.purpose().key
+    try:
+        u = planner.use_purpose("fast")
+        kv = getattr(args, "kv", None) or planner.DEFAULT_KV
+        plans = planner.candidates(nodes[0].hw, nodes[0].gbps, task="chat", min_tps=u.min_tps,
+                                   min_quant=_min_quant(args), kv=kv)[:5]
+        # the same check `--for fast` makes: the real files on Hugging Face (a few KB each), so the hint
+        # names what it would really pick. Offline: no hint rather than a guess.
+        plans = planner.rank([c.plan for c in finder.refine(plans, nodes, "chat", u.min_tps, _min_quant(args), kv)
+                              if c.plan])
+    except Exception:  # noqa: BLE001 - only a hint
+        return None
+    finally:
+        planner.use_purpose(keep)
+    fast = next((p for p in plans if p.model.id != plan.model.id), None)
+    if not fast or fast.est_tps < 1.5 * max(speed, plan.est_tps):
+        return None
+    return f"Want quicker answers? `tlav setup --for fast` picks {fast.model.name} (~{fast.est_tps:.0f} tokens/s here)."
+
+
 def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
     """What the AI is for: from --for, --task code, the person's answer (setup), or the last choice."""
     key = getattr(args, "purpose", None)
@@ -806,6 +831,7 @@ def cmd_setup(args):
             plan.kv = res["kv"]
             st.done(f"compressed chat memory changes quality by {res.get('delta_pct', '?')}%")
 
+    measured = None
     if not plan.is_cluster and not args.skip_bench and runtime.find("llama-bench"):
         with ui.Step("Speed test") as st:
             st.status("measuring real tokens/s, about a minute")
@@ -822,6 +848,10 @@ def cmd_setup(args):
                 print()
                 return cmd_setup(args)
 
+    if not (args.model or args.hf):
+        hint = _fast_hint(plan, measured or plan.est_tps, nodes, args)
+        if hint:
+            ui.detail(hint)
     s = tuner.settings(plan, hw, low_ram=args.low_ram, fast_kv=not getattr(args, "kv_chosen", False))
     if proj:
         s["mmproj"] = str(proj)
