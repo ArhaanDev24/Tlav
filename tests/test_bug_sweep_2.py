@@ -8,7 +8,7 @@ from tlav import config, switcher
 
 def test_switcher_reads_the_engine_port_from_any_address(tmp_path, monkeypatch):
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
-    for url, port in [("http://127.0.0.1:8081/", 8081), ("http://127.0.0.1:8082", 8082), ("", 8080), ("garbage:x", 8080)]:
+    for url, port in [("http://127.0.0.1:8081/", 8081), ("http://127.0.0.1:8082", 8082), ("", config.NEW_PORT), ("garbage:x", config.NEW_PORT)]:
         config.save_state(server_url=url)
         assert switcher.engine_port() == port
 

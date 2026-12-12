@@ -444,6 +444,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav run [--detach] [--host 0.0.0.0] [--remote]` | Start the server + web chat (0.0.0.0 = phones/other PCs at home, --remote = from anywhere on your private network; both print a link with the chat's key) |
 | `tlav remote-key [--new]` | Show the web chat's link with its key (or make a new key) |
 | `tlav status` / `tlav stop` | What's running and how much memory it really uses / stop it |
+| `tlav port [NUMBER]` | The port the chat page uses (new installs: 28765). Set your own if another program uses it; Tlav remembers it. If the port is busy Tlav uses the next free one and says so |
 | `tlav chat` | The Tlav chat (starts your model if needed) |
 | `tlav make pictures\|video\|voice\|listen\|music` | Set up (or open) a model that makes things, in the browser (`--again` to pick again) |
 | `tlav recommend --for pictures` | What this PC can make, how long one result takes, and which model Tlav picks |

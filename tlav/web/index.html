@@ -1726,7 +1726,14 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   };
 
   // ---------- keep the conversation inside the model's memory
-  const tokens = (ms) => ms.reduce((n, m) => n + Math.ceil((m.content || "").length / 3.5) + 4
+  // a guess at the model's own count: code and symbols take more tokens than prose (about 2.5 characters a
+  // token against 3.5), and the guess learns the real ratio from the engine (cfg.tokScale) as the chat goes on
+  const textTokens = (t) => {
+    t = t || ""; let code = 0;
+    t.replace(/```[\s\S]*?(```|$)/g, (m) => { code += m.length; return ""; });
+    return ((t.length - code) / 3.5 + code / 2.5) * (cfg.tokScale || 1);
+  };
+  const tokens = (ms) => ms.reduce((n, m) => n + Math.ceil(textTokens(m.content)) + 4
     + (m.media || []).reduce((k, x) => k + (x.image ? 600 : Math.ceil(x.audio.length * 0.75 / 32000) * 13), 0), 0);
   const fit = (ms, reserve) => {
     const sys = ms[0] && ms[0].role === "system" ? [{ role: "system", content: ms[0].content }] : [];   // only what the model needs
@@ -1737,6 +1744,20 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       rest = rest.slice(n); dropped += n;
     }
     return { prompt: sys.concat(rest), dropped };
+  };
+
+  // why the engine turned a request down (llama-server says so in its error: for too much context it gives
+  // the real token count and its memory size)
+  const refusal = async (res) => {
+    let j = {}; try { j = await res.clone().json(); } catch (e) {}
+    const er = j.error || j, text = String(er.message || er || "").slice(0, 220);
+    const used = +er.n_prompt_tokens || 0, ctx = +er.n_ctx || 0;
+    return { text, used, ctx, context: !!(used && ctx) || /context|too (long|large)|exceed/i.test(text) };
+  };
+  const learnCount = (sent, timings) => {
+    if (!timings || !(timings.prompt_n >= 0)) return;
+    const real = timings.prompt_n + (timings.cache_n || 0), est = tokens(sent);
+    if (real > 64 && est > 64) cfg.tokScale = Math.min(3, Math.max(.6, (cfg.tokScale || 1) * (0.6 + 0.4 * real / est)));
   };
 
   // ---------- ask
@@ -1887,11 +1908,31 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         try { res = await post(); } catch (e) { if (e.name === "AbortError") throw e; throw new Error(down); }
       }
       if (res.status === 503) throw new Error("The model is still loading. Try again in a minute; a big model on a slow disk can take a while.");
-      if (res.status === 400) {   // still too long (the estimate was low): try once with half
-        prompt[prompt.length - 1] = { role: "user", content: shorten(prompt[prompt.length - 1].content, Math.max(64, Math.floor(room / 2)), 2) };
+      // the engine turned it down: read why. Too much for its memory (the guess was low, often a chat
+      // with code in it): learn the real count, leave out the oldest messages, keep the new one whole
+      for (let k = 0; res.status === 400 && k < 3; k++) {
+        const why = await refusal(res);
+        if (!why.context) { const e = new Error(why.text || "it couldn't read the request"); e.refused = true; throw e; }
+        const est = tokens(prompt);
+        if (why.used && est) cfg.tokScale = Math.min(3, Math.max(cfg.tokScale || 1, (cfg.tokScale || 1) * why.used / est * 1.08));
+        if (why.ctx) cfg.ctx = Math.min(cfg.ctx, why.ctx);
+        const before = prompt.length;
+        ({ prompt, dropped } = fit(messages, reserve + 32 * (k + 1)));
+        const left = cfg.ctx - reserve - tokens(prompt.slice(0, -1)) - 16;
+        if (tokens(prompt.slice(-1)) > left) {
+          if (prompt.length > 2 || (prompt.length === 2 && prompt[0].role !== "system")) { prompt = prompt.filter((m, i) => m.role === "system" || i === prompt.length - 1); }
+          const room2 = cfg.ctx - reserve - tokens(prompt.slice(0, -1)) - 16;
+          if (tokens(prompt.slice(-1)) > room2 && room2 < 200) { const e = new Error(`too long: about ${why.used || est} tokens, and this model holds ${cfg.ctx}`); throw e; }
+          prompt[prompt.length - 1] = { role: "user", content: shorten(prompt[prompt.length - 1].content, room2, 2.5 / (cfg.tokScale || 1)) };
+        }
+        if (prompt.length < before || dropped) {
+          const note = a.meta.querySelector(".dropnote") || a.meta.appendChild(el("span", "dropnote"));
+          note.textContent = `older messages were left out to make room (this chat is bigger than ${cfg.model || "the model"} can hold at once)`;
+        }
+        body.messages = prompt.map(wire);
         res = await post();
-        if (res.status === 400) throw new Error("that message is too long for this model's memory. Shorten it or send it in parts");
       }
+      if (res.status === 400) { const why = await refusal(res); const e = new Error(why.context ? `too long: this chat is bigger than the model can hold (${cfg.ctx} tokens)` : why.text || "it couldn't read the request"); e.refused = !why.context; throw e; }
       if (!res.ok || !res.body) {
         let why = ""; try { const j = await res.json(); why = (j.error && (j.error.message || j.error)) || ""; } catch (e) {}
         throw new Error(`error ${res.status}${why ? ": " + String(why).slice(0, 160) : ""}`);
@@ -1931,10 +1972,12 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         }
       }
     } catch (e) {
-      if (e.name !== "AbortError") error = /too long/.test(e.message || "") ? "That message is too long for this model's memory. Shorten it or send it in parts."
+      if (e.name !== "AbortError") error = e.refused ? `The model couldn't take that request: ${e.message}. If it keeps happening, start a New chat.`
+        : /^too long/.test(e.message || "") ? `That is more than this model's memory holds (${e.message.replace(/^too long: /, "")}). Shorten it, send it in parts, or start a New chat.`
         : /^(Tlav's model|The model is still)/.test(e.message || "") ? e.message
         : "The model ran into a problem (" + (e.message || e) + "). " + restartHint;
     }
+    if (!error && timings) learnCount(prompt, timings);
     const empty = !answer.trim() && !reasoning && !ctrl.signal.aborted;
     if (fm && attempt < 2 && empty && (!error || /too long/.test(error))) {
       // the file left no room for an answer: give it half the space and ask again

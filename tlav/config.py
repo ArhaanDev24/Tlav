@@ -35,7 +35,7 @@ _TYPES = {
     dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "benchmark", "studio_crash"),
     (int, float): ("calibration",),
     list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
-    int: ("server_pid", "switch_pid", "switch_port", "keeper_pid"),
+    int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port"),
     str: ("server_url", "server_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
           "runtime_bin", "setup_best"),
 }
@@ -55,6 +55,29 @@ def _sane(st: dict) -> dict:
     if not all(isinstance(w, dict) and isinstance(w.get("endpoint"), str) for w in st.get("cluster") or []):
         st["cluster"] = [w for w in st["cluster"] if isinstance(w, dict) and isinstance(w.get("endpoint"), str)]
     return st
+
+
+NEW_PORT = 28765      # new installs: an uncommon port, so Tlav rarely meets another program on it
+
+
+def default_port() -> int:
+    """The port Tlav's chat (and its page) uses: the one you set (`tlav port N`); otherwise the one this
+    install already used, so the browser keeps its saved chats (they belong to the address); otherwise,
+    on a new install, an uncommon one."""
+    st = load_state()
+    p = st.get("port")
+    if isinstance(p, int) and 1 <= p <= 65535:
+        return p
+    try:
+        from urllib.parse import urlsplit
+        used = urlsplit(st.get("server_url") or "").port
+    except ValueError:
+        used = None
+    if used:
+        return used
+    if st.get("active") or st.get("studio") or st.get("server_pid"):
+        return 8080                  # set up before ports could be chosen: keep it where it was
+    return NEW_PORT
 
 
 def load_state() -> dict:

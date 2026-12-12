@@ -1,4 +1,9 @@
 [
+ {"version": "0.12.18", "date": "2026-12-12", "changes": [
+  {"type": "Fixed", "text": "A short question in a long chat is no longer called too long: Tlav leaves out the oldest messages instead."},
+  {"type": "Fixed", "text": "When the model turns a request down for another reason, the chat says why instead of blaming the length."},
+  {"type": "Improved", "text": "Choose the chat page's port with `tlav port 28765`; new installs use 28765 so they rarely clash."}
+ ]},
  {"version": "0.12.17", "date": "2026-12-10", "changes": [
   {"type": "Improved", "text": "Prompts sent while a picture is being made wait their turn above the box instead of being ignored."},
   {"type": "Fixed", "text": "Stop always frees the page, even when the engine has stopped answering; a stuck engine is started again."},

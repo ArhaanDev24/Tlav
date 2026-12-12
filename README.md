@@ -227,6 +227,7 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 | `tlav cluster` | Find your helper computers and use them |
 | `tlav run --remote` | Your chat from anywhere, on your private network (`tlav remote-key` shows the link) |
 | `tlav stop` | Free the memory |
+| `tlav port 28765` | Use your own port for the chat page (remembered) |
 | `tlav update` | Update now (Tlav also updates itself every time you open it) |
 | `tlav whats-new` | What the recent updates added (also shown right after each update) |
 | `tlav use` | Switch to another downloaded model, or get a new one |

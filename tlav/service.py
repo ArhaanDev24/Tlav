@@ -10,7 +10,7 @@ import platform
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 LABEL = "com.tlav.{role}"
 
@@ -83,8 +83,9 @@ WantedBy=default.target
 """
 
 
-def install(role: str = "server", host: str = "127.0.0.1", port: int = 8080, far: bool = False) -> str:
+def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] = None, far: bool = False) -> str:
     from . import config
+    port = port or config.default_port()
     cmd = _command(role, host, port, far)
     system = platform.system()
     if system == "Darwin":

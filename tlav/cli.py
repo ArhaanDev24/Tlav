@@ -1374,7 +1374,8 @@ def cmd_stop(args):
     print("Stopped." if server.stop() else "Tlav was not running.")
 
 
-def _start_active(port: int = 8080, host: str = "127.0.0.1") -> str:
+def _start_active(port: Optional[int] = None, host: str = "127.0.0.1") -> str:
+    port = port or config.default_port()
     """Start the set-up model in the background (used by the chat). Returns its URL."""
     active = config.load_state().get("active")
     if not active:
@@ -1822,7 +1823,7 @@ def cmd_remote_key(args):
             print("  The running chat still takes the old key until it restarts: `tlav stop`, then start it again.")
     print(f"Web chat key: {k}")
     ip = remote.private_ip()
-    port = int((config.load_state().get("server_url") or ":8080").rsplit(":", 1)[1])
+    port = int((config.load_state().get("server_url") or f":{config.default_port()}").rsplit(":", 1)[1])
     if ip:
         print(f"From anywhere (private network):  {remote.chat_link(ip, port, k)}")
     print(f"From your home network:  {remote.chat_link(cluster.lan_ip(), port, k)}  (when started with --host 0.0.0.0)")
@@ -2118,6 +2119,7 @@ HELP_SECTIONS = [
         ("tlav chat", "chat in this terminal"),
         ("tlav stop", "stop the model and free its memory"),
         ("tlav status", "is it running, and how much memory it uses"),
+        ("tlav port [NUMBER]", "the port the chat page uses: show it, or set your own"),
     ]),
     ("Make things (in your browser)", [
         ("tlav make pictures", "pictures from a description, or change your own"),
@@ -2204,6 +2206,31 @@ class _Parser(argparse.ArgumentParser):
         super().error(message)
 
 
+def cmd_port(args):
+    """Show the chat page's port, or set the one Tlav uses from now on."""
+    st = config.load_state()
+    url = st.get("server_url") or ""
+    running = url if url and server.healthy(url) else None
+    if args.number is None:
+        print(f"  Tlav uses port {config.default_port()}" + (f" (running now at {running})" if running else "") + ".")
+        print(ui.c(ui.DIM, "  Set your own: tlav port NUMBER   (for example tlav port 28765)"))
+        return
+    config.save_state(port=args.number)
+    print(f"  Tlav will use port {args.number} from now on.")
+    if running and not running.endswith(f":{args.number}"):
+        print(ui.c(ui.DIM, f"  It's running at {running} now: type tlav stop, then tlav, to move it."))
+    if args.number != 8080 and urlsplit_port(st.get("server_url")) == 8080:
+        print(ui.c(ui.DIM, "  Your saved web chats belong to the old address; they're still there if you go back to it."))
+
+
+def urlsplit_port(url) -> Optional[int]:
+    from urllib.parse import urlsplit
+    try:
+        return urlsplit(url or "").port
+    except ValueError:
+        return None
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = _Parser(prog="tlav", description="Turn old PCs and laptops into local AI workstations.")
     p.add_argument("--version", action="version", version=f"tlav {__version__}")
@@ -2244,7 +2271,7 @@ def build_parser() -> argparse.ArgumentParser:
                        "(they need the link with its key, which Tlav prints)")
         s.add_argument("--remote", action="store_true",
                        help="use the chat from anywhere: your phone or laptop over your private network (Tailscale)")
-        s.add_argument("--port", type=_port, default=8080)
+        s.add_argument("--port", type=_port, default=config.default_port(), help="the port for the chat page (remembered; see tlav port)")
         s.add_argument("--no-browser", action="store_true")
         s.add_argument("--detach", action="store_true", help="run in the background")
         s.add_argument("--low-ram", action="store_true", help="smaller buffers, never lock memory")
@@ -2337,6 +2364,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_opts(s)
     s.set_defaults(func=cmd_run)
 
+    s = sub.add_parser("port", help="the port for the chat page: show it, or set your own (tlav port 28765)")
+    s.add_argument("number", nargs="?", type=_port, help="the port to use from the next start")
+    s.set_defaults(func=cmd_port)
+
     s = sub.add_parser("status", help="is Tlav running, with what, using how much memory")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_status)
@@ -2350,13 +2381,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("make", help="make pictures, videos, speech or music (opens in your browser)")
     s.add_argument("kind", choices=list(media.KINDS), help="pictures, video, voice, listen or music")
     s.add_argument("--again", action="store_true", help="pick and download a model again even if one is here")
-    s.add_argument("--port", type=_port, default=8080)
+    s.add_argument("--port", type=_port, default=config.default_port(), help="the port for the chat page (remembered; see tlav port)")
     s.add_argument("-y", "--yes", action="store_true", help="don't ask, install the best pick")
     s.set_defaults(func=cmd_make)
 
     s = sub.add_parser("open", help="start your model and choose terminal or web chat (what plain `tlav` does)")
     s.add_argument("--where", choices=["terminal", "web"], help="skip the question")
-    s.add_argument("--port", type=_port, default=8080)
+    s.add_argument("--port", type=_port, default=config.default_port(), help="the port for the chat page (remembered; see tlav port)")
     s.set_defaults(func=cmd_open)
 
     s = sub.add_parser("chat", help="the Tlav chat terminal (starts your model if needed)")
@@ -2364,7 +2395,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", help="chat with a specific .gguf file")
     s.add_argument("--system", help="system prompt")
     s.add_argument("--think", choices=["on", "off"], help="model reasoning (default: on if this PC is fast)")
-    s.add_argument("--port", type=_port, default=8080)
+    s.add_argument("--port", type=_port, default=config.default_port(), help="the port for the chat page (remembered; see tlav port)")
     s.set_defaults(func=cmd_chat)
 
     s = sub.add_parser("worker", help="share this PC's RAM/CPU with a main Tlav computer (cluster)")
@@ -2406,7 +2437,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--worker", action="store_true", help="run as a cluster worker instead of the server")
     s.add_argument("--remote", action="store_true", help="reachable from far away over your private network (Tailscale)")
     s.add_argument("--host", default="0.0.0.0")
-    s.add_argument("--port", type=_port, default=8080)
+    s.add_argument("--port", type=_port, default=config.default_port(), help="the port for the chat page (remembered; see tlav port)")
     s.set_defaults(func=cmd_service)
 
     s = sub.add_parser("whats-new", aliases=["news", "changes"], help="what the recent updates added")
@@ -2633,7 +2664,8 @@ def _setup_media(args, hw, show: bool) -> None:
     _open_studio(m, args.port, hw=hw)
 
 
-def _start_studio(m, port: int = 8080, host: str = "127.0.0.1", hw=None, say=None) -> str:
+def _start_studio(m, port: Optional[int] = None, host: str = "127.0.0.1", hw=None, say=None) -> str:
+    port = port or config.default_port()
     """Start the model's engine with Tlav's page for it (stopping any other model first: one at a time
     keeps the memory free). Returns its address."""
     hw = hw or _local_hw()
@@ -2719,7 +2751,8 @@ def _studio_second_try(m, hw, page, host, port, exe, first, say) -> list:
     return args
 
 
-def _open_studio(m, port: int = 8080, hw=None) -> None:
+def _open_studio(m, port: Optional[int] = None, hw=None) -> None:
+    port = port or config.default_port()
     if not m:
         sys.exit("That model isn't known to this version of Tlav. Run `tlav setup` to pick one.")
     hw = hw or _local_hw()
@@ -2885,6 +2918,8 @@ def main(argv=None):
         st = config.load_state()
         argv = ["open"] if (st.get("active") or st.get("studio")) else ["setup"]
     args = build_parser().parse_args(argv)
+    if args.cmd in ("run", "open", "chat", "setup") and any(a == "--port" or a.startswith("--port=") for a in argv):
+        config.save_state(port=args.port)      # a port you choose is remembered, like tlav port N
     try:
         planner.use_purpose(config.load_state().get("purpose"))    # the last "what is it for?" answer
     except Exception:  # noqa: BLE001 - an unreadable state file just means everyday chat

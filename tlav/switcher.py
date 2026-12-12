@@ -164,12 +164,12 @@ class Switch:
 
 
 def engine_port() -> int:
-    """The port the chat engine (and so the page) uses; 8080 when it can't be read."""
+    """The port the chat engine (and so the page) uses; Tlav's usual one when it can't be read."""
     from urllib.parse import urlsplit
     try:
-        return urlsplit(config.load_state().get("server_url") or "").port or 8080
+        return urlsplit(config.load_state().get("server_url") or "").port or config.default_port()
     except ValueError:
-        return 8080
+        return config.default_port()
 
 
 def _origins() -> List[str]:

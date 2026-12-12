@@ -921,15 +921,42 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
 
 # ------------------------------------------------------------------ the chat session
 
-def server_error(e) -> str:
-    """The engine's own error message from an HTTP error (llama-server sends JSON)."""
+def refusal(e) -> dict:
+    """Why the engine turned a request down: {"text", "used", "ctx", "context"}. llama-server sends JSON;
+    for too much context it gives the real token count (n_prompt_tokens) and its memory size (n_ctx)."""
+    if getattr(e, "_tlav_refusal", None) is not None:
+        return e._tlav_refusal
+    used = ctx = 0
     try:
         body = e.read().decode("utf-8", "replace")
-        msg = json.loads(body).get("error", {})
-        msg = msg.get("message", "") if isinstance(msg, dict) else str(msg)
+        err = json.loads(body).get("error", {})
+        if isinstance(err, dict):
+            msg = err.get("message", "")
+            used, ctx = int(err.get("n_prompt_tokens") or 0), int(err.get("n_ctx") or 0)
+        else:
+            msg = str(err)
     except Exception:  # noqa: BLE001
         msg = ""
-    return " ".join(msg.split())[:160]
+    text = " ".join(msg.split())[:160]
+    out = {"text": text, "used": used, "ctx": ctx,
+           "context": bool(used and ctx) or any(w in text.lower() for w in ("context", "exceed", "too long", "too large"))}
+    try:
+        e._tlav_refusal = out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def server_error(e) -> str:
+    """The engine's own error message from an HTTP error (llama-server sends JSON)."""
+    return refusal(e)["text"]
+
+
+class TooLong(Exception):
+    """More than the model's memory holds, even after leaving out the older messages."""
+    def __init__(self, used: int, ctx: int):
+        super().__init__(f"about {used} tokens, and this model holds {ctx}")
+        self.used, self.ctx = used, ctx
 
 
 class Chat:
@@ -1113,23 +1140,54 @@ class Chat:
             except urllib.error.HTTPError as e:
                 if e.code != 400:
                     raise
-                why = server_error(e)
-                if why and "context" not in why.lower():
+                r = refusal(e)
+                why = r["text"]
+                if not r["context"]:
                     # refused for another reason (a picture it can't decode...): say what, don't shorten
                     mark.stop()
                     self.messages.pop()
                     pic = " Try the picture as PNG or JPG, or in the web chat (/web)." if self._sent_pictures else ""
-                    print("\n  " + accent("!") + f" The model couldn't take that message: {why}.{pic}")
+                    print("\n  " + accent("!") + f" The model couldn't take that message: {why}.{pic}"
+                          + ("" if pic else " If it keeps happening, start fresh with /new."))
                     return
-                # still too long for the model (our token estimate was low): try once with half
-                prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], max(64, room // 2), 2.0))
-                ans = stream(self.url, prompt, self.temperature, budget,
-                             self.think if self.reasons else None, on_text)
+                # too much for the model's memory: our estimate was low (often a chat with code in it).
+                # Learn the real count, leave out the oldest messages first, keep the new one whole.
+                ans = None
+                for attempt in range(2):
+                    est = max(1, estimate_tokens(prompt))
+                    scale = max(1.0, (r["used"] / est) * 1.1) if r["used"] else 1.4 + attempt * 0.4
+                    ctx = r["ctx"] or self.ctx
+                    eff = max(256, int(ctx / scale))           # the room as our estimate sees it
+                    prompt, dropped2 = trim_history(self.messages, eff, int(budget / scale) + 32)
+                    if dropped2:
+                        mark.write(dim("\n  (older messages left out: this chat is bigger than the model "
+                                       "can hold at once)\n  "))
+                    left = eff - int(budget / scale) - estimate_tokens(prompt[:-1]) - 16
+                    if estimate_tokens(prompt[-1:]) > left:
+                        prompt = [m for m in prompt[:-1] if m.get("role") == "system"] + prompt[-1:]
+                        left = eff - int(budget / scale) - estimate_tokens(prompt[:-1]) - 16
+                        if left < 200:
+                            raise TooLong(r["used"] or est, ctx)
+                        prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], left))
+                    try:
+                        ans = stream(self.url, prompt, self.temperature, budget,
+                                     self.think if self.reasons else None, on_text)
+                        break
+                    except urllib.error.HTTPError as e2:
+                        if e2.code != 400:
+                            raise
+                        r = refusal(e2)
+                        if not r["context"]:
+                            raise
+                if ans is None:
+                    raise TooLong(r["used"], r["ctx"] or self.ctx)
         except urllib.error.HTTPError as e:
             mark.stop()
             self.messages.pop()
             if e.code == 400:
-                print("\n  That message is too long for this model's memory. Shorten it or send it in parts.")
+                why = server_error(e)
+                print("\n  " + accent("!") + f" The model couldn't take that request{': ' + why if why else ''}. "
+                      "If it keeps happening, start fresh with /new.")
                 return
             why = server_error(e)
             print("\n  " + accent("!") + f" The model ran into a problem ({e.code}{': ' + why if why else ''}).")
@@ -1138,6 +1196,12 @@ class Chat:
             if self._recover(text, _retried):
                 return
             print("  " + self._restart_hint() + dim(f"  Details: {server.log_path()}"))
+            return
+        except TooLong as e:
+            mark.stop()
+            self.messages.pop()
+            print("\n  " + accent("!") + f" That is more than this model's memory holds ({e}). "
+                  "Shorten it, send it in parts, or start fresh with /new.")
             return
         except (urllib.error.URLError, ConnectionError, OSError) as e:
             mark.stop()

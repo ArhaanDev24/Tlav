@@ -64,7 +64,8 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             # Something else (another AI app, an old Tlav) already uses the port. Never talk to it
             # by mistake: start on the next free port instead. (When nothing listens there, the port
             # is only resting after an engine stopped a moment ago: no need to mention it.)
-            print(f"  Port {want} is busy (another program uses it); Tlav will use {got}.")
+            print(f"  Port {want} is busy (another program uses it); Tlav will use {got}. "
+                  "To pick your own: tlav port NUMBER")
             args[i] = str(got)
     kw = {}
     if detach:
@@ -97,7 +98,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             runtime.check_not_blocked(e, exe)
             raise
         log.close()                          # the engine has its own copy of the file
-        port = args[args.index(port_opt) + 1] if port_opt in args else "8080"
+        port = args[args.index(port_opt) + 1] if port_opt in args else str(config.default_port())
         url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
         config.save_state(server_url=url, server_pid=None if keep else proc.pid, keeper_pid=None, server_keyed=keyed,
                           server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1")
