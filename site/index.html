@@ -131,19 +131,8 @@ code { font-family: var(--mono); font-size: .92em; }
 .trust li { display: flex; align-items: center; gap: 8px; }
 .trust li::before { content: ""; width: 5px; height: 5px; background: var(--pixel); }
 .js .hero .trust { animation: fade 1.1s var(--ease) 1.05s both; }
-.news-pill { display: inline-flex; align-items: center; gap: 10px; margin-bottom: clamp(22px, 2.6vw, 34px); padding: 7px 14px 7px 10px; border-radius: 999px; font-size: 13.5px; color: #dbe4d4; text-decoration: none; background: rgba(238, 243, 232, .07); box-shadow: inset 0 0 0 1px rgba(238, 243, 232, .14); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background-color .3s var(--ease), box-shadow .3s var(--ease); }
-.news-pill:hover { background: rgba(238, 243, 232, .12); box-shadow: inset 0 0 0 1px rgba(255, 109, 58, .5); }
-.news-pill b { font: 600 11.5px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--night); background: var(--pixel); padding: 2px 8px; border-radius: 999px; }
-.news-pill svg { width: 10px; height: 10px; color: var(--pixel); transition: transform .3s var(--ease); }
-.news-pill:hover svg { transform: translateX(3px); }
-.np-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pixel); box-shadow: 0 0 0 0 rgba(255, 109, 58, .6); animation: npulse 2.2s ease-out infinite; }
-@keyframes npulse { 70% { box-shadow: 0 0 0 8px rgba(255, 109, 58, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 109, 58, 0); } }
-.js .news-pill { animation: fade 1s var(--ease) .2s both; }
-.np-short { display: none; }
-@media (max-width: 520px) { .np-long { display: none; } .np-short { display: inline; } }
-@media (prefers-reduced-motion: reduce) { .np-dot { animation: none; } }
 /* hero terminal: Tlav's real flow, played once */
-.term { margin: calc(var(--sc) + 22px) 0 0; align-self: center; min-width: 0; pointer-events: auto; border-radius: 18px; background: linear-gradient(160deg, rgba(31, 56, 39, .92), rgba(18, 36, 25, .94)); box-shadow: inset 0 0 0 1px rgba(238, 243, 232, .1), inset 0 1px 0 rgba(238, 243, 232, .12), 0 40px 90px -30px rgba(0, 0, 0, .6), 30px 50px 140px -50px rgba(255, 109, 58, .35), 0 0 0 1px rgba(10, 22, 14, .5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transform: translateY(calc(var(--hp) * -40px)); }
+.term { margin: calc(var(--sc) + 22px) 0 0; align-self: center; min-width: 0; pointer-events: auto; border-radius: 18px; background: linear-gradient(160deg, rgba(31, 56, 39, .92), rgba(18, 36, 25, .94)); box-shadow: inset 0 0 0 1px rgba(238, 243, 232, .1), inset 0 1px 0 rgba(238, 243, 232, .12), 0 40px 90px -30px rgba(0, 0, 0, .6), 0 0 0 1px rgba(10, 22, 14, .5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transform: translateY(calc(var(--hp) * -40px)); }
 .js .term { animation: fade 1s var(--ease) .5s both; }
 .term-bar { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid rgba(238, 243, 232, .08); font: 12px var(--mono); color: var(--muted); }
 .term-bar svg { width: 12px; height: 12px; }
@@ -808,7 +797,6 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
     <div class="field" aria-hidden="true"><canvas id="field"></canvas></div>
     <div class="wrap">
       <div>
-        <a class="news-pill" href="#make"><span class="np-dot" aria-hidden="true"></span><b>New</b><span class="np-long">It makes pictures, voices and music too</span><span class="np-short">Pictures, voices and music</span><svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM4 1h1v1H4zM5 2h1v1H5zM0 3h7v1H0zM5 4h1v1H5zM4 5h1v1H4zM3 6h1v1H3z"/></svg></a>
         <h1 id="hero-title" aria-label="Old PCs. New minds."><span class="ln" aria-hidden="true" data-split>Old PCs.</span><span class="ln" aria-hidden="true"><span data-split>New minds</span><span class="dot"></span></span></h1>
         <div class="meta">
           <p class="lead">Tlav turns the computer you already own into a private AI. It installs the AI engine, picks the best model for your machine, shrinks it to fit and runs it for you, all offline.</p>
