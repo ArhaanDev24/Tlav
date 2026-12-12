@@ -2459,11 +2459,14 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (mood) { void box.offsetWidth; box.classList.add(mood); }
       if (ms) moodTimer = setTimeout(() => set(working ? "think" : ""), ms);
     };
-    const hush = () => { if (say.hidden) return; say.classList.add("out"); setTimeout(() => { say.hidden = true; say.classList.remove("out"); }, 240); };
+    // the bubble fades, then hides; something said meanwhile cancels the hiding (or it would vanish at once)
+    let hideTimer = 0;
+    const hush = () => { if (say.hidden) return; say.classList.add("out"); clearTimeout(hideTimer); hideTimer = setTimeout(() => { say.hidden = true; say.classList.remove("out"); }, 240); };
+    const unhush = () => { clearTimeout(hideTimer); say.classList.remove("out"); };
     const speak = (html, ms = 7000) => {
       if (st.hidden) return;
-      clearTimeout(sayTimer);
-      say.classList.remove("out"); say.hidden = false; say.innerHTML = html;
+      clearTimeout(sayTimer); unhush();
+      say.hidden = false; say.innerHTML = html;
       lastSaid = Date.now();
       sayTimer = setTimeout(hush, ms);
     };
@@ -2493,8 +2496,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const status = (html, ms) => {
       if (st.hidden || html === lastStatus) return;
       lastStatus = html;
-      clearTimeout(sayTimer);
-      say.classList.remove("out"); say.hidden = false; say.innerHTML = html; lastSaid = Date.now();
+      clearTimeout(sayTimer); unhush();
+      say.hidden = false; say.innerHTML = html; lastSaid = Date.now();
       if (ms) sayTimer = setTimeout(() => { hush(); lastStatus = ""; }, ms);
     };
     body.addEventListener("click", () => {
