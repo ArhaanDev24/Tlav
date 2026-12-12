@@ -406,6 +406,45 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 .model.can:hover, .model.can[aria-expanded="true"] { background: var(--soft); }
 .model.loading { color: var(--pixel); }
 .model.loading::after { display: none; }
+/* the model's memory: a ring in the header, a card with what fills it, Compact */
+.ctxbox { position: relative; }
+.ctxbtn { --p: 0; --c: #5fae74; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px 0 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: 500 12.5px var(--mono); cursor: pointer; transition: border-color .2s; }
+.ctxbtn:hover { border-color: var(--ink); }
+.ctxbtn .ring { width: 18px; height: 18px; transform: rotate(-90deg); }
+.ctxbtn .ring circle { fill: none; stroke-width: 3; }
+.ctxbtn .ring .bg { stroke: var(--line); }
+.ctxbtn .ring .fg { stroke: var(--c); stroke-linecap: round; stroke-dasharray: 47.12; stroke-dashoffset: calc(47.12 * (1 - var(--p))); transition: stroke-dashoffset .6s cubic-bezier(.2, .7, .1, 1), stroke .4s; }
+.ctxbtn.warn { --c: #d9a23b; } .ctxbtn.full { --c: var(--pixel); }
+.ctxbtn.over .ring { animation: ctxPulse 1.6s ease-in-out infinite; }
+@keyframes ctxPulse { 50% { opacity: .55; } }
+.ctxpop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 25; width: min(340px, calc(100vw - 24px)); padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .3); font-size: 13.5px; animation: popIn .22s ease-out; }
+.ctxpop[hidden] { display: none; }
+@keyframes popIn { from { opacity: 0; transform: translateY(-4px); } }
+.ctxpop .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ctxpop .hd b { font-size: 14px; }
+.ctxpop .hd span { font: 12px var(--mono); color: var(--muted); }
+.ctxpop .num { margin: 8px 0 10px; font: 500 13px var(--mono); }
+.ctxpop .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--soft); }
+.ctxpop .bar i { height: 100%; transition: width .5s cubic-bezier(.2, .7, .1, 1); }
+.ctxpop .legend { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.ctxpop .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; vertical-align: -1px; background: var(--k); }
+.ctxpop .legend b { font: 500 12px var(--mono); color: var(--ink); text-align: right; }
+.ctxpop .note { margin-top: 10px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.ctxpop .acts { display: flex; gap: 8px; margin-top: 12px; }
+.ctxpop .acts button { flex: 1; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--soft); color: var(--ink); font: 500 13px var(--sans); cursor: pointer; }
+.ctxpop .acts button.main { background: var(--deep); border-color: var(--deep); color: var(--on-deep); }
+.ctxpop .acts button:disabled { opacity: .5; cursor: default; }
+.say .acts { display: flex; gap: 6px; margin-top: 8px; }
+.say .acts button { border: 0; border-radius: 6px; padding: 4px 10px; font: 600 12px var(--sans); cursor: pointer; background: var(--on-deep); color: var(--deep); }
+.say .acts button + button { background: transparent; color: var(--on-deep); box-shadow: inset 0 0 0 1px rgba(243, 246, 238, .45); }
+/* compacted: the older part stays on screen, dimmed, under a divider; the model reads the summary */
+.compacted { opacity: .42; filter: saturate(.5); }
+.cdiv { display: grid; gap: 6px; margin: 18px 0; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 12px; font-size: 13px; color: var(--muted); }
+.cdiv .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.cdiv b { color: var(--ink); }
+.cdiv button { border: 0; background: none; padding: 0; font: inherit; color: var(--deep); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cdiv pre { margin: 4px 0 0; white-space: pre-wrap; font: 13px/1.5 var(--sans); color: var(--ink); }
+.cdiv.working b::after { content: " …"; }
 .menu { position: absolute; top: calc(100% + 8px); left: -6px; z-index: 20; min-width: 260px; max-width: min(420px, calc(100vw - 32px));
   max-height: min(60vh, 420px); overflow: auto; padding: 4px; background: var(--surface); border: 1px solid var(--line);
   box-shadow: 0 16px 32px -20px rgba(19, 23, 15, .45); animation: inUp .18s var(--ease); }
@@ -493,6 +532,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   <div class="brand"><svg class="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</div>
   <div class="modelbox"><button class="model" id="model" type="button" disabled aria-haspopup="listbox" aria-expanded="false" aria-controls="modelMenu">local model</button><div class="menu" id="modelMenu" role="listbox" aria-label="Your models" hidden></div></div>
   <div class="tools">
+    <div class="ctxbox"><button class="ctxbtn" id="ctxBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctxPop" title="How full the model's memory is"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="7.5"/><circle class="fg" id="ctxRing" cx="10" cy="10" r="7.5"/></svg><span class="pct" id="ctxPct">0%</span></button><div class="ctxpop" id="ctxPop" role="dialog" aria-label="The model's memory" hidden></div></div>
     <label class="toggle" id="thinkWrap" hidden title="Think before answering: slower, better at hard questions"><input type="checkbox" id="think" role="switch"><span class="sw" aria-hidden="true"><i></i></span><span class="tl">Reasoning</span></label>
     <div class="exportbox"><button class="btn icon" id="exportBtn" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu" aria-label="Export this chat" title="Export this chat: continue it with another model, or copy it for any AI"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M0 2h3v1H1v4h4V5h1v3H0zM4 0h4v4H7V2H6v1H5v1H4v1H3V4h1V3h1V2h1V1H4z"/></svg></button><div class="menu xmenu" id="exportMenu" role="menu" aria-label="Export this chat" hidden></div></div>
     <button class="btn icon" id="themeBtn" type="button" aria-label="Switch to dark mode" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
@@ -1391,6 +1431,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const out = [];
     for (const m of ms) {
       if (m.carried) { out.push({ role: "earlier", text: m.content.replace(CARRY_HEAD, "").replace(CARRY_TAIL, "") }); continue; }
+      if (m.compacted) continue;
+      if (m.role === "summary") { out.push({ role: "earlier", text: m.content }); continue; }
       if ((m.role !== "user" && m.role !== "assistant") || m.unanswered) continue;
       const text = m.role === "user" && m.files ? (m.text || "") + (m.files.length ? ` [attached: ${m.files.map((f) => f.name).join(", ")}]` : "")
         : (m.content || "");
@@ -1699,6 +1741,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (m.role === "user" && m !== pending && (!shown[i + 1] || shown[i + 1].role === "user") && !busy) m.unanswered = true;
     });
     for (const m of shown) {
+      if (m.role === "summary") { log.appendChild(compactDivider(m)); continue; }
+      const start = log.children.length;
+      if (m.compacted) queueMicrotask(() => { for (let k = start; k < log.children.length; k++) { const n = log.children[k]; if (n.classList.contains("cdiv") || n.dataset.msg) break; n.classList.add("compacted"); n.dataset.msg = "1"; } });
       if (m.role === "user") {
         log.appendChild(meBubble(m.files ? m.text : askOf(m), m.files, m));
         if (m.unanswered) { const a = aiBlock(); a.meta.appendChild(el("span", null, "No answer: the page was closed or reloaded while it was answering. Ask again if you still need it.")); log.appendChild(a.wrap); }
@@ -1736,14 +1781,135 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const tokens = (ms) => ms.reduce((n, m) => n + Math.ceil(textTokens(m.content)) + 4
     + (m.media || []).reduce((k, x) => k + (x.image ? 600 : Math.ceil(x.audio.length * 0.75 / 32000) * 13), 0), 0);
   const fit = (ms, reserve) => {
-    const sys = ms[0] && ms[0].role === "system" ? [{ role: "system", content: ms[0].content }] : [];   // only what the model needs
-    let rest = ms.slice(sys.length).filter((m) => !m.unanswered).map(({ role, content, media }) => (media ? { role, content, media } : { role, content }));
+    const sum = summaryOf(ms);
+    const sys = ms[0] && ms[0].role === "system" ? [{ role: "system", content: ms[0].content + (sum ? "\n\n" + SUM_HEAD + sum.content : "") }]
+      : sum ? [{ role: "system", content: SUM_HEAD + sum.content }] : [];   // only what the model needs
+    let rest = ms.slice(ms[0] && ms[0].role === "system" ? 1 : 0).filter((m) => !m.unanswered && !m.compacted && (m.role === "user" || m.role === "assistant")).map(({ role, content, media }) => (media ? { role, content, media } : { role, content }));
     let dropped = 0;
     while (rest.length > 1 && tokens(sys.concat(rest)) > Math.max(256, cfg.ctx - reserve)) {
       const n = rest.length > 2 && rest[0].role === "user" && rest[1].role === "assistant" ? 2 : 1;
       rest = rest.slice(n); dropped += n;
     }
     return { prompt: sys.concat(rest), dropped };
+  };
+
+  // ---------- the model's memory (context window): what the model reads now, how full it is, Compact
+  const inCtx = (ms) => ms.filter((m) => !m.compacted && !m.unanswered);
+  const summaryOf = (ms) => { for (let i = ms.length - 1; i >= 0; i--) if (ms[i].role === "summary" && !ms[i].compacted) return ms[i]; return null; };
+  const SUM_HEAD = "Summary of the earlier part of this conversation (compacted to save memory; the user saw all of it):\n";
+  let ctxExact = null;          // what the engine measured after the last answer: {total, sig}
+  const ctxSig = () => messages.length + ":" + messages.filter((m) => m.compacted).length + ":" + (think ? 1 : 0);
+  // what fills the model's memory, in tokens (pure: checked by tests/web_check.js)
+  const ctxSplit = (parts, ctx, answer, exactTotal) => {
+    let { sys, files, conv } = parts;
+    const est = sys + files + conv;
+    if (exactTotal > 0 && est > 0) { const k = exactTotal / est; sys = Math.round(sys * k); files = Math.round(files * k); conv = exactTotal - sys - files; }
+    const used = sys + files + conv, room = Math.max(1, ctx - answer);
+    return { sys, files, conv, answer, used, room, ctx, pct: Math.round(100 * used / room) };
+  };
+  const ctxLevel = (pct, told) => [90, 75, 50].find((l) => pct >= l && !(told || []).includes(l)) || 0;
+  const ctxParts = () => {
+    const live = inCtx(messages), sum = summaryOf(messages);
+    const sys = tokens(live.filter((m) => m.role === "system")) + (sum ? tokens([{ content: SUM_HEAD + sum.content }]) : 0);
+    const turns = live.filter((m) => m.role === "user" || m.role === "assistant");
+    const files = tokens(turns.filter((m) => m.files && m.files.length)), conv = tokens(turns.filter((m) => !(m.files && m.files.length)));
+    const room0 = Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2)));
+    const answer = think && cfg.reasons ? Math.max(room0, Math.floor(cfg.ctx / 2)) : room0;
+    const exact = ctxExact && ctxExact.sig === ctxSig() ? ctxExact.total : 0;
+    return Object.assign(ctxSplit({ sys, files, conv }, cfg.ctx, answer, exact), { exact: !!exact });
+  };
+  const fmtN = (n) => Math.max(0, Math.round(n)).toLocaleString();
+  const ctxUpdate = () => {
+    const c = ctxParts(), b = $("ctxBtn"), p = Math.min(1, c.used / c.room);
+    b.style.setProperty("--p", p.toFixed(3));
+    $("ctxPct").textContent = (c.pct > 100 ? "100%+" : c.pct + "%");
+    b.classList.toggle("warn", c.pct >= 50 && c.pct < 80); b.classList.toggle("full", c.pct >= 80); b.classList.toggle("over", c.pct >= 95);
+    b.title = `${c.exact ? "" : "about "}${fmtN(c.used)} of ${fmtN(c.room)} tokens for the conversation (${cfg.model || "the model"} holds ${fmtN(c.ctx)})`;
+    if (!$("ctxPop").hidden) ctxCard();
+  };
+  const ctxCard = () => {
+    const c = ctxParts(), pop = $("ctxPop"), w = (n) => (100 * n / c.ctx).toFixed(2) + "%";
+    const done = messages.filter((m) => (m.role === "user" || m.role === "assistant") && !m.compacted).length;
+    pop.innerHTML = `<div class="hd"><b>The model's memory</b><span>${esc(cfg.model || "local model")}</span></div>
+      <div class="num">${c.exact ? "" : "~"}${fmtN(c.used)} of ${fmtN(c.room)} tokens · ${c.pct > 100 ? "full" : c.pct + "%"}</div>
+      <div class="bar"><i style="width:${w(c.sys)};background:#8a9a83"></i><i style="width:${w(c.files)};background:#d9a23b"></i><i style="width:${w(c.conv)};background:var(--deep)"></i><i style="width:${w(c.answer)};background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px)"></i></div>
+      <div class="legend"><span style="--k:#8a9a83">Instructions${summaryOf(messages) ? " and summary" : ""}</span><b>${fmtN(c.sys)}</b>
+        <span style="--k:#d9a23b">Attached files</span><b>${fmtN(c.files)}</b>
+        <span style="--k:var(--deep)">Conversation</span><b>${fmtN(c.conv)}</b>
+        <span style="--k:var(--line)">Kept free for the answer${think && cfg.reasons ? " (with thinking)" : ""}</span><b>${fmtN(c.answer)}</b></div>
+      <p class="note">${esc(cfg.model || "This model")} holds ${fmtN(c.ctx)} tokens. ${c.exact ? "Measured by the model after its last answer." : "An estimate until the next answer."} When the conversation fills its room, the oldest messages are left out first; <b>Compact</b> turns the older part into a short summary instead.</p>
+      <div class="acts"><button type="button" class="main" data-act="compact" ${done < 4 || busy ? "disabled" : ""}>Compact</button><button type="button" data-act="new">New chat</button></div>`;
+  };
+  const ctxOpen = (on) => { const pop = $("ctxPop"); pop.hidden = !on; $("ctxBtn").setAttribute("aria-expanded", String(on)); if (on) ctxCard(); };
+  $("ctxBtn").addEventListener("click", (e) => { e.stopPropagation(); ctxOpen($("ctxPop").hidden); });
+  document.addEventListener("click", (e) => { if (!$("ctxPop").hidden && !e.target.closest(".ctxbox")) ctxOpen(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("ctxPop").hidden) ctxOpen(false); });
+  $("ctxPop").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; ctxOpen(false); ctxAct(b.dataset.act); });
+  const ctxAct = (act) => { if (act === "compact") compact(); else if (act === "new") newChat(); };
+  // the pet says it once per chat at each level (50, 75, 90%), and when older messages were left out
+  const WARN = "tlav.ctxwarn";
+  const told = () => { try { return (JSON.parse(localStorage.getItem(WARN) || "{}")[chatId]) || []; } catch (e) { return []; } };
+  const tell = (lv) => { try { const all = JSON.parse(localStorage.getItem(WARN) || "{}"); all[chatId] = (all[chatId] || []).concat(lv); const ids = Object.keys(all); if (ids.length > 80) delete all[ids[0]]; localStorage.setItem(WARN, JSON.stringify(all)); } catch (e) {} };
+  const ctxCheck = (dropped) => {
+    if (!chatId) return;
+    const c = ctxParts(), name = esc(cfg.model || "the model"), btns = (n) => `<span class="acts"><button type="button" data-act="compact">Compact</button>${n ? '<button type="button" data-act="new">New chat</button>' : ""}</span>`;
+    if (dropped && !told().includes("drop")) { tell("drop"); pet.say(`I had to leave out the oldest messages so ${name} has room to answer.${btns(1)}`, 12000); return; }
+    const lv = ctxLevel(c.pct, told());
+    if (!lv) return;
+    [50, 75, 90].filter((l) => l <= lv).forEach((l) => { if (!told().includes(l)) tell(l); });
+    if (lv === 50) pet.say(`Heads up: this chat is using <b>half</b> of ${name}'s memory.`, 8000);
+    else if (lv === 75) pet.say(`<b>75% full.</b> Older messages will start to drop out soon.${btns(0)}`, 11000);
+    else pet.say(`<b>Almost full (${Math.min(99, c.pct)}%).</b> Compact now to keep the important parts.${btns(1)}`, 14000);
+  };
+  // Compact: the older part of the chat becomes a short summary the model writes (or, if that fails,
+  // Tlav's own shortening); the last two exchanges stay word for word. Undo for a while afterwards.
+  let undoCompact = null;
+  const compactDivider = (m) => {
+    const d = el("div", "cdiv"), row = el("div", "row");
+    row.innerHTML = `<span><b>Compacted</b>: ${m.n} earlier message${m.n === 1 ? "" : "s"} ${m.local ? "shortened by Tlav" : "summarized by the model"} · saved ~${fmtN(m.saved)} tokens</span>`;
+    const show = el("button", null, "show summary"); show.type = "button";
+    const pre = el("pre", null, m.content); pre.hidden = true;
+    show.addEventListener("click", () => { pre.hidden = !pre.hidden; show.textContent = pre.hidden ? "show summary" : "hide summary"; });
+    row.appendChild(show);
+    if (undoCompact && undoCompact.m === m) { const u = el("button", null, "undo"); u.type = "button"; u.addEventListener("click", () => undoCompact && undoCompact.run()); row.appendChild(u); }
+    d.append(row, pre);
+    return d;
+  };
+  const compact = async () => {
+    if (busy || switching) return;
+    const live = inCtx(messages).filter((m) => m.role === "user" || m.role === "assistant");
+    if (live.length < 4) { pet.say("Nothing to compact yet: the chat is still short.", 5000); return; }
+    const keep = live.slice(-4), older = live.slice(0, -4), prev = summaryOf(messages);
+    const turns = (prev ? [{ role: "earlier", text: prev.content }] : []).concat(turnsOf(older));
+    const before = ctxParts().used;
+    // a divider shows the work; Stop (the send button) cancels and the quick shortening is used
+    const ctrl = new AbortController(); busy = ctrl; setBusy(true);
+    const work = el("div", "cdiv working"); work.innerHTML = "<div class=\"row\"><b>Compacting</b><span>the model is summarizing the older messages</span></div>";
+    log.appendChild(work); toBottom(true); pet.think(); pet.status("Compacting: writing a short summary of the earlier messages…");
+    let text = "", local = false;
+    try {
+      const src = carryText(turns, Math.max(2000, Math.floor(cfg.ctx * .55 * 2.8))).text.replace(CARRY_HEAD, "").replace(CARRY_TAIL, "");
+      const body = { messages: [{ role: "system", content: "You write short, faithful summaries of conversations." },
+        { role: "user", content: src + "\n\nSummarize the conversation above so you can continue it later: the facts, names, numbers, code and file names, decisions and open questions. Under 200 words, plain sentences or short bullets. Write only the summary." }],
+        stream: false, temperature: 0.2, max_tokens: 360 };
+      if (cfg.reasons) body.chat_template_kwargs = { enable_thinking: false };
+      const res = await fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
+      if (res.ok) { const j = await res.json(); text = ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); }
+    } catch (e) {}
+    if (text.length < 40) { local = true; text = carryText(turns, Math.max(1200, Math.floor(cfg.ctx * .25 * 2.8))).text.replace(CARRY_HEAD, "").replace(CARRY_TAIL, "").trim(); }
+    work.remove(); busy = null; setBusy(false);
+    const was = messages.slice();
+    older.forEach((m) => { m.compacted = true; });
+    if (prev) prev.compacted = true;
+    const sm = { role: "summary", content: text, n: older.length + (prev ? prev.n || 0 : 0), local, at: Date.now(), saved: 0 };
+    messages.splice(messages.indexOf(keep[0]), 0, sm);
+    ctxExact = null;
+    sm.saved = Math.max(0, before - ctxParts().used);
+    undoCompact = { m: sm, run: () => { messages = was; messages.forEach((m) => { if (older.includes(m) || m === prev) delete m.compacted; }); undoCompact = null; ctxExact = null; save(false); render(); ctxUpdate(); pet.status("Undone: the full chat is back.", 4000); } };
+    setTimeout(() => { if (undoCompact && undoCompact.m === sm) { undoCompact = null; render(); } }, 30000);
+    save(false); render(); ctxUpdate();
+    pet.done(true, 0);
+    pet.status(`Compacted: ${sm.n} messages into a short summary, about <b>${fmtN(sm.saved)}</b> tokens freed${local ? " (shortened by Tlav: the model didn't answer)" : ""}.`, 7000);
   };
 
   // why the engine turned a request down (llama-server says so in its error: for too much context it gives
@@ -1764,6 +1930,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const send = async (text, files) => {
     files = files || [];
     if ((!text.trim() && !files.length) || busy || switching) return;
+    if (!files.length && /^\/compact\s*$/i.test(text.trim())) { input.value = ""; grow(); refresh(); compact(); return; }
     stopVoice();
     if (!messages.some((m) => m.role !== "system" || m.carried)) log.textContent = "";
     const shown = files.map((f) => ({ name: f.name, size: f.size }));
@@ -1825,11 +1992,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const fm = [...messages].reverse().find((m) => fullText.has(m));
     const pack = () => {
       const ask = (fm === msg ? "" : text + " ") + (fm.text || "");
-      const history = tokens(messages.filter((m) => m !== fm && m.role !== "system"));
+      const history = tokens(inCtx(messages).filter((m) => m !== fm && m.role !== "system"));
       // keep room for the conversation that follows (at least 10% of the model's memory), so a follow-up
       // question doesn't push the file over the limit and make the model read it all again
       const budget = cfg.ctx - reserve - 96 - tokens([{ content: fm.text || "" }]) - Math.max(Math.min(history, Math.floor(cfg.ctx * .15)), Math.floor(cfg.ctx * .1))
-        - tokens(messages.filter((m) => m.role === "system"));
+        - tokens(inCtx(messages).filter((m) => m.role === "system" || m.role === "summary"));
       const r = packFiles(fullText.get(fm), ask, Math.max(200, budget) * (fm.scale || 1));
       fm.content = withFiles(fm.text || "", r.files); fm.packed = true;
       squeezed = fm === msg || attempt ? r.squeezed : 0;
@@ -2047,6 +2214,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (ctrl.signal.aborted) pet.stopped(); else pet.done(!!answer && !error, tps);
     pet.status(ctrl.signal.aborted ? "Stopped." : error ? esc(error.split(/(?<=\.)\s/)[0]) : doneNote || "No answer came back this time.", error ? 8000 : 4000);
     save();
+    // the engine counted it exactly: what it read plus what it wrote is what the next question carries
+    if (timings && answer && !dropped) ctxExact = { total: (timings.prompt_n || 0) + (timings.cache_n || 0) + (timings.predicted_n || 0), sig: ctxSig() };
+    else ctxExact = null;
+    ctxUpdate();
+    if (answer && !error) setTimeout(() => ctxCheck(dropped), 4200);    // after the "done" note
     toBottom();
   };
 
@@ -2098,7 +2270,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // a share for the conversation so far
   const fileRoom = () => {
     const reserve = Math.max(256, Math.min(2048, Math.floor(cfg.ctx / 2)));
-    const history = Math.max(Math.min(tokens(messages.filter((m) => m.role !== "system")), Math.floor(cfg.ctx * .15)), Math.floor(cfg.ctx * .1));
+    const history = Math.max(Math.min(tokens(inCtx(messages).filter((m) => m.role !== "system")), Math.floor(cfg.ctx * .15)), Math.floor(cfg.ctx * .1));
     return Math.max(200, cfg.ctx - reserve - 96 - history);
   };
   const modelName = () => cfg.model || "this model";
@@ -2192,8 +2364,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     save(false);
     setChat(newId());
     messages = messages.filter((m) => m.role === "system" && !m.carried);
-    fullText.clear(); attached = []; showChips();
-    render(); renderSide(); closeSide(); input.focus();
+    fullText.clear(); attached = []; showChips(); ctxExact = null; undoCompact = null;
+    render(); renderSide(); closeSide(); input.focus(); ctxUpdate();
   };
   const openChat = async (id) => {
     if (id === chatId && !busy) { closeSide(); return; }
@@ -2201,8 +2373,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     save(false);
     setChat(id);
     messages = loadChat(id);
-    fullText.clear(); attached = []; showChips();
-    render(); renderSide(); closeSide(); input.focus();
+    fullText.clear(); attached = []; showChips(); ctxExact = null; undoCompact = null;
+    render(); renderSide(); closeSide(); input.focus(); ctxUpdate();
   };
   const deleteChat = async (id, title) => {
     if (!confirm(`Delete "${title || "this chat"}"? This can't be undone.`)) return;
@@ -2228,6 +2400,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   };
   $("think").addEventListener("change", (e) => {
     think = e.target.checked; try { localStorage.setItem("tlav.think", think ? "1" : "0"); } catch (x) {}
+    ctxUpdate();
     const w = $("thinkWrap");
     w.classList.remove("pop", "on-anim"); void w.offsetWidth; w.classList.add("pop");
     if (think && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -2303,8 +2476,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       return t;
     };
     const tipNow = () => {
-      const used = tokens(messages.filter((m) => m.role !== "system"));
-      if (used > cfg.ctx * .7) return `This chat fills about <b>${Math.min(99, Math.round(100 * used / cfg.ctx))}%</b> of the model's memory; older messages get left out. <b>New chat</b> starts fresh.`;
+      const c = ctxParts();
+      if (c.pct >= 70) return `This chat fills about <b>${Math.min(99, c.pct)}%</b> of the room for the conversation; older messages get left out first.<span class="acts"><button type="button" data-act="compact">Compact</button><button type="button" data-act="new">New chat</button></span>`;
       if (attached.some((f) => f.text && f.text.length / (f.cpt || 3.5) > fileRoom())) return "That file is bigger than the model can read at once. Ask about <b>one specific thing</b> for the best answer.";
       const list = tips(), t = list[(st.tip || 0) % list.length]; st.tip = (st.tip || 0) + 1; keep(); return t;
     };
@@ -2325,6 +2498,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       lastStatus = "";
       wake(); set("happy", 1000); speak(tipNow(), 9000);
     });
+    say.addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (!b) return; hush(); ctxAct(b.dataset.act); });
     toggle.addEventListener("click", () => {
       st.hidden = !st.hidden; keep(); show();
       if (!st.hidden) set("happy", 1000); else hush();
@@ -2333,6 +2507,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     addEventListener("keydown", wake);
     show();
     return {
+      say(html, ms) { if (st.hidden) return; lastStatus = ""; set("happy", 900); speak(html, ms); },
       hello() { if (st.greeted || st.hidden) return; st.greeted = true; keep(); setTimeout(() => { set("happy", 1000); speak("Tap me any time for a tip.", 6000); }, 1200); },
       status,
       think() { working = true; wake(); set("think"); },
@@ -2689,6 +2864,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     try {
       const pr = await (await fetch("props")).json(), md = pr.modalities || {};
       caps.vision = !!md.vision; caps.audio = !!md.audio;
+      // the memory size the engine really has (it can differ from the plan): the meter is sized to it
+      const nctx = pr.default_generation_settings && pr.default_generation_settings.n_ctx;
+      if (nctx > 0) cfg.ctx = nctx;
       // the model itself says whether it can reason (its chat template has a thinking mode); one that
       // can't gets no Reasoning switch, whatever was guessed from its name
       if (typeof pr.chat_template === "string" && pr.chat_template)
@@ -2708,6 +2886,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       think = saved != null ? saved === "1" : !!cfg.think_default;   // slow PC or tiny model: answer first
       $("think").checked = think;
     }
+    ctxExact = null; ctxUpdate();
   };
   const start = async () => {
     await loadInfo();

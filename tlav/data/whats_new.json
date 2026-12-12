@@ -1,4 +1,9 @@
 [
+ {"version": "0.12.21", "date": "2026-12-12", "changes": [
+  {"type": "New", "text": "A ring in the web chat shows how full the model's memory is; open it to see what fills it."},
+  {"type": "New", "text": "Compact turns the older part of a long chat into a short summary the model writes. /compact in the terminal too."},
+  {"type": "Improved", "text": "Tlav's pet says when a chat reaches half, 75% and 90% of the model's memory, with a Compact button."}
+ ]},
  {"version": "0.12.20", "date": "2026-12-12", "changes": [
   {"type": "Fixed", "text": "With a graphics card, a mixture-of-experts model is no longer picked too big for the RAM that holds its experts."},
   {"type": "Fixed", "text": "Its experts stay memory-mapped and the chat memory stays as planned, instead of filling RAM and shrinking it."},

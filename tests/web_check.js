@@ -241,7 +241,7 @@ console.log("model menu and voice typing ok");
   const mdx = C.chatMarkdown(ms, "My chat", "Qwen", "today");
   assert(mdx.startsWith("# My chat") && mdx.includes("**You:**") && mdx.includes("**Tlav:**") && !mdx.includes("lost"));
   assert(/id="exportBtn"/.test(page), "the export button is there");
-  assert(page.includes('ms[0].role === "system" ? [{ role: "system", content: ms[0].content }]'), "only role and text go to the model");
+  assert(page.includes('ms[0].role === "system" ? [{ role: "system", content: ms[0].content + (sum ?'), "only role and text go to the model");
 }
 console.log("export ok");
 
@@ -303,3 +303,21 @@ console.log("export ok");
   }
   console.log("answer renderer ok");
 }
+
+// The model's memory meter: what fills it adds up, the pet's levels come once each, Compact is wired
+{
+  const c0 = page.indexOf("  // what fills the model's memory, in tokens (pure"), c1 = page.indexOf("  const ctxParts = () => {");
+  const C = new Function(page.slice(c0, c1) + "; return { ctxSplit, ctxLevel };")();
+  const s = C.ctxSplit({ sys: 300, files: 1000, conv: 700 }, 8192, 2048, 0);
+  if (s.used !== 2000 || s.room !== 6144 || s.pct !== 33) throw new Error("ctxSplit estimate " + JSON.stringify(s));
+  const m = C.ctxSplit({ sys: 300, files: 1000, conv: 700 }, 8192, 2048, 3000);   // the engine measured 3,000
+  if (m.used !== 3000 || m.sys + m.files + m.conv !== 3000 || m.pct !== 49) throw new Error("ctxSplit measured " + JSON.stringify(m));
+  if (C.ctxLevel(40, []) !== 0 || C.ctxLevel(55, []) !== 50 || C.ctxLevel(80, [50]) !== 75 || C.ctxLevel(93, [50, 75]) !== 90 || C.ctxLevel(93, [50, 75, 90]) !== 0)
+    throw new Error("ctxLevel");
+  if (C.ctxLevel(93, []) !== 90) throw new Error("ctxLevel jumps to the highest level reached");
+  for (const needle of ['id="ctxBtn"', 'id="ctxPop"', 'data-act="compact"', "const compact = async", "/^\\/compact\\s*$/i", "m.compacted", 'role: "summary"', "ctxCheck(dropped)"])
+    if (!page.includes(needle)) throw new Error("context meter piece missing: " + needle);
+  // the model never reads a compacted message: fit() leaves them out and adds the summary to the instructions
+  if (!/filter\(\(m\) => !m\.unanswered && !m\.compacted/.test(page) || !/SUM_HEAD \+ sum\.content/.test(page)) throw new Error("fit ignores compaction");
+}
+console.log("context meter ok");

@@ -113,6 +113,8 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 | `/file PATH` | give it a file: text, code, CSV, JSON, Word, Excel, PowerPoint, a web page, or a picture for models that see. Long files are compressed to what matters for your next question (and Tlav says when a file is too big for the model); Enter alone asks for a summary (PDF: use the web chat) |
 | `/copy` | copy the last answer |
 | `/stats` | speed, memory, context used |
+| `/context` | how full the model's memory is: instructions, conversation, room kept for the answer |
+| `/compact` | the older part of the chat becomes a short summary the model writes (the last two exchanges stay word for word); frees memory |
 | `/web` | open the browser chat |
 | `/stop` | stop the model and free its memory |
 | `"""` | start/end a message with several lines |

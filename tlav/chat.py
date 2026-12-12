@@ -53,6 +53,8 @@ HELP = """\
   /file PATH        give it a file: PDF, Word, Excel, PowerPoint, text, code, CSV (or a picture)
   /copy             copy the last answer
   /stats            speed, memory and model details
+  /context          how full the model's memory is
+  /compact          turn the older part of this chat into a short summary (frees memory)
   /web              open the browser chat
   /stop             stop the model and quit
   /exit             quit (the model keeps running in the background)
@@ -952,6 +954,9 @@ def server_error(e) -> str:
     return refusal(e)["text"]
 
 
+SUMMARY_HEAD = "Summary of the earlier part of this conversation (compacted to save memory; the user saw all of it):\n"
+
+
 class TooLong(Exception):
     """More than the model's memory holds, even after leaving out the older messages."""
     def __init__(self, used: int, ctx: int):
@@ -1260,6 +1265,84 @@ class Chat:
             return
         print("  " + dim(f"{ans.tokens} tokens · ") + accent(f"{ans.tps:.1f} tokens/s")
               + dim(f" · {ans.seconds:.1f}s{stop}") + "\n")
+        self._memory_note()
+
+    # -- the model's memory (context window) ------------------------------------------------
+    def context(self) -> dict:
+        """What fills the model's memory now (estimated): instructions (with any summary), the
+        conversation, and the room kept free for the answer."""
+        sys_t = estimate_tokens([m for m in self.messages if m["role"] == "system"])
+        conv = estimate_tokens([m for m in self.messages if m["role"] != "system"])
+        answer = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
+        room = max(1, self.ctx - answer)
+        return {"system": sys_t, "conversation": conv, "answer": answer, "used": sys_t + conv,
+                "room": room, "ctx": self.ctx, "pct": round(100 * (sys_t + conv) / room)}
+
+    def _memory_note(self) -> None:
+        """A one-line note the first time the chat passes 75% and 90% of the room for the conversation."""
+        c = self.context()
+        seen = getattr(self, "_warned", set())
+        for level in (90, 75):
+            if c["pct"] >= level and level not in seen:
+                seen.update(lv for lv in (75, 90) if lv <= level)
+                self._warned = seen
+                print(dim(f"  (this chat fills {min(c['pct'], 99)}% of the model's memory: /compact turns the older "
+                          "part into a short summary, /new starts fresh)\n"))
+                return
+
+    def show_context(self) -> None:
+        c = self.context()
+        width = 24
+        fill = min(width, round(width * min(1.0, c["used"] / c["room"])))
+        bar = "\u2588" * fill + "\u2581" * (width - fill)
+        pct = "full" if c["pct"] > 100 else f"{c['pct']}%"
+        print(f"  context \u2595{bar}\u258f {pct} · ~{c['used']:,} of {c['room']:,} tokens"
+              + dim(f"  ({self.info.get('model') or 'the model'} holds {c['ctx']:,})"))
+        print(dim(f"    instructions{' and summary' if SUMMARY_HEAD in self._system_text() else ''}  {c['system']:,}"))
+        print(dim(f"    conversation  {c['conversation']:,}"))
+        print(dim(f"    kept free for the answer  {c['answer']:,}" + (" (with thinking)" if self.think and self.reasons else "")))
+        print(dim("    When it's full the oldest messages are left out first; /compact summarizes them instead."))
+
+    def _system_text(self) -> str:
+        return self.messages[0]["content"] if self.messages and self.messages[0]["role"] == "system" else ""
+
+    def compact(self) -> None:
+        """Turn everything but the last two exchanges into a short summary the model writes (Tlav's own
+        shortening if it can't), kept with the instructions so the model still knows what came before."""
+        turns = [m for m in self.messages if m["role"] in ("user", "assistant")]
+        if len(turns) < 6:
+            print(dim("  Nothing to compact yet: the chat is still short."))
+            return
+        keep, older = turns[-4:], turns[:-4]
+        base, _, prev = self._system_text().partition(SUMMARY_HEAD)
+        base = base.rstrip()
+        before = estimate_tokens(self.messages)
+        src = ("Earlier summary: " + prev.strip() + "\n\n" if prev.strip() else "") + "\n\n".join(
+            f"{'User' if m['role'] == 'user' else 'Assistant'}: {m['content']}" for m in older)
+        limit = int(self.ctx * 0.55 * CHARS_PER_TOKEN)
+        if len(src) > limit:
+            src = src[:int(limit * 0.4)] + "\n[…]\n" + src[-int(limit * 0.6):]
+        print(dim("  Compacting: the model is writing a short summary of the earlier messages..."))
+        text, local = "", False
+        try:
+            ask = [{"role": "system", "content": "You write short, faithful summaries of conversations."},
+                   {"role": "user", "content": src + "\n\nSummarize the conversation above so you can continue it later: "
+                    "the facts, names, numbers, code and file names, decisions and open questions. Under 200 words, "
+                    "plain sentences or short bullets. Write only the summary."}]
+            ans = stream(self.url, ask, 0.2, 360, False if self.reasons else None, lambda kind, chunk: None)
+            text = re.sub(r"<think>[\s\S]*?</think>", "", ans.text or "").strip()
+        except (urllib.error.URLError, OSError, ValueError, KeyboardInterrupt):
+            text = ""
+        if len(text) < 40:
+            local = True
+            text = "\n".join(f"{'User' if m['role'] == 'user' else 'Assistant'}: "
+                              + shorten(" ".join(m["content"].split()), 60, CHARS_PER_TOKEN) for m in older[-12:])
+        system = (base + "\n\n" if base else "") + SUMMARY_HEAD + text
+        self.messages = [{"role": "system", "content": system}] + keep
+        self._warned = set()
+        saved = max(0, before - estimate_tokens(self.messages))
+        print(dim(f"  Compacted: {len(older)} messages into a short summary"
+                  f"{' (shortened by Tlav: the model did not answer)' if local else ''}, about {saved:,} tokens freed."))
 
     def _recover(self, text: str, retried: bool) -> bool:
         """Start the model again and send the message once more (only once: a model that keeps
@@ -1293,11 +1376,14 @@ class Chat:
         elif name in ("new", "reset", "clear"):
             self.autosave()
             self.messages = [m for m in self.messages[:1] if m["role"] == "system"]
+            self._warned = set()
             print(dim("  New conversation."))
         elif name == "system":
+            _, _, summary = self._system_text().partition(SUMMARY_HEAD)
             self.messages = [m for m in self.messages if m["role"] != "system"]
-            if arg:
-                self.messages.insert(0, {"role": "system", "content": arg})
+            text = (arg + "\n\n" if arg else "") + (SUMMARY_HEAD + summary if summary else "")
+            if text.strip():
+                self.messages.insert(0, {"role": "system", "content": text.strip()})
             print(dim("  System prompt " + ("set." if arg else "cleared.")))
         elif name in ("thoughts", "thought") and self.reasons:
             self.show_thoughts = {"on": True, "off": False}.get(arg.lower(), not self.show_thoughts)
@@ -1355,6 +1441,10 @@ class Chat:
         elif name == "copy":
             print(dim("  Copied." if self.last and copy_text(self.last) else
                       "  Nothing to copy." if not self.last else "  No clipboard tool found."))
+        elif name in ("context", "ctx"):
+            self.show_context()
+        elif name == "compact":
+            self.compact()
         elif name == "stats":
             st = server.status()
             mem = (st.get("memory") or {}).get("used")
@@ -1364,7 +1454,7 @@ class Chat:
             print(dim(f"  memory   {mem:.2f} GB in use" if mem else "  memory   unknown"))
             print(dim(f"  speed    {avg:.1f} tokens/s average" + (f" (estimated {self.info['est_tps']})"
                                                                      if self.info.get("est_tps") else "")))
-            print(dim(f"  context  ~{estimate_tokens(self.messages)} of {self.ctx} tokens used"))
+            print(dim(f"  context  ~{estimate_tokens(self.messages)} of {self.ctx} tokens used (/context for more)"))
         elif name == "web":
             server.open_browser(self.url)
             print(dim(f"  Opened {self.url}"))

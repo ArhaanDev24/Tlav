@@ -130,8 +130,9 @@ Type `tlav`, then pick **terminal** or **browser**. Nothing leaves your computer
 - **Voice typing** with the mic (your browser's speech service, so it needs internet).
 - **Export** a chat to another model, to another AI, or as a Markdown file.
 - **Reasoning** on or off, for models that can think step by step.
+- **Model memory**: a ring at the top shows how full the model's memory (context) is; **Compact** turns the older part of a long chat into a short summary, and Tlav's pet says when it's getting full.
 
-Terminal: `/file PATH` · `/new` · `/think on` · `/save` · `/stats` · `/web`
+Terminal: `/file PATH` · `/new` · `/think on` · `/save` · `/stats` · `/context` · `/compact` · `/web`
 
 Everything else is in [the guide](docs/GUIDE.md#the-tlav-chat).
 
