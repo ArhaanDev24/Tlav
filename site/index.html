@@ -183,39 +183,70 @@ code { font-family: var(--mono); font-size: .92em; }
 .reveal { transition: transform 1s var(--ease), opacity 1s var(--ease); }
 .js .reveal.pre { transform: translateY(28px); opacity: 0; }
 
-/* ---------- see it for real: real screenshots in soft windows ---------- */
-.see-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 22px; }
-.see-tabs button { font: 500 15px var(--sans); padding: 9px 16px; min-height: 42px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; transition: background-color .25s, color .25s, border-color .25s; }
-.see-tabs button:hover { color: var(--ink); border-color: var(--ink); }
-.see-tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.stage { position: relative; aspect-ratio: 1240 / 734; }
-.shot { position: absolute; inset: 0; display: grid; place-items: start center; opacity: 0; visibility: hidden; transform: translateY(10px) scale(.99); transition: opacity .55s var(--ease), transform .7s var(--ease), visibility 0s .55s; }
-.shot.on { opacity: 1; visibility: visible; transform: none; transition: opacity .55s var(--ease), transform .7s var(--ease), visibility 0s; }
-.win { border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 30px 80px -30px rgba(18, 24, 17, .35), 0 0 0 1px rgba(18, 24, 17, .08); max-width: 100%; max-height: 100%; display: flex; flex-direction: column; }
-.win .bar { flex: none; height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; background: #eef1ea; }
-.win .bar i { width: 10px; height: 10px; border-radius: 50%; background: #cdd5c4; }
-.win .bar span { margin-left: 12px; font: 13px var(--mono); color: #6d7867; background: #fff; padding: 3px 12px; border-radius: 6px; }
-.win.dark { background: #121412; }
-.win.dark .bar { background: #1d211d; } .win.dark .bar i { background: #3a4139; } .win.dark .bar span { background: none; color: #8d978a; }
-.win img { display: block; width: 100%; height: auto; min-height: 0; object-fit: contain; }
-.shot-web .win { width: 100%; } .shot-term .win { width: min(620px, 100%); } .shot-pic .win { width: min(820px, 100%); }
-.shot-pic .win img { max-height: calc(100% - 34px); }
-.win .zoom { display: block; cursor: zoom-in; }
-.see-note { margin-top: 18px; font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; }
+/* ---------- see it for real: three real runs, one window size ---------- */
+.see { max-width: 860px; margin-inline: auto; }
+.see-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
+.see-tabs button { position: relative; overflow: hidden; text-align: left; font: 500 15px/1.25 var(--sans); padding: 12px 14px 14px; min-height: 52px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; transition: color .25s, border-color .25s, background-color .25s; }
+.see-tabs button b { display: block; font-weight: 600; color: var(--ink); }
+.see-tabs button span { font-size: 13px; }
+.see-tabs button:hover { border-color: var(--ink); }
+.see-tabs button[aria-selected="true"] { border-color: var(--ink); background: #fff; }
+.see-tabs button i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--pixel); transform: scaleX(0); transform-origin: left; }
+.see-tabs button[aria-selected="true"] i { transform: scaleX(var(--p, 0)); }
+.frame { border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 34px 80px -34px rgba(18, 24, 17, .4), 0 0 0 1px rgba(18, 24, 17, .08); }
+.frame .bar { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; background: #eef1ea; transition: background-color .4s; }
+.frame .bar i { width: 10px; height: 10px; border-radius: 50%; background: #cdd5c4; transition: background-color .4s; }
+.frame .bar span { margin-left: 12px; font: 13px var(--mono); color: #6d7867; background: #fff; padding: 3px 12px; border-radius: 6px; transition: background-color .4s, color .4s; }
+.frame.dark .bar { background: #1d211d; } .frame.dark .bar i { background: #3a4139; } .frame.dark .bar span { background: #121412; color: #8d978a; }
+.screen { position: relative; aspect-ratio: 1280 / 760; background: #121412; container-type: inline-size; }
+.run { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .5s var(--ease), visibility 0s .5s; }
+.run.on { opacity: 1; visibility: visible; transition: opacity .5s var(--ease), visibility 0s; }
+.run video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; background: #fff; }
+.tty { position: absolute; inset: 0; background: #121412; color: #d7d7d7; font: 400 max(10px, 1.62cqw)/1.55 var(--mono); padding: 3.2cqw 3.6cqw; white-space: pre; overflow: hidden; }
+.tty .o { color: #ff875f; } .tty .w { color: #eeeeee; font-weight: 700; } .tty .g { color: #949494; } .tty .s { color: #bcbcbc; }
+.tty .cur { display: inline-block; width: .6em; height: 1.1em; vertical-align: -.2em; background: #ff875f; animation: blinkc 1s steps(1) infinite; }
+@keyframes blinkc { 50% { opacity: 0; } }
+.see-note { margin-top: 16px; font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; }
 .see-note b { color: var(--ink); font-weight: 600; }
-@media (max-width: 700px) { .stage { aspect-ratio: auto; display: grid; } .shot { position: static; grid-area: 1 / 1; } .shot:not(.on) { display: none; } }
+@media (max-width: 640px) { .see-tabs button span { display: none; } .see-tabs button { min-height: 46px; padding: 12px 10px 13px; font-size: 14px; } }
+
+/* ---------- it makes things too ---------- */
+.made-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.made-pic { margin: 0; background: #fff; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+.made-pic img { display: block; width: 100%; height: auto; aspect-ratio: 1; transition: transform 1.2s var(--ease); }
+.made-pic:hover img { transform: scale(1.04); }
+.made-pic figcaption { padding: 12px 14px 14px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.made-pic figcaption b { font: 500 12px var(--mono); color: var(--deep); }
+.made-row { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; margin-top: 16px; }
+.voice { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 12px 16px; padding: 18px 20px; background: var(--night); color: #eef3e8; }
+.vplay { grid-row: 1 / span 2; width: 52px; height: 52px; display: grid; place-items: center; border: 0; background: var(--pixel); color: var(--night); cursor: pointer; transition: transform .2s var(--ease); }
+.vplay:hover { transform: scale(1.06); }
+.vplay svg { width: 14px; height: 18px; shape-rendering: crispEdges; } .vplay .pause, .voice.playing .vplay .tri { display: none; } .voice.playing .vplay .pause { display: block; }
+.vwave { display: flex; align-items: center; gap: 3px; height: 34px; }
+.vwave i { flex: 1; height: calc(var(--h) * 100%); background: rgba(238, 243, 232, .28); transition: background-color .15s; }
+.vwave i.on { background: var(--pixel); }
+.vtext { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; color: #a9b8a3; } .vtext b { color: #eef3e8; font-weight: 600; }
+.made-list { list-style: none; margin: 0; padding: 0; display: grid; box-shadow: 0 0 0 1px var(--line); background: #fff; }
+.made-list li { display: flex; justify-content: space-between; gap: 14px; padding: 13px 16px; font-size: 14px; color: var(--muted); }
+.made-list li + li { border-top: 1px solid var(--line); }
+.made-list b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.made-list span { text-align: right; }
+.made-note { margin-top: 22px; }
+@media (max-width: 900px) { .made-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .made-row { grid-template-columns: 1fr; } }
 
 /* ---------- questions ---------- */
-.faq { max-width: 860px; border-top: 1px solid var(--line); }
+.faqsec { padding-block: clamp(56px, 7vw, 88px); border-top: 1px solid var(--line); }
+.faq-h { font-size: clamp(22px, 2.4vw, 28px); letter-spacing: -0.025em; margin-bottom: 18px; }
+.faq { max-width: 760px; border-top: 1px solid var(--line); }
 .faq details { border-bottom: 1px solid var(--line); }
-.faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px 2px; font: 600 clamp(19px, 2vw, 23px)/1.25 var(--display); letter-spacing: -0.02em; }
+.faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 2px; font: 600 16px/1.35 var(--sans); }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary .pm { flex: none; width: 14px; height: 14px; position: relative; }
-.faq summary .pm::before, .faq summary .pm::after { content: ""; position: absolute; background: var(--pixel); left: 0; top: 6px; width: 14px; height: 2px; transition: transform .3s var(--ease); }
+.faq summary .pm { flex: none; width: 11px; height: 11px; position: relative; }
+.faq summary .pm::before, .faq summary .pm::after { content: ""; position: absolute; background: var(--pixel); left: 0; top: 5px; width: 11px; height: 1.5px; transition: transform .3s var(--ease); }
 .faq summary .pm::after { transform: rotate(90deg); }
 .faq details[open] summary .pm::after { transform: rotate(0deg); }
 .faq summary:hover { color: var(--deep); }
-.faq .a { padding: 0 2px 24px; color: var(--muted); max-width: 64ch; }
+.faq .a { padding: 0 2px 16px; color: var(--muted); max-width: 66ch; font-size: 15px; line-height: 1.55; }
 .faq .a code { color: var(--ink); }
 
 /* ---------- alive: version and last update ---------- */
@@ -698,7 +729,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Tlav home">
       <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</a>
-    <nav class="links" aria-label="Main"><a href="#see">See it</a><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a></nav>
+    <nav class="links" aria-label="Main"><a href="#see">See it</a><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a><a href="#make">Makes things</a></nav>
     <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -741,29 +772,27 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
     <div class="wrap">
       <div class="split-head reveal">
         <h2 id="see-title">See it for real.</h2>
-        <p>Not a mock-up. These are screenshots of Tlav running on an ordinary processor, no graphics card.</p>
+        <p>Three real runs on an ordinary processor: the browser chat, the terminal and the picture page.</p>
       </div>
-      <div class="reveal">
+      <div class="see reveal" id="seeBox">
         <div class="see-tabs" role="tablist" aria-label="Where you use Tlav">
-          <button type="button" role="tab" id="see-t-web" aria-controls="see-web" aria-selected="true">Browser chat</button>
-          <button type="button" role="tab" id="see-t-term" aria-controls="see-term" aria-selected="false" tabindex="-1">Terminal</button>
-          <button type="button" role="tab" id="see-t-pic" aria-controls="see-pic" aria-selected="false" tabindex="-1">Making pictures</button>
+          <button type="button" role="tab" id="see-t-web" aria-controls="see-web" aria-selected="true"><b>Browser chat</b><span>A real answer, as it arrives</span><i></i></button>
+          <button type="button" role="tab" id="see-t-term" aria-controls="see-term" aria-selected="false" tabindex="-1"><b>Terminal</b><span>tlav chat, then /stats</span><i></i></button>
+          <button type="button" role="tab" id="see-t-pic" aria-controls="see-pic" aria-selected="false" tabindex="-1"><b>Making pictures</b><span>Painted on the processor</span><i></i></button>
         </div>
-        <div class="stage">
-          <div class="shot shot-web on" id="see-web" role="tabpanel" aria-labelledby="see-t-web">
-            <div class="win"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1 · Tlav</span></div>
-              <a class="zoom" href="media/web-chat@2x.webp" target="_blank" rel="noopener" aria-label="Open the full-size screenshot"><img src="media/web-chat.webp" srcset="media/web-chat.webp 1240w, media/web-chat@2x.webp 2480w" sizes="(max-width: 1280px) 100vw, 1200px" width="1240" height="700" loading="lazy" decoding="async" alt="Tlav's web chat: your chats listed on the left, a Python answer in a code box with Copy and Save, made at 18.6 tokens per second"></a></div>
-          </div>
-          <div class="shot shot-term" id="see-term" role="tabpanel" aria-labelledby="see-t-term" inert>
-            <div class="win dark"><div class="bar"><i></i><i></i><i></i><span>tlav chat</span></div>
-              <a class="zoom" href="media/terminal@2x.webp" target="_blank" rel="noopener" aria-label="Open the full-size screenshot"><img src="media/terminal.webp" srcset="media/terminal.webp 620w, media/terminal@2x.webp 1240w" sizes="620px" width="620" height="444" loading="lazy" decoding="async" alt="tlav chat in a terminal: a haiku written at 12.8 tokens per second, then /stats showing 3.42 GB of memory in use"></a></div>
-          </div>
-          <div class="shot shot-pic" id="see-pic" role="tabpanel" aria-labelledby="see-t-pic" inert>
-            <div class="win"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1 · Tlav Images</span></div>
-              <a class="zoom" href="media/studio.webp" target="_blank" rel="noopener" aria-label="Open the full-size screenshot"><img src="media/studio.webp" width="1200" height="880" loading="lazy" decoding="async" alt="Tlav making pictures in the browser: two lighthouse paintings, then the same lighthouse changed to night"></a></div>
+        <div class="frame" id="seeFrame">
+          <div class="bar"><i></i><i></i><i></i><span id="seeAddr">127.0.0.1 · Tlav</span></div>
+          <div class="screen">
+            <div class="run on" id="see-web" role="tabpanel" aria-labelledby="see-t-web" data-addr="127.0.0.1 · Tlav">
+              <video muted playsinline preload="metadata" poster="media/see-chat.webp" aria-label="A recording of Tlav's web chat writing a Python function at 16.5 tokens per second"><source src="media/see-chat.webm" type="video/webm"><source src="media/see-chat.mp4" type="video/mp4"></video>
+            </div>
+            <div class="run tty" id="see-term" role="tabpanel" aria-labelledby="see-t-term" data-addr="tlav chat" data-dark inert aria-label="A replay of a real tlav chat session in a terminal"></div>
+            <div class="run" id="see-pic" role="tabpanel" aria-labelledby="see-t-pic" data-addr="127.0.0.1 · Tlav Images" inert>
+              <video muted playsinline preload="metadata" poster="media/see-pic.webp" aria-label="A recording of Tlav making a lighthouse painting with SD-Turbo on the processor in 12 seconds"><source src="media/see-pic.webm" type="video/webm"><source src="media/see-pic.mp4" type="video/mp4"></video>
+            </div>
           </div>
         </div>
-        <p class="see-note"><span><b>Qwen3.5 2B</b> on 4 processor cores</span><span>Chat <b>18.6</b> tokens/s · terminal <b>12.8</b></span><span>Pictures with <b>SD-Turbo</b>, nothing leaves the computer</span></p>
+        <p class="see-note"><span>Real recordings, not mock-ups</span><span><b>Qwen3.5 2B</b> and <b>SD-Turbo</b> on 4 processor cores</span><span>No graphics card, nothing leaves the computer</span></p>
       </div>
     </div>
   </section>
@@ -1080,22 +1109,33 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
     </div>
   </section>
 
-  <section class="sec" id="faq" aria-labelledby="faq-title">
+  <section class="sec tint" id="make" aria-labelledby="make-title">
     <div class="wrap">
       <div class="split-head reveal">
-        <h2 id="faq-title">Good questions.</h2>
-        <p>The things people ask before they install it.</p>
+        <h2 id="make-title">It makes things too.</h2>
+        <p>Pictures, voices, songs and clips, made on the same computer. Everything here came out of Tlav on 4 processor cores.</p>
       </div>
-      <div class="faq reveal">
-        <details><summary>Is anything sent to the internet?<span class="pm" aria-hidden="true"></span></summary><p class="a">No. The model runs on your computer and your chats, files and pictures stay there. Tlav only goes online to download a model and its own updates. The one exception is voice typing in the web chat, which uses your browser's speech service.</p></details>
-        <details><summary>What does it cost?<span class="pm" aria-hidden="true"></span></summary><p class="a">Nothing. Tlav is free and open source under the MIT licence, and the models it uses are free to download. There's no account and no subscription.</p></details>
-        <details><summary>Will it run on my computer?<span class="pm" aria-hidden="true"></span></summary><p class="a">Most likely. It works on Windows, macOS and Linux with Python 3.8 or newer, including Macs from 2011 on macOS 10.12. With 4 GB of memory it picks a small model; with 16 GB a much smarter one. Type <code>tlav recommend</code> to see what yours can run before you download anything.</p></details>
-        <details><summary>Do I need a graphics card?<span class="pm" aria-hidden="true"></span></summary><p class="a">No. Everything runs on the processor. If you have an NVIDIA, AMD or Intel Arc card with its own memory, Tlav asks before using it; on an Apple chip it always uses the built-in graphics, which is much faster.</p></details>
-        <details><summary>What's the catch?<span class="pm" aria-hidden="true"></span></summary><p class="a">It's slower and smaller than a big cloud AI. On an old processor a model writes a few words a second, and a 9B model knows less than the largest ones. In return it's private, free, and works with the internet off.</p></details>
-        <details><summary>How do I remove it?<span class="pm" aria-hidden="true"></span></summary><p class="a"><code>tlav remove</code> deletes models you no longer need. <code>tlav uninstall</code> removes Tlav with its models, chats and settings, and asks first. Add <code>--keep-models</code> to keep the downloads.</p></details>
+      <div class="made-grid">
+          <figure class="made-pic reveal" style="transition-delay:0.00s"><img src="media/made-1.webp" width="384" height="384" loading="lazy" decoding="async" alt="A red lighthouse on a green cliff above a blue sea, sunny day, oil painting"><figcaption><span>A red lighthouse on a green cliff above a blue sea, sunny day, oil painting</span><b>made in 19 s</b></figcaption></figure>
+          <figure class="made-pic reveal" style="transition-delay:0.06s"><img src="media/made-2.webp" width="384" height="384" loading="lazy" decoding="async" alt="A cozy wooden cabin in the snow at night, warm light in the windows"><figcaption><span>A cozy wooden cabin in the snow at night, warm light in the windows</span><b>made in 18 s</b></figcaption></figure>
+          <figure class="made-pic reveal" style="transition-delay:0.12s"><img src="media/made-3.webp" width="384" height="384" loading="lazy" decoding="async" alt="A retro robot reading a newspaper in a cafe, watercolour"><figcaption><span>A retro robot reading a newspaper in a cafe, watercolour</span><b>made in 17 s</b></figcaption></figure>
+          <figure class="made-pic reveal" style="transition-delay:0.18s"><img src="media/made-4.webp" width="384" height="384" loading="lazy" decoding="async" alt="A bowl of ramen on a wooden table, steam rising, soft morning light"><figcaption><span>A bowl of ramen on a wooden table, steam rising, soft morning light</span><b>made in 17 s</b></figcaption></figure>
       </div>
+      <div class="made-row">
+        <div class="voice reveal">
+          <button type="button" class="vplay" id="vplay" aria-label="Play the voice sample"><svg class="tri" viewBox="0 0 5 7" aria-hidden="true"><path fill="currentColor" d="M0 0h1v7H0zM1 1h1v5H1zM2 2h1v3H2zM3 3h1v1H3z"/></svg><svg class="pause" viewBox="0 0 5 7" aria-hidden="true"><path fill="currentColor" d="M0 0h2v7H0zM3 0h2v7H3z"/></svg></button>
+          <div class="vwave" id="vwave" aria-hidden="true"><i style="--h:0.08"></i><i style="--h:0.11"></i><i style="--h:0.67"></i><i style="--h:0.64"></i><i style="--h:0.29"></i><i style="--h:0.51"></i><i style="--h:0.92"></i><i style="--h:0.77"></i><i style="--h:0.48"></i><i style="--h:0.37"></i><i style="--h:0.43"></i><i style="--h:0.49"></i><i style="--h:0.31"></i><i style="--h:0.63"></i><i style="--h:0.67"></i><i style="--h:0.52"></i><i style="--h:0.31"></i><i style="--h:0.13"></i><i style="--h:0.08"></i><i style="--h:0.08"></i><i style="--h:0.08"></i><i style="--h:0.63"></i><i style="--h:0.85"></i><i style="--h:0.55"></i><i style="--h:0.72"></i><i style="--h:0.56"></i><i style="--h:0.69"></i><i style="--h:0.55"></i><i style="--h:0.5"></i><i style="--h:0.78"></i><i style="--h:0.08"></i><i style="--h:0.61"></i><i style="--h:0.67"></i><i style="--h:0.08"></i><i style="--h:0.89"></i><i style="--h:1.0"></i><i style="--h:0.5"></i><i style="--h:0.57"></i><i style="--h:0.55"></i><i style="--h:0.45"></i><i style="--h:0.69"></i><i style="--h:0.66"></i><i style="--h:0.41"></i><i style="--h:0.27"></i><i style="--h:0.08"></i><i style="--h:0.81"></i><i style="--h:0.61"></i><i style="--h:0.55"></i><i style="--h:0.52"></i><i style="--h:0.5"></i><i style="--h:0.63"></i><i style="--h:0.5"></i><i style="--h:0.48"></i><i style="--h:0.08"></i><i style="--h:0.08"></i><i style="--h:0.08"></i></div>
+          <div class="vtext"><b>Text read aloud</b><span>9.8 s of speech made in 6.1 s · Kokoro</span></div>
+          <audio id="vaudio" preload="none"><source src="media/voice.ogg" type="audio/ogg"><source src="media/voice.m4a" type="audio/mp4"></audio>
+        </div>
+        <ul class="made-list reveal">
+          <li><b>Speech to text</b><span>36 s of speech written down in 7 s</span></li>
+          <li><b>Music</b><span>a 15-second song with vocals in ~80 s</span></li>
+          <li><b>Video</b><span>a 1-second clip in ~9 min (minutes with a graphics card)</span></li>
+        </ul>
+      </div>
+      <p class="see-note made-note"><code>tlav make pictures</code> · <code>voice</code> · <code>listen</code> · <code>music</code> · <code>video</code></p>
     </div>
-    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is anything sent to the internet?", "acceptedAnswer": {"@type": "Answer", "text": "No. The model runs on your computer and your chats, files and pictures stay there. Tlav only goes online to download a model and its own updates. The one exception is voice typing in the web chat, which uses your browser's speech service."}}, {"@type": "Question", "name": "What does it cost?", "acceptedAnswer": {"@type": "Answer", "text": "Nothing. Tlav is free and open source under the MIT licence, and the models it uses are free to download. There's no account and no subscription."}}, {"@type": "Question", "name": "Will it run on my computer?", "acceptedAnswer": {"@type": "Answer", "text": "Most likely. It works on Windows, macOS and Linux with Python 3.8 or newer, including Macs from 2011 on macOS 10.12. With 4 GB of memory it picks a small model; with 16 GB a much smarter one. Type tlav recommend to see what yours can run before you download anything."}}, {"@type": "Question", "name": "Do I need a graphics card?", "acceptedAnswer": {"@type": "Answer", "text": "No. Everything runs on the processor. If you have an NVIDIA, AMD or Intel Arc card with its own memory, Tlav asks before using it; on an Apple chip it always uses the built-in graphics, which is much faster."}}, {"@type": "Question", "name": "What's the catch?", "acceptedAnswer": {"@type": "Answer", "text": "It's slower and smaller than a big cloud AI. On an old processor a model writes a few words a second, and a 9B model knows less than the largest ones. In return it's private, free, and works with the internet off."}}, {"@type": "Question", "name": "How do I remove it?", "acceptedAnswer": {"@type": "Answer", "text": "tlav remove deletes models you no longer need. tlav uninstall removes Tlav with its models, chats and settings, and asks first. Add --keep-models to keep the downloads."}}]}</script>
   </section>
 
   <section class="sec final" id="install" aria-labelledby="install-title">
@@ -1123,6 +1163,21 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
         <li><span class="n" aria-hidden="true">3</span><b>Chat</b><p>In your terminal or your browser, your choice each time. Nothing leaves your computer. Next time, just type <code>tlav</code>: it keeps itself up to date.</p></li>
       </ol>
     </div>
+  </section>
+
+  <section class="sec faqsec" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <h2 id="faq-title" class="faq-h reveal">Good questions</h2>
+      <div class="faq reveal">
+        <details><summary>Is anything sent to the internet?<span class="pm" aria-hidden="true"></span></summary><p class="a">No. The model runs on your computer and your chats, files and pictures stay there. Tlav only goes online to download a model and its own updates. The one exception is voice typing in the web chat, which uses your browser's speech service.</p></details>
+        <details><summary>What does it cost?<span class="pm" aria-hidden="true"></span></summary><p class="a">Nothing. Tlav is free and open source under the MIT licence, and the models it uses are free to download. There's no account and no subscription.</p></details>
+        <details><summary>Will it run on my computer?<span class="pm" aria-hidden="true"></span></summary><p class="a">Most likely. It works on Windows, macOS and Linux with Python 3.8 or newer, including Macs from 2011 on macOS 10.12. With 4 GB of memory it picks a small model; with 16 GB a much smarter one. Type <code>tlav recommend</code> to see what yours can run before you download anything.</p></details>
+        <details><summary>Do I need a graphics card?<span class="pm" aria-hidden="true"></span></summary><p class="a">No. Everything runs on the processor. If you have an NVIDIA, AMD or Intel Arc card with its own memory, Tlav asks before using it; on an Apple chip it always uses the built-in graphics, which is much faster.</p></details>
+        <details><summary>What's the catch?<span class="pm" aria-hidden="true"></span></summary><p class="a">It's slower and smaller than a big cloud AI. On an old processor a model writes a few words a second, and a 9B model knows less than the largest ones. In return it's private, free, and works with the internet off.</p></details>
+        <details><summary>How do I remove it?<span class="pm" aria-hidden="true"></span></summary><p class="a"><code>tlav remove</code> deletes models you no longer need. <code>tlav uninstall</code> removes Tlav with its models, chats and settings, and asks first. Add <code>--keep-models</code> to keep the downloads.</p></details>
+      </div>
+    </div>
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is anything sent to the internet?", "acceptedAnswer": {"@type": "Answer", "text": "No. The model runs on your computer and your chats, files and pictures stay there. Tlav only goes online to download a model and its own updates. The one exception is voice typing in the web chat, which uses your browser's speech service."}}, {"@type": "Question", "name": "What does it cost?", "acceptedAnswer": {"@type": "Answer", "text": "Nothing. Tlav is free and open source under the MIT licence, and the models it uses are free to download. There's no account and no subscription."}}, {"@type": "Question", "name": "Will it run on my computer?", "acceptedAnswer": {"@type": "Answer", "text": "Most likely. It works on Windows, macOS and Linux with Python 3.8 or newer, including Macs from 2011 on macOS 10.12. With 4 GB of memory it picks a small model; with 16 GB a much smarter one. Type tlav recommend to see what yours can run before you download anything."}}, {"@type": "Question", "name": "Do I need a graphics card?", "acceptedAnswer": {"@type": "Answer", "text": "No. Everything runs on the processor. If you have an NVIDIA, AMD or Intel Arc card with its own memory, Tlav asks before using it; on an Apple chip it always uses the built-in graphics, which is much faster."}}, {"@type": "Question", "name": "What's the catch?", "acceptedAnswer": {"@type": "Answer", "text": "It's slower and smaller than a big cloud AI. On an old processor a model writes a few words a second, and a 9B model knows less than the largest ones. In return it's private, free, and works with the internet off."}}, {"@type": "Question", "name": "How do I remove it?", "acceptedAnswer": {"@type": "Answer", "text": "tlav remove deletes models you no longer need. tlav uninstall removes Tlav with its models, chats and settings, and asks first. Add --keep-models to keep the downloads."}}]}</script>
   </section>
 </main>
 
@@ -1742,19 +1797,80 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
     if (osName && tabs.length) { const d = document.createElement("span"); d.className = "detected"; d.textContent = "Detected: " + osName; tabs[0].parentNode.appendChild(d); }
   }
 
-  /* see it for real: browser, terminal, pictures */
+  /* see it for real: the three runs play one after another (each tab fills as it plays); a click picks one */
   {
+    const box = $("seeBox"), frame = $("seeFrame"), addr = $("seeAddr");
     const tabs = [...document.querySelectorAll(".see-tabs [role=tab]")];
-    const pick = (tab, focus) => tabs.forEach((t) => {
-      const on = t === tab, panel = $(t.getAttribute("aria-controls"));
-      t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
-      panel.classList.toggle("on", on); panel.inert = !on;
-      if (on && focus) t.focus();
-    });
+    const runs = tabs.map((t) => $(t.getAttribute("aria-controls")));
+    // the terminal: the real session, typed again at its real pace (12.8 tokens a second)
+    const T = $("see-term");
+    const SCRIPT = [
+      ["l", '<span class="o">■</span> <span class="w">Tlav</span>  <span class="w">Qwen3.5 2B</span>  <span class="s">Q8_0</span>'],
+      ["l", '<span class="s">  this PC · 8192 tokens of memory · offline · reasoning off</span>'], ["l", ""],
+      ["p", "Write a haiku about an old laptop that learned to think."], ["l", ""], ["wait", 500],
+      ["l", '<span class="o">■</span> <span class="w">Tlav</span>'],
+      ["s", "Silent gray keys,\nA ghost in the dark,\nNow it guesses what you need."],
+      ["l", '<span class="g">21 tokens · </span><span class="o">12.8 tokens/s</span><span class="g"> · 1.8s</span>'], ["l", ""], ["wait", 900],
+      ["p", "/stats"],
+      ["l", '<span class="g">model    </span>Qwen3.5 2B Q8_0'], ["l", '<span class="g">runs on  </span>this PC'],
+      ["l", '<span class="g">memory   </span>3.42 GB in use'], ["l", '<span class="g">speed    </span>12.8 tokens/s average (estimated 9.2)'],
+      ["l", '<span class="g">context  </span>~43 of 8192 tokens used'], ["wait", 2600],
+    ];
+    const termAll = () => SCRIPT.map(([k, v]) => k === "p" ? `<span class="o">›</span> ${v}` : k === "s" ? v : k === "l" ? v : null).filter((x) => x != null).join("\n");
+    let termRun = 0;
+    const playTerm = async (onP) => {
+      const my = ++termRun, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), live = () => my === termRun;
+      let html = "", total = 15500, t0 = performance.now();
+      const show = (extra) => { T.innerHTML = html + (extra || "") + '<span class="cur"></span>'; onP(Math.min(1, (performance.now() - t0) / total)); };
+      for (const [k, v] of SCRIPT) {
+        if (!live()) return false;
+        if (k === "wait") { const end = performance.now() + v; while (performance.now() < end) { if (!live()) return false; show(); await sleep(60); } }
+        else if (k === "l") { html += v + "\n"; show(); await sleep(120); }
+        else if (k === "p") { html += '<span class="o">›</span> '; for (const ch of v) { if (!live()) return false; html += ch.replace("<", "&lt;"); show(); await sleep(34 + Math.random() * 30); } html += "\n"; show(); await sleep(250); }
+        else if (k === "s") { const words = v.split(/(\s+)/); for (const w of words) { if (!live()) return false; html += w; show(); await sleep(w.trim() ? 1000 / 12.8 : 0); } html += "\n"; }
+      }
+      onP(1); return live();
+    };
+    let cur = 0, auto = true, inView = false, playing = null;
+    const setP = (i, p) => tabs[i].style.setProperty("--p", p);
+    const stopAll = () => { termRun++; runs.forEach((r) => { const v = r.querySelector("video"); if (v) { v.pause(); } }); };
+    const show = (i, focus) => {
+      cur = i; stopAll();
+      tabs.forEach((t, k) => { const on = k === i; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; runs[k].classList.toggle("on", on); runs[k].inert = !on; setP(k, 0); });
+      frame.classList.toggle("dark", runs[i].hasAttribute("data-dark")); addr.textContent = runs[i].dataset.addr;
+      if (focus) tabs[i].focus();
+      if (inView && !reduced) play(i); else if (runs[i] === T) T.innerHTML = termAll();
+    };
+    const next = () => { if (auto && inView) show((cur + 1) % tabs.length); };
+    const play = (i) => {
+      const r = runs[i], v = r.querySelector("video"), id = playing = Symbol();
+      if (v) {
+        v.currentTime = 0; v.play().catch(() => {});
+        v.ontimeupdate = () => { if (v.duration) setP(i, v.currentTime / v.duration); };
+        v.onended = () => { setP(i, 1); if (playing === id) setTimeout(next, 700); };
+      } else playTerm((p) => setP(i, p)).then((ok) => { if (ok && playing === id) setTimeout(next, 400); });
+    };
     tabs.forEach((t, i) => {
-      t.addEventListener("click", () => pick(t));
-      t.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); pick(tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length], true); } });
+      t.addEventListener("click", () => show(i));
+      t.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); show((i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length, true); } });
     });
+    if (box) new IntersectionObserver((es) => es.forEach((e) => {
+      const was = inView; inView = e.isIntersecting;
+      if (inView && !was) show(cur); else if (!inView && was) stopAll();
+    }), { threshold: .35 }).observe(box);
+    if (reduced) T.innerHTML = termAll();
+  }
+
+  /* the voice sample: a pixel waveform that fills orange as it plays */
+  {
+    const a = $("vaudio"), btn = $("vplay"), bars = [...document.querySelectorAll("#vwave i")], box = btn && btn.closest(".voice");
+    if (a && btn) {
+      btn.addEventListener("click", () => { if (a.paused) a.play().catch(() => {}); else a.pause(); });
+      a.addEventListener("play", () => { box.classList.add("playing"); btn.setAttribute("aria-label", "Pause the voice sample"); });
+      a.addEventListener("pause", () => { box.classList.remove("playing"); btn.setAttribute("aria-label", "Play the voice sample"); });
+      a.addEventListener("ended", () => bars.forEach((b) => b.classList.remove("on")));
+      a.addEventListener("timeupdate", () => { const d = isFinite(a.duration) && a.duration > 0 ? a.duration : 9.8, n = Math.round(bars.length * Math.min(1, a.currentTime / d)); bars.forEach((b, i) => b.classList.toggle("on", i < n)); });
+    }
   }
 
   { const nb = document.querySelector(".newsbtn"); if (nb) nb.addEventListener("click", () => { const n = $("news"), open = n.hidden; n.hidden = !open; nb.setAttribute("aria-expanded", String(open)); }); }
