@@ -631,26 +631,59 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 @keyframes orbit { 0% { transform: translate(0, 0); } 25% { transform: translate(0, 2px); } 50% { transform: translate(-2px, 2px); } 75% { transform: translate(-2px, 0); } }
 
 /* ---------- try it (chat demo) ---------- */
+.cwin { flex: 1; display: flex; flex-direction: column; min-height: 470px; border-radius: 18px; overflow: hidden; background: #fbfcf9; box-shadow: 0 34px 80px -36px rgba(18, 24, 17, .4), 0 0 0 1px rgba(18, 24, 17, .08); transition: background-color .4s var(--ease); }
+.cbar { flex: none; height: 44px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 16px; background: #eef1ea; transition: background-color .4s var(--ease); }
+.cbar > i { width: 10px; height: 10px; border-radius: 50%; background: #cdd5c4; transition: background-color .4s; }
+.caddr { margin-left: 10px; font: 12.5px var(--mono); color: #6d7867; background: #fff; padding: 3px 12px; border-radius: 6px; transition: background-color .4s, color .4s; }
+.cview { position: relative; margin-left: auto; display: inline-flex; padding: 3px; border-radius: 10px; background: rgba(18, 24, 17, .06); }
+.cview button { position: relative; z-index: 1; border: 0; background: none; font: 500 13px var(--sans); color: #6d7867; padding: 6px 12px; border-radius: 8px; cursor: pointer; transition: color .3s var(--ease); }
+.cview button[aria-selected="true"] { color: var(--ink); }
+.cview .pill { position: absolute; top: 3px; left: 0; height: calc(100% - 6px); border-radius: 8px; background: #fff; box-shadow: 0 2px 8px rgba(18, 24, 17, .12); transition: transform .45s cubic-bezier(.3, 1.3, .4, 1), width .45s var(--ease); }
+.cwin.dark { background: #121412; } .cwin.dark .cbar { background: #1d211d; } .cwin.dark .cbar > i { background: #3a4139; }
+.cwin.dark .caddr { background: #121412; color: #8d978a; } .cwin.dark .cview { background: rgba(238, 243, 232, .08); }
+.cwin.dark .cview button { color: #8d978a; } .cwin.dark .cview button[aria-selected="true"] { color: #121412; } .cwin.dark .cview .pill { background: #eef3e8; }
+.cweb { flex: 1; display: flex; flex-direction: column; position: relative; min-height: 0; }
+.cweb[hidden], .cterm[hidden] { display: none !important; }
+.chead { display: flex; align-items: center; gap: 9px; padding: 12px 18px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.chead b { font-weight: 700; letter-spacing: -0.02em; } .cmark { width: 13px; height: 13px; shape-rendering: crispEdges; }
+.cmodel { font: 12.5px var(--mono); color: var(--muted); }
+.coff { margin-left: auto; font: 12px var(--mono); color: var(--deep); display: inline-flex; align-items: center; gap: 6px; } .coff::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5fae74; }
+.cweb .chatlog { flex: 1; align-content: end; padding: 22px clamp(16px, 3vw, 28px) 16px; }
+.cweb .msg.me { border-radius: 14px 14px 4px 14px; background: #24452f; color: #eef3e8; animation: msgin .5s var(--ease) both; }
+.cweb .ai-wrap { animation: msgin .5s var(--ease) .1s both; }
+.cweb .msg.ai { border-radius: 4px 14px 14px 14px; background: #eef2e8; box-shadow: inset 0 0 0 1px #e1e7da; }
+@keyframes msgin { from { opacity: 0; transform: translateY(10px); } }
+.cstats { display: flex; align-items: center; gap: 12px; font: 12px var(--mono); color: var(--muted); animation: msgin .4s var(--ease) both; }
+.cstats button { font: 500 12px var(--sans); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+.cstats button:hover { border-color: var(--ink); }
+.cmeter { position: absolute; right: 22px; bottom: 74px; font: 500 12.5px var(--sans); color: #eef3e8; background: #24452f; padding: 7px 11px; border-radius: 8px; box-shadow: 0 10px 24px -10px rgba(18, 24, 17, .5); font-variant-numeric: tabular-nums; animation: msgin .35s var(--ease) both; }
+.cmeter::after { content: ""; position: absolute; right: 18px; bottom: -5px; width: 10px; height: 10px; background: #24452f; transform: rotate(45deg); }
+.ccompose { flex: none; margin: 0 clamp(14px, 2.6vw, 24px) 16px; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px #e3b9a8, 0 0 0 4px rgba(255, 109, 58, .06); color: var(--muted); font-size: 14.5px; }
+.ccompose svg { width: 13px; height: 13px; shape-rendering: crispEdges; flex: none; }
+.ccompose span { flex: 1; }
+.ccompose i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: #eef2e8; color: var(--ink); }
+.cterm { flex: 1; padding: 22px 24px; background: #121412; color: #d7d7d7; font: 13.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; align-content: end; display: grid; }
+.cterm .o { color: #ff875f; } .cterm .w { color: #eee; font-weight: 700; } .cterm .g { color: #949494; } .cterm .s { color: #bcbcbc; }
+.cterm .cur { display: inline-block; width: .6em; height: 1.1em; vertical-align: -.2em; background: #ff875f; animation: blinkc 1s steps(1) infinite; }
+.caddr { white-space: nowrap; } @media (max-width: 480px) { .caddr { display: none; } }
+.dnote { margin-top: 4px; font-size: 13.5px; color: var(--muted); } .dnote b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .demo { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
 .prompts { grid-column: 1 / span 4; display: grid; gap: 8px; align-content: start; }
 .plabel { font: 500 14px var(--sans); color: var(--muted); margin: 4px 0 2px; }
 .plabel + .plabel, .device + .plabel { margin-top: 18px; }
-.prompts > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; padding: 15px 16px; border: 0; background: var(--bg); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: 500 16px var(--sans); cursor: pointer; transition: box-shadow .2s, background-color .2s, transform .2s var(--ease); }
+.prompts > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; padding: 15px 16px; border: 0; border-radius: 12px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: 500 16px var(--sans); cursor: pointer; transition: box-shadow .2s, background-color .2s, transform .2s var(--ease); }
 .prompts > button svg { width: 11px; height: 11px; flex: none; opacity: .35; transition: opacity .2s, transform .3s var(--ease); }
 .prompts > button:hover { box-shadow: 0 0 0 1px var(--ink); transform: translateX(3px); }
 .prompts > button:hover svg { opacity: 1; transform: translate(2px, -2px); }
 .prompts > button[aria-pressed="true"] { background: var(--night); color: #eef3e8; box-shadow: 0 0 0 1px var(--night); }
 .prompts > button[aria-pressed="true"] svg { opacity: 1; color: var(--pixel); }
-.device { display: grid; grid-template-columns: 1fr 1fr; box-shadow: 0 0 0 1px var(--line); background: var(--bg); }
-.device button { padding: 11px 10px; border: 0; background: transparent; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; display: grid; gap: 2px; text-align: left; }
+.device { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; box-shadow: 0 0 0 1px var(--line); background: var(--bg); }
+.device .pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px); border-radius: 10px; background: var(--ink); transition: transform .45s cubic-bezier(.3, 1.2, .4, 1); }
+.device[data-d="1"] .pill { transform: translateX(calc(100% + 4px)); }
+.device button { position: relative; z-index: 1; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; display: grid; gap: 2px; text-align: left; transition: color .3s var(--ease); }
 .device button small { font-size: 12px; opacity: .75; }
-.device button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.device button[aria-pressed="true"] { color: var(--bg); }
 .chatwrap { grid-column: 6 / span 7; min-width: 0; display: flex; flex-direction: column; }
-.chatbox { flex: 1; display: flex; flex-direction: column; min-height: 420px; background: #fbfcf9; box-shadow: 0 0 0 1px var(--line); }
-.chatbox .chatlog { flex: 1; align-content: end; padding: clamp(18px, 3vw, 30px); }
-.chatbox .msg.ai { background: var(--bg); }
-.chatbox .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); font: 12px var(--mono); color: var(--muted); }
-.chatbox .foot b { color: var(--ink); font-weight: 500; }
 .fine { margin-top: 12px; font-size: 13px; color: var(--muted); }
 
 /* ---------- cluster ---------- */
@@ -975,11 +1008,20 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
             <button type="button" data-d="0" aria-pressed="true">16 GB RAM desktop<small>Qwen3.5 9B</small></button>
             <button type="button" data-d="1">4 GB RAM laptop<small>Qwen3 4B</small></button>
           </div>
+          <p class="dnote">Tlav's estimate for this machine: <b id="dTps">2.9</b> tokens a second</p>
         </div>
         <div class="chatwrap">
-          <div class="chatbox">
-            <div class="chatlog" id="chatlog" aria-live="polite"></div>
-            <div class="foot"><span id="dModel">Qwen3.5 9B · Q4_K_M</span><span><b id="dTps">2.9</b> tokens/s · offline</span></div>
+          <div class="cwin" id="cwin">
+            <div class="cbar"><i></i><i></i><i></i><span class="caddr" id="caddr">127.0.0.1 · Tlav</span>
+              <div class="cview" id="cview" role="tablist" aria-label="Show it in"><span class="pill" aria-hidden="true"></span><button type="button" role="tab" data-v="web" aria-selected="true">Browser</button><button type="button" role="tab" data-v="term" aria-selected="false" tabindex="-1">Terminal</button></div>
+            </div>
+            <div class="cweb" id="cweb">
+              <div class="chead"><svg class="cmark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg><b>Tlav</b><span class="cmodel" id="dModel">Qwen3.5 9B · Q4_K_M</span><span class="coff">offline</span></div>
+              <div class="chatlog" id="chatlog" aria-live="polite"></div>
+              <div class="cmeter" id="cmeter" hidden>Writing · <b id="cmeterN">0.0</b> tokens/s</div>
+              <div class="ccompose" aria-hidden="true"><svg viewBox="0 0 8 8"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v5H2zM6 1h1v5H6zM4 2h1v4H4zM3 6h1v1H3zM5 6h1v1H5zM3 7h3v1H3z"/></svg><svg viewBox="0 0 8 8"><path fill="currentColor" d="M3 0h2v5H3zM1 3h1v2H1zM6 3h1v2H6zM2 5h1v1H2zM5 5h1v1H5zM3 6h2v1H3zM2 7h4v1H2z"/></svg><span>Ask anything</span><i><svg viewBox="0 0 7 7"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg></i></div>
+            </div>
+            <div class="cterm" id="cterm" aria-live="polite" hidden></div>
           </div>
           <p class="fine">Example replies, played back at the speeds Tlav estimates for these machines.</p>
         </div>
@@ -1635,58 +1677,96 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   ];
   const DEVICES = [{ model: "Qwen3.5 9B · Q4_K_M", tps: 2.9 }, { model: "Qwen3 4B · Q4_K_M", tps: 2.8 }];
   const TPW = 1.35;                                   // tokens per word, roughly
-  let dev = 0, timer = null, userAsked = false, cur = 0, thinkTimer = null;
+  let dev = 0, timer = null, userAsked = false, cur = 0, thinkTimer = null, view = "web";
   const timers = [];
-  const chatlog = $("chatlog");
-  const stats = (tps) => { $("dTps").textContent = tps.toFixed(1); };
-  const finalStats = (k) => { const tok = REPLIES[k].split(/\s+/).length * TPW, tps = DEVICES[dev].tps; stats(tps, tok, tok / tps, 1); };
+  const chatlog = $("chatlog"), cterm = $("cterm");
+  const PEN = '<svg class="pen" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>';
+  const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const qText = (k) => $("prompts").querySelector(`[data-k="${k}"] span`).textContent;
+  // one state, two looks: the browser chat and tlav chat in a terminal show the same answer at the same moment
+  const st = { k: 0, text: "", phase: "done", verb: "", n: 0, secs: 0, live: 0 };
+  const finalOf = (k) => { const tok = Math.round(REPLIES[k].split(/\s+/).length * TPW), tps = DEVICES[dev].tps; return { tok, tps, secs: tok / tps }; };
+  const buildWeb = () => {
+    chatlog.innerHTML = `<div class="msg me"></div><div class="ai-wrap"><div class="ai-head">${PEN}<b>Tlav</b><span class="verb"></span></div><div class="msg ai"><span></span>${PEN}</div><div class="cstats" hidden></div></div>`;
+    chatlog.querySelector(".me").textContent = qText(st.k);
+  };
+  const renderTry = () => {
+    const d = DEVICES[dev], done = st.phase === "done", think = st.phase === "think";
+    $("dModel").textContent = d.model; $("dTps").textContent = d.tps.toFixed(1);
+    if (view === "web") {
+      if (!chatlog.querySelector(".ai-wrap")) buildWeb();
+      const wrap = chatlog.querySelector(".ai-wrap"), ai = wrap.querySelector(".msg.ai"), sts = wrap.querySelector(".cstats");
+      wrap.classList.toggle("thinking", think); ai.classList.toggle("writing", st.phase === "write");
+      wrap.querySelector(".verb").textContent = think ? st.verb + "…" : "";
+      ai.querySelector("span").textContent = st.text;
+      $("cmeter").hidden = st.phase !== "write"; $("cmeterN").textContent = st.live.toFixed(1);
+      if (done) { const f = finalOf(st.k); sts.innerHTML = `<span>${f.tok} tokens · ${f.tps.toFixed(1)} tokens/s · ${f.secs.toFixed(1)}s</span><button type="button">Retry</button>`; sts.hidden = false; sts.querySelector("button").onclick = () => { userAsked = true; ask(st.k); }; }
+      else sts.hidden = true;
+    } else {
+      const f = finalOf(st.k), m = d.model.split(" · ");
+      let h = `<span class="o">■</span> <span class="w">Tlav</span>  <span class="w">${esc(m[0])}</span>  <span class="s">${esc(m[1] || "")}</span>\n<span class="s">  this PC · offline · reasoning off</span>\n\n<span class="o">›</span> ${esc(qText(st.k))}\n\n`;
+      if (think) h += `  <span class="o">▖</span> <span class="g">${esc(st.verb)}…</span>`;
+      else {
+        h += `<span class="o">■</span> <span class="w">Tlav</span>\n${esc(st.text)}`;
+        if (done) h += `\n<span class="g">${f.tok} tokens · </span><span class="o">${f.tps.toFixed(1)} tokens/s</span><span class="g"> · ${f.secs.toFixed(1)}s</span>\n\n<span class="o">›</span> <span class="cur"></span>`;
+        else h += `<span class="cur"></span>\n<span class="g">${Math.round(st.n * TPW)} tokens · </span><span class="o">${st.live.toFixed(1)} tokens/s</span><span class="g"> · ${Math.round(st.secs)}s   Ctrl+C stops</span>`;
+      }
+      cterm.innerHTML = `<div>${h}</div>`;
+    }
+  };
+  // the Browser / Terminal switch
+  const vbtns = [...$("cview").querySelectorAll("button")], vpill = $("cview").querySelector(".pill");
+  const movePillV = () => { const b = vbtns.find((x) => x.getAttribute("aria-selected") === "true"); vpill.style.width = b.offsetWidth + "px"; vpill.style.transform = `translateX(${b.offsetLeft - 3}px)`; };
+  const setView = (v, focus) => {
+    view = v;
+    vbtns.forEach((b) => { const on = b.dataset.v === v; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+    $("cweb").hidden = v !== "web"; cterm.hidden = v !== "term"; $("cwin").classList.toggle("dark", v === "term");
+    $("caddr").textContent = v === "web" ? "127.0.0.1 · Tlav" : "tlav chat";
+    if (v === "web") buildWeb();
+    movePillV(); renderTry();
+  };
+  vbtns.forEach((b, i) => {
+    b.addEventListener("click", () => setView(b.dataset.v));
+    b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setView(vbtns[1 - i].dataset.v, true); } });
+  });
+  addEventListener("resize", movePillV);
   const ask = (k) => {
     clearInterval(timer); clearTimeout(thinkTimer); timers.splice(0).forEach(clearInterval); cur = k;
-    const q = $("prompts").querySelector(`[data-k="${k}"] span`).textContent;
-    chatlog.innerHTML = `<div class="msg me"></div><div class="ai-wrap thinking"><div class="ai-head"><svg class="pen" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg><b>Tlav</b><span class="verb"></span></div><div class="msg ai writing"><span></span><svg class="pen" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg></div></div>`;
-    chatlog.querySelector(".me").textContent = q;
-    const out = chatlog.querySelector(".ai span"), words = REPLIES[k].split(/(\s+)/), total = REPLIES[k].split(/\s+/).length;
-    const tps = DEVICES[dev].tps;
-    $("dModel").textContent = DEVICES[dev].model;
-    const wrap = chatlog.querySelector(".ai-wrap"), verb = wrap.querySelector(".verb");
-    const done = () => chatlog.querySelector(".ai")?.classList.remove("writing");
-    if (reduced) { wrap.classList.remove("thinking"); out.textContent = REPLIES[k]; done(); finalStats(k); return; }
+    Object.assign(st, { k, text: "", phase: "think", n: 0, secs: 0, live: 0 });
+    if (view === "web") buildWeb();
+    const words = REPLIES[k].split(/(\s+)/), total = REPLIES[k].split(/\s+/).length, tps = DEVICES[dev].tps;
+    if (reduced) { Object.assign(st, { text: REPLIES[k], phase: "done" }); renderTry(); return; }
     // "thinking": an old PC reads the question first (prompt processing), shown like a status line
     let v = Math.floor(Math.random() * VERBS.length);
-    verb.textContent = VERBS[v] + "…";
-    const think = dev === 0 ? 1900 : 1500;
-    const vt = setInterval(() => { v = (v + 1) % VERBS.length; verb.textContent = VERBS[v] + "…"; }, 950);
-    clearTimeout(thinkTimer);
-    thinkTimer = setTimeout(() => { clearInterval(vt); wrap.classList.remove("thinking"); verb.textContent = ""; startWriting(); }, think);
+    st.verb = VERBS[v]; renderTry();
+    const vt = setInterval(() => { v = (v + 1) % VERBS.length; st.verb = VERBS[v]; renderTry(); }, 950);
     timers.push(vt);
-    stats(0, 0, 0, 0);
-    const startWriting = () => {
-      let i = 0, n = 0; const t0 = performance.now();
+    thinkTimer = setTimeout(() => {
+      clearInterval(vt); st.phase = "write"; renderTry();
+      let i = 0; const t0 = performance.now();
       timer = setInterval(() => {
-        if (i >= words.length) { clearInterval(timer); done(); finalStats(k); return; }
-        out.textContent += words[i++] + (words[i] && /^\s+$/.test(words[i]) ? words[i++] : "");
-        n++;
-        const secs = (performance.now() - t0) / 1000;
-        stats(Math.min(tps, (n * TPW) / Math.max(secs, .3)), n * TPW, secs, n / total);
+        if (i >= words.length) { clearInterval(timer); st.phase = "done"; renderTry(); return; }
+        st.text += words[i++] + (words[i] && /^\s+$/.test(words[i]) ? words[i++] : "");
+        st.n++; st.secs = (performance.now() - t0) / 1000;
+        st.live = Math.min(tps, (st.n * TPW) / Math.max(st.secs, .3));
+        renderTry();
       }, 1000 * TPW / tps);
-    };
+    }, dev === 0 ? 1900 : 1500);
   };
   $("prompts").querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => {
     userAsked = true;
     $("prompts").querySelectorAll("[data-k]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); ask(+b.dataset.k);
   }));
-  $("device").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-    userAsked = true; dev = +b.dataset.d; $("device").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  const devEl = $("device"); devEl.insertAdjacentHTML("afterbegin", '<span class="pill" aria-hidden="true"></span>'); devEl.dataset.d = "0";
+  devEl.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    userAsked = true; dev = +b.dataset.d; devEl.dataset.d = String(dev); devEl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     ask(cur);
   }));
   // complete at rest: the first reply is shown finished; it streams once when the chat comes into view
-  chatlog.innerHTML = `<div class="msg me"></div><div class="ai-wrap"><div class="ai-head"><svg class="pen" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg><b>Tlav</b><span class="verb"></span></div><div class="msg ai"><span></span><svg class="pen" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg></div></div>`;
-  chatlog.querySelector(".me").textContent = $("prompts").querySelector('[data-k="0"] span').textContent;
-  chatlog.querySelector(".ai span").textContent = REPLIES[0];
-  finalStats(0);
+  Object.assign(st, { k: 0, text: REPLIES[0], phase: "done" }); renderTry(); movePillV();
   if (!reduced && "IntersectionObserver" in window) {
     const tio = new IntersectionObserver((e) => { if (e[0].isIntersecting) { tio.disconnect(); if (!userAsked) ask(0); } }, { threshold: .5 });
-    tio.observe(chatlog);
+    tio.observe($("cwin"));
   }
 
   /* second pixel arrow + memory cells */
