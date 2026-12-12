@@ -1313,7 +1313,9 @@ class Chat:
         if len(turns) < 6:
             print(dim("  Nothing to compact yet: the chat is still short."))
             return
-        keep, older = turns[-4:], turns[:-4]
+        # the last two exchanges stay word for word, or only the last one when two would fill half the room
+        n = 2 if estimate_tokens(turns[-4:]) > self.context()["room"] / 2 else 4
+        keep, older = turns[-n:], turns[:-n]
         base, _, prev = self._system_text().partition(SUMMARY_HEAD)
         base = base.rstrip()
         before = estimate_tokens(self.messages)

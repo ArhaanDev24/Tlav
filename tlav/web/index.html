@@ -1828,10 +1828,13 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (!$("ctxPop").hidden) ctxCard();
   };
   const ctxCard = () => {
-    const c = ctxParts(), pop = $("ctxPop"), w = (n) => (100 * n / c.ctx).toFixed(2) + "%";
+    const c = ctxParts(), pop = $("ctxPop"), over = c.used > c.room;
+    // over-full: the bar shows the shares of what there is (the model reads only the newest part)
+    const w = (n) => (100 * n / Math.max(c.ctx, c.used + c.answer)).toFixed(2) + "%";
     const done = messages.filter((m) => (m.role === "user" || m.role === "assistant") && !m.compacted).length;
     pop.innerHTML = `<div class="hd"><b>The model's memory</b><span>${esc(cfg.model || "local model")}</span></div>
-      <div class="num">${c.exact ? "" : "~"}${fmtN(c.used)} of ${fmtN(c.room)} tokens · ${c.pct > 100 ? "full" : c.pct + "%"}</div>
+      <div class="num">${over ? `<b>Full.</b> The chat has ${c.exact ? "" : "~"}${fmtN(c.used)} tokens; the model reads the newest ${fmtN(c.room)}`
+        : `${c.exact ? "" : "~"}${fmtN(c.used)} of ${fmtN(c.room)} tokens · ${c.pct}%`}</div>
       <div class="bar"><i style="width:${w(c.sys)};background:#8a9a83"></i><i style="width:${w(c.files)};background:#d9a23b"></i><i style="width:${w(c.conv)};background:var(--deep)"></i><i style="width:${w(c.answer)};background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px)"></i></div>
       <div class="legend"><span style="--k:#8a9a83">Instructions${summaryOf(messages) ? " and summary" : ""}</span><b>${fmtN(c.sys)}</b>
         <span style="--k:#d9a23b">Attached files</span><b>${fmtN(c.files)}</b>
@@ -1879,7 +1882,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (busy || switching) return;
     const live = inCtx(messages).filter((m) => m.role === "user" || m.role === "assistant");
     if (live.length < 4) { pet.say("Nothing to compact yet: the chat is still short.", 5000); return; }
-    const keep = live.slice(-4), older = live.slice(0, -4), prev = summaryOf(messages);
+    // the last two exchanges stay word for word, or only the last one when two would fill half the room
+    const roomNow = ctxParts().room, n = tokens(live.slice(-4)) > roomNow / 2 ? 2 : 4;
+    const keep = live.slice(-n), older = live.slice(0, -n), prev = summaryOf(messages);
     const turns = (prev ? [{ role: "earlier", text: prev.content }] : []).concat(turnsOf(older));
     const before = ctxParts().used;
     // a divider shows the work; Stop (the send button) cancels and the quick shortening is used
