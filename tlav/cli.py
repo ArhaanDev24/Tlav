@@ -1159,6 +1159,8 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     config.save_state(studio_running=None)
     runtime.refresh_launcher()
     webdir = web.prepare(info)
+    if "moe" not in s:
+        s = dict(s, moe=_is_moe(model_path))         # settings saved before this was kept
     if not s.get("rpc"):
         s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
     args = tuner.server_args(str(model_path), s, host=host, port=port,
@@ -1287,6 +1289,14 @@ def _refetch_damaged(model_path) -> bool:
     path.unlink()
     hub.download(model.repo, rel, dest_dir=config.models_dir())
     return True
+
+
+def _is_moe(model_path) -> bool:
+    """A mixture-of-experts model (from the file itself): its experts stay in RAM beside a graphics card."""
+    try:
+        return gguf.read(str(model_path)).expert_count > 0
+    except Exception:  # noqa: BLE001 - not readable: treat it as an ordinary model
+        return False
 
 
 def safe_settings(s: dict) -> dict:

@@ -103,3 +103,59 @@ def test_a_cluster_never_locks_the_whole_model_in_the_main_computers_ram():
     assert "--mlock" not in args and "mmap+mlock" not in args
     alone = tuner.server_args("m.gguf", dict(s, rpc=[], tensor_split=[]), help_text="--load-mode --mlock")
     assert "mmap+mlock" in alone                     # one computer with spare RAM still locks it
+
+
+def test_a_tiny_model_memory_with_thinking_still_answers_a_one_word_message(monkeypatch, capsys):
+    """Seen with a 2,048-token model and Reasoning on: half the memory was set aside for the answer,
+    and a one-word 'test' after a long chat was called too long."""
+    sent = []
+
+    def fake_stream(url, prompt, temperature, budget, think, on_text):
+        sent.append((len(prompt), budget, think))
+        used = sum(len(m["content"]) for m in prompt) // 2          # the engine reports the prompt only
+        if used + budget > 2048:
+            raise _refuse(url, used, 2048)
+        return _answer("It works.")
+
+    monkeypatch.setattr(chat, "stream", fake_stream)
+    c = chat.Chat("http://127.0.0.1:8080", {"model": "M", "ctx": 2048, "reasons": True, "est_tps": 20},
+                  system="You are a careful assistant. " * 90)
+    c.think = True
+    for i in range(3):
+        c.messages += [{"role": "user", "content": f"q{i}"}, {"role": "assistant", "content": "x " * 600}]
+    c.ask("test")
+    out = capsys.readouterr().out
+    assert "more than this model" not in out and c.messages[-1]["content"] == "It works."
+    assert sent[-1][1] < 1024 and sent[-1][2] is False          # a shorter, direct answer
+
+
+def test_an_moe_model_with_the_card_keeps_its_experts_mapped_and_its_planned_chat_memory():
+    from tlav import tuner
+    s = {"threads": 6, "threads_batch": 12, "batch": 512, "ubatch": 256, "ctx": 8192, "mlock": False, "moe": True}
+    import dataclasses
+    from tlav import hardware
+    hw = dataclasses.replace(hardware.detect(), os_name="Windows", arch="x86_64", gpu="cuda", gpu_kind="discrete",
+                             gpu_vram_gb=8.0, gpu_offload=True)
+    g = tuner.gpu_settings(s, hw)
+    assert "mmap" not in g and g["gpu_layers"] == "auto"
+    assert tuner.gpu_settings(dict(s, moe=False), hw)["mmap"] is False          # a dense model: into the card
+    args = tuner.server_args("m.gguf", g, help_text="--fit 'auto' --fit-target --fit-ctx --load-mode -ngl")
+    assert args[args.index("--fit-ctx") + 1] == "8192" and "none" not in args
+
+
+def test_the_card_never_lets_an_moe_pick_overfill_the_ram():
+    """A 35B mixture of experts on 32 GB with an 8 GB card: the card took Q6 (27 GB) whose experts stay in
+    RAM, filling it to 96%. Now it picks a file whose experts fit."""
+    import dataclasses
+    from tlav import catalog, hardware, planner
+    hw = dataclasses.replace(hardware.detect(), ram_total_gb=31.9, os_name="Windows", arch="x86_64", physical_cores=6,
+                             logical_cores=12, gpu="cuda", gpu_kind="discrete", gpu_vram_gb=8.0, disk_free_gb=500)
+    m = next(x for x in catalog.load() if x.id == "qwen3.6-35b-a3b")
+    planner.use_purpose("thinking")
+    try:
+        card = planner.plan_for_model(m, [planner.Node(dataclasses.replace(hw, gpu_offload=True), 17.7)], "chat", 2.0)
+        assert card.quant.name != "Q6_K" and card.ctx >= 8192
+        ram_part = card.memory_gb - card.memory_gb * m.active_params_b / m.params_b
+        assert ram_part <= planner.system_ram_budget_gb(hw) + 0.01
+    finally:
+        planner.use_purpose(None)

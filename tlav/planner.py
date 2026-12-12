@@ -239,6 +239,10 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
                 # the card holds its layers (with their chat memory); the rest must fit the RAM budget
                 # (all of it when the card can't take even one layer)
                 on_card = need * gl / max(1, model.layers)
+                if model.is_moe and model.active_params_b and main.hw.gpu != "metal":
+                    # the engine keeps a mixture-of-experts model's experts in RAM and gives the card the
+                    # rest (attention, shared weights): only about the active share leaves the RAM
+                    on_card = min(on_card, need * model.active_params_b / max(model.params_b, model.active_params_b))
                 if mem - on_card > system_ram_budget_gb(main.hw) + 1e-9:
                     continue
                 tps = _cluster_tps(model, quant, nodes, [1.0], ctx, kv)

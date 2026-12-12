@@ -43,6 +43,7 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = Tr
         # One person uses an old PC: one slot avoids per-slot buffers. The prompt
         # cache (llama-server defaults to 8 GB!) only gets RAM that is truly spare.
         "parallel": 1,
+        "moe": bool(plan.model.is_moe),
         "cache_ram_mb": int(max(0, min(1024, (headroom - 1.0) * 1024 * 0.5))),
     }
     if plan.is_cluster:
@@ -74,7 +75,13 @@ def gpu_settings(s: dict, hw: Hardware) -> dict:
     if hw.uses_gpu:
         s["gpu_layers"] = "auto"
         s["mlock"] = False
-        s["mmap"] = False
+        # A dense model's layers go into the card, so the file isn't mapped (or it would count twice).
+        # A mixture of experts keeps its experts in RAM: mapped, they stay file cache the system can drop
+        # under pressure instead of fixed memory (read in whole, a 27 GB file filled a 32 GB PC to 96%).
+        if s.get("moe"):
+            s.pop("mmap", None)
+        else:
+            s["mmap"] = False
         # leave room on the card for the screen and other apps (more on laptops and Windows)
         s["fit_margin_mb"] = 1024 if hw.os_name == "Windows" or hw.gpu_vram_gb <= 8 else 768
     else:
@@ -150,6 +157,8 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
     if ngl == "auto":
         if known and "--fit" in h and "'auto'" in h:
             args += ["-ngl", "auto", "--fit", "on", "--fit-target", str(s.get("fit_margin_mb", 1024))]
+            if "--fit-ctx" in h:
+                args += ["--fit-ctx", str(s["ctx"])]   # fit by moving layers back to RAM, never by a shorter chat
         else:                                   # older engine: our own estimate
             args += ["-ngl", str(s.get("gpu_layers_est", 999))]
     elif ngl:

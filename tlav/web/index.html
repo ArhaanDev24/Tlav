@@ -1910,20 +1910,29 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (res.status === 503) throw new Error("The model is still loading. Try again in a minute; a big model on a slow disk can take a while.");
       // the engine turned it down: read why. Too much for its memory (the guess was low, often a chat
       // with code in it): learn the real count, leave out the oldest messages, keep the new one whole
-      for (let k = 0; res.status === 400 && k < 3; k++) {
+      let rsv = reserve;
+      for (let k = 0; res.status === 400 && k < 4; k++) {
         const why = await refusal(res);
         if (!why.context) { const e = new Error(why.text || "it couldn't read the request"); e.refused = true; throw e; }
         const est = tokens(prompt);
-        if (why.used && est) cfg.tokScale = Math.min(3, Math.max(cfg.tokScale || 1, (cfg.tokScale || 1) * why.used / est * 1.08));
+        // learn the real count, but never let one odd number make everything look huge
+        if (why.used && est) cfg.tokScale = Math.min(3, Math.max(cfg.tokScale || 1, Math.min((cfg.tokScale || 1) * 1.6, (cfg.tokScale || 1) * why.used / est * 1.08)));
         if (why.ctx) cfg.ctx = Math.min(cfg.ctx, why.ctx);
         const before = prompt.length;
-        ({ prompt, dropped } = fit(messages, reserve + 32 * (k + 1)));
-        const left = cfg.ctx - reserve - tokens(prompt.slice(0, -1)) - 16;
-        if (tokens(prompt.slice(-1)) > left) {
-          if (prompt.length > 2 || (prompt.length === 2 && prompt[0].role !== "system")) { prompt = prompt.filter((m, i) => m.role === "system" || i === prompt.length - 1); }
-          const room2 = cfg.ctx - reserve - tokens(prompt.slice(0, -1)) - 16;
-          if (tokens(prompt.slice(-1)) > room2 && room2 < 200) { const e = new Error(`too long: about ${why.used || est} tokens, and this model holds ${cfg.ctx}`); throw e; }
-          prompt[prompt.length - 1] = { role: "user", content: shorten(prompt[prompt.length - 1].content, room2, 2.5 / (cfg.tokScale || 1)) };
+        ({ prompt, dropped } = fit(messages, rsv + 32 * (k + 1)));
+        const room = () => cfg.ctx - rsv - tokens(prompt.slice(0, -1)) - 16;
+        if (tokens(prompt.slice(-1)) > room()) {
+          prompt = prompt.filter((m, i) => m.role === "system" || i === prompt.length - 1);
+          // a small model memory with room set aside for thinking: give the answer less and answer directly
+          while (tokens(prompt.slice(-1)) > room() && rsv > Math.max(256, Math.floor(cfg.ctx / 4))) {
+            rsv = Math.max(256, Math.floor(cfg.ctx / 4), Math.floor(rsv / 2));
+            body.max_tokens = rsv;
+            if (body.chat_template_kwargs) body.chat_template_kwargs = { enable_thinking: false };
+          }
+          if (tokens(prompt.slice(-1)) > room()) {
+            if (room() < 120) { const e = new Error(`too long: about ${why.used || est} tokens, and this model holds ${cfg.ctx}`); throw e; }
+            prompt[prompt.length - 1] = { role: "user", content: shorten(prompt[prompt.length - 1].content, room(), 2.5 / (cfg.tokScale || 1)) };
+          }
         }
         if (prompt.length < before || dropped) {
           const note = a.meta.querySelector(".dropnote") || a.meta.appendChild(el("span", "dropnote"));

@@ -1163,15 +1163,21 @@ class Chat:
                         mark.write(dim("\n  (older messages left out: this chat is bigger than the model "
                                        "can hold at once)\n  "))
                     left = eff - int(budget / scale) - estimate_tokens(prompt[:-1]) - 16
+                    think = self.think if self.reasons else None
                     if estimate_tokens(prompt[-1:]) > left:
                         prompt = [m for m in prompt[:-1] if m.get("role") == "system"] + prompt[-1:]
                         left = eff - int(budget / scale) - estimate_tokens(prompt[:-1]) - 16
-                        if left < 200:
+                        if estimate_tokens(prompt[-1:]) > left and budget > max(256, ctx // 4):
+                            # a small model memory with room set aside for thinking: a shorter, direct answer
+                            budget = max(256, ctx // 4)
+                            think = False if self.reasons else None
+                            left = eff - int(budget / scale) - estimate_tokens(prompt[:-1]) - 16
+                        if estimate_tokens(prompt[-1:]) > left and left < 120:
                             raise TooLong(r["used"] or est, ctx)
-                        prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], left))
+                        if estimate_tokens(prompt[-1:]) > left:
+                            prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], left))
                     try:
-                        ans = stream(self.url, prompt, self.temperature, budget,
-                                     self.think if self.reasons else None, on_text)
+                        ans = stream(self.url, prompt, self.temperature, budget, think, on_text)
                         break
                     except urllib.error.HTTPError as e2:
                         if e2.code != 400:
