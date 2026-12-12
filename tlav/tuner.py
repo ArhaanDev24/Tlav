@@ -123,7 +123,10 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
         args += ["-np", str(s["parallel"])]
     if "cache_ram_mb" in s and known and "--cache-ram" in h:
         args += ["-cram", str(s["cache_ram_mb"])]
-    if s.get("mlock"):
+    # In a cluster most layers live on the other computers: locking the file in this one's RAM would
+    # hold the whole model here (measured: 2.8 GB peak for a 2.1 GB model whose share here was 0.7 GB),
+    # and a main computer with less RAM than the model runs out of memory while loading.
+    if s.get("mlock") and not s.get("rpc"):
         if known and "--load-mode" in h:
             args += ["--load-mode", "mmap+mlock"]
         elif known and "--mlock" in h:

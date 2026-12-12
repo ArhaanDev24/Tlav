@@ -1,4 +1,8 @@
 [
+ {"version": "0.12.19", "date": "2026-12-12", "changes": [
+  {"type": "Fixed", "text": "In a cluster the main computer no longer locks the whole model in its RAM, so one with less memory can host."},
+  {"type": "Fixed", "text": "New installs that set up before their first start now use port 28765 too."}
+ ]},
  {"version": "0.12.18", "date": "2026-12-12", "changes": [
   {"type": "Fixed", "text": "A short question in a long chat is no longer called too long: Tlav leaves out the oldest messages instead."},
   {"type": "Fixed", "text": "When the model turns a request down for another reason, the chat says why instead of blaming the length."},

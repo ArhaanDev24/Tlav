@@ -64,7 +64,9 @@ def test_the_port_new_installs_existing_ones_and_your_own(tmp_path, monkeypatch)
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
     assert config.default_port() == config.NEW_PORT == 28765               # a new install: an uncommon port
     config.save_state(active={"path": "m.gguf"})
-    assert config.default_port() == 8080                                   # set up before: stays, chats kept
+    assert config.default_port() == config.NEW_PORT                        # set up but never run: still new
+    config.save_state(server_url="http://127.0.0.1:8080")
+    assert config.default_port() == 8080                                   # ran before: stays, chats kept
     config.save_state(server_url="http://127.0.0.1:8090")
     assert config.default_port() == 8090                                   # where it last ran
     config.save_state(port=30000)
@@ -89,3 +91,15 @@ def test_a_port_given_on_the_command_line_is_remembered(tmp_path, monkeypatch):
             s.set_defaults(func=lambda a: None)
     cli.main(["run", "--port", "28999"])
     assert config.load_state()["port"] == 28999
+
+
+def test_a_cluster_never_locks_the_whole_model_in_the_main_computers_ram():
+    """Measured: with the file locked, the main computer held all of a model whose share there was a third,
+    so a main computer with less RAM than the model ran out of memory while loading."""
+    from tlav import tuner
+    s = {"threads": 4, "threads_batch": 4, "batch": 256, "ubatch": 128, "ctx": 2048, "mlock": True,
+         "rpc": ["10.0.0.2:50052"], "tensor_split": [8], "gpu_layers": 8}
+    args = tuner.server_args("m.gguf", s, help_text="--load-mode --mlock --rpc --tensor-split")
+    assert "--mlock" not in args and "mmap+mlock" not in args
+    alone = tuner.server_args("m.gguf", dict(s, rpc=[], tensor_split=[]), help_text="--load-mode --mlock")
+    assert "mmap+mlock" in alone                     # one computer with spare RAM still locks it

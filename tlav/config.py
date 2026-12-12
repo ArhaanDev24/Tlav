@@ -74,9 +74,7 @@ def default_port() -> int:
     except ValueError:
         used = None
     if used:
-        return used
-    if st.get("active") or st.get("studio") or st.get("server_pid"):
-        return 8080                  # set up before ports could be chosen: keep it where it was
+        return used                  # where it last ran (installs from before this setting: 8080)
     return NEW_PORT
 
 
