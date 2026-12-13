@@ -3,7 +3,6 @@ const crypto = require("crypto");
 const { day, redis } = require("./install.js");
 
 const OSES = ["sh", "ps1"];
-const DAYS = 30;
 const PUBLIC_TTL = 10 * 60 * 1000;
 let publicCache = { at: 0, data: null };
 
@@ -48,35 +47,50 @@ async function publicNumbers(now, fetchImpl) {
     releases: Array.isArray(releases)
       ? releases.reduce((s, r) => s + (r.assets || []).reduce((t, a) => t + (a.download_count || 0), 0), 0)
       : null,
+    releaseList: Array.isArray(releases)
+      ? releases.map((r) => ({ name: r.name || r.tag_name, tag: r.tag_name || "", day: String(r.published_at || "").slice(0, 10),
+          n: (r.assets || []).reduce((t, a) => t + (a.download_count || 0), 0) }))
+      : null,
   };
   // a lookup that failed keeps its last good number
   const last = publicCache.data || {};
   if (data.npm === null) data.npm = last.npm || null;
   if (data.releases === null) data.releases = last.releases == null ? null : last.releases;
+  if (data.releaseList === null) data.releaseList = last.releaseList || null;
   publicCache = { at: now, data };
   return data;
 }
 
-// GitHub keeps clone numbers for 14 days only, and shows them only with a token that can read the
-// repo's traffic. Each day's number is copied into the store (by the daily job and on each look),
-// so the history grows past 14 days.
+// Tlav went public on this day; the stats run from here. Install counting began later.
+const LAUNCH = "2026-11-26";
+const COUNT_START = "2026-12-13";
 const REPO = "ArhaanDev24/Tlav";
 
-async function syncClones(fetchImpl) {
+// GitHub keeps clone and visit numbers for 14 days only, and shows them only with a token that can
+// read the repo's traffic. Each day's numbers are copied into the store (by the daily job and on each
+// look), so the history grows past 14 days.
+const TRAFFIC = ["clones", "views"];
+
+async function syncTraffic(kind, fetchImpl) {
   const token = process.env.GITHUB_TOKEN;
   if (!token) return false;
-  const t = await getJSON(`https://api.github.com/repos/${REPO}/traffic/clones?per=day`, fetchImpl, { Authorization: "Bearer " + token });
-  if (!t || !Array.isArray(t.clones)) return false;
+  const t = await getJSON(`https://api.github.com/repos/${REPO}/traffic/${kind}?per=day`, fetchImpl, { Authorization: "Bearer " + token });
+  if (!t || !Array.isArray(t[kind])) return false;
   // GitHub's own 14-day totals: its "uniques" counts a person once across the 14 days
-  const window14 = ["SET", "clones-14", JSON.stringify({ count: t.count || 0, uniques: t.uniques || 0 })];
-  if (!t.clones.length) { try { await redis([window14], fetchImpl); } catch (e) { /* kept for next time */ } return true; }
-  const count = ["HSET", "clones"], uniq = ["HSET", "clones-uniques"];
-  t.clones.forEach((c) => {
+  const window14 = ["SET", `${kind}-14`, JSON.stringify({ count: t.count || 0, uniques: t.uniques || 0 })];
+  if (!t[kind].length) { try { await redis([window14], fetchImpl); } catch (e) { /* kept for next time */ } return true; }
+  const count = ["HSET", kind], uniq = ["HSET", `${kind}-uniques`];
+  t[kind].forEach((c) => {
     const d = String(c.timestamp).slice(0, 10);
     count.push(d, String(c.count || 0));
     uniq.push(d, String(c.uniques || 0));
   });
   try { return !!(await redis([count, uniq, window14], fetchImpl)); } catch (e) { return false; }
+}
+
+async function syncAll(fetchImpl) {
+  const done = await Promise.all(TRAFFIC.map((k) => syncTraffic(k, fetchImpl)));
+  return done.every(Boolean);
 }
 
 function pairs(flat) {
@@ -85,26 +99,56 @@ function pairs(flat) {
   return out;
 }
 
-async function clones(days, fetchImpl) {
-  const synced = await syncClones(fetchImpl);
+async function traffic(kind, days, fetchImpl) {
+  const synced = await syncTraffic(kind, fetchImpl);
   let out;
-  try { out = await redis([["HGETALL", "clones"], ["HGETALL", "clones-uniques"], ["GET", "clones-14"]], fetchImpl); } catch (e) { out = null; }
+  try { out = await redis([["HGETALL", kind], ["HGETALL", `${kind}-uniques`], ["GET", `${kind}-14`]], fetchImpl); } catch (e) { out = null; }
   if (!out) return null;
   const c = pairs(out[0] && out[0].result), u = pairs(out[1] && out[1].result);
   const known = Object.keys(c).sort();
   if (!known.length && !synced) return { connected: false };
   const sum = (o, ks) => ks.reduce((s, k) => s + (o[k] || 0), 0);
-  const last14 = days.slice(-14);
   let w = null;
   try { w = out[2] && out[2].result ? JSON.parse(out[2].result) : null; } catch (e) { w = null; }
   return {
     connected: synced || known.length > 0,
     total: sum(c, known),
     since: known[0] || null,
-    last14: w ? w.count : sum(c, last14),
+    until: known[known.length - 1] || null, // GitHub reports a day or two late
+    last14: w ? w.count : sum(c, days.slice(-14)),
     uniques14: w ? w.uniques : null,
     days: days.map((d) => ({ day: d, n: c[d] || 0, u: u[d] || 0 })),
   };
+}
+
+// Stars keep their dates on GitHub, so their history goes back to launch day.
+let starCache = { at: 0, data: null };
+async function stars(now, fetchImpl) {
+  if (starCache.data && now - starCache.at < PUBLIC_TTL) return starCache.data;
+  const auth = process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {};
+  const dates = [];
+  for (let page = 1; page <= 10; page++) {
+    const list = await getJSON(`https://api.github.com/repos/${REPO}/stargazers?per_page=100&page=${page}`, fetchImpl,
+      Object.assign({ Accept: "application/vnd.github.star+json" }, auth));
+    if (!Array.isArray(list)) return starCache.data;
+    list.forEach((s) => { if (s && s.starred_at) dates.push(String(s.starred_at).slice(0, 10)); });
+    if (list.length < 100) break;
+  }
+  const byDay = {};
+  dates.forEach((d) => { byDay[d] = (byDay[d] || 0) + 1; });
+  starCache = { at: now, data: { total: dates.length, byDay } };
+  return starCache.data;
+}
+
+function daysSince(first, now) {
+  const out = [];
+  const end = day(now);
+  for (let t = Date.parse(first + "T00:00:00Z"); ; t += 86400000) {
+    const d = day(t);
+    out.push(d);
+    if (d >= end || out.length > 3660) break;
+  }
+  return out;
 }
 
 async function handler(req, res, deps = {}) {
@@ -117,8 +161,7 @@ async function handler(req, res, deps = {}) {
     res.statusCode = 401;
     return res.end(JSON.stringify({ error: "key" }));
   }
-  const days = [];
-  for (let i = DAYS - 1; i >= 0; i--) days.push(day(now - i * 86400000));
+  const days = daysSince(LAUNCH, now);
   const keys = [];
   OSES.forEach((os) => keys.push(`installs:${os}:total`));
   days.forEach((d) => OSES.forEach((os) => keys.push(`installs:${os}:${d}`)));
@@ -129,8 +172,18 @@ async function handler(req, res, deps = {}) {
   } catch (e) {
     values = null;
   }
-  const [pub, cl] = await Promise.all([publicNumbers(now, fetchImpl), values ? clones(days, fetchImpl) : null]);
-  const body = { store: values !== null, npm: pub.npm, releases: pub.releases, clones: cl };
+  const [pub, cl, vw, st] = await Promise.all([
+    publicNumbers(now, fetchImpl),
+    values ? traffic("clones", days, fetchImpl) : null,
+    values ? traffic("views", days, fetchImpl) : null,
+    stars(now, fetchImpl),
+  ]);
+  const body = {
+    store: values !== null, launch: LAUNCH, countStart: COUNT_START,
+    npm: pub.npm, releases: pub.releases, releaseList: pub.releaseList || [],
+    clones: cl, views: vw,
+    stars: st ? { total: st.total, days: days.map((d) => ({ day: d, n: st.byDay[d] || 0 })) } : null,
+  };
   if (values) {
     body.total = { sh: values[0], ps1: values[1] };
     body.days = days.map((d, i) => ({ day: d, sh: values[2 + i * 2], ps1: values[3 + i * 2] }));
@@ -141,5 +194,7 @@ async function handler(req, res, deps = {}) {
 
 module.exports = handler;
 module.exports.handler = handler;
-module.exports.syncClones = syncClones;
-module.exports._reset = () => { publicCache = { at: 0, data: null }; };
+module.exports.syncAll = syncAll;
+module.exports.syncTraffic = syncTraffic;
+module.exports.LAUNCH = LAUNCH;
+module.exports._reset = () => { publicCache = { at: 0, data: null }; starCache = { at: 0, data: null }; };

@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Installs · Tlav</title>
+<title>Tlav since launch</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,9 +18,23 @@ header svg { width: 28px; height: 28px; }
 h1 { font: 600 22px/1 var(--sans); letter-spacing: -0.02em; margin: 0; }
 header .sub { margin-left: auto; color: var(--muted); font-size: 13px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
-.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.rows { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px 14px; align-items: end; }
+.rows .lab { font-size: 13px; color: var(--muted); line-height: 1.25; padding-bottom: 2px; }
+.rows .lab b { display: block; color: var(--ink); font-size: 14px; font-weight: 600; }
+.rows .bars { height: 60px; }
+.rows .bars.big { height: 130px; }
+.bars div.none { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 6px); }
+.bars div.on { outline: 1px solid var(--ink); outline-offset: 1px; }
+.bars .st { background: #c99a2e; } .bars .vw { background: #6b8fb8; }
+.key i.hatch { background: repeating-linear-gradient(135deg, transparent 0 2px, var(--muted) 2px 3px); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 0; }
+.rels { list-style: none; padding: 0; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.rels li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.notes { margin-top: 14px; color: var(--muted); font-size: 13px; }
+.notes p { margin: 4px 0; }
 .num span { display: block; color: var(--muted); font-size: 13px; }
-.num b { display: block; font: 600 clamp(36px, 6vw, 56px)/1 var(--sans); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; margin: 6px 0 8px; }
+.num b { display: block; font: 600 clamp(30px, 4.6vw, 46px)/1 var(--sans); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; margin: 6px 0 8px; }
 .num small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .chart h2, .more h2, .clones h2 { font: 600 15px var(--sans); margin: 0 0 14px; display: flex; gap: 14px; align-items: center; }
 .key { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; color: var(--muted); font-size: 13px; }
@@ -52,12 +66,12 @@ button { font: 600 15px var(--sans); padding: 11px 18px; border: 0; border-radiu
 button.link { background: none; color: var(--muted); padding: 0; margin: 0; font-weight: 400; font-size: 13px; text-decoration: underline; }
 .err { color: #b3361b; min-height: 22px; font-size: 14px; }
 [hidden] { display: none !important; }
-@media (max-width: 640px) { .nums, .more, .clones .row { grid-template-columns: 1fr; } .bars { gap: 1px; height: 140px; } }
+@media (max-width: 640px) { .nums { grid-template-columns: 1fr 1fr; } .more { grid-template-columns: 1fr; } .rows { grid-template-columns: 78px minmax(0, 1fr); gap: 12px 8px; } .bars { gap: 1px; height: 140px; } }
 </style>
 <main>
   <header>
     <svg viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#121811"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>
-    <h1>Tlav installs</h1>
+    <h1>Tlav since launch</h1>
     <span class="sub" id="when"></span>
   </header>
 
@@ -71,35 +85,24 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
 
   <section id="view" hidden>
     <div class="nums">
-      <div class="card num"><span>All time</span><b id="nAll">0</b><small id="sAll"></small></div>
-      <div class="card num"><span>Last 7 days</span><b id="n7">0</b><small id="s7"></small></div>
-      <div class="card num"><span>Last 30 days</span><b id="n30">0</b><small id="s30"></small></div>
+      <div class="card num"><span>Installs</span><b id="nAll">0</b><small id="sAll"></small></div>
+      <div class="card num"><span>GitHub stars</span><b id="nStars">–</b><small id="sStars"></small></div>
+      <div class="card num"><span>GitHub visitors</span><b id="nViews">–</b><small id="sViews"></small></div>
+      <div class="card num"><span>GitHub clones</span><b id="nClones">–</b><small id="sClones"></small></div>
     </div>
     <div class="card chart">
-      <h2>Installs per day <span class="key"><i style="background:var(--pixel)"></i>macOS / Linux</span><span class="key"><i style="background:var(--win)"></i>Windows</span></h2>
-      <div class="bars" id="bars" role="img" aria-label="Installs per day for the last 30 days"></div>
+      <h2>Since launch, day by day <span class="key" id="dayN"></span></h2>
+      <div class="rows" id="rows"></div>
       <div class="axis"><span id="aFrom"></span><span id="aTo"></span></div>
       <div class="tip" id="tip">Point at a day to see its numbers.</div>
-    </div>
-    <div class="card clones">
-      <h2>GitHub clones <span class="key">people running git clone on the repo</span></h2>
-      <div id="clOn" hidden>
-        <div class="row">
-          <div><b id="clTotal">0</b><span id="clSince">since tracking began</span></div>
-          <div><b id="cl14">0</b><span>last 14 days</span></div>
-          <div><b id="clU14">0</b><span>different people, last 14 days</span></div>
-        </div>
-        <div class="bars" id="clBars" role="img" aria-label="Clones per day for the last 30 days"></div>
-        <div class="tip" id="clTip">Point at a day to see its numbers.</div>
-      </div>
-      <p class="off" id="clNote" style="margin-top:10px">GitHub counts every clone, including Tlav's own test runs on each change, so this runs higher than real people. Kept by day from the day this was connected.</p>
-      <p class="off" id="clOff">Not connected yet: add a GITHUB_TOKEN in Vercel (a fine-grained token for this repo with Administration read access).</p>
+      <p class="legend"><span class="key"><i style="background:var(--pixel)"></i>macOS / Linux</span><span class="key"><i style="background:var(--win)"></i>Windows</span><span class="key"><i class="hatch"></i>not recorded on that day</span></p>
     </div>
     <div class="more">
-      <div class="card"><h2>npm</h2><p id="npmP"><b id="npm30">–</b>downloads in the last month · <span id="npmYear">–</span> in the last year</p><p id="npmNone" hidden><b>–</b>not on npm yet, or npm didn't answer</p></div>
-      <div class="card"><h2>GitHub releases</h2><p><b id="rel">–</b>engine and asset downloads, all time</p></div>
+      <div class="card"><h2>npm</h2><p id="npmP"><b id="npm30">–</b>downloads in the last month · <span id="npmYear">–</span> in the last year</p><p id="npmNone" hidden><b>–</b>no downloads counted yet, or npm didn't answer</p></div>
+      <div class="card"><h2>GitHub releases</h2><p><b id="rel">–</b>engine downloads, all time</p><ul class="rels" id="rels"></ul></div>
     </div>
-    <p class="note" id="note">Counts each time install.sh or install.ps1 is fetched by curl, Wget or PowerShell. Nothing about the person is kept. <button class="link" type="button" id="forget">Forget the key on this browser</button></p>
+    <div class="notes" id="notes"></div>
+    <p class="note" id="note"><span>Installs count each time install.sh or install.ps1 is fetched by curl, Wget or PowerShell. Nothing about the person is kept.</span> <button class="link" type="button" id="forget">Forget the key on this browser</button></p>
   </section>
 </main>
 <script>
@@ -113,52 +116,85 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
 
   function ask(msg) { $("view").hidden = true; $("ask").hidden = false; $("err").textContent = msg || ""; $("key").focus(); }
 
-  function sum(days, os) { return days.reduce((s, d) => s + (os ? d[os] : d.sh + d.ps1), 0); }
+  const add = (list, f) => list.reduce((n, x) => n + f(x), 0);
   function split(sh, ps1) { return fmt(sh) + " macOS / Linux · " + fmt(ps1) + " Windows"; }
+  const short = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
+
+  // one row of bars over the shared days; days before `start` are striped (not recorded)
+  function strip(label, sub, days, start, parts, big, end) {
+    const lab = document.createElement("div"); lab.className = "lab";
+    const lb = document.createElement("b"); lb.textContent = label; lab.appendChild(lb); lab.appendChild(document.createTextNode(sub));
+    const bars = document.createElement("div"); bars.className = "bars" + (big ? " big" : "");
+    bars.style.gridTemplateColumns = "repeat(" + days.length + ", minmax(0, 1fr))";
+    const top = Math.max(1, ...days.map((x) => parts(x).reduce((n, p) => n + p[1], 0)));
+    days.forEach((x) => {
+      const col = document.createElement("div");
+      col.dataset.day = x.day;
+      if (!start || x.day < start || (end && x.day > end)) col.className = "none";
+      else parts(x).forEach(([c, n]) => { if (!n) return; const el = document.createElement("s"); el.className = c; el.style.height = (n / top * 100) + "%"; col.appendChild(el); });
+      bars.appendChild(col);
+    });
+    $("rows").append(lab, bars);
+  }
 
   function show(d) {
     $("ask").hidden = true; $("view").hidden = false;
     $("when").textContent = "updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const days = d.days || [];
-    const last7 = days.slice(-7);
     const t = d.total || { sh: 0, ps1: 0 };
-    $("nAll").textContent = fmt(t.sh + t.ps1); $("sAll").textContent = split(t.sh, t.ps1);
-    $("n7").textContent = fmt(sum(last7)); $("s7").textContent = split(sum(last7, "sh"), sum(last7, "ps1"));
-    $("n30").textContent = fmt(sum(days)); $("s30").textContent = split(sum(days, "sh"), sum(days, "ps1"));
-    const top = Math.max(1, ...days.map((x) => x.sh + x.ps1));
-    const bars = $("bars"); bars.textContent = "";
-    days.forEach((x) => {
-      const col = document.createElement("div");
-      const tipText = x.day + ": " + fmt(x.sh + x.ps1) + " installs (" + split(x.sh, x.ps1) + ")";
-      col.title = tipText;
-      [["sh", x.sh], ["ps1", x.ps1]].forEach(([c, n]) => {
-        if (!n) return;
-        const s = document.createElement("s"); s.className = c; s.style.height = (n / top * 100) + "%"; col.appendChild(s);
+    const since = d.countStart || (days[0] && days[0].day);
+    $("nAll").textContent = fmt(t.sh + t.ps1); $("sAll").textContent = "counted since " + short(since) + " · " + split(t.sh, t.ps1);
+    const st = d.stars, vw = d.views, cl = d.clones;
+    $("nStars").textContent = st ? fmt(st.total) : "–";
+    $("sStars").textContent = st ? "+" + fmt(add(st.days.slice(-7), (x) => x.n)) + " in the last 7 days" : "GitHub didn't answer";
+    const on = (x) => x && x.connected;
+    $("nViews").textContent = on(vw) ? fmt(vw.uniques14) : "–";
+    $("sViews").textContent = on(vw) ? "different people, last 14 days · " + fmt(vw.last14) + " page views" : "needs the GitHub token";
+    $("nClones").textContent = on(cl) ? fmt(cl.total) : "–";
+    $("sClones").textContent = on(cl) ? "since " + short(cl.since) + " · " + fmt(cl.uniques14) + " people in 14 days" : "needs the GitHub token";
+
+    // the timeline
+    $("rows").textContent = "";
+    const launch = d.launch || (days[0] && days[0].day);
+    $("dayN").textContent = days.length ? "day " + days.length + ", launched " + short(launch) : "";
+    strip("Installs", "per day", days, since, (x) => [["sh", x.sh], ["ps1", x.ps1]], true);
+    if (st) strip("Stars", "new per day", st.days, launch, (x) => [["st", x.n]]);
+    if (on(vw)) strip("Visitors", "page views", vw.days, vw.since, (x) => [["vw", x.n]], false, vw.until);
+    if (on(cl)) strip("Clones", "per day", cl.days, cl.since, (x) => [["cl", x.n]], false, cl.until);
+    const byDay = (list) => Object.fromEntries((list || []).map((x) => [x.day, x]));
+    const S = byDay(st && st.days), V = byDay(on(vw) && vw.days), C = byDay(on(cl) && cl.days), I = byDay(days);
+    const pl = (n, one, many) => fmt(n) + " " + (n === 1 ? one : many);
+    const tipFor = (day) => {
+      const parts = [short(day)];
+      const i = I[day]; parts.push(day < since ? "installs not counted yet" : pl(i.sh + i.ps1, "install", "installs") + " (" + split(i.sh, i.ps1) + ")");
+      if (S[day]) parts.push(pl(S[day].n, "new star", "new stars"));
+      if (V[day]) parts.push(day < vw.since ? "visits not recorded" : day > vw.until ? "visits not reported by GitHub yet" : pl(V[day].n, "page view", "page views") + " by " + pl(V[day].u, "person", "people"));
+      if (C[day]) parts.push(day < cl.since ? "clones not recorded" : day > cl.until ? "clones not reported by GitHub yet" : pl(C[day].n, "clone", "clones"));
+      return parts.join(" · ");
+    };
+    $("rows").querySelectorAll(".bars div").forEach((col) => {
+      col.title = tipFor(col.dataset.day);
+      col.addEventListener("mouseenter", () => {
+        $("tip").textContent = tipFor(col.dataset.day);
+        $("rows").querySelectorAll(".bars div.on").forEach((x) => x.classList.remove("on"));
+        $("rows").querySelectorAll('.bars div[data-day="' + col.dataset.day + '"]').forEach((x) => x.classList.add("on"));
       });
-      col.addEventListener("mouseenter", () => { $("tip").textContent = tipText; });
-      bars.appendChild(col);
     });
-    $("aFrom").textContent = days.length ? days[0].day.slice(5) : ""; $("aTo").textContent = days.length ? days[days.length - 1].day.slice(5) : "";
+    $("aFrom").textContent = days.length ? short(days[0].day) : ""; $("aTo").textContent = days.length ? short(days[days.length - 1].day) : "";
+
     $("npm30").textContent = d.npm ? fmt(d.npm.month) : "–"; $("npmYear").textContent = d.npm ? fmt(d.npm.year) : "–";
-    $("rel").textContent = fmt(d.releases);
-    const c = d.clones;
-    $("clOn").hidden = !(c && c.connected); $("clNote").hidden = !(c && c.connected); $("clOff").hidden = !!(c && c.connected);
-    if (c && c.connected) {
-      $("clTotal").textContent = fmt(c.total); $("cl14").textContent = fmt(c.last14); $("clU14").textContent = fmt(c.uniques14);
-      $("clSince").textContent = c.since ? "since " + c.since : "since tracking began";
-      const ctop = Math.max(1, ...c.days.map((x) => x.n));
-      const cb = $("clBars"); cb.textContent = "";
-      c.days.forEach((x) => {
-        const col = document.createElement("div");
-        const t = x.day + ": " + fmt(x.n) + " clones by " + fmt(x.u) + (x.u === 1 ? " person" : " people");
-        col.title = t;
-        if (x.n) { const sEl = document.createElement("s"); sEl.className = "cl"; sEl.style.height = (x.n / ctop * 100) + "%"; col.appendChild(sEl); }
-        col.addEventListener("mouseenter", () => { $("clTip").textContent = t; });
-        cb.appendChild(col);
-      });
-    }
     $("npmP").hidden = !d.npm; $("npmNone").hidden = !!d.npm;
-    if (!d.store) $("note").firstChild.textContent = "The counter isn't connected yet: add Upstash for Redis to the Vercel project (Storage). ";
+    $("rel").textContent = fmt(d.releases);
+    const rl = $("rels"); rl.textContent = "";
+    (d.releaseList || []).forEach((r) => { const li = document.createElement("li"); const a = document.createElement("span"); const dup = (d.releaseList || []).filter((o) => o.name === r.name).length > 1; a.textContent = r.name + (dup && r.tag ? " · " + r.tag : "") + " (" + short(r.day) + ")"; const b = document.createElement("span"); b.textContent = fmt(r.n); li.append(a, b); rl.appendChild(li); });
+
+    const notes = [];
+    notes.push("Installs before " + short(since) + " weren't counted: the counter didn't exist yet, and those requests aren't kept anywhere.");
+    if (on(vw) || on(cl)) notes.push("GitHub keeps visits and clones for 14 days only. They're saved here every day, so from " + short((on(cl) && cl.since) || (on(vw) && vw.since)) + " on they're kept for good.");
+    if (on(cl) && cl.until) notes.push("GitHub reports visits and clones a day or two late; the newest days fill in on their own.");
+    notes.push("Clones include Tlav's own test runs on every change, so they run higher than real people.");
+    const nb = $("notes"); nb.textContent = ""; notes.forEach((n) => { const p = document.createElement("p"); p.textContent = n; nb.appendChild(p); });
+    if (!d.store) $("note").firstElementChild.textContent = "The counter isn't connected yet: add Upstash for Redis to the Vercel project (Storage).";
   }
 
   async function get() {

@@ -121,7 +121,7 @@ function fakeRes() {
   return res;
 }
 
-function fakeNet({ redisDown = false, githubDown = false, traffic = null } = {}) {
+function fakeNet({ redisDown = false, githubDown = false, traffic = null, views = null } = {}) {
   const db = {};
   const calls = [];
   const fetch = async (url, opts = {}) => {
@@ -146,11 +146,18 @@ function fakeNet({ redisDown = false, githubDown = false, traffic = null } = {})
     }
     if (url.includes("api.npmjs.org/downloads/range")) return { ok: true, json: async () => ({ downloads: [{ day: "2026-12-12", downloads: 4 }, { day: "2026-12-13", downloads: 6 }] }) };
     if (url.includes("api.npmjs.org/downloads/point")) return { ok: true, json: async () => ({ downloads: 42 }) };
+    if (url.includes("/stargazers")) {
+      assert.strictEqual(opts.headers.Accept, "application/vnd.github.star+json");
+      return { ok: true, json: async () => [{ starred_at: "2026-11-26T12:00:00Z" }, { starred_at: "2026-12-01T09:00:00Z" }, { starred_at: "2026-12-01T10:00:00Z" }] };
+    }
+    if (url.includes("/traffic/views")) return views ? { ok: true, json: async () => views } : { ok: false, status: 403 };
     if (url.includes("/traffic/clones")) {
       assert.match(opts.headers.Authorization, /^Bearer /);
       return traffic ? { ok: true, json: async () => traffic } : { ok: false, status: 403 };
     }
-    if (url.includes("api.github.com")) return { ok: true, json: async () => [{ assets: [{ download_count: 5 }, { download_count: 2 }] }, { assets: [{ download_count: 1 }] }] };
+    if (url.includes("api.github.com")) return { ok: true, json: async () => [
+      { name: "engines-2", published_at: "2026-12-09T10:00:00Z", assets: [{ download_count: 5 }, { download_count: 2 }] },
+      { tag_name: "engines-1", published_at: "2026-12-03T10:00:00Z", assets: [{ download_count: 1 }] }] };
     return { ok: false, status: 404 };
   };
   return { fetch, db, calls };
@@ -223,9 +230,15 @@ test("stats need the key; with it they add up", async () => {
   assert.strictEqual(res.headers["cache-control"], "no-store");
   const d = JSON.parse(res.body);
   assert.deepStrictEqual(d.total, { sh: 3, ps1: 1 });
-  assert.strictEqual(d.days.length, 30);
-  assert.deepStrictEqual(d.days[29], { day: "2026-12-13", sh: 3, ps1: 0 });
-  assert.deepStrictEqual(d.days[28], { day: "2026-12-12", sh: 0, ps1: 1 });
+  assert.strictEqual(d.launch, "2026-11-26");
+  assert.strictEqual(d.days.length, 18, "every day from launch (Nov 26) to today (Dec 13)");
+  assert.strictEqual(d.days[0].day, "2026-11-26");
+  assert.deepStrictEqual(d.days[17], { day: "2026-12-13", sh: 3, ps1: 0 });
+  assert.deepStrictEqual(d.days[16], { day: "2026-12-12", sh: 0, ps1: 1 });
+  assert.strictEqual(d.stars.total, 3, "stars keep their dates, back to launch day");
+  assert.deepStrictEqual(d.stars.days[0], { day: "2026-11-26", n: 1 });
+  assert.deepStrictEqual(d.stars.days[5], { day: "2026-12-01", n: 2 });
+  assert.deepStrictEqual(d.releaseList, [{ name: "engines-2", tag: "", day: "2026-12-09", n: 7 }, { name: "engines-1", tag: "engines-1", day: "2026-12-03", n: 1 }]);
   assert.deepStrictEqual(d.npm, { year: 42, month: 10, days: [{ day: "2026-12-12", n: 4 }, { day: "2026-12-13", n: 6 }] });
   assert.strictEqual(d.releases, 8);
 });
@@ -245,7 +258,8 @@ test("GitHub clones are copied in each day and kept after GitHub forgets them", 
     { timestamp: "2026-12-11T00:00:00Z", count: 4, uniques: 2 },
     { timestamp: "2026-12-13T00:00:00Z", count: 5, uniques: 3 },
   ] };
-  const net = fakeNet({ traffic });
+  const views = { count: 30, uniques: 6, views: [{ timestamp: "2026-12-12T00:00:00Z", count: 30, uniques: 6 }] };
+  const net = fakeNet({ traffic, views });
   net.db.clones = { "2026-10-01": "20" }; // a day GitHub no longer shows, saved earlier
   net.db["clones-uniques"] = { "2026-10-01": "7" };
   const res = fakeRes();
@@ -256,8 +270,10 @@ test("GitHub clones are copied in each day and kept after GitHub forgets them", 
   assert.strictEqual(c.since, "2026-10-01");
   assert.strictEqual(c.last14, 9);
   assert.strictEqual(c.uniques14, 4, "GitHub's own 14-day uniques (4), not a sum of days (5)");
-  assert.strictEqual(c.days.length, 30);
-  assert.deepStrictEqual(c.days[29], { day: "2026-12-13", n: 5, u: 3 });
+  assert.strictEqual(c.days.length, 18);
+  const v = JSON.parse(res.body).views;
+  assert.deepStrictEqual([v.connected, v.since, v.last14, v.uniques14], [true, "2026-12-12", 30, 6], "visits are saved like clones");
+  assert.deepStrictEqual(c.days[17], { day: "2026-12-13", n: 5, u: 3 });
 
   // the same day seen again later is replaced, not added twice
   traffic.clones[1].count = 6;
