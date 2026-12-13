@@ -21,8 +21,13 @@ async function getJSON(url, fetchImpl, extra = {}) {
   const t = setTimeout(() => ctl.abort(), 4000);
   try {
     const r = await fetchImpl(url, { signal: ctl.signal, headers: Object.assign({ "User-Agent": "tlav-stats", Accept: "application/json" }, extra) });
-    if (!r.ok) lastError = `${r.status} from ${new URL(url).pathname}`;
-    return r.ok ? await r.json() : null;
+    if (!r.ok) {
+      let msg = "";
+      try { msg = String((await r.json()).message || "").slice(0, 120); } catch (e) { msg = ""; }
+      lastError = `${r.status} from ${new URL(url).pathname}${extra.Authorization ? " (with token)" : ""}${msg ? ": " + msg : ""}`;
+      return null;
+    }
+    return await r.json();
   } catch (e) {
     lastError = `${(e && e.name) || "error"} from ${new URL(url).pathname}`;
     return null;
@@ -135,7 +140,9 @@ async function stars(now, fetchImpl) {
     const url = `https://api.github.com/repos/${REPO}/stargazers?per_page=100&page=${page}`;
     let list = await getJSON(url, fetchImpl, Object.assign({ Accept: "application/vnd.github.star+json" }, auth));
     // a token without access to stars is refused; stars are public, so ask without it
-    if (!Array.isArray(list) && auth.Authorization) list = await getJSON(url, fetchImpl, { Accept: "application/vnd.github.star+json" });
+    let first = "";
+    if (!Array.isArray(list) && auth.Authorization) { first = lastError; list = await getJSON(url, fetchImpl, { Accept: "application/vnd.github.star+json" }); }
+    if (!Array.isArray(list) && first) lastError = first + " | " + lastError;
     if (!Array.isArray(list)) { starError = lastError; return starCache.data; }
     list.forEach((s) => { if (s && s.starred_at) dates.push(String(s.starred_at).slice(0, 10)); });
     if (list.length < 100) break;
