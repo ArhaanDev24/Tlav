@@ -57,6 +57,56 @@ async function publicNumbers(now, fetchImpl) {
   return data;
 }
 
+// GitHub keeps clone numbers for 14 days only, and shows them only with a token that can read the
+// repo's traffic. Each day's number is copied into the store (by the daily job and on each look),
+// so the history grows past 14 days.
+const REPO = "ArhaanDev24/Tlav";
+
+async function syncClones(fetchImpl) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) return false;
+  const t = await getJSON(`https://api.github.com/repos/${REPO}/traffic/clones?per=day`, fetchImpl, { Authorization: "Bearer " + token });
+  if (!t || !Array.isArray(t.clones)) return false;
+  // GitHub's own 14-day totals: its "uniques" counts a person once across the 14 days
+  const window14 = ["SET", "clones-14", JSON.stringify({ count: t.count || 0, uniques: t.uniques || 0 })];
+  if (!t.clones.length) { try { await redis([window14], fetchImpl); } catch (e) { /* kept for next time */ } return true; }
+  const count = ["HSET", "clones"], uniq = ["HSET", "clones-uniques"];
+  t.clones.forEach((c) => {
+    const d = String(c.timestamp).slice(0, 10);
+    count.push(d, String(c.count || 0));
+    uniq.push(d, String(c.uniques || 0));
+  });
+  try { return !!(await redis([count, uniq, window14], fetchImpl)); } catch (e) { return false; }
+}
+
+function pairs(flat) {
+  const out = {};
+  if (Array.isArray(flat)) for (let i = 0; i + 1 < flat.length; i += 2) out[flat[i]] = Number(flat[i + 1]) || 0;
+  return out;
+}
+
+async function clones(days, fetchImpl) {
+  const synced = await syncClones(fetchImpl);
+  let out;
+  try { out = await redis([["HGETALL", "clones"], ["HGETALL", "clones-uniques"], ["GET", "clones-14"]], fetchImpl); } catch (e) { out = null; }
+  if (!out) return null;
+  const c = pairs(out[0] && out[0].result), u = pairs(out[1] && out[1].result);
+  const known = Object.keys(c).sort();
+  if (!known.length && !synced) return { connected: false };
+  const sum = (o, ks) => ks.reduce((s, k) => s + (o[k] || 0), 0);
+  const last14 = days.slice(-14);
+  let w = null;
+  try { w = out[2] && out[2].result ? JSON.parse(out[2].result) : null; } catch (e) { w = null; }
+  return {
+    connected: synced || known.length > 0,
+    total: sum(c, known),
+    since: known[0] || null,
+    last14: w ? w.count : sum(c, last14),
+    uniques14: w ? w.uniques : null,
+    days: days.map((d) => ({ day: d, n: c[d] || 0, u: u[d] || 0 })),
+  };
+}
+
 async function handler(req, res, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
   const now = deps.now || Date.now();
@@ -79,8 +129,8 @@ async function handler(req, res, deps = {}) {
   } catch (e) {
     values = null;
   }
-  const pub = await publicNumbers(now, fetchImpl);
-  const body = { store: values !== null, npm: pub.npm, releases: pub.releases };
+  const [pub, cl] = await Promise.all([publicNumbers(now, fetchImpl), values ? clones(days, fetchImpl) : null]);
+  const body = { store: values !== null, npm: pub.npm, releases: pub.releases, clones: cl };
   if (values) {
     body.total = { sh: values[0], ps1: values[1] };
     body.days = days.map((d, i) => ({ day: d, sh: values[2 + i * 2], ps1: values[3 + i * 2] }));
@@ -91,4 +141,5 @@ async function handler(req, res, deps = {}) {
 
 module.exports = handler;
 module.exports.handler = handler;
+module.exports.syncClones = syncClones;
 module.exports._reset = () => { publicCache = { at: 0, data: null }; };

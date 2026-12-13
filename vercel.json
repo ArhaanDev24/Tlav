@@ -73,5 +73,11 @@
     "api/*.js": {
       "maxDuration": 10
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/sync",
+      "schedule": "17 5 * * *"
+    }
+  ]
 }

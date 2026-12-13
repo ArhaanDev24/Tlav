@@ -91,7 +91,7 @@ function fakeRes() {
   return res;
 }
 
-function fakeNet({ redisDown = false, githubDown = false } = {}) {
+function fakeNet({ redisDown = false, githubDown = false, traffic = null } = {}) {
   const db = {};
   const calls = [];
   const fetch = async (url, opts = {}) => {
@@ -102,6 +102,10 @@ function fakeNet({ redisDown = false, githubDown = false } = {}) {
       const out = JSON.parse(opts.body).map(([cmd, ...a]) => {
         if (cmd === "INCR") { db[a[0]] = (db[a[0]] || 0) + 1; return { result: db[a[0]] }; }
         if (cmd === "MGET") return { result: a.map((k) => (k in db ? String(db[k]) : null)) };
+        if (cmd === "HSET") { const h = (db[a[0]] = db[a[0]] || {}); for (let i = 1; i < a.length; i += 2) h[a[i]] = a[i + 1]; return { result: 1 }; }
+        if (cmd === "SET") { db[a[0]] = a[1]; return { result: "OK" }; }
+        if (cmd === "GET") return { result: a[0] in db ? db[a[0]] : null };
+        if (cmd === "HGETALL") return { result: Object.entries(db[a[0]] || {}).flat() };
         throw new Error("unexpected " + cmd);
       });
       return { ok: true, json: async () => out };
@@ -112,6 +116,10 @@ function fakeNet({ redisDown = false, githubDown = false } = {}) {
     }
     if (url.includes("api.npmjs.org/downloads/range")) return { ok: true, json: async () => ({ downloads: [{ day: "2026-12-12", downloads: 4 }, { day: "2026-12-13", downloads: 6 }] }) };
     if (url.includes("api.npmjs.org/downloads/point")) return { ok: true, json: async () => ({ downloads: 42 }) };
+    if (url.includes("/traffic/clones")) {
+      assert.match(opts.headers.Authorization, /^Bearer /);
+      return traffic ? { ok: true, json: async () => traffic } : { ok: false, status: 403 };
+    }
     if (url.includes("api.github.com")) return { ok: true, json: async () => [{ assets: [{ download_count: 5 }, { download_count: 2 }] }, { assets: [{ download_count: 1 }] }] };
     return { ok: false, status: 404 };
   };
@@ -197,6 +205,54 @@ test("a short or missing STATS_KEY locks the stats", async () => {
   const res = fakeRes();
   await stats({ url: "/api/stats", headers: { authorization: "Bearer short" } }, res, { fetch: fakeNet().fetch, now: NOW });
   assert.strictEqual(res.statusCode, 401);
+});
+
+test("GitHub clones are copied in each day and kept after GitHub forgets them", async () => {
+  process.env.STATS_KEY = "a-long-secret-key-for-tests";
+  process.env.GITHUB_TOKEN = "gh-test";
+  stats._reset();
+  const traffic = { count: 9, uniques: 4, clones: [
+    { timestamp: "2026-12-11T00:00:00Z", count: 4, uniques: 2 },
+    { timestamp: "2026-12-13T00:00:00Z", count: 5, uniques: 3 },
+  ] };
+  const net = fakeNet({ traffic });
+  net.db.clones = { "2026-10-01": "20" }; // a day GitHub no longer shows, saved earlier
+  net.db["clones-uniques"] = { "2026-10-01": "7" };
+  const res = fakeRes();
+  await stats({ url: "/api/stats", headers: { authorization: "Bearer a-long-secret-key-for-tests" } }, res, { fetch: net.fetch, now: NOW });
+  const c = JSON.parse(res.body).clones;
+  assert.strictEqual(c.connected, true);
+  assert.strictEqual(c.total, 29, "old saved day plus GitHub's 14 days");
+  assert.strictEqual(c.since, "2026-10-01");
+  assert.strictEqual(c.last14, 9);
+  assert.strictEqual(c.uniques14, 4, "GitHub's own 14-day uniques (4), not a sum of days (5)");
+  assert.strictEqual(c.days.length, 30);
+  assert.deepStrictEqual(c.days[29], { day: "2026-12-13", n: 5, u: 3 });
+
+  // the same day seen again later is replaced, not added twice
+  traffic.clones[1].count = 6;
+  const sync = require("../api/sync.js");
+  process.env.CRON_SECRET = "cron-secret";
+  const locked = fakeRes();
+  await sync({ headers: {} }, locked, { fetch: net.fetch });
+  assert.strictEqual(locked.statusCode, 401);
+  const ok = fakeRes();
+  await sync({ headers: { authorization: "Bearer cron-secret" } }, ok, { fetch: net.fetch });
+  assert.deepStrictEqual(JSON.parse(ok.body), { ok: true });
+  assert.strictEqual(net.db.clones["2026-12-13"], "6");
+  assert.strictEqual(Object.keys(net.db.clones).length, 3);
+  delete process.env.CRON_SECRET;
+});
+
+test("no GitHub token: clones say not connected, the rest still works", async () => {
+  delete process.env.GITHUB_TOKEN;
+  process.env.STATS_KEY = "a-long-secret-key-for-tests";
+  stats._reset();
+  const res = fakeRes();
+  await stats({ url: "/api/stats", headers: { authorization: "Bearer a-long-secret-key-for-tests" } }, res, { fetch: fakeNet().fetch, now: NOW });
+  const d = JSON.parse(res.body);
+  assert.deepStrictEqual(d.clones, { connected: false });
+  assert.deepStrictEqual(d.total, { sh: 0, ps1: 0 });
 });
 
 (async () => {

@@ -22,7 +22,7 @@ header .sub { margin-left: auto; color: var(--muted); font-size: 13px; }
 .num span { display: block; color: var(--muted); font-size: 13px; }
 .num b { display: block; font: 600 clamp(36px, 6vw, 56px)/1 var(--sans); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; margin: 6px 0 8px; }
 .num small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.chart h2, .more h2 { font: 600 15px var(--sans); margin: 0 0 14px; display: flex; gap: 14px; align-items: center; }
+.chart h2, .more h2, .clones h2 { font: 600 15px var(--sans); margin: 0 0 14px; display: flex; gap: 14px; align-items: center; }
 .key { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; color: var(--muted); font-size: 13px; }
 .key i { width: 10px; height: 10px; display: inline-block; }
 .bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; align-items: end; height: 180px; border-bottom: 1px solid var(--line); }
@@ -30,6 +30,13 @@ header .sub { margin-left: auto; color: var(--muted); font-size: 13px; }
 .bars s { display: block; text-decoration: none; }
 .bars .sh { background: var(--pixel); }
 .bars .ps1 { background: var(--win); }
+.bars .cl { background: var(--ink); }
+.clones { margin-top: 12px; }
+.clones .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.clones .row b { font: 600 32px/1.1 var(--sans); letter-spacing: -0.03em; display: block; font-variant-numeric: tabular-nums; }
+.clones .row span { color: var(--muted); font-size: 13px; }
+.clones .bars { height: 90px; }
+.clones .off { color: var(--muted); font-size: 14px; margin: 0; }
 .bars div:hover { outline: 1px solid var(--ink); outline-offset: 1px; }
 .axis { display: flex; justify-content: space-between; color: var(--muted); font: 400 12px var(--mono); margin-top: 6px; }
 .tip { min-height: 20px; margin-top: 8px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -45,7 +52,7 @@ button { font: 600 15px var(--sans); padding: 11px 18px; border: 0; border-radiu
 button.link { background: none; color: var(--muted); padding: 0; margin: 0; font-weight: 400; font-size: 13px; text-decoration: underline; }
 .err { color: #b3361b; min-height: 22px; font-size: 14px; }
 [hidden] { display: none !important; }
-@media (max-width: 640px) { .nums, .more { grid-template-columns: 1fr; } .bars { gap: 1px; height: 140px; } }
+@media (max-width: 640px) { .nums, .more, .clones .row { grid-template-columns: 1fr; } .bars { gap: 1px; height: 140px; } }
 </style>
 <main>
   <header>
@@ -74,8 +81,22 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
       <div class="axis"><span id="aFrom"></span><span id="aTo"></span></div>
       <div class="tip" id="tip">Point at a day to see its numbers.</div>
     </div>
+    <div class="card clones">
+      <h2>GitHub clones <span class="key">people running git clone on the repo</span></h2>
+      <div id="clOn" hidden>
+        <div class="row">
+          <div><b id="clTotal">0</b><span id="clSince">since tracking began</span></div>
+          <div><b id="cl14">0</b><span>last 14 days</span></div>
+          <div><b id="clU14">0</b><span>different people, last 14 days</span></div>
+        </div>
+        <div class="bars" id="clBars" role="img" aria-label="Clones per day for the last 30 days"></div>
+        <div class="tip" id="clTip">Point at a day to see its numbers.</div>
+      </div>
+      <p class="off" id="clNote" style="margin-top:10px">GitHub counts every clone, including Tlav's own test runs on each change, so this runs higher than real people. Kept by day from the day this was connected.</p>
+      <p class="off" id="clOff">Not connected yet: add a GITHUB_TOKEN in Vercel (a fine-grained token for this repo with Administration read access).</p>
+    </div>
     <div class="more">
-      <div class="card"><h2>npm</h2><p><b id="npm30">–</b>downloads in the last month · <span id="npmYear">–</span> in the last year</p></div>
+      <div class="card"><h2>npm</h2><p id="npmP"><b id="npm30">–</b>downloads in the last month · <span id="npmYear">–</span> in the last year</p><p id="npmNone" hidden><b>–</b>not on npm yet, or npm didn't answer</p></div>
       <div class="card"><h2>GitHub releases</h2><p><b id="rel">–</b>engine and asset downloads, all time</p></div>
     </div>
     <p class="note" id="note">Counts each time install.sh or install.ps1 is fetched by curl, Wget or PowerShell. Nothing about the person is kept. <button class="link" type="button" id="forget">Forget the key on this browser</button></p>
@@ -120,7 +141,23 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
     $("aFrom").textContent = days.length ? days[0].day.slice(5) : ""; $("aTo").textContent = days.length ? days[days.length - 1].day.slice(5) : "";
     $("npm30").textContent = d.npm ? fmt(d.npm.month) : "–"; $("npmYear").textContent = d.npm ? fmt(d.npm.year) : "–";
     $("rel").textContent = fmt(d.releases);
-    if (!d.npm) $("npm30").parentNode.lastChild.textContent = "not on npm yet, or npm didn't answer";
+    const c = d.clones;
+    $("clOn").hidden = !(c && c.connected); $("clNote").hidden = !(c && c.connected); $("clOff").hidden = !!(c && c.connected);
+    if (c && c.connected) {
+      $("clTotal").textContent = fmt(c.total); $("cl14").textContent = fmt(c.last14); $("clU14").textContent = fmt(c.uniques14);
+      $("clSince").textContent = c.since ? "since " + c.since : "since tracking began";
+      const ctop = Math.max(1, ...c.days.map((x) => x.n));
+      const cb = $("clBars"); cb.textContent = "";
+      c.days.forEach((x) => {
+        const col = document.createElement("div");
+        const t = x.day + ": " + fmt(x.n) + " clones by " + fmt(x.u) + (x.u === 1 ? " person" : " people");
+        col.title = t;
+        if (x.n) { const sEl = document.createElement("s"); sEl.className = "cl"; sEl.style.height = (x.n / ctop * 100) + "%"; col.appendChild(sEl); }
+        col.addEventListener("mouseenter", () => { $("clTip").textContent = t; });
+        cb.appendChild(col);
+      });
+    }
+    $("npmP").hidden = !d.npm; $("npmNone").hidden = !!d.npm;
     if (!d.store) $("note").firstChild.textContent = "The counter isn't connected yet: add Upstash for Redis to the Vercel project (Storage). ";
   }
 
