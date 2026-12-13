@@ -105,7 +105,7 @@ test("the bundle copies Tlav's code without caches, and refuses a version mismat
       { encoding: "utf8", env: Object.assign({}, process.env, { TLAV_SOURCE: "" }) });
     assert.strictEqual(r.stdout.trim(), "true", "installs the bundled code");
 
-    fs.writeFileSync(pkgPath, original.replace('"version": "0.0.0"', '"version": "9.9.9"'));
+    fs.writeFileSync(pkgPath, JSON.stringify(Object.assign(JSON.parse(original), { version: "9.9.9" })));
     assert.throws(() => B.bundle(), /must match/);
   } finally {
     fs.writeFileSync(pkgPath, original);
