@@ -1,4 +1,7 @@
 [
+ {"version": "0.12.22", "date": "2026-12-13", "changes": [
+  {"type": "New", "text": "Tlav is on npm: npx tlav-ai sets it up on any computer with Node.js, and the command stays tlav."}
+ ]},
  {"version": "0.12.21", "date": "2026-12-12", "changes": [
   {"type": "New", "text": "A ring in the web chat shows how full the model's memory is; open it to see what fills it."},
   {"type": "New", "text": "Compact turns the older part of a long chat into a short summary the model writes. /compact in the terminal too."},

@@ -1,16 +1,22 @@
 {
   "name": "tlav-ai",
   "version": "0.0.0",
-  "description": "Private AI on the computer you already own: Tlav picks the best model for your machine, shrinks it to fit and runs it offline.",
+  "description": "Your old computer can run a private AI. Tlav picks the best model for your machine, shrinks it to fit and runs it offline. Chat, pictures, speech and music.",
   "keywords": [
     "ai",
     "llm",
+    "local-ai",
     "offline",
-    "local",
+    "private",
     "llama.cpp",
+    "gguf",
     "chat",
-    "old-computers",
-    "private"
+    "chatbot",
+    "qwen",
+    "gemma",
+    "cli",
+    "self-hosted",
+    "old-computers"
   ],
   "homepage": "https://www.tlav.online",
   "repository": {
