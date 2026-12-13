@@ -3,13 +3,13 @@
 **Old PCs. New minds.** Tlav turns the computer you already own into a private AI. It measures your machine, picks the best model for it, shrinks the model to fit and runs it offline, in your terminal or your browser. Nothing leaves your computer.
 
 ```bash
-npx tlav
+npx tlav-ai
 ```
 
 or install the `tlav` command for good:
 
 ```bash
-npm install -g tlav
+npm install -g tlav-ai
 tlav
 ```
 

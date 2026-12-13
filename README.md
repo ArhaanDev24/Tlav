@@ -79,7 +79,7 @@ curl -fsSL https://www.tlav.online/install.sh | bash
 irm https://www.tlav.online/install.ps1 | iex
 ```
 
-**Have Node.js?** `npx tlav` (or `npm i -g tlav`) sets up the same thing.
+**Have Node.js?** `npx tlav-ai` (or `npm i -g tlav-ai`) sets up the same thing.
 
 Then just type `tlav`. You only need Python 3.8+, and on Windows the installer offers to install it for you.
 

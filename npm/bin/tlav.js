@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Tlav from npm: `npx tlav` or `npm i -g tlav`. Tlav itself is a Python program; this small launcher
+// Tlav from npm: `npx tlav-ai` or `npm i -g tlav-ai`. Tlav itself is a Python program; this small launcher
 // sets it up the way the install scripts do (a private Python environment in ~/.tlav/venv, so
 // `tlav update` and `tlav uninstall` work the same) and then runs it with your arguments.
 "use strict";
@@ -30,9 +30,9 @@ function findPython(run = spawnSync) {
 function noPython() {
   return WIN
     ? "Tlav needs Python 3.8 or newer. Install it with:  winget install -e --id Python.Python.3.12 --scope user\n" +
-      "  or from https://www.python.org/downloads/windows/ , then run  npx tlav  again."
+      "  or from https://www.python.org/downloads/windows/ , then run  npx tlav-ai  again."
     : "Tlav needs Python 3.8 or newer. On a Mac: https://www.python.org/downloads/macos/ ; on Linux, your package manager\n" +
-      "  (for example  sudo apt install python3 python3-venv ), then run  npx tlav  again.";
+      "  (for example  sudo apt install python3 python3-venv ), then run  npx tlav-ai  again.";
 }
 
 const say = (s) => process.stderr.write(`  ■ ${s}\n`);
@@ -47,7 +47,7 @@ function setUp(py, venv, run = spawnSync) {
   }
   say("Getting Tlav: downloading and installing (one time only)");
   const r = run(venvPython(venv), ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade", SOURCE], { stdio: "inherit" });
-  if (!r || r.status !== 0) return "Couldn't download Tlav. Check your internet connection and run  npx tlav  again.";
+  if (!r || r.status !== 0) return "Couldn't download Tlav. Check your internet connection and run  npx tlav-ai  again.";
   return "";
 }
 

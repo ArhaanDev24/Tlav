@@ -32,8 +32,8 @@ async function getJSON(url, fetchImpl, extra = {}) {
 async function publicNumbers(now, fetchImpl) {
   if (publicCache.data && now - publicCache.at < PUBLIC_TTL) return publicCache.data;
   const [month, year, releases] = await Promise.all([
-    getJSON("https://api.npmjs.org/downloads/range/last-month/tlav", fetchImpl),
-    getJSON("https://api.npmjs.org/downloads/point/last-year/tlav", fetchImpl),
+    getJSON("https://api.npmjs.org/downloads/range/last-month/tlav-ai", fetchImpl),
+    getJSON("https://api.npmjs.org/downloads/point/last-year/tlav-ai", fetchImpl),
     // GitHub allows few anonymous lookups from shared addresses; an optional GITHUB_TOKEN lifts that.
     getJSON("https://api.github.com/repos/ArhaanDev24/Tlav/releases?per_page=100", fetchImpl,
       process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {}),

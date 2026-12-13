@@ -1,7 +1,8 @@
 name: npm
 
-# Publishes the `tlav` launcher to npm with Tlav's version. Runs by hand, and on its own
-# whenever Tlav's version changes on main. Needs the NPM_TOKEN repository secret.
+# Publishes the launcher to npm as `tlav-ai` (the command it installs is `tlav`) with Tlav's version.
+# Runs by hand, and on its own whenever Tlav's version changes on main. It signs in with npm's
+# trusted publishing (set on npmjs.com for this repo and npm.yml), or the NPM_TOKEN secret if set.
 on:
   workflow_dispatch:
   push:
@@ -21,6 +22,8 @@ jobs:
         with:
           node-version: 20
           registry-url: "https://registry.npmjs.org"
+      - name: npm with trusted publishing (11.5.1 or newer)
+        run: npm install -g npm@11
       - name: Take Tlav's version
         id: v
         run: |
@@ -33,6 +36,5 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "::notice::NPM_TOKEN isn't set yet, so nothing was published."; exit 0; fi
-          if npm view "tlav@${{ steps.v.outputs.version }}" version >/dev/null 2>&1; then echo "tlav ${{ steps.v.outputs.version }} is already on npm."; exit 0; fi
+          if npm view "tlav-ai@${{ steps.v.outputs.version }}" version >/dev/null 2>&1; then echo "tlav-ai ${{ steps.v.outputs.version }} is already on npm."; exit 0; fi
           cd npm && npm publish --provenance --access public

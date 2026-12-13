@@ -76,7 +76,8 @@ test("later runs go straight to tlav", () => {
 
 test("package ships only the launcher and its README", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../npm/package.json"), "utf8"));
-  assert.strictEqual(pkg.name, "tlav");
+  assert.strictEqual(pkg.name, "tlav-ai");
+  assert.deepStrictEqual(Object.keys(pkg.bin), ["tlav"], "the command stays tlav");
   assert.deepStrictEqual(pkg.bin, { tlav: "bin/tlav.js" });
   assert.deepStrictEqual(pkg.files, ["bin/", "README.md"]);
   assert.ok(!pkg.dependencies, "no dependencies");
