@@ -1,0 +1,38 @@
+name: npm
+
+# Publishes the `tlav` launcher to npm with Tlav's version. Runs by hand, and on its own
+# whenever Tlav's version changes on main. Needs the NPM_TOKEN repository secret.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tlav/__init__.py", "npm/**"]
+
+permissions:
+  contents: read
+  id-token: write   # npm provenance: proves the package was built here, from this repo
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: "https://registry.npmjs.org"
+      - name: Take Tlav's version
+        id: v
+        run: |
+          v=$(python3 -c "import re; print(re.search(r'__version__\s*=\s*[\"\']([^\"\']+)', open('tlav/__init__.py').read()).group(1))")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          cd npm && npm version "$v" --no-git-tag-version --allow-same-version
+      - name: Check the launcher
+        run: node tests/test_npm_and_stats.js
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "::notice::NPM_TOKEN isn't set yet, so nothing was published."; exit 0; fi
+          if npm view "tlav@${{ steps.v.outputs.version }}" version >/dev/null 2>&1; then echo "tlav ${{ steps.v.outputs.version }} is already on npm."; exit 0; fi
+          cd npm && npm publish --provenance --access public

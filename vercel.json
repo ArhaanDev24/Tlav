@@ -6,7 +6,7 @@
   "outputDirectory": "site",
   "cleanUrls": true,
   "trailingSlash": false,
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- site vercel.json",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- site api vercel.json",
   "redirects": [
     {
       "source": "/github",
@@ -46,15 +46,15 @@
       ]
     },
     {
-      "source": "/(install.sh|install.ps1)",
+      "source": "/stats",
       "headers": [
         {
-          "key": "Cache-Control",
-          "value": "public, max-age=300"
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         },
         {
-          "key": "Content-Type",
-          "value": "text/plain; charset=utf-8"
+          "key": "Cache-Control",
+          "value": "no-store"
         }
       ]
     }
@@ -62,11 +62,16 @@
   "rewrites": [
     {
       "source": "/install.sh",
-      "destination": "https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/install.sh"
+      "destination": "/api/install?os=sh"
     },
     {
       "source": "/install.ps1",
-      "destination": "https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/install.ps1"
+      "destination": "/api/install?os=ps1"
     }
-  ]
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 10
+    }
+  }
 }

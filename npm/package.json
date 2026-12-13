@@ -1,0 +1,34 @@
+{
+  "name": "tlav",
+  "version": "0.0.0",
+  "description": "Private AI on the computer you already own: Tlav picks the best model for your machine, shrinks it to fit and runs it offline.",
+  "keywords": [
+    "ai",
+    "llm",
+    "offline",
+    "local",
+    "llama.cpp",
+    "chat",
+    "old-computers",
+    "private"
+  ],
+  "homepage": "https://www.tlav.online",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ArhaanDev24/Tlav.git",
+    "directory": "npm"
+  },
+  "bugs": "https://github.com/ArhaanDev24/Tlav/issues",
+  "license": "MIT",
+  "author": "Arhaan Khan",
+  "bin": {
+    "tlav": "bin/tlav.js"
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=14"
+  }
+}

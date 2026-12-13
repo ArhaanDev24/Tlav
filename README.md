@@ -79,7 +79,11 @@ curl -fsSL https://www.tlav.online/install.sh | bash
 irm https://www.tlav.online/install.ps1 | iex
 ```
 
+**Have Node.js?** `npx tlav` (or `npm i -g tlav`) sets up the same thing.
+
 Then just type `tlav`. You only need Python 3.8+, and on Windows the installer offers to install it for you.
+
+<sub>The website counts how many times the install script is downloaded: just a number per day, nothing about you. Tlav itself never sends anything.</sub>
 
 **Old or new, any 64-bit PC.** Tlav picks an AI engine that really starts on your computer (it checks), best first: a ready-made one for your system, one built for your processor, or the universal one ([llamafile](https://github.com/mozilla-ai/llamafile)), which needs nothing else.
 

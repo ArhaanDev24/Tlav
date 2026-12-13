@@ -1,0 +1,209 @@
+// node tests/test_npm_and_stats.js — the npm launcher and the private install counter, with fakes.
+"use strict";
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+let failed = 0;
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+/* ---------- npm launcher ---------- */
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tlav-npm-"));
+process.env.TLAV_HOME = path.join(scratch, "home");
+const L = require("../npm/bin/tlav.js");
+const venv = path.join(process.env.TLAV_HOME, "venv");
+
+function fakeRun(script) {
+  const calls = [];
+  const run = (cmd, args, opts) => {
+    calls.push([cmd, args]);
+    return script(cmd, args, opts, calls) || { status: 0 };
+  };
+  run.calls = calls;
+  return run;
+}
+
+test("finds a Python 3.8+ and skips one that is too old", () => {
+  const run = fakeRun((cmd) => (cmd === "python3" ? { status: 3 } : cmd === "python" || cmd === "py" ? { status: 0 } : { status: 1 }));
+  const py = L.findPython(run);
+  assert.ok(py, "a python was found");
+  assert.notStrictEqual(py[0], "python3");
+});
+
+test("no Python: says how to get it and stops", () => {
+  const run = fakeRun(() => ({ status: null, error: new Error("ENOENT") }));
+  let err = "";
+  const w = process.stderr.write;
+  process.stderr.write = (s) => { err += s; return true; };
+  try { assert.strictEqual(L.main(["--version"], run), 1); } finally { process.stderr.write = w; }
+  assert.match(err, /Python 3\.8 or newer/);
+  assert.ok(!run.calls.some(([c, a]) => a.includes("venv")), "no venv attempted");
+});
+
+test("first run makes the venv, installs from GitHub, then runs tlav with the same arguments", () => {
+  const run = fakeRun((cmd, args) => {
+    if (args.includes("venv")) {
+      // pretend venv made the python and pip later made tlav
+      fs.mkdirSync(path.dirname(L.venvPython(venv)), { recursive: true });
+      fs.writeFileSync(L.venvPython(venv), "");
+    }
+    if (args.includes("pip")) fs.writeFileSync(L.tlavExe(venv), "");
+    if (cmd === L.tlavExe(venv)) return { status: 7 };
+  });
+  const w = process.stderr.write;
+  process.stderr.write = () => true;
+  let code;
+  try { code = L.main(["chat", "--port", "9000"], run); } finally { process.stderr.write = w; }
+  assert.strictEqual(code, 7, "exit code passed through");
+  const venvCall = run.calls.find(([, a]) => a.includes("venv"));
+  assert.deepStrictEqual(venvCall[1].slice(-3), ["-m", "venv", venv]);
+  const pip = run.calls.find(([, a]) => a.includes("pip"));
+  assert.strictEqual(pip[0], L.venvPython(venv));
+  assert.ok(pip[1].includes(L.SOURCE) && pip[1].includes("--upgrade"));
+  const last = run.calls[run.calls.length - 1];
+  assert.deepStrictEqual(last, [L.tlavExe(venv), ["chat", "--port", "9000"]]);
+  assert.strictEqual(process.listenerCount("SIGINT"), 0, "Ctrl+C handler removed after Tlav exits");
+});
+
+test("later runs go straight to tlav", () => {
+  const run = fakeRun(() => ({ status: 0 }));
+  assert.strictEqual(L.main(["--version"], run), 0);
+  assert.strictEqual(run.calls.length, 1);
+  assert.strictEqual(run.calls[0][0], L.tlavExe(venv));
+});
+
+test("package ships only the launcher and its README", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../npm/package.json"), "utf8"));
+  assert.strictEqual(pkg.name, "tlav");
+  assert.deepStrictEqual(pkg.bin, { tlav: "bin/tlav.js" });
+  assert.deepStrictEqual(pkg.files, ["bin/", "README.md"]);
+  assert.ok(!pkg.dependencies, "no dependencies");
+  assert.ok(fs.readFileSync(path.join(__dirname, "../npm/bin/tlav.js"), "utf8").startsWith("#!/usr/bin/env node"));
+});
+
+/* ---------- install counter ---------- */
+function fakeRes() {
+  const res = { statusCode: 0, headers: {}, body: undefined };
+  res.setHeader = (k, v) => { res.headers[k.toLowerCase()] = v; };
+  res.end = (b) => { res.body = b; };
+  return res;
+}
+
+function fakeNet({ redisDown = false, githubDown = false } = {}) {
+  const db = {};
+  const calls = [];
+  const fetch = async (url, opts = {}) => {
+    calls.push(url);
+    if (url.startsWith("https://redis.test/")) {
+      if (redisDown) throw new Error("down");
+      assert.strictEqual(opts.headers.Authorization, "Bearer tok");
+      const out = JSON.parse(opts.body).map(([cmd, ...a]) => {
+        if (cmd === "INCR") { db[a[0]] = (db[a[0]] || 0) + 1; return { result: db[a[0]] }; }
+        if (cmd === "MGET") return { result: a.map((k) => (k in db ? String(db[k]) : null)) };
+        throw new Error("unexpected " + cmd);
+      });
+      return { ok: true, json: async () => out };
+    }
+    if (url.startsWith("https://raw.githubusercontent.com/")) {
+      if (githubDown) throw new Error("down");
+      return { ok: true, text: async () => "#!/bin/sh\necho " + path.basename(url) + "\n" };
+    }
+    if (url.includes("api.npmjs.org/downloads/range")) return { ok: true, json: async () => ({ downloads: [{ day: "2026-12-12", downloads: 4 }, { day: "2026-12-13", downloads: 6 }] }) };
+    if (url.includes("api.npmjs.org/downloads/point")) return { ok: true, json: async () => ({ downloads: 42 }) };
+    if (url.includes("api.github.com")) return { ok: true, json: async () => [{ assets: [{ download_count: 5 }, { download_count: 2 }] }, { assets: [{ download_count: 1 }] }] };
+    return { ok: false, status: 404 };
+  };
+  return { fetch, db, calls };
+}
+
+const install = require("../api/install.js");
+const stats = require("../api/stats.js");
+const NOW = Date.parse("2026-12-13T10:00:00Z");
+process.env.KV_REST_API_URL = "https://redis.test/";
+process.env.KV_REST_API_TOKEN = "tok";
+
+test("curl gets the real script and one install is counted, by day and in total", async () => {
+  const net = fakeNet(), res = fakeRes();
+  await install({ url: "/api/install?os=sh", method: "GET", headers: { "user-agent": "curl/8.5.0" } }, res, { fetch: net.fetch, now: NOW });
+  assert.strictEqual(res.statusCode, 200);
+  assert.match(res.body, /echo install\.sh/);
+  assert.match(res.headers["content-type"], /text\/plain/);
+  assert.deepStrictEqual(net.db, { "installs:sh:2026-12-13": 1, "installs:sh:total": 1 });
+});
+
+test("PowerShell counts as Windows; Wget counts; browsers and bots don't", async () => {
+  const net = fakeNet();
+  const hit = (os, ua) => install({ url: "/api/install?os=" + os, method: "GET", headers: { "user-agent": ua } }, fakeRes(), { fetch: net.fetch, now: NOW });
+  await hit("ps1", "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.4111");
+  await hit("ps1", "Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.22631; en-US) PowerShell/7.4.6");
+  await hit("sh", "Wget/1.21.4");
+  await hit("sh", "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131 Safari/537.36");
+  await hit("sh", "Googlebot/2.1");
+  assert.deepStrictEqual(net.db, { "installs:ps1:2026-12-13": 2, "installs:ps1:total": 2, "installs:sh:2026-12-13": 1, "installs:sh:total": 1 });
+});
+
+test("the counter being down never stops an install", async () => {
+  const net = fakeNet({ redisDown: true }), res = fakeRes();
+  await install({ url: "/api/install?os=ps1", method: "GET", headers: { "user-agent": "curl/8" } }, res, { fetch: net.fetch, now: NOW });
+  assert.strictEqual(res.statusCode, 200);
+  assert.match(res.body, /install\.ps1/);
+});
+
+test("no counter set up: still serves; GitHub slow: sends the installer straight there", async () => {
+  const url = process.env.KV_REST_API_URL;
+  delete process.env.KV_REST_API_URL;
+  try {
+    const net = fakeNet(), res = fakeRes();
+    await install({ url: "/api/install?os=sh", method: "GET", headers: { "user-agent": "curl/8" } }, res, { fetch: net.fetch, now: NOW });
+    assert.strictEqual(res.statusCode, 200);
+    assert.ok(!net.calls.some((u) => u.startsWith("https://redis.test")));
+  } finally { process.env.KV_REST_API_URL = url; }
+  const res2 = fakeRes();
+  await install({ url: "/api/install?os=sh", method: "GET", headers: { "user-agent": "curl/8" } }, res2, { fetch: fakeNet({ githubDown: true }).fetch, now: NOW });
+  assert.strictEqual(res2.statusCode, 302);
+  assert.strictEqual(res2.headers.location, "https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/install.sh");
+});
+
+test("stats need the key; with it they add up", async () => {
+  process.env.STATS_KEY = "a-long-secret-key-for-tests";
+  stats._reset();
+  const net = fakeNet();
+  for (let i = 0; i < 3; i++) await install({ url: "/api/install?os=sh", method: "GET", headers: { "user-agent": "curl/8" } }, fakeRes(), { fetch: net.fetch, now: NOW });
+  await install({ url: "/api/install?os=ps1", method: "GET", headers: { "user-agent": "PowerShell/7.4" } }, fakeRes(), { fetch: net.fetch, now: NOW - 86400000 });
+
+  for (const auth of [undefined, "Bearer wrong", "Bearer "]) {
+    const res = fakeRes();
+    await stats({ url: "/api/stats", headers: auth ? { authorization: auth } : {} }, res, { fetch: net.fetch, now: NOW });
+    assert.strictEqual(res.statusCode, 401);
+    assert.ok(!/installs|total/.test(res.body), "nothing leaked");
+  }
+  const res = fakeRes();
+  await stats({ url: "/api/stats", headers: { authorization: "Bearer a-long-secret-key-for-tests" } }, res, { fetch: net.fetch, now: NOW });
+  assert.strictEqual(res.statusCode, 200);
+  assert.strictEqual(res.headers["cache-control"], "no-store");
+  const d = JSON.parse(res.body);
+  assert.deepStrictEqual(d.total, { sh: 3, ps1: 1 });
+  assert.strictEqual(d.days.length, 30);
+  assert.deepStrictEqual(d.days[29], { day: "2026-12-13", sh: 3, ps1: 0 });
+  assert.deepStrictEqual(d.days[28], { day: "2026-12-12", sh: 0, ps1: 1 });
+  assert.deepStrictEqual(d.npm, { year: 42, month: 10, days: [{ day: "2026-12-12", n: 4 }, { day: "2026-12-13", n: 6 }] });
+  assert.strictEqual(d.releases, 8);
+});
+
+test("a short or missing STATS_KEY locks the stats", async () => {
+  process.env.STATS_KEY = "short";
+  const res = fakeRes();
+  await stats({ url: "/api/stats", headers: { authorization: "Bearer short" } }, res, { fetch: fakeNet().fetch, now: NOW });
+  assert.strictEqual(res.statusCode, 401);
+});
+
+(async () => {
+  for (const [name, fn] of tests) {
+    try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e && e.stack || e)); }
+  }
+  fs.rmSync(scratch, { recursive: true, force: true });
+  console.log(failed ? `${failed} failed` : `all ${tests.length} passed`);
+  process.exit(failed ? 1 : 0);
+})();
