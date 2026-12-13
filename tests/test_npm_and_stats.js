@@ -121,7 +121,7 @@ function fakeRes() {
   return res;
 }
 
-function fakeNet({ redisDown = false, githubDown = false, traffic = null, views = null } = {}) {
+function fakeNet({ redisDown = false, githubDown = false, traffic = null, views = null, starsRefused = false, starCount = 8 } = {}) {
   const db = {};
   const calls = [];
   const fetch = async (url, opts = {}) => {
@@ -146,6 +146,8 @@ function fakeNet({ redisDown = false, githubDown = false, traffic = null, views 
     }
     if (url.includes("api.npmjs.org/downloads/range")) return { ok: true, json: async () => ({ downloads: [{ day: "2026-12-12", downloads: 4 }, { day: "2026-12-13", downloads: 6 }] }) };
     if (url.includes("api.npmjs.org/downloads/point")) return { ok: true, json: async () => ({ downloads: 42 }) };
+    if (url.endsWith("/repos/ArhaanDev24/Tlav")) return { ok: true, json: async () => ({ stargazers_count: starCount }) };
+    if (url.includes("/stargazers") && starsRefused) return { ok: false, status: 403, json: async () => ({ message: "Resource not accessible by personal access token" }) };
     if (url.includes("/stargazers")) {
       assert.strictEqual(opts.headers.Accept, "application/vnd.github.star+json");
       return { ok: true, json: async () => [{ starred_at: "2026-11-26T12:00:00Z" }, { starred_at: "2026-12-01T09:00:00Z" }, { starred_at: "2026-12-01T10:00:00Z" }] };
@@ -288,6 +290,21 @@ test("GitHub clones are copied in each day and kept after GitHub forgets them", 
   assert.strictEqual(net.db.clones["2026-12-13"], "6");
   assert.strictEqual(Object.keys(net.db.clones).length, 3);
   delete process.env.CRON_SECRET;
+});
+
+test("stars without dates: the kept history plus each day's total", async () => {
+  process.env.STATS_KEY = "a-long-secret-key-for-tests";
+  stats._reset();
+  const net = fakeNet({ starsRefused: true, starCount: 11 });
+  net.db["stars-total"] = { "2026-12-13": "8" };
+  const DEC16 = Date.parse("2026-12-16T10:00:00Z");
+  const res = fakeRes();
+  await stats({ url: "/api/stats", headers: { authorization: "Bearer a-long-secret-key-for-tests" } }, res, { fetch: net.fetch, now: DEC16 });
+  const st = JSON.parse(res.body).stars;
+  assert.strictEqual(st.total, 11);
+  const by = Object.fromEntries(st.days.filter((x) => x.n).map((x) => [x.day, x.n]));
+  assert.deepStrictEqual(by, { "2026-11-27": 1, "2026-11-30": 1, "2026-12-09": 2, "2026-12-10": 2, "2026-12-12": 1, "2026-12-13": 1, "2026-12-16": 3 });
+  assert.strictEqual(net.db["stars-total"]["2026-12-16"], "11", "today's total is saved");
 });
 
 test("no GitHub token: clones say not connected, the rest still works", async () => {

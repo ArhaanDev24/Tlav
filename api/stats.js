@@ -96,8 +96,8 @@ async function syncTraffic(kind, fetchImpl) {
   try { return !!(await redis([count, uniq, window14], fetchImpl)); } catch (e) { return false; }
 }
 
-async function syncAll(fetchImpl) {
-  const done = await Promise.all(TRAFFIC.map((k) => syncTraffic(k, fetchImpl)));
+async function syncAll(fetchImpl, now = Date.now()) {
+  const done = await Promise.all(TRAFFIC.map((k) => syncTraffic(k, fetchImpl)).concat([snapshotStars(now, fetchImpl).then((n) => n !== null)]));
   return done.every(Boolean);
 }
 
@@ -129,29 +129,69 @@ async function traffic(kind, days, fetchImpl) {
   };
 }
 
-// Stars keep their dates on GitHub, so their history goes back to launch day.
+// Star history. GitHub gives each star's date only to a signed-in request allowed to read it, which a
+// traffic-only token isn't. So: the dates up to STAR_SEED_UNTIL are kept here (read from GitHub), and
+// from then on the daily job saves the star total each day; each day's new stars are the difference.
+// If GitHub does answer with dates, those win.
+const STAR_SEED = { "2026-11-27": 1, "2026-11-30": 1, "2026-12-09": 2, "2026-12-10": 2, "2026-12-12": 1, "2026-12-13": 1 };
+const STAR_SEED_UNTIL = "2026-12-13";
+const STAR_SEED_TOTAL = Object.values(STAR_SEED).reduce((a, b) => a + b, 0);
+
 let starCache = { at: 0, data: null };
 let starError = "";
-async function stars(now, fetchImpl) {
-  if (starCache.data && now - starCache.at < PUBLIC_TTL) return starCache.data;
-  const auth = process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {};
+
+async function datedStars(fetchImpl, auth) {
   const dates = [];
   for (let page = 1; page <= 10; page++) {
     const url = `https://api.github.com/repos/${REPO}/stargazers?per_page=100&page=${page}`;
-    let list = await getJSON(url, fetchImpl, Object.assign({ Accept: "application/vnd.github.star+json" }, auth));
-    // a token without access to stars is refused; stars are public, so ask without it
-    let first = "";
-    if (!Array.isArray(list) && auth.Authorization) { first = lastError; list = await getJSON(url, fetchImpl, { Accept: "application/vnd.github.star+json" }); }
-    if (!Array.isArray(list) && first) lastError = first + " | " + lastError;
-    if (!Array.isArray(list)) { starError = lastError; return starCache.data; }
+    const list = await getJSON(url, fetchImpl, Object.assign({ Accept: "application/vnd.github.star+json" }, auth));
+    if (!Array.isArray(list)) return null;
     list.forEach((s) => { if (s && s.starred_at) dates.push(String(s.starred_at).slice(0, 10)); });
     if (list.length < 100) break;
   }
   const byDay = {};
   dates.forEach((d) => { byDay[d] = (byDay[d] || 0) + 1; });
-  starCache = { at: now, data: { total: dates.length, byDay } };
+  return { total: dates.length, byDay };
+}
+
+// Saves today's star total (the daily job and each look call this). Returns the total, or null.
+async function snapshotStars(now, fetchImpl) {
+  const auth = process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {};
+  const repo = await getJSON(`https://api.github.com/repos/${REPO}`, fetchImpl, auth);
+  if (!repo || typeof repo.stargazers_count !== "number") return null;
+  try { await redis([["HSET", "stars-total", day(now), String(repo.stargazers_count)]], fetchImpl); } catch (e) { /* next time */ }
+  return repo.stargazers_count;
+}
+
+function starsFromSnapshots(snaps, total) {
+  const byDay = Object.assign({}, STAR_SEED);
+  let prev = STAR_SEED_TOTAL;
+  Object.keys(snaps).sort().forEach((d) => {
+    if (d <= STAR_SEED_UNTIL) return;
+    const n = snaps[d] - prev;
+    if (n > 0) byDay[d] = n;
+    prev = snaps[d];
+  });
+  return { total: total == null ? prev : total, byDay };
+}
+
+async function stars(now, fetchImpl) {
+  if (starCache.data && now - starCache.at < PUBLIC_TTL) return starCache.data;
+  const auth = process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {};
+  let data = await datedStars(fetchImpl, auth);
+  if (!data) {
+    const total = await snapshotStars(now, fetchImpl);
+    let snaps = {};
+    try {
+      const out = await redis([["HGETALL", "stars-total"]], fetchImpl);
+      snaps = pairs(out && out[0] && out[0].result);
+    } catch (e) { snaps = {}; }
+    if (total == null && !Object.keys(snaps).length) { starError = lastError; return starCache.data; }
+    data = starsFromSnapshots(snaps, total);
+  }
+  starCache = { at: now, data };
   starError = "";
-  return starCache.data;
+  return data;
 }
 
 function daysSince(first, now) {
