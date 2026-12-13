@@ -15,13 +15,16 @@ function allowed(req) {
   return crypto.timingSafeEqual(a, b);
 }
 
+let lastError = "";
 async function getJSON(url, fetchImpl, extra = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 4000);
   try {
     const r = await fetchImpl(url, { signal: ctl.signal, headers: Object.assign({ "User-Agent": "tlav-stats", Accept: "application/json" }, extra) });
+    if (!r.ok) lastError = `${r.status} from ${new URL(url).pathname}`;
     return r.ok ? await r.json() : null;
   } catch (e) {
+    lastError = `${(e && e.name) || "error"} from ${new URL(url).pathname}`;
     return null;
   } finally {
     clearTimeout(t);
@@ -123,20 +126,24 @@ async function traffic(kind, days, fetchImpl) {
 
 // Stars keep their dates on GitHub, so their history goes back to launch day.
 let starCache = { at: 0, data: null };
+let starError = "";
 async function stars(now, fetchImpl) {
   if (starCache.data && now - starCache.at < PUBLIC_TTL) return starCache.data;
   const auth = process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {};
   const dates = [];
   for (let page = 1; page <= 10; page++) {
-    const list = await getJSON(`https://api.github.com/repos/${REPO}/stargazers?per_page=100&page=${page}`, fetchImpl,
-      Object.assign({ Accept: "application/vnd.github.star+json" }, auth));
-    if (!Array.isArray(list)) return starCache.data;
+    const url = `https://api.github.com/repos/${REPO}/stargazers?per_page=100&page=${page}`;
+    let list = await getJSON(url, fetchImpl, Object.assign({ Accept: "application/vnd.github.star+json" }, auth));
+    // a token without access to stars is refused; stars are public, so ask without it
+    if (!Array.isArray(list) && auth.Authorization) list = await getJSON(url, fetchImpl, { Accept: "application/vnd.github.star+json" });
+    if (!Array.isArray(list)) { starError = lastError; return starCache.data; }
     list.forEach((s) => { if (s && s.starred_at) dates.push(String(s.starred_at).slice(0, 10)); });
     if (list.length < 100) break;
   }
   const byDay = {};
   dates.forEach((d) => { byDay[d] = (byDay[d] || 0) + 1; });
   starCache = { at: now, data: { total: dates.length, byDay } };
+  starError = "";
   return starCache.data;
 }
 
@@ -183,6 +190,7 @@ async function handler(req, res, deps = {}) {
     npm: pub.npm, releases: pub.releases, releaseList: pub.releaseList || [],
     clones: cl, views: vw,
     stars: st ? { total: st.total, days: days.map((d) => ({ day: d, n: st.byDay[d] || 0 })) } : null,
+    starsError: st ? undefined : starError || "no answer",
   };
   if (values) {
     body.total = { sh: values[0], ps1: values[1] };
