@@ -32,9 +32,13 @@
   },
   "files": [
     "bin/",
+    "python/",
     "README.md"
   ],
   "engines": {
     "node": ">=14"
+  },
+  "scripts": {
+    "prepack": "node scripts/bundle.js"
   }
 }

@@ -71,7 +71,7 @@ With `npx`, put `npx tlav-ai` in front instead: `npx tlav-ai chat`.
 ## What you need
 
 - **Any 64-bit computer:** Windows 10 and 11 (usually 8 too), macOS 10.12 or newer, Linux (Raspberry Pi 4 and 5 too). No graphics card needed.
-- **Python 3.8 or newer.** Tlav is a Python program; this package sets it up in its own private space (`~/.tlav`), the same way Tlav's installers do. On Windows, `winget install -e --id Python.Python.3.12 --scope user` gets Python.
+- **Python 3.8 or newer.** Tlav is a Python program, and this package carries its full code. The first run installs it into its own private space (`~/.tlav`), the same way Tlav's installers do. On Windows, `winget install -e --id Python.Python.3.12 --scope user` gets Python.
 - **4 GB of memory** runs a small model; **16 GB** runs a much smarter one.
 
 ## Private by design

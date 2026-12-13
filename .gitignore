@@ -5,3 +5,4 @@ build/
 dist/
 *.gguf
 .venv/
+npm/python/

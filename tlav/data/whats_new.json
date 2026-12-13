@@ -1,4 +1,7 @@
 [
+ {"version": "0.12.23", "date": "2026-12-13", "changes": [
+  {"type": "Improved", "text": "The npm package carries Tlav's full code, so npx tlav-ai installs exactly its own version."}
+ ]},
  {"version": "0.12.22", "date": "2026-12-13", "changes": [
   {"type": "New", "text": "Tlav is on npm: npx tlav-ai sets it up on any computer with Node.js, and the command stays tlav."}
  ]},

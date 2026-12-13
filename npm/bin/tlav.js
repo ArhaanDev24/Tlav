@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Tlav from npm: `npx tlav-ai` or `npm i -g tlav-ai`. Tlav itself is a Python program; this small launcher
+// Tlav from npm: `npx tlav-ai` or `npm i -g tlav-ai`. Tlav itself is a Python program; this launcher
 // sets it up the way the install scripts do (a private Python environment in ~/.tlav/venv, so
 // `tlav update` and `tlav uninstall` work the same) and then runs it with your arguments.
 "use strict";
@@ -8,7 +8,11 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const SOURCE = process.env.TLAV_SOURCE || "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip";
+// The package carries Tlav's own code (npm/python, filled in when the package is built), so it
+// installs exactly this version. Without it (running from a git checkout), it falls back to GitHub.
+const BUNDLED = path.join(__dirname, "..", "python");
+const GITHUB = "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip";
+const SOURCE = process.env.TLAV_SOURCE || (fs.existsSync(path.join(BUNDLED, "pyproject.toml")) ? BUNDLED : GITHUB);
 const WIN = process.platform === "win32";
 
 const home = () => process.env.TLAV_HOME || path.join(os.homedir(), ".tlav");
@@ -45,7 +49,7 @@ function setUp(py, venv, run = spawnSync) {
     const r = run(py[0], py.slice(1).concat(["-m", "venv", venv]), { stdio: "inherit" });
     if (!r || r.status !== 0) return WIN ? "Couldn't make Tlav's Python environment." : "Couldn't make Tlav's Python environment. On Ubuntu/Debian:  sudo apt install python3-venv";
   }
-  say("Getting Tlav: downloading and installing (one time only)");
+  say(SOURCE === BUNDLED ? "Installing Tlav (one time only)" : "Getting Tlav: downloading and installing (one time only)");
   const r = run(venvPython(venv), ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade", SOURCE], { stdio: "inherit" });
   if (!r || r.status !== 0) return "Couldn't download Tlav. Check your internet connection and run  npx tlav-ai  again.";
   return "";
@@ -68,5 +72,5 @@ function main(argv = process.argv.slice(2), run = spawnSync) {
   return r && typeof r.status === "number" ? r.status : 1;
 }
 
-module.exports = { findPython, setUp, main, tlavExe, venvPython, noPython, SOURCE };
+module.exports = { findPython, setUp, main, tlavExe, venvPython, noPython, SOURCE, BUNDLED, GITHUB };
 if (require.main === module) process.exitCode = main();

@@ -74,14 +74,43 @@ test("later runs go straight to tlav", () => {
   assert.strictEqual(run.calls[0][0], L.tlavExe(venv));
 });
 
-test("package ships only the launcher and its README", () => {
+test("package ships the launcher, Tlav's full code and the README", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../npm/package.json"), "utf8"));
   assert.strictEqual(pkg.name, "tlav-ai");
-  assert.deepStrictEqual(Object.keys(pkg.bin), ["tlav"], "the command stays tlav");
-  assert.deepStrictEqual(pkg.bin, { tlav: "bin/tlav.js" });
-  assert.deepStrictEqual(pkg.files, ["bin/", "README.md"]);
+  assert.deepStrictEqual(pkg.bin, { tlav: "bin/tlav.js" }, "the command stays tlav");
+  assert.deepStrictEqual(pkg.files, ["bin/", "python/", "README.md"]);
+  assert.strictEqual(pkg.scripts.prepack, "node scripts/bundle.js", "the code is bundled on every pack and publish");
   assert.ok(!pkg.dependencies, "no dependencies");
   assert.ok(fs.readFileSync(path.join(__dirname, "../npm/bin/tlav.js"), "utf8").startsWith("#!/usr/bin/env node"));
+});
+
+test("the bundle copies Tlav's code without caches, and refuses a version mismatch", () => {
+  const B = require("../npm/scripts/bundle.js");
+  const pyDir = path.join(__dirname, "../npm/python");
+  const had = fs.existsSync(pyDir);
+  const pkgPath = path.join(__dirname, "../npm/package.json");
+  const original = fs.readFileSync(pkgPath, "utf8");
+  try {
+    const { version } = B.bundle();
+    assert.strictEqual(version, B.tlavVersion());
+    for (const f of ["pyproject.toml", "LICENSE", "README.md", "tlav/__init__.py", "tlav/cli.py", "tlav/web/index.html", "tlav/data/whats_new.json"]) {
+      assert.ok(fs.existsSync(path.join(pyDir, f)), f + " bundled");
+    }
+    const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [e.name, ...walk(path.join(d, e.name))] : [e.name]));
+    assert.ok(!walk(pyDir).some((n) => n === "__pycache__" || n.endsWith(".pyc")), "no caches");
+
+    // the launcher, loaded fresh, now installs from its own copy
+    const { spawnSync } = require("child_process");
+    const r = spawnSync(process.execPath, ["-e", "const L=require(" + JSON.stringify(path.join(__dirname, "../npm/bin/tlav.js")) + ");console.log(L.SOURCE===L.BUNDLED)"],
+      { encoding: "utf8", env: Object.assign({}, process.env, { TLAV_SOURCE: "" }) });
+    assert.strictEqual(r.stdout.trim(), "true", "installs the bundled code");
+
+    fs.writeFileSync(pkgPath, original.replace('"version": "0.0.0"', '"version": "9.9.9"'));
+    assert.throws(() => B.bundle(), /must match/);
+  } finally {
+    fs.writeFileSync(pkgPath, original);
+    if (!had) fs.rmSync(pyDir, { recursive: true, force: true });
+  }
 });
 
 /* ---------- install counter ---------- */
