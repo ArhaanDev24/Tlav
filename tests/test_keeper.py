@@ -107,8 +107,9 @@ def test_an_engine_that_dies_is_started_again(tmp_path, home):
     assert server.pid_alive(config.load_state()["server_pid"]) and k.poll() is None
     crash = config.load_state()["studio_crash"]
     assert crash["code"] == 9
-    log = (home / "server.log").read_text()
-    assert log.count("engine start") == 3 and "Tlav started it again" in log   # the old lines are kept
+    # the third engine may count its start a moment before its first line reaches the log
+    assert until(lambda: (home / "server.log").read_text().count("engine start") == 3)
+    assert "Tlav started it again" in (home / "server.log").read_text()     # the old lines are kept
     # `tlav stop` ends the keeper first, so nothing starts the engine again
     engine_pid = config.load_state()["server_pid"]
     assert server.stop()
