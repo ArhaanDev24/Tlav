@@ -1,4 +1,7 @@
 [
+ {"version": "0.12.28", "date": "2026-12-14", "changes": [
+  {"type": "Improved", "text": "On a computer with no screen, Tlav says how to open the chat from another one instead of a browser."}
+ ]},
  {"version": "0.12.27", "date": "2026-12-14", "changes": [
   {"type": "Fixed", "text": "A cluster's first load over Wi-Fi is no longer stopped while its layers are still on the way."},
   {"type": "Improved", "text": "When a cluster load does run out of time, Tlav says it was the network and what helps."}

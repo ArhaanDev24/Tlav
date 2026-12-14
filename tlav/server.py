@@ -300,6 +300,20 @@ def healthy(url: str) -> bool:
     return False
 
 
+def has_screen() -> bool:
+    """Can a browser open where the person is? Not on a Linux computer without a desktop (a headless
+    server), and not when they came in over SSH (it would open on the far computer's screen, if any)."""
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
+        return False
+    if sys.platform.startswith("linux"):
+        return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return True
+
+
+NO_SCREEN = ("No screen here, so no browser opened. To use the chat from another computer on your network: "
+             "`tlav stop`, then `tlav run --host 0.0.0.0`. Tlav prints a link with the chat's key to open there.")
+
+
 def open_browser(url: str) -> None:
     try:
         webbrowser.open(url)

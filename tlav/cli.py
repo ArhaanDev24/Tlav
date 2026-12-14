@@ -944,9 +944,10 @@ def _ask_where(default: str = "terminal") -> str:
     print()
     print(f"  {ui.c(ui.ORANGE, '?')} Where do you want to chat?")
     print(f"    {ui.c(ui.BOLD, '1')}  Here in the terminal")
-    print(f"    {ui.c(ui.BOLD, '2')}  In your web browser")
+    screen = server.has_screen()
+    print(f"    {ui.c(ui.BOLD, '2')}  In your web browser" + ("" if screen else ui.c(ui.DIM, "  (no screen here: from another computer)")))
     print(ui.c(ui.DIM, "    (tlav help: delete models, update, uninstall and more)"))
-    d = "2" if default == "web" else "1"
+    d = "2" if default == "web" and screen else "1"
     while True:
         try:
             ans = input(f"  Choose 1 or 2 {ui.c(ui.DIM, f'[{d}]')}: ").strip().lower() or d
@@ -962,6 +963,10 @@ def _ask_where(default: str = "terminal") -> str:
 
 def _open_where(url: str, where: str) -> None:
     if where == "web":
+        if not server.has_screen() and not tuner.opened(config.load_state().get("server_host") or "127.0.0.1"):
+            print("\n  " + server.NO_SCREEN)
+            print("  Or chat right here in the terminal: `tlav chat`.")
+            return
         server.open_browser(server.browser_url(url))
         print(f"\n  Opened {url} in your browser.")
         print("  Tlav keeps running in the background: `tlav` brings you back, `tlav stop` frees its memory.")
@@ -1240,7 +1245,10 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         return proc
     print(f"\nReady!  Web chat: {url}   OpenAI-compatible API: {url}/v1")
     _say_links(host, port)
-    if browser:
+    if browser and not server.has_screen():
+        if not tuner.opened(host):
+            print("  " + server.NO_SCREEN)
+    elif browser:
         server.open_browser(server.browser_url(url))
     if detach:
         print("Running in the background. `tlav status` to check, `tlav stop` to stop.")
