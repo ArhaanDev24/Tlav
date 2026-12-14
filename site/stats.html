@@ -18,6 +18,16 @@ header svg { width: 28px; height: 28px; }
 h1 { font: 600 22px/1 var(--sans); letter-spacing: -0.02em; margin: 0; }
 header .sub { margin-left: auto; color: var(--muted); font-size: 13px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.hero { background: #13170f; color: #eef3e8; border-radius: 18px; padding: 28px 30px 24px; margin-bottom: 12px; position: relative; overflow: hidden; }
+.hero .lbl { font-size: 14px; color: #a9b8a3; letter-spacing: .2px; }
+.hero .big { display: block; font: 700 clamp(64px, 12vw, 120px)/1 var(--sans); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; margin: 8px 0 16px; }
+.hero .big i { display: inline-block; width: .12em; height: .12em; background: var(--pixel); margin-left: .04em; }
+.split { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #2a3226; margin-bottom: 14px; }
+.split span { display: block; height: 100%; transition: width .8s ease; }
+.srcs { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; color: #c9d4c3; font-variant-numeric: tabular-nums; }
+.srcs i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; }
+.srcs b { color: #fff; font-weight: 600; margin-right: 4px; }
+.hero .foot { margin-top: 12px; font-size: 13px; color: #8a948d; }
 .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .rows { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px 14px; align-items: end; }
 .rows .lab { font-size: 13px; color: var(--muted); line-height: 1.25; padding-bottom: 2px; }
@@ -84,6 +94,13 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
   </form>
 
   <section id="view" hidden>
+    <div class="hero">
+      <div class="lbl">Every Tlav download, from everywhere</div>
+      <b class="big" id="bigN">0<i></i></b>
+      <div class="split" id="split"></div>
+      <div class="srcs" id="srcs"></div>
+      <div class="foot" id="bigFoot"></div>
+    </div>
     <div class="nums">
       <div class="card num"><span>Installs</span><b id="nAll">0</b><small id="sAll"></small></div>
       <div class="card num"><span>GitHub stars</span><b id="nStars">–</b><small id="sStars"></small></div>
@@ -137,6 +154,17 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
     $("rows").append(lab, bars);
   }
 
+  // counts up to the number once, then just updates
+  let shown = null;
+  function countTo(el, n) {
+    if (shown === null && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const t0 = performance.now(), dur = 1200;
+      const step = (now) => { const k = Math.min(1, (now - t0) / dur); el.firstChild.nodeValue = fmt(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    } else el.firstChild.nodeValue = fmt(n);
+    shown = n;
+  }
+
   function show(d) {
     $("ask").hidden = true; $("view").hidden = false;
     $("when").textContent = "updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -152,6 +180,26 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
     $("sViews").textContent = on(vw) ? "different people, last 14 days · " + fmt(vw.last14) + " page views" : "needs the GitHub token";
     $("nClones").textContent = on(cl) ? fmt(cl.total) : "–";
     $("sClones").textContent = on(cl) ? "since " + short(cl.since) + " · " + fmt(cl.uniques14) + " people in 14 days" : "needs the GitHub token";
+
+
+    // the big counter: every source added up, with what each one brings
+    const srcList = [
+      ["Install script", t.sh + t.ps1, "#ff6d3a"],
+      ["npm", d.npm ? (d.npm.year || d.npm.month || 0) : 0, "#cb3837"],
+      ["Engine downloads", d.releases || 0, "#c99a2e"],
+      ["Git clones", on(cl) ? cl.total : 0, "#6b8fb8"],
+    ];
+    const all = srcList.reduce((n, x) => n + x[1], 0);
+    countTo($("bigN"), all);
+    const sp = $("split"); sp.textContent = "";
+    const sr = $("srcs"); sr.textContent = "";
+    srcList.forEach(([name, n, col]) => {
+      const bar = document.createElement("span"); bar.style.background = col; bar.style.width = (all ? n / all * 100 : 0) + "%"; bar.title = name + ": " + fmt(n); sp.appendChild(bar);
+      const it = document.createElement("span"); const sw = document.createElement("i"); sw.style.background = col; const b = document.createElement("b"); b.textContent = fmt(n);
+      it.append(sw, b, document.createTextNode(name)); sr.appendChild(it);
+    });
+    const noClones = all - (on(cl) ? cl.total : 0);
+    $("bigFoot").textContent = "Since launch on " + short(d.launch || since) + ". Git clones include Tlav's own test runs; without them it's " + fmt(noClones) + ".";
 
     // the timeline
     $("rows").textContent = "";
