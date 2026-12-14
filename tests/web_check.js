@@ -178,6 +178,8 @@ console.log("code blocks, edit and retry ok");
   assert(/call\(`\/sdcpp\/v1\/jobs\/\$\{job\.id\}`, \{\}, 20000\)/.test(studio), "polls have a time limit (a stuck engine can't hold the page)");
   assert(/ac\.abort\(\); setTimeout\(\(\) => \{ if \(!done\) T\.stopped\(\); \}/.test(studio), "Stop frees the page even when the engine doesn't answer");
   assert(/if \(g && given === g\) dropGiven\(\)/.test(studio), "a picture given to change is used once");
+  assert(/made\.length === 1 && !given/.test(studio) && /auto: true, label: "Changing the last picture"/.test(studio),
+    "a follow-up changes the one picture just made, shown on a chip that can be removed");
   assert(/const KEEP = 12;/.test(studio) && /tidyFeed\(\);/.test(studio), "a long session keeps the latest results on the page");
   const sm = [];
   let r = P.progressNote(sm, 0, 0, 20); assert(r.pct === 0 && r.left == null, "no guess before it starts");

@@ -193,6 +193,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 .queue .given-chip { padding-left: 10px; }
 .queue .given-chip b { font-weight: 600; color: var(--muted); }
 .given-chip button:hover { background: var(--soft); color: var(--ink); }
+.given-chip.auto { border-color: color-mix(in srgb, var(--pixel) 45%, var(--line)); }
+.given-chip.auto .nm { color: var(--ink); font-weight: 500; }
 .hint { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); padding: 0 4px; }
 .hint kbd { font: 10.5px var(--mono); padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--ink); }
 .err { color: var(--danger); font-size: 14px; margin: 0; }
@@ -371,19 +373,21 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const ACCEPT = { pictures: INFO.can_edit ? "image/*" : "", listen: "audio/*,video/*", voice: D.clone ? "audio/*" : "" }[kind];
   const fileInput = $("file");
   if (ACCEPT) fileInput.accept = ACCEPT;
-  const takeFile = async (file) => {
+  const takeFile = async (file, opts = {}) => {
     if (!file || !ACCEPT) return;
     if (ACCEPT.startsWith("image") && !file.type.startsWith("image/")) return showErr("That isn't a picture. Use a PNG, JPEG or WebP file.");
     if (!ACCEPT.startsWith("image") && !(file.type.startsWith("audio/") || file.type.startsWith("video/") || /\.(wav|mp3|m4a|ogg|oga|flac|webm|aac|opus|mp4)$/i.test(file.name)))
       return showErr("That isn't a recording. Use a sound file such as WAV, MP3, M4A or OGG.");
     showErr("");
     const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
-    given = { name: file.name, dataUrl, file };
+    given = { name: opts.label || file.name, dataUrl, file, auto: !!opts.auto };
     const row = $("givenRow"); row.hidden = false; row.textContent = "";
-    const chip = el("span", "given-chip");
+    const chip = el("span", "given-chip" + (opts.auto ? " auto" : ""));
     if (file.type.startsWith("image/")) { const im = el("img"); im.src = dataUrl; im.alt = ""; chip.appendChild(im); }
-    chip.appendChild(el("span", "nm", file.name));
-    const x = el("button"); x.type = "button"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + file.name); x.textContent = "×";
+    chip.appendChild(el("span", "nm", opts.label || file.name));
+    const x = el("button"); x.type = "button";
+    x.title = opts.auto ? "Start a new picture instead" : "Remove";
+    x.setAttribute("aria-label", opts.auto ? "Start a new picture instead of changing the last one" : "Remove " + file.name); x.textContent = "×";
     x.onclick = dropGiven;
     chip.appendChild(x); row.appendChild(chip);
     syncGiven(); refresh();
@@ -818,7 +822,14 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         });
         if (res.note) t.out.appendChild(el("p", "stage", res.note));
         toBottom();
-        if (g && given === g) dropGiven();       // used: the next prompt starts fresh ("Change this one" to go on)
+        if (g && given === g) dropGiven();       // used once; what follows is the new picture, below
+        // A follow-up ("now make it a house") changes the picture just made, as people expect. The chip
+        // says so, and × starts a new picture instead. Only for one picture; with several, "Change this one".
+        const made = res.images || [];
+        if (INFO.can_edit && made.length === 1 && !given) {
+          const blob = await (await fetch(grid.querySelector("img.reveal").src)).blob();
+          await takeFile(new File([blob], `tlav-${stamp()}.png`, { type: "image/png" }), { auto: true, label: "Changing the last picture" });
+        }
         const urls = [...grid.querySelectorAll("img.reveal")].map((im) => im.src);
         remember(text, g, await Promise.all(urls.map(async (u, i) => ({ type: "image", blob: await blobOf(u), name: `tlav-${stamp()}-${i + 1}.png` }))));
       } catch (err) { t.fail(err.message); }

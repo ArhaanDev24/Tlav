@@ -1,7 +1,10 @@
 [
+ {"version": "0.12.26", "date": "2026-12-14", "changes": [
+  {"type": "Improved", "text": "After a picture, your next message changes it: \"now make it night\" just works. Press × on the chip to start fresh."}
+ ]},
  {"version": "0.12.25", "date": "2026-12-14", "changes": [
   {"type": "Fixed", "text": "A computer whose AI engine can't lead a cluster now says so before loading, with how to get one that can."},
-  {"type": "Improved", "text": "tlav doctor shows whether this computer can lead a cluster, and the steps when it can't."}
+  {"type": "Improved", "text": "`tlav doctor` shows whether this computer can lead a cluster, and the steps when it can't."}
  ]},
  {"version": "0.12.24", "date": "2026-12-13", "changes": [
   {"type": "Improved", "text": "Tlav's npm page shows which model each computer gets, pictures Tlav made, and quick answers."}
