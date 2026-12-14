@@ -1,4 +1,8 @@
 [
+ {"version": "0.12.27", "date": "2026-12-14", "changes": [
+  {"type": "Fixed", "text": "A cluster's first load over Wi-Fi is no longer stopped while its layers are still on the way."},
+  {"type": "Improved", "text": "When a cluster load does run out of time, Tlav says it was the network and what helps."}
+ ]},
  {"version": "0.12.26", "date": "2026-12-14", "changes": [
   {"type": "Improved", "text": "After a picture, your next message changes it: \"now make it night\" just works. Press × on the chip to start fresh."}
  ]},

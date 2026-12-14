@@ -47,8 +47,41 @@ def log_path():
     return config.home() / "server.log"
 
 
+class SlowLoad(RuntimeError):
+    """The engine was still loading when Tlav stopped waiting (a cluster's layers over a slow network)."""
+
+
+def _io_bytes(pid: int) -> Optional[int]:
+    """A number that grows while a load is still going (Linux): what the engine has read and written,
+    plus what this computer has sent over the network (layers going to the other computers' engines
+    don't always show up in the first). None where it can't be seen."""
+    total, seen = 0, False
+    try:
+        with open(f"/proc/{pid}/io") as f:
+            vals = dict(ln.split(":", 1) for ln in f.read().splitlines() if ":" in ln)
+        total += int(vals.get("rchar", 0)) + int(vals.get("wchar", 0))
+        seen = True
+    except (OSError, ValueError):
+        pass
+    try:
+        with open("/proc/net/dev") as f:
+            for ln in f.read().splitlines()[2:]:
+                cols = ln.split(":", 1)[1].split()
+                total += int(cols[8])                # bytes sent
+        seen = True
+    except (OSError, ValueError, IndexError):
+        pass
+    return total if seen else None
+
+
+STALL = 240   # seconds without any reading or sending before a still-loading engine counts as stuck
+
+
 def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool = False,
-          exe: Optional[str] = None, keep: bool = False) -> subprocess.Popen:
+          exe: Optional[str] = None, keep: bool = False, longest: int = 0) -> subprocess.Popen:
+    """longest: for a slow load (a cluster sends its layers over the network), keep waiting past
+    `timeout` up to this many seconds while the engine is still reading or sending; where that can't be
+    seen (not Linux), simply wait that long."""
     """Start an engine (llama-server, or sd-server for pictures and videos) and wait until it answers.
     keep: run it through Tlav's keeper (tlav/keeper.py), which starts it again if it dies later on."""
     exe = exe or runtime.require("llama-server")
@@ -105,7 +138,22 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
         if not wait:
             return proc
         t0 = time.time()
-        while time.time() - t0 < timeout:
+        moved_at, last_io = t0, None
+
+        def waiting() -> bool:
+            nonlocal moved_at, last_io
+            now = time.time()
+            if now - t0 < timeout:
+                return True
+            if now - t0 >= max(timeout, longest):
+                return False
+            io = _io_bytes(proc.pid)
+            if io is None:
+                return True                  # can't see its progress here: wait the longer time
+            if io != last_io:
+                moved_at, last_io = now, io
+            return now - moved_at < STALL    # still loading: wait on; quiet for minutes: stuck
+        while waiting():
             if proc.poll() is not None:
                 if _port_taken(time.time() - t_start) and port_opt in args and attempt < 5:
                     break                    # the port is still resting after an engine stopped: next one
@@ -121,7 +169,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             if keep and _kept_pid():
                 _end(_kept_pid())            # (Windows ends the keeper at once, without its engine)
             config.save_state(server_pid=None)
-            raise RuntimeError(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
+            raise SlowLoad(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
         i = args.index(port_opt) + 1
         args[i] = str(pick_port(host, int(args[i]) + 1, strict=True))
     return proc

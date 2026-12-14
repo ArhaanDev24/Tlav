@@ -1181,8 +1181,17 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         saved_w = cluster.saved_workers()
         names = {w["endpoint"]: cluster.display_name(w, saved_w) for w in saved_w}
         links = anim.Links([("this PC", names.get(e, e)) for e in s["rpc"]], "sending its layers").start()
+        gb = Path(model_path).stat().st_size / 1024 ** 3
         try:
-            proc = server.start(args, detach=detach)
+            # the first load sends the layers over the network (later ones come from each worker's
+            # cache): allow about 2 MB/s, a slow Wi-Fi, for the whole model, on top of the usual time
+            proc = server.start(args, detach=detach, longest=900 + int(gb * 1024 / 2))
+        except server.SlowLoad as e:
+            links.finish("still sending when Tlav stopped waiting", ok=False)
+            raise RuntimeError(f"{e}\n  The model ({gb:.0f} GB) was still travelling to the other computers. The first "
+                               "load sends its layers over the network, which is slow over Wi-Fi; after that each "
+                               "computer keeps them, so later starts are quick. Connect the computers with a network "
+                               "cable and start again, or pick a smaller model with `tlav setup`.") from None
         except RuntimeError as e:
             links.finish("failed", ok=False)
             raise RuntimeError(f"{e}\n  If the computers run different AI engine builds, run `tlav install-runtime` "
