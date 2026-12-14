@@ -404,6 +404,31 @@ def help_text(tool: str) -> str:
     return _HELP_CACHE[tool]
 
 
+def can_lead_cluster() -> bool:
+    """This computer's engine can spread a model over other computers: its llama-server knows --rpc.
+    The universal engine and some llama.cpp builds found elsewhere on the system don't."""
+    if not find("llama-server") or is_llamafile():
+        return False
+    _HELP_CACHE.pop("llama-server", None)      # the engine may have just been replaced
+    return "--rpc" in help_text("llama-server")
+
+
+def no_cluster_help(hw: Hardware) -> str:
+    """What to do when this computer's AI engine has no cluster support."""
+    if is_llamafile() and old_mac_build_fits(hw):
+        return "Type `tlav install-runtime` to get the AI engine made for this Mac, which can."
+    if hw.os_name == "Windows":
+        build = ("install Visual Studio Build Tools (free from Microsoft, with \"Desktop development with C++\"), "
+                 "then type `tlav install-runtime --source`")
+    elif hw.os_name == "macOS":
+        build = "type `xcode-select --install`, then `tlav install-runtime --source`"
+    else:
+        build = ("install a compiler (on Ubuntu/Debian: `sudo apt install build-essential`), "
+                 "then type `tlav install-runtime --source`")
+    return ("Tlav can build one with cluster support on this computer (about 10 to 30 minutes, one time only): "
+            + build + ". Each computer in the cluster needs the same AI engine build.")
+
+
 _ENGINE: Optional[str] = None
 
 

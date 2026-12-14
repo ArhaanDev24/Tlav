@@ -212,6 +212,9 @@ def why_failed(log_path, code=None) -> str:
         reason = "this AI engine is too old for this model. Run `tlav install-runtime` to update it"
     elif ran_out_of_memory(text):
         reason = "there wasn't enough free memory. Close other programs, or run `tlav setup` to pick a smaller model"
+    elif "invalid argument: --rpc" in low or "unknown argument: --rpc" in low:
+        reason = ("this computer's AI engine was made without cluster support, so it can't spread the model "
+                  "over other computers. Run `tlav doctor` to see how to get one that can")
     elif "rpc" in low and ("failed" in low or "error" in low):
         reason = ("a cluster worker didn't accept the model. Check `tlav worker` runs on each computer and that they "
                   "all run the same AI engine build (`tlav install-runtime` on each)")

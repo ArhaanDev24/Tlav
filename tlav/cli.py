@@ -336,9 +336,11 @@ def cmd_doctor(args):
         print("Note:", note)
     rt = runtime.status()
     print("\nRuntime (llama.cpp):", "installed" if rt["llama-server"] else "not installed (`tlav install-runtime`)")
-    print("Cluster support:    ", "yes" if rt["rpc-server"] else
+    print("Cluster support:    ", ("yes" if runtime.can_lead_cluster() else
+                                   "joins as a helper only; " + runtime.no_cluster_help(hw)) if rt["rpc-server"] else
           ("no (type `tlav install-runtime` to get the engine made for this Mac, which can)"
-           if runtime.old_mac_build_fits(hw) else "no (the universal engine can't join a cluster; chat works)")
+           if runtime.old_mac_build_fits(hw) else "no: the universal engine can't join a cluster (chat works). "
+           + runtime.no_cluster_help(hw))
           if runtime.is_llamafile() else
           "no (reinstall runtime: `tlav install-runtime`)")
     from . import update
@@ -800,7 +802,7 @@ def cmd_setup(args):
         return _back_to_menu(args)
     print()
 
-    if (not runtime.find("llama-server") or (plan.is_cluster and not runtime.find("rpc-server"))
+    if (not runtime.find("llama-server") or (plan.is_cluster and not runtime.can_lead_cluster())
             or runtime.needs_gpu_engine(hw)):
         note = runtime.platform_note(hw)
         with ui.Step("AI engine") as st:
@@ -812,6 +814,10 @@ def cmd_setup(args):
             finally:
                 runtime.STATUS = None
             st.done("installed" + (f" · {note}" if note else ""))
+    if plan.is_cluster and not runtime.can_lead_cluster():
+        sys.exit("This computer's AI engine can't lead a cluster: it was made without cluster support"
+                 + (" (" + "; ".join(runtime.WHY_NOT) + ")" if runtime.WHY_NOT else "") + ".\n  "
+                 + runtime.no_cluster_help(hw) + "\n  Or run a model on this computer alone: `tlav setup`.")
 
     label = "Model" if have else "Downloading"
     with ui.Step(label) as st:
@@ -1167,6 +1173,9 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
                              draft_path=str(draft) if draft else None, web_path=str(webdir) if webdir else None)
     print(f"  Loading {Path(model_path).name}" + (f" across {len(s['rpc']) + 1} computers" if s.get("rpc") else "") + "...")
     print(ui.c(ui.DIM, "  the first load can take a few minutes on old disks" + (" and networks" if s.get("rpc") else "")))
+    if s.get("rpc") and not runtime.can_lead_cluster():
+        raise RuntimeError("This computer's AI engine can't lead a cluster: it was made without cluster support.\n  "
+                           + runtime.no_cluster_help(_local_hw()))
     if s.get("rpc"):
         # the layers travel to each worker: show it, one moving link per computer
         saved_w = cluster.saved_workers()
