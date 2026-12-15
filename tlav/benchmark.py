@@ -97,6 +97,46 @@ def parse_llama_bench_json(text: str) -> dict:
     return out
 
 
+def thread_candidates(physical: int, logical: int) -> list:
+    """Thread counts worth trying for writing words: every core first (the usual rule), then one fewer,
+    half, and every logical core. Writing is limited by memory speed, so fewer threads are often as fast
+    and the hyper-threads sometimes help, sometimes hurt: only measuring tells."""
+    out = [max(1, physical)]
+    for n in (physical - 1 if physical >= 3 else 0,     # one core left for the system
+              physical // 2 if physical >= 8 else 0,    # half: only pays on bigger processors
+              logical if logical > physical else 0):    # the hyper-threads
+        if n >= 1 and n not in out:
+            out.append(n)
+    return out
+
+
+def fastest_threads(model_path: str, bench_bin: str, candidates: list, gpu_layers: Optional[int] = 0,
+                    min_gain: float = 0.05) -> Optional[dict]:
+    """Writing speed at each thread count (one llama-bench run). The first candidate is the usual rule;
+    another wins only when it is at least `min_gain` faster, so measuring noise never changes anything.
+    Returns {"threads": best, "speeds": {threads: tok/s}}, or None when the test didn't run."""
+    if len(candidates) < 2:
+        return None
+    cmd = [bench_bin, "-m", model_path, "-t", ",".join(str(n) for n in candidates), "-p", "0", "-n", "32",
+           "-r", "2", "-o", "json"]
+    if gpu_layers is not None:
+        cmd += ["-ngl", str(gpu_layers)]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=900)
+        m = re.search(r"\[.*\]", out.stdout, re.S)
+        rows = json.loads(m.group(0)) if m else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    speeds = {int(r["n_threads"]): round(float(r["avg_ts"]), 2) for r in rows
+              if r.get("n_gen", 0) > 0 and "n_threads" in r and "avg_ts" in r}
+    if candidates[0] not in speeds:
+        return None
+    usual = candidates[0]
+    fastest = max(speeds, key=lambda n: speeds[n])
+    best = fastest if speeds[fastest] >= speeds[usual] * (1 + min_gain) else usual
+    return {"threads": best, "speeds": speeds}
+
+
 def real_benchmark(model_path: str, threads: int, bench_bin: str, gpu_layers: Optional[int] = 0) -> Optional[dict]:
     """Real tokens/s. `gpu_layers` must match how the model will run: llama-bench otherwise puts
     every layer on the graphics card (too big for many cards, or not wanted). None: engine default

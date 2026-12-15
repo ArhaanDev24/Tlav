@@ -8,6 +8,9 @@ from .hardware import Hardware
 from .planner import Plan
 
 
+MTP_MIN_PARAMS_B = 7.0
+
+
 def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = True) -> dict:
     """fast_kv: on a processor, keep the chat memory uncompressed when there is room for it (False when
     the person chose its format with --kv)."""
@@ -40,6 +43,10 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = Tr
         "rpc": [],
         "tensor_split": [],
         "draft": None,
+        # the model's own multi-token prediction (when it has the layers): measured on a 4-core PC with
+        # b12974, it pays from about 7B up (Qwen3.5 9B: prose +13%, code +60-75%) and costs below
+        # (2B: 20% slower; 4B: even), where checking the guesses takes as long as writing the words
+        "mtp": plan.model.params_b >= MTP_MIN_PARAMS_B,
         # One person uses an old PC: one slot avoids per-slot buffers. The prompt
         # cache (llama-server defaults to 8 GB!) only gets RAM that is truly spare.
         "parallel": 1,

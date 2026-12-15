@@ -1,4 +1,8 @@
 [
+ {"version": "0.12.31", "date": "2026-12-15", "changes": [
+  {"type": "Improved", "text": "Small models answer faster: the built-in speed boost now runs only on models of about 7B and up, where it helps."},
+  {"type": "Improved", "text": "The setup speed test also finds the number of threads that writes fastest on your computer, and uses it."}
+ ]},
  {"version": "0.12.30", "date": "2026-12-15", "changes": [
   {"type": "New", "text": "A newer AI engine (llama.cpp b12974): newer models such as Qwen4 load, and answers come a little faster."},
   {"type": "Improved", "text": "Every computer in a cluster moves to the new engine when it updates, so they keep working together."}

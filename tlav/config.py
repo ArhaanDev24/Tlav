@@ -32,7 +32,7 @@ def _state_file() -> Path:
 # The type each saved setting has. A value of another type (a file edited by hand, a damaged disk,
 # a setting an older Tlav saved differently) counts as not set, instead of crashing every command.
 _TYPES = {
-    dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "benchmark", "studio_crash"),
+    dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "benchmark", "studio_crash", "tuned_threads"),
     (int, float): ("calibration",),
     list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
     int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port"),

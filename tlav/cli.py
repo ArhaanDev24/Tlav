@@ -840,7 +840,7 @@ def cmd_setup(args):
     measured = None
     if not plan.is_cluster and not args.skip_bench and runtime.find("llama-bench"):
         with ui.Step("Speed test") as st:
-            st.status("measuring real tokens/s, about a minute")
+            st.status("measuring real tokens/s and the fastest thread count, a minute or two")
             with ui.quiet(show):
                 predicted = plan.est_tps
                 measured = _speed_check(plan, path, hw, nodes)
@@ -859,6 +859,7 @@ def cmd_setup(args):
         if hint:
             ui.detail(hint)
     s = tuner.settings(plan, hw, low_ram=args.low_ram, fast_kv=not getattr(args, "kv_chosen", False))
+    s = _with_tuned_threads(s, path)
     if proj:
         s["mmproj"] = str(proj)
     top = getattr(args, "_ranked", None) or []
@@ -1049,8 +1050,33 @@ def _speed_check(plan, path, hw, nodes):
     if not card:
         benchmark.calibrate(measured, predicted)   # learns this PC's memory speed (a card would skew it)
     print(f"  measured {measured:.1f} tokens/s (estimated {predicted:.1f}); future picks use this PC's real speed")
+    if not card and hw.gpu != "metal":
+        # writing words is limited by memory speed: fewer threads (or the hyper-threads) can be faster
+        t = benchmark.fastest_threads(str(path), runtime.require("llama-bench"),
+                                      benchmark.thread_candidates(hw.physical_cores, hw.logical_cores), ngl)
+        if t:
+            _save_threads(path, t["threads"])
+            if t["threads"] != hw.physical_cores and t["speeds"].get(t["threads"]):
+                measured = max(measured, t["speeds"][t["threads"]])
+                print(f"  {t['threads']} threads write fastest here ({t['speeds'][t['threads']]:.1f} tokens/s "
+                      f"against {t['speeds'][hw.physical_cores]:.1f} with {hw.physical_cores}); Tlav uses {t['threads']}")
     plan.est_tps = round(measured, 1)
     return measured
+
+
+def _save_threads(path, threads: int) -> None:
+    """Remember the fastest thread count measured for this model file on this computer."""
+    tuned = dict(config.load_state().get("tuned_threads") or {})
+    tuned[str(Path(path).resolve())] = int(threads)
+    config.save_state(tuned_threads=tuned)
+
+
+def _with_tuned_threads(s: dict, path) -> dict:
+    """Settings with the thread count measured fastest for this model here, when one was measured."""
+    n = (config.load_state().get("tuned_threads") or {}).get(str(Path(path).resolve()))
+    if n and not s.get("gpu_layers") and not s.get("rpc"):
+        s = dict(s, threads=int(n), threads_batch=max(int(n), s.get("threads_batch") or n))
+    return s
 
 
 # ------------------------------------------------------------------ run / chat / status
@@ -1172,6 +1198,8 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     webdir = web.prepare(info)
     if "moe" not in s:
         s = dict(s, moe=_is_moe(model_path))         # settings saved before this was kept
+    if "mtp" not in s:
+        s = dict(s, mtp=_mtp_pays(model_path))       # settings saved before the size rule
     if not s.get("rpc"):
         s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
     args = tuner.server_args(str(model_path), s, host=host, port=port,
@@ -1323,6 +1351,14 @@ def _is_moe(model_path) -> bool:
         return gguf.read(str(model_path)).expert_count > 0
     except Exception:  # noqa: BLE001 - not readable: treat it as an ordinary model
         return False
+
+
+def _mtp_pays(model_path) -> bool:
+    """Does the model's own multi-token prediction make it faster? From about 7B up (see tuner)."""
+    try:
+        return gguf.read(str(model_path)).n_params / 1e9 >= tuner.MTP_MIN_PARAMS_B
+    except Exception:  # noqa: BLE001 - not readable: as before
+        return True
 
 
 def safe_settings(s: dict) -> dict:
@@ -1975,7 +2011,7 @@ def _activate_file(f):
         plan = planner.evaluate_nodes(known[0], known[1], [node], kv=planner.DEFAULT_KV)
     plan = plan or _plan_for_file(f.path, [node], planner.DEFAULT_KV)
     if plan:
-        s = tuner.settings(plan, hw)
+        s = _with_tuned_threads(tuner.settings(plan, hw), f.path)
         p = plan.to_dict()
     else:
         s = {"threads": hw.physical_cores, "threads_batch": hw.logical_cores, "ctx": 2048, "batch": 256, "ubatch": 128,

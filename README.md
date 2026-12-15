@@ -53,7 +53,7 @@
   <tr>
     <td width="33%" valign="top"><img src="docs/media/icons/purpose.svg" width="40" alt=""><br><b>Asks what you need</b><br><sub>Everyday chat, fast answers, deep thinking or coding. The pick follows your answer.</sub></td>
     <td width="33%" valign="top"><img src="docs/media/icons/gpu.svg" width="40" alt=""><br><b>Uses your graphics card</b><br><sub>Asks first, picks for the card's memory and shows how much of the model fits on it.</sub></td>
-    <td width="33%" valign="top"><img src="docs/media/icons/boost.svg" width="40" alt=""><br><b>Built-in speed boost</b><br><sub>Qwen3.5 and 3.6 draft words ahead with their own layers: 4.3 → 6.0 tok/s measured.</sub></td>
+    <td width="33%" valign="top"><img src="docs/media/icons/boost.svg" width="40" alt=""><br><b>Built-in speed boost</b><br><sub>Qwen3.5 and 3.6 (7B and up) draft words ahead with their own layers: up to 75% faster on code, measured.</sub></td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/media/icons/files.svg" width="40" alt=""><br><b>Reads your files</b><br><sub>PDF, Word, PowerPoint, text and code in the web chat. Long files are compressed to fit.</sub></td>
