@@ -68,3 +68,43 @@ def test_the_question_defaults_to_the_terminal_without_a_screen(clean_env, capsy
     assert "no screen here" in capsys.readouterr().out
     clean_env.setattr(server, "has_screen", lambda: True)
     assert cli._ask_where("web") == "web"
+
+
+def test_over_ssh_it_gives_the_tunnel_command_filled_in(clean_env):
+    clean_env.setenv("SSH_CONNECTION", "192.168.1.20 51000 192.168.1.50 22")
+    clean_env.setattr("getpass.getuser", lambda: "arno")
+    assert server.ssh_tunnel(28765) == "ssh -L 28765:127.0.0.1:28765 arno@192.168.1.50"
+    msg = server.no_screen_help(28765, chat=False)
+    assert "ssh -L 28765:127.0.0.1:28765 arno@192.168.1.50" in msg and "http://127.0.0.1:28765" in msg
+    assert "nothing is opened to the network" in msg
+    clean_env.delenv("SSH_CONNECTION")
+    assert server.ssh_tunnel(28765) is None
+    assert "tlav run --host 0.0.0.0" in server.no_screen_help(28765)          # the chat, at the console
+
+
+def test_tlav_use_says_when_tlav_opens_the_picture_maker(clean_env, capsys, tmp_path):
+    from types import SimpleNamespace
+    f = SimpleNamespace(name="Qwen_Qwen3.5-9B-Q4_K_M.gguf", path=tmp_path / "q.gguf", size=6.6 * 1024 ** 3)
+    config.save_state(active={"path": str(f.path)}, studio={"id": "sd-turbo", "kind": "pictures"}, mode="studio")
+    clean_env.setattr(cli, "_chat_models", lambda: [f])
+    clean_env.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    cli.cmd_use(SimpleNamespace(name=None))
+    out = capsys.readouterr().out
+    assert "Right now `tlav` opens SD-Turbo" in out and "Pick a chat model to chat instead" in out
+    assert "(last chat model)" in out and "(in use)" not in out
+    config.save_state(mode="chat")
+    cli.cmd_use(SimpleNamespace(name=None))
+    out = capsys.readouterr().out
+    assert "(in use)" in out and "Right now" not in out
+
+
+def test_tlav_chat_switches_plain_tlav_back_to_the_chat(clean_env, tmp_path):
+    from types import SimpleNamespace
+    config.save_state(active={"path": str(tmp_path / "q.gguf")}, studio={"id": "sd-turbo", "kind": "pictures"},
+                      mode="studio")
+    for name in ("_tell_better_chat", "_better_chat_model"):
+        clean_env.setattr(cli, name, lambda: None)
+    clean_env.setattr(cli, "_chat_url", lambda: "http://127.0.0.1:28765")
+    clean_env.setattr(cli, "_open_chat", lambda *a, **k: None)
+    cli.cmd_chat(SimpleNamespace(think=None, url=None, model=None, system=None, port=28765))
+    assert config.load_state()["mode"] == "chat"

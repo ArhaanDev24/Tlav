@@ -1,4 +1,8 @@
 [
+ {"version": "0.12.29", "date": "2026-12-15", "changes": [
+  {"type": "Fixed", "text": "After making pictures, `tlav chat` brings plain `tlav` back to the chat. `tlav use` says which one it opens."},
+  {"type": "Improved", "text": "Over SSH with no screen, Tlav prints the ssh command that opens its page on your own computer."}
+ ]},
  {"version": "0.12.28", "date": "2026-12-14", "changes": [
   {"type": "Improved", "text": "On a computer with no screen, Tlav says how to open the chat from another one instead of a browser."}
  ]},

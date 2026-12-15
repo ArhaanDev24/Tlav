@@ -964,7 +964,7 @@ def _ask_where(default: str = "terminal") -> str:
 def _open_where(url: str, where: str) -> None:
     if where == "web":
         if not server.has_screen() and not tuner.opened(config.load_state().get("server_host") or "127.0.0.1"):
-            print("\n  " + server.NO_SCREEN)
+            print("\n  " + server.no_screen_help(int(url.rsplit(":", 1)[1].split("/")[0])))
             print("  Or chat right here in the terminal: `tlav chat`.")
             return
         server.open_browser(server.browser_url(url))
@@ -1247,7 +1247,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     _say_links(host, port)
     if browser and not server.has_screen():
         if not tuner.opened(host):
-            print("  " + server.NO_SCREEN)
+            print("  " + server.no_screen_help(int(port)))
     elif browser:
         server.open_browser(server.browser_url(url))
     if detach:
@@ -1355,6 +1355,7 @@ def cmd_run(args):
     active = config.load_state().get("active")
     if not active:
         sys.exit("No model set up yet. Run `tlav setup` first (or `tlav run --model file.gguf`).")
+    config.save_state(mode="chat")              # plain `tlav` opens the chat from now on
     s = active["settings"]
     if args.cluster and not s.get("rpc"):
         sys.exit("The set-up model runs on this PC alone. Re-run `tlav setup --cluster` to plan a cluster.")
@@ -1478,6 +1479,8 @@ def cmd_chat(args):
         return _open_chat(config.load_state()["server_url"], args.system, info, think, restart=restart_file)
     _tell_better_chat()
     _better_chat_model()
+    if config.load_state().get("active"):
+        config.save_state(mode="chat")          # chatting again: plain `tlav` opens the chat from now on
     url = _chat_url()
     if not url:
         if not config.load_state().get("active"):
@@ -1999,8 +2002,14 @@ def cmd_use(args):
             sys.exit(f"'{args.name}' matches {len(hit)} models ({', '.join(f.name for f in hit)}). Use more of the name.")
         return _use_file(hit[0])
     ui.heading("Choose your model")
+    st = config.load_state()
+    studio = media.by_id((st.get("studio") or {}).get("id") or "") if st.get("mode") == "studio" else None
+    if studio:
+        print(f"  Right now `tlav` opens {studio.name} ({media.KINDS[studio.kind].label.lower()}). "
+              "Pick a chat model to chat instead.")
+        print()
     for i, f in enumerate(files, 1):
-        now = "  (in use)" if str(f.path) == active else ""
+        now = ("  (last chat model)" if studio else "  (in use)") if str(f.path) == active else ""
         print(f"  {ui.c(ui.BOLD, str(i)):>4}  {f.name:<52} {remove.gb(f.size):>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
     new = len(files) + 1
     print(f"  {ui.c(ui.BOLD, str(new)):>4}  Get a new model (Tlav picks the best ones for this computer)")
@@ -2815,9 +2824,15 @@ def _open_studio(m, port: Optional[int] = None, hw=None) -> None:
             web.prepare_studio(media.page_info(m, hw))      # the page itself may be newer
         url = st["url"] if running else _start_studio(m, port, hw=hw, say=step.status)
         step.done(f"{m.name} is running on this computer, offline")
-    server.open_browser(url)
     _tell_better_media(m, hw)
-    print(f"\n  Opened {url} in your browser ({media.KINDS[m.kind].label.lower()}).")
+    if server.has_screen():
+        server.open_browser(url)
+        print(f"\n  Opened {url} in your browser ({media.KINDS[m.kind].label.lower()}).")
+    else:
+        print(f"\n  {m.name} is ready at {url} ({media.KINDS[m.kind].label.lower()}).")
+        print("  " + server.no_screen_help(int(url.rsplit(":", 1)[1].split("/")[0]), chat=False))
+    if config.load_state().get("active"):
+        print("  To chat instead: `tlav chat` (then `tlav` opens the chat again).")
     if note:
         print(ui.c(ui.ORANGE, "  ! ") + note)
     print("  Tlav keeps running in the background: `tlav` brings you back, `tlav stop` frees its memory.")

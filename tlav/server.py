@@ -314,6 +314,36 @@ NO_SCREEN = ("No screen here, so no browser opened. To use the chat from another
              "`tlav stop`, then `tlav run --host 0.0.0.0`. Tlav prints a link with the chat's key to open there.")
 
 
+def ssh_tunnel(port: int) -> Optional[str]:
+    """Over SSH: the command that brings this computer's page to the one the person sits at, filled in
+    (its user and address), or None when not over SSH. Nothing is opened to the network this way."""
+    conn = (os.environ.get("SSH_CONNECTION") or "").split()
+    if len(conn) < 3:
+        return None
+    try:
+        import getpass
+        user = getpass.getuser()
+    except Exception:  # noqa: BLE001
+        user = os.environ.get("USER") or "you"
+    here = conn[2] if ":" not in conn[2] else f"[{conn[2]}]"
+    return f"ssh -L {port}:127.0.0.1:{port} {user}@{here}"
+
+
+def no_screen_help(port: int, chat: bool = True) -> str:
+    """What to do on a computer with no screen: over SSH, a tunnel (works for every Tlav page);
+    otherwise, for the chat, opening it to the home network with its key."""
+    tunnel = ssh_tunnel(port)
+    if tunnel:
+        return (f"No screen here, so no browser opened. On the computer you're using, open a new terminal and run:\n"
+                f"      {tunnel}\n"
+                f"    then open http://127.0.0.1:{port} in its browser. It stays private: nothing is opened to the network.")
+    if chat:
+        return NO_SCREEN
+    return ("No screen here, so no browser opened. From another computer, connect with "
+            f"`ssh -L {port}:127.0.0.1:{port}` followed by your user@address for this one, then open "
+            f"http://127.0.0.1:{port} there.")
+
+
 def open_browser(url: str) -> None:
     try:
         webbrowser.open(url)
