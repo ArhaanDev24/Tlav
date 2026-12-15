@@ -1,5 +1,5 @@
 {
- "tag": "b12791",
+ "tag": "b12974",
  "llm_archs": [
   "afmoe",
   "apertus",
@@ -17,6 +17,7 @@
   "chameleon",
   "chatglm",
   "clef",
+  "clef-omni",
   "clover_moe",
   "codeshell",
   "cogvlm",
@@ -37,6 +38,7 @@
   "dots3note",
   "dream",
   "eagle3",
+  "ergo",
   "ernie4_5",
   "ernie4_5-moe",
   "eurobert",
@@ -110,6 +112,7 @@
   "mimo2",
   "minicpm",
   "minicpm3",
+  "minicpm5_moe",
   "minimax-01",
   "minimax-m2",
   "minimax-m3",

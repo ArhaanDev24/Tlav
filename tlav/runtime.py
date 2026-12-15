@@ -32,7 +32,7 @@ EXE = ".exe" if os.name == "nt" else ""
 # Every Tlav install uses this exact llama.cpp release, so computers set up on different days can
 # still share a model (a cluster needs identical engine builds). Tested with every model Tlav picks.
 # TLAV_LLAMA_TAG=latest takes the newest release instead (for a brand-new model architecture).
-PINNED_TAG = "b12791"
+PINNED_TAG = "b12974"
 
 
 def llama_tag() -> str:

@@ -1,4 +1,8 @@
 [
+ {"version": "0.12.30", "date": "2026-12-15", "changes": [
+  {"type": "New", "text": "A newer AI engine (llama.cpp b12974): newer models such as Qwen4 load, and answers come a little faster."},
+  {"type": "Improved", "text": "Every computer in a cluster moves to the new engine when it updates, so they keep working together."}
+ ]},
  {"version": "0.12.29", "date": "2026-12-15", "changes": [
   {"type": "Fixed", "text": "After making pictures, `tlav chat` brings plain `tlav` back to the chat. `tlav use` says which one it opens."},
   {"type": "Improved", "text": "Over SSH with no screen, Tlav prints the ssh command that opens its page on your own computer."}
