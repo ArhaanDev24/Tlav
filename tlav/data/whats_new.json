@@ -1,4 +1,7 @@
 [
+ {"version": "0.13.1", "date": "2026-12-15", "changes": [
+  {"type": "Improved", "text": "The model menu shows each model by its real name, such as MedGemma 4B · Q6_K_L, as the chat's header does."}
+ ]},
  {"version": "0.13.0", "date": "2026-12-15", "changes": [
   {"type": "New", "text": "Setup has two new choices: maths (DeepSeek R1 Distill and more) and health questions (Google's MedGemma)."},
   {"type": "New", "text": "The model name in the web chat opens a menu of every model you have: chat, pictures, voice, music. It works from your phone too."},

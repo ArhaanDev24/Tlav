@@ -254,3 +254,9 @@ def test_where_the_helper_listens():
     assert switcher.bind_host("192.168.1.5") == "192.168.1.5"
     assert switcher.bind_host("127.0.0.1,192.168.1.5") == "0.0.0.0"
     assert switcher.bind_host("my-pc.local") == "0.0.0.0"
+
+
+def test_models_tlav_knows_are_listed_by_their_real_name(home):
+    (home / "models" / "Qwen_Qwen3.5-4B-Q6_K_L.gguf").write_bytes(b"GGUF" + b"\0" * 4096)
+    names = [m["name"] for m in switcher.models()]
+    assert "Qwen3.5 4B · Q6_K_L" in names and "Alpha-Q4_K_M" in names

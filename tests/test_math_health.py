@@ -34,7 +34,7 @@ def test_maths_models_are_not_picked_for_everyday_chat():
 
 
 def test_new_scores_come_with_their_sources_noted():
-    note = json.loads(catalog._catalog_path().read_text())["_note"]
+    note = json.loads(catalog._catalog_path().read_text(encoding="utf-8"))["_note"]
     assert "MedQA" in note and "MATH" in note
     for m in catalog.load(include_discovered=False):
         assert all(0 < v <= 92 for v in m.quality.values()), m.id
@@ -60,9 +60,9 @@ def test_health_models_carry_the_not_a_doctor_note(tmp_path, monkeypatch, capsys
     assert chat.model_info({"path": "x.gguf", "plan": {"model": "qwen3.5-4b"}})["health"] is False
     assert chat.file_info(str(tmp_path / "medgemma-27b-text-it-Q4_K_M.gguf"))["health"] is True
     out = web.prepare({"model": "MedGemma 4B", "health": True})
-    data = json.loads((out / "tlav.json").read_text())
+    data = json.loads((out / "tlav.json").read_text(encoding="utf-8"))
     assert data["health"] and "doctor" in data["health_note"]
-    assert 'id="healthNote"' in (out / "index.html").read_text()
+    assert 'id="healthNote"' in (out / "index.html").read_text(encoding="utf-8")
     # set up for health questions: the note shows whatever model was picked
     config.save_state(purpose="health")
     p = tmp_path / "Qwen3.5-4B-Q4_K_M.gguf"

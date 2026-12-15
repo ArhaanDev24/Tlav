@@ -140,7 +140,7 @@ def models() -> List[Dict]:
     hw = cli._local_hw()
     out = []
     for f in cli._chat_models():
-        out.append({"kind": "chat", "path": str(f.path), "name": f.name[:-5] if f.name.endswith(".gguf") else f.name,
+        out.append({"kind": "chat", "path": str(f.path), "name": chat_name(f),
                     "size": remove.gb(f.size), "active": str(f.path) == active,
                     # bigger than most of the memory: it will be slow here, or may not start
                     "slow": f.size / 1024 ** 3 > hw.ram_total_gb * 0.7,
@@ -150,6 +150,14 @@ def models() -> List[Dict]:
         out.append({"kind": m.kind, "id": m.id, "name": m.name, "size": remove.gb(size), "active": m.id == studio,
                     "label": _kind_label(m.kind)})
     return out
+
+
+def chat_name(f) -> str:
+    """A downloaded chat model's name as the chat's header shows it ("MedGemma 4B · Q6_K_L"), or
+    its file name when Tlav doesn't know the model."""
+    from . import cli
+    known = cli._catalog_model_for(f.path.name, f.size)
+    return f"{known[0].name} · {known[1].name}" if known else (f.name[:-5] if f.name.endswith(".gguf") else f.name)
 
 
 def _kind_label(kind: str) -> str:
@@ -201,7 +209,7 @@ class Switch:
             f = next((x for x in cli._chat_models() if str(x.path) == path), None)
             if not f:
                 return "That model isn't on this computer any more."
-            name, target = (f.name[:-5] if f.name.endswith(".gguf") else f.name), f
+            name, target = chat_name(f), f
         with self.lock:
             if self.busy():
                 return "Another model is loading right now."
