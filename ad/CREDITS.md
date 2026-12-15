@@ -64,18 +64,21 @@ Suggested credit line: *Footage: Prelinger Archives, via the Internet Archive (p
 
 ---
 
-# Tlav ad 02: the trailer (40 s, silent)
+# Tlav ad 02: the trailer (44 s, silent)
 
 A cold open on 1950s footage (a rocket, a tube computer, radar operators), then trailer-style cuts
 with big Space Grotesk type: "Your computer is too old." / "Too slow." / "Not enough memory." /
-"Time for a new one." / "No." / "Your old PC can run AI." / "Privately." / "Offline." / "Free."
-A radar scope breaks into pixels and lands on the same end card as ad 01. It has no audio track.
+"Time for a new one." / "No.". Then the answer in colour: real Tlav runs from `docs/media`
+(setup, chat, cluster), sped up and framed, under "Your old PC can run AI." / "Private and offline." /
+"More old PCs? Pool them.", then "Free.". A radar scope breaks into pixels and lands on the same end card as ad 01. It has no audio track.
 
 ```bash
 python3 build02.py <films_dir> <out_dir> 16x9
 ```
 
-The titles are drawn by `titles.html` and rendered by `render_titles.cjs`. Every shot is from the
+It is 4K (3840×2160 and 2160×3840), H.264 High profile; the 480p films and 1600 px terminal
+recordings are upscaled, while the titles, pixel transition and end card are drawn natively in 4K.
+Titles use Space Grotesk Medium, drawn by `titles.html` and rendered by `render_titles.cjs`. Every shot is from the
 Prelinger Archives, marked Public Domain:
 
 | Scene | Film | Year | Used (s) | Link |
@@ -87,9 +90,9 @@ Prelinger Archives, marked Public Domain:
 | Too slow | Your Family | 1948 | 266.2–268.6 | https://archive.org/details/YourFami1948 |
 | Not enough memory | The Social Security Story | 1962 | 465.0–467.4 | https://archive.org/details/SocialSe1962 |
 | Time for a new one | Consumers Want to Know (Part I) | 1960 | 23.0–25.4 | https://archive.org/details/Consumer1960 |
-| Your old PC can run AI | Basic Typing, Part I: Methods (Part I) | 1944 | 824.0–827.0 | https://archive.org/details/basic_typing_1 |
-| Privately | Your Family | 1948 | 384.0–386.4 | https://archive.org/details/YourFami1948 |
-| Offline | The Nation at Your Fingertips | 1951 | 322.9–324.55 | https://archive.org/details/Nationat1951 |
+| Your old PC can run AI | Tlav setup, real run (`docs/media/setup.mp4`) | 2026 | all, 3.5× | — |
+| Private and offline | Tlav chat, real run (`docs/media/chat.mp4`) | 2026 | 8.0–20.6, 3.5× | — |
+| More old PCs? Pool them | Tlav cluster, real run (`docs/media/cluster.mp4`) | 2026 | all, 4.6× | — |
 | Free | Your Family | 1948 | 570.0–572.8 | https://archive.org/details/YourFami1948 |
 | Into pixels | On Guard! The Story of SAGE | 1956 | 321.4–323.7 | https://archive.org/details/OnGuard1956 |
 

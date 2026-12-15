@@ -9,7 +9,7 @@ const fs = require('fs'), path = require('path');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 1 });
   await page.goto('file://' + path.join(here, 'titles.html'));
-  await page.evaluate(o => window.setup(o), { w: +w, h: +h, scenes, fonts: [['SG', '700', font('SpaceGrotesk-700.ttf')]] });
+  await page.evaluate(o => window.setup(o), { w: +w, h: +h, scenes, fonts: [['SG', '500', font('SpaceGrotesk-500.ttf')]] });
   const el = await page.$('canvas');
   for (let i = 0; i < scenes.length; i++) {
     const dir = path.join(out, `s${i}`); fs.mkdirSync(dir, { recursive: true });
