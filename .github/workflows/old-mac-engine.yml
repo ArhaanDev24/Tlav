@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 env:
-  LLAMA_TAG: b12791
+  LLAMA_TAG: b12974
   LLVM_TAG: llvmorg-19.1.7
   MAC_MIN: "10.12"
 
