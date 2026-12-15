@@ -39,6 +39,18 @@ def is_sidecar(filename: str) -> bool:
     return bool(SIDECAR.search(filename.rsplit("/", 1)[-1]))
 
 
+def mmproj_local_name(repo: str, name: str) -> str:
+    """Where a picture part is kept. Some repos name it only by precision ('mmproj-F16.gguf'), the
+    same in every repo: two such models would share one file and the second would load the wrong one.
+    Those get the model's name: 'mmproj-medgemma-4b-it-F16.gguf' (which also pairs it with its model)."""
+    base = name.rsplit("/", 1)[-1]
+    rest = base[len("mmproj"):-len(".gguf")].strip("-_.") if base.lower().startswith("mmproj") else base
+    if re.fullmatch(r"(f16|bf16|f32|q8_0|model)?", rest, re.I):
+        model = re.sub(r"[-_.]gguf$", "", repo.rsplit("/", 1)[-1], flags=re.I)
+        return f"mmproj-{model}-{rest or 'f16'}.gguf"
+    return base
+
+
 def find_mmproj(files: List[str]) -> Optional[str]:
     """The model's vision (and for some, hearing) part: the projector file that lets it read pictures."""
     proj = [f for f in files if "mmproj" in f.rsplit("/", 1)[-1].lower() and f.endswith(".gguf")]
@@ -97,11 +109,11 @@ def _fmt(n: float) -> str:
 
 
 def download(repo: str, filename: str, dest_dir: Optional[Path] = None, quiet: bool = False,
-             retries: int = 4) -> Path:
+             retries: int = 4, save_as: Optional[str] = None) -> Path:
     """Download with resume. Flaky connections are retried automatically (continuing where they
-    stopped); a file that isn't a valid model is fetched again."""
+    stopped); a file that isn't a valid model is fetched again. `save_as`: a different local name."""
     dest_dir = dest_dir or config.models_dir()
-    dest = dest_dir / filename
+    dest = dest_dir / (save_as or filename)
     dest.parent.mkdir(parents=True, exist_ok=True)      # a file kept in a folder on the hub
     if dest.exists():
         if filename.endswith(".gguf") and not _looks_like_gguf(dest):

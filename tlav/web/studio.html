@@ -44,6 +44,17 @@ header { display: flex; align-items: center; gap: 12px; padding: 12px max(16px, 
 .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
 .btn { border: 1px solid var(--line); background: var(--surface); padding: 6px 12px; border-radius: 0; font-size: 14px; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; }
 .btn:hover { border-color: var(--ink); }
+/* the model menu: back to a chat model, or another maker (same helper as the chat's menu) */
+.swbox { position: relative; }
+.swmenu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 7; width: min(320px, calc(100vw - 32px)); padding: 6px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 40px -12px rgba(0,0,0,.3); display: grid; }
+.swmenu .hd { padding: 6px 10px 4px; font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.swmenu button { display: grid; gap: 1px; border: 0; background: none; padding: 8px 10px; text-align: left; color: var(--ink); width: 100%; }
+.swmenu button:hover, .swmenu button:focus-visible { background: var(--soft); outline: none; }
+.swmenu button[aria-current="true"] { box-shadow: inset 3px 0 0 var(--pixel); }
+.swmenu b { font: 500 13px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swmenu span { font-size: 12px; color: var(--muted); }
+.swmenu .ft { padding: 8px 10px 4px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); margin-top: 4px; }
 /* history: everything made with this tool, kept in the browser (IndexedDB) */
 .hist { position: fixed; z-index: 6; top: 0; left: 0; bottom: 0; width: min(340px, 88vw); background: var(--surface);
   border-right: 1px solid var(--line); display: flex; flex-direction: column; box-shadow: 0 8px 30px rgba(0,0,0,.18);
@@ -250,6 +261,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   <span class="kind" id="kindTag">Studio</span>
   <div class="model" id="model"></div>
   <div class="tools">
+    <div class="swbox" id="swBox" hidden><button class="btn" id="swBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="swMenu" title="Chat, or another model"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h8v4H3L1 7V5H0z"/></svg><span class="lbl">Models</span></button><div class="swmenu" id="swMenu" hidden></div></div>
     <button class="btn" id="histBtn" type="button" aria-expanded="false" aria-controls="hist" title="Everything you made here"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h8v1H0zM0 4h8v1H0zM0 7h8v1H0z"/></svg><span class="lbl">History</span></button>
     <button class="btn icon" id="theme" type="button" aria-label="Switch light or dark" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
   </div>
@@ -296,6 +308,70 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   $("model").textContent = INFO.model ? `${INFO.model} · on this computer` : "";
   let busy = false, fxBusy = false;
   const ripples = [];
+
+  // ---------- the model menu: back to a chat model (Tlav's helper switches; this computer only)
+  (() => {
+    const s = INFO.switch;
+    if (!s || !s.port || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    let key = ""; try { key = localStorage.getItem("tlav.key") || ""; } catch (e) {}
+    if (s.key && !key) return;
+    const base = `http://${location.hostname}:${s.port}`;
+    const call = async (path, opts = {}) => {
+      const r = await fetch(base + path, Object.assign({ cache: "no-store" }, opts, { headers: Object.assign(
+        s.key ? { Authorization: "Bearer " + key } : { "X-Tlav-Token": s.token || "" }, opts.headers || {}) }));
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Tlav's model menu answered ${r.status}.`);
+      return j;
+    };
+    const box = $("swBox"), btn = $("swBtn"), menu = $("swMenu");
+    box.hidden = false;
+    const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+    const pick = async (m) => {
+      close();
+      if (m.active) return;
+      btn.disabled = true; $("model").textContent = `Loading ${m.name}…`;
+      let st;
+      try {
+        st = await call("/switch", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(m.kind === "chat" ? { path: m.path } : { media: m.id }) });
+        for (let misses = 0; st.state === "loading";) {
+          await new Promise((ok) => setTimeout(ok, 700));
+          try { st = await call("/switch"); misses = 0; } catch (e) { if (++misses > 20) throw e; }
+        }
+      } catch (e) { st = { state: "failed", message: e.message }; }
+      if (st.state === "ready") {
+        for (let i = 0; i < 120; i++) {
+          try { await fetch(st.url || "/", { cache: "no-store", mode: "no-cors" }); break; } catch (e) {}   // any answer: it's up
+          await new Promise((ok) => setTimeout(ok, 500));
+        }
+        location.href = st.url || "/";
+        return;
+      }
+      btn.disabled = false; $("model").textContent = INFO.model ? `${INFO.model} · on this computer` : "";
+      const err = $("err"); err.textContent = st.message || "That model didn't start."; err.hidden = false;
+    };
+    btn.addEventListener("click", async () => {
+      if (!menu.hidden) return close();
+      let list = [];
+      try { list = (await call("/models")).models || []; } catch (e) { list = []; }
+      menu.textContent = "";
+      const chats = list.filter((m) => m && m.kind === "chat"), makers = list.filter((m) => m && m.kind && m.kind !== "chat");
+      for (const [head, rows] of [["Chat", chats], ["Make", makers]]) {
+        if (!rows.length) continue;
+        menu.appendChild(el("div", "hd", head));
+        for (const m of rows) {
+          const b = el("button"); b.type = "button"; if (m.active) b.setAttribute("aria-current", "true");
+          b.append(el("b", "", m.name), el("span", "", [m.size, m.active ? "in use" : "", m.kind !== "chat" ? m.label : ""].filter(Boolean).join(" · ")));
+          b.addEventListener("click", () => pick(m));
+          menu.appendChild(b);
+        }
+      }
+      menu.appendChild(el("div", "ft", chats.length ? "One model runs at a time." : "No chat model yet: type  tlav setup  to get one."));
+      menu.hidden = false; btn.setAttribute("aria-expanded", "true");
+    });
+    document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".swbox")) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { close(); btn.focus(); } });
+  })();
 
   // ---------- theme (same switch as the chat)
   const root = document.documentElement;

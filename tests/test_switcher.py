@@ -49,6 +49,13 @@ def call(url, method="GET", body=None, token=True, origin="http://127.0.0.1:8080
         return e.code, json.load(e), e.headers
 
 
+def test_the_page_still_gets_in_when_the_engine_moved_to_another_port(helper):
+    _, url = helper            # a picture engine took 8081: the chat page on 8080 asks how the switch went
+    assert call(url + "/switch", origin="http://127.0.0.1:8081")[0] == 200
+    assert call(url + "/switch", origin="http://127.0.0.1:8081", token=False)[0] == 403
+    assert call(url + "/switch", origin="http://192.168.1.20:8080")[0] == 403   # not on this computer
+
+
 def test_only_tlavs_own_page_gets_in(helper):
     _, url = helper
     assert call(url + "/models", token=False)[0] == 403
@@ -60,10 +67,11 @@ def test_only_tlavs_own_page_gets_in(helper):
         urllib.request.urlopen(pre, timeout=5)
 
 
-def test_the_menu_lists_only_chat_models(helper):
-    _, url = helper
-    names = [(m["name"], m["active"]) for m in call(url + "/models")[1]["models"]]
-    assert names == [("Alpha-Q4_K_M", True), ("Beta-Q4_K_M", False)]
+def test_the_menu_lists_chat_models_then_the_complete_media_models(helper):
+    _, url = helper            # sd-turbo's folder is empty: its files aren't here, so it isn't listed
+    rows = call(url + "/models")[1]["models"]
+    assert [(m["kind"], m["name"], m["active"]) for m in rows] == [("chat", "Alpha-Q4_K_M", True),
+                                                                    ("chat", "Beta-Q4_K_M", False)]
 
 
 def test_only_downloaded_chat_models_can_be_chosen(helper):
@@ -110,8 +118,11 @@ def test_a_model_that_wont_start_gives_back_the_one_you_had(helper, home, monkey
     assert runs[-1] == alpha and config.load_state()["active"]["path"] == alpha
 
 
-def test_one_model_means_no_menu(home):
+def test_the_menu_shows_with_one_model_but_not_with_none(home, monkeypatch):
+    monkeypatch.setattr(switcher, "ensure", lambda host=None: {"port": 8970, "token": "t"})
     (home / "models" / "Beta-Q4_K_M.gguf").unlink()
+    assert switcher.page_info() == {"port": 8970, "token": "t"}      # one model: it offers to get more
+    (home / "models" / "Alpha-Q4_K_M.gguf").unlink()
     assert switcher.page_info() is None
 
 
@@ -132,6 +143,114 @@ def test_uninstall_knows_the_helpers_log():
 
 def test_the_page_gets_the_helper_through_tlav_json(home, monkeypatch):
     from tlav import web
-    monkeypatch.setattr(switcher, "ensure", lambda: {"port": 8970, "token": "t"})
+    monkeypatch.setattr(switcher, "ensure", lambda host=None: {"port": 8970, "token": "t"})
     out = web.prepare({"model": "Alpha"})
     assert json.loads((Path(out) / "tlav.json").read_text())["switch"] == {"port": 8970, "token": "t"}
+
+
+class FakeMedia:
+    id, kind, name = "sd-turbo", "pictures", "SD-Turbo"
+
+
+def test_picking_a_picture_model_opens_its_page(helper, home, monkeypatch):
+    sw, url = helper
+    monkeypatch.setattr(switcher, "media_models", lambda: [FakeMedia()])
+    started = []
+    monkeypatch.setattr(cli, "_start_studio", lambda m, port=None, *a, **k: started.append((m.id, port)) or
+                        "http://127.0.0.1:8080")
+    assert call(url + "/switch", "POST", {"media": "sd-turbo"})[0] == 200
+    st = wait_done(sw)
+    assert st["state"] == "ready" and st["open"] and st["url"] == "http://127.0.0.1:8080"
+    assert started == [("sd-turbo", 8080)]
+    assert config.load_state()["mode"] == "studio" and config.load_state()["studio"]["id"] == "sd-turbo"
+    assert call(url + "/switch", "POST", {"media": "nope"})[0] == 409
+
+
+def test_from_the_picture_page_back_to_a_chat_model(helper, home, monkeypatch):
+    sw, url = helper
+    config.save_state(studio_running="sd-turbo")
+    monkeypatch.setattr(cli, "_activate_file", lambda f: config.save_state(active={"path": str(f.path), "settings": {}}))
+    monkeypatch.setattr(cli, "_start_active", lambda port=8080, host="127.0.0.1": config.save_state(studio_running=None))
+    rows = call(url + "/models")[1]["models"]
+    assert not any(m["active"] for m in rows)          # the chat model isn't the one running now
+    call(url + "/switch", "POST", {"path": str(home / "models" / "Alpha-Q4_K_M.gguf")})
+    st = wait_done(sw)
+    assert st["state"] == "ready" and st["open"]       # the page moves from the picture page to the chat
+
+
+@pytest.fixture
+def keyed_helper(home, monkeypatch):
+    from tlav import remote
+    sw = switcher.Switch()
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), switcher.make_handler(sw, "0.0.0.0"))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield sw, f"http://127.0.0.1:{httpd.server_address[1]}", remote.key()
+    httpd.shutdown()
+
+
+def keyed_call(url, key=None, origin="http://192.168.1.20:8080", token=False, method="GET", body=None):
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None)
+    if key:
+        req.add_header("Authorization", "Bearer " + key)
+    if token:
+        req.add_header("X-Tlav-Token", switcher.token())
+    req.add_header("Origin", origin)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.load(r), r.headers
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e), e.headers
+
+
+def test_opened_to_other_devices_the_menu_asks_for_the_chats_key(keyed_helper):
+    _, url, key = keyed_helper
+    assert keyed_call(url + "/models")[0] == 403
+    assert keyed_call(url + "/models", key="wrong-key-123456789")[0] == 403
+    code, body, headers = keyed_call(url + "/models", key=key)
+    assert code == 200 and headers["Access-Control-Allow-Origin"] == "http://192.168.1.20:8080"
+    assert keyed_call(url + "/models", key=key, origin="https://evil.example")[0] == 403
+    assert keyed_call(url + "/models", token=True, origin="http://127.0.0.1:8080")[0] == 200  # this computer
+
+
+def test_the_pages_secret_never_works_from_another_device(home, monkeypatch):
+    monkeypatch.setattr(switcher, "media_models", lambda: [FakeMedia()])
+    monkeypatch.setattr(FakeMedia, "folder", lambda self: Path("/nonexistent"), raising=False)
+    sw = switcher.Switch()
+    H = switcher.make_handler(sw, "0.0.0.0")
+
+    class FromPhone(H):
+        def _remote(self):
+            return True
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), FromPhone)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_address[1]}"
+        assert keyed_call(url + "/models", token=True, origin="http://127.0.0.1:8080")[0] == 403
+        from tlav import remote
+        with_key = keyed_call(url + "/models", key=remote.key())
+        assert with_key[0] == 200 and all(m.get("here_only") for m in with_key[1]["models"] if m["kind"] != "chat")
+    finally:
+        httpd.shutdown()
+
+
+def test_picture_models_refuse_a_phone(home, monkeypatch):
+    monkeypatch.setattr(switcher, "media_models", lambda: [FakeMedia()])
+    err = switcher.Switch().begin(media_id="sd-turbo", remote=True)
+    assert err and "only on the computer running Tlav" in err
+
+
+def test_tlav_json_keeps_the_secret_out_when_others_can_read_it(home, monkeypatch):
+    monkeypatch.setattr(switcher, "_alive", lambda st: True)
+    config.save_state(switch_port=8970, switch_host="0.0.0.0")
+    assert switcher.info() == {"port": 8970, "key": True}
+    config.save_state(switch_host="127.0.0.1")
+    assert switcher.info()["token"] == switcher.token()
+
+
+def test_where_the_helper_listens():
+    assert switcher.bind_host("127.0.0.1") == "127.0.0.1"
+    assert switcher.bind_host(None) == "127.0.0.1"
+    assert switcher.bind_host("0.0.0.0") == "0.0.0.0"
+    assert switcher.bind_host("192.168.1.5") == "192.168.1.5"
+    assert switcher.bind_host("127.0.0.1,192.168.1.5") == "0.0.0.0"
+    assert switcher.bind_host("my-pc.local") == "0.0.0.0"

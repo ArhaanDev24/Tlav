@@ -168,6 +168,8 @@ First Tlav asks what you'd like to do. Then it shows the three strongest models 
 | **Fast answers** | At least 6 tokens/s; reasoning off in the chat |
 | **Deep thinking** | Models that reason step by step; reasoning on in the chat |
 | **Coding** | The best coding scores |
+| **Maths** | Models trained to solve maths step by step, such as DeepSeek R1 Distill; reasoning on |
+| **Health questions** | Models with medical knowledge, such as Google's MedGemma. Not a doctor: Tlav says so in the chat |
 
 Everyday picks on a 2013 iMac:
 
@@ -180,7 +182,7 @@ Everyday picks on a 2013 iMac:
 
 <sub>Processor only, no graphics card. Tlav offers to use a graphics card with its own memory (NVIDIA, AMD or Intel Arc) and always uses an Apple chip's graphics, which is usually much faster. Want speed over smarts? <code>tlav setup --for fast</code> (10.6 tok/s measured on a 4-core PC).</sub>
 
-<sub>Try yours: <code>tlav recommend</code>, or <code>tlav recommend --for thinking</code> (fast, code)</sub>
+<sub>Try yours: <code>tlav recommend</code>, or <code>tlav recommend --for thinking</code> (fast, code, math, health)</sub>
 
 When setup asks which model to download, each choice is one line: the download size, the speed and the quality on **your** computer. `tlav recommend` shows the full details, such as compression, context and where the model runs.
 
@@ -222,7 +224,7 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 |---|---|
 | `tlav help` | Every command, in plain words |
 | `tlav` | Set up, or start chatting |
-| `tlav setup --for thinking` | Pick again for everyday, fast, thinking or code (`--use-gpu` / `--no-gpu` answer the card question) |
+| `tlav setup --for thinking` | Pick again for everyday, fast, thinking, code, math or health (`--use-gpu` / `--no-gpu` answer the card question) |
 | `tlav recommend` | What this PC can run (`--for fast` and so on) |
 | `tlav chat` | Terminal chat |
 | `tlav make pictures` | Pictures, `video`, `voice` (read aloud), `listen` (write down speech) or `music`, in your browser |

@@ -77,6 +77,8 @@ console.log("web chat checks passed");
   const shown = maths.md(String.raw`The value of $\sin 30^\circ$ is $\frac{1}{2}$, $$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$ costs $5 and $10 <img src=x>`);
   assert(shown.includes('<span class="frac"><span><span class="up">1</span></span><span><span class="up">2</span></span></span>') && shown.includes("°")
     && shown.includes('class="sqrt"') && shown.includes("$5 and $10") && !shown.includes("<img") && !/\\(sin|frac|circ)/.test(shown), shown);
+  const boxed = maths.md(String.raw`\[ \boxed{391} \]`);
+  assert(boxed.includes('<span class="boxed">') && boxed.includes("391") && !boxed.includes("boxed{"), boxed);
   console.log("real-world file checks passed");
 })().catch((e) => { console.error(e); process.exit(1); });
 
@@ -196,13 +198,26 @@ console.log("code icons and progress ok");
 // Model menu and voice typing
 {
   const a0 = page.indexOf("  // ---------- model menu (pure"), a1 = page.indexOf("  // ---------- end of model menu");
-  const M = new Function(page.slice(a0, a1) + "; return { modelRows, switchNote };")();
+  const M = new Function(page.slice(a0, a1) + "; return { modelRows, switchNote, menuGroups };")();
   const rows = M.modelRows([{ path: "/m/a.gguf", name: "A", size: "1.2 GB", active: true, sees: true },
     { path: "/m/b.gguf", name: "B", size: "9 GB", slow: true }, { name: "no path" }, null]);
   assert(rows.length === 2, "only real models are listed");
   assert(rows[0].note === "1.2 GB · in use · sees pictures" && rows[0].active, rows[0].note);
   assert(rows[1].note === "9 GB" && rows[1].slow && !rows[1].active);
   assert(M.modelRows(undefined).length === 0, "no list: no rows");
+  const all = M.modelRows([{ kind: "chat", path: "/m/a.gguf", name: "A", size: "1 GB", active: true },
+    { kind: "pictures", id: "sd-turbo", name: "SD-Turbo", size: "2 GB" }, { kind: "music", id: "ace", name: "ACE" },
+    { kind: "pictures", id: "flux", name: "FLUX" }, { kind: "pictures", name: "no id" }]);
+  assert(all.length === 4 && all[1].kind === "pictures" && all[1].id === "sd-turbo", "picture models are listed by id");
+  assert(all[1].note === "2 GB · opens its own page", all[1].note);
+  const far = M.modelRows([{ kind: "pictures", id: "sd-turbo", name: "SD-Turbo", size: "2 GB", here_only: true }]);
+  assert(far[0].hereOnly && far[0].note === "2 GB · opens on the computer running Tlav", far[0].note);
+  const groups = M.menuGroups(all);
+  assert(groups.map((g) => g.head).join() === "Chat,Pictures,Music", groups.map((g) => g.head).join());
+  assert(groups[1].rows.length === 2, "both picture models in one group");
+  assert(page.includes("{ media: m.id }"), "picking a picture model asks the helper for it by id");
+  assert(page.includes("location.href = st.url"), "and the page moves to the picture page");
+  assert(/Authorization: "Bearer " \+ CHAT_KEY/.test(page), "from another device the menu sends the chat's key");
   assert(M.switchNote(null) === "" && M.switchNote({ state: "idle" }) === "");
   assert(M.switchNote({ state: "loading", message: "Loading B…" }) === "Loading B…");
   assert(M.switchNote({ state: "ready", message: "Now chatting with B." }) === "Now chatting with B.");

@@ -1032,6 +1032,9 @@ class Chat:
         print(f"  {accent('■')} {white('Tlav')}  {white(str(i.get('model', 'local model')))}  {soft(i.get('quant', ''))}")
         extra = f" · reasoning {'on' if self.think else 'off'}" if self.reasons else ""
         print(soft(f"    {i.get('where', 'this PC')} · {self.ctx} tokens of memory · offline{extra}"))
+        if i.get("health"):
+            from .planner import HEALTH_NOTE
+            print(soft("    " + HEALTH_NOTE))
         print(dim("    /help commands · Ctrl+C stops an answer · tlav help for everything else\n"))
 
     def _fit_files(self, docs: List[dict], question: str) -> List[dict]:
@@ -1657,6 +1660,10 @@ def default_think(info: Dict) -> bool:
     return float(info.get("est_tps") or 0) >= 8 and (params is None or params >= 3)
 
 
+# models made for medical questions, known by name when they aren't in the catalog
+HEALTH_NAMES = re.compile(r"med-?gemma|medical|clinical|meditron|biomistral|med42|openbiollm", re.I)
+
+
 def file_info(path: str, ctx: Optional[int] = None, est_tps: Optional[float] = None) -> Dict:
     """Header details for any GGUF file (used when the running model isn't the set-up one)."""
     from . import gguf
@@ -1668,7 +1675,8 @@ def file_info(path: str, ctx: Optional[int] = None, est_tps: Optional[float] = N
         if rest.lower().startswith(head.lower()) or (head.islower() and head.isalpha()):
             name = rest                  # ...and google_gemma-3-1b -> gemma-3-1b
     name = name.replace("_", " ").replace("-", " ")
-    info = {"model": name, "quant": quant, "ctx": ctx, "est_tps": est_tps, "where": "this PC"}
+    info = {"model": name, "quant": quant, "ctx": ctx, "est_tps": est_tps, "where": "this PC",
+            "health": bool(HEALTH_NAMES.search(stem))}
     try:
         g = gguf.read(path)
         info.update(reasons=g.reasons, params_b=g.n_params / 1e9)
@@ -1683,6 +1691,8 @@ def running_info(status: Dict) -> Dict:
     path = status.get("model_path")
     if not path or (active.get("path") and Path(active["path"]).resolve() == Path(path).resolve()):
         info = model_info(active)
+        if info and config.load_state().get("purpose") == "health":
+            info["health"] = True          # set up for health questions: the note shows with any model
     else:
         info = file_info(path, ctx=status.get("ctx"))
     rpc = config.load_state().get("server_rpc")
@@ -1704,8 +1714,8 @@ def model_info(active: Optional[dict]) -> Dict:
     nodes = p.get("nodes")
     try:
         m = catalog.get(p.get("model", ""))
-        reasons, params = "reasoning" in m.tags, m.params_b
+        reasons, params, health = "reasoning" in m.tags, m.params_b, "health" in m.tags
     except KeyError:
-        reasons, params = False, None
-    return {"model": name, "quant": p.get("quant", ""), "reasons": reasons, "params_b": params, "ctx": active.get("settings", {}).get("ctx") or p.get("ctx"),
+        reasons, params, health = False, None, bool(HEALTH_NAMES.search(Path(active.get("path", "")).stem))
+    return {"health": health, "model": name, "quant": p.get("quant", ""), "reasons": reasons, "params_b": params, "ctx": active.get("settings", {}).get("ctx") or p.get("ctx"),
             "where": f"{len(nodes)} computers" if nodes else "this PC", "est_tps": p.get("est_tps")}

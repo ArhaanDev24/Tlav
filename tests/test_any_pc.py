@@ -122,7 +122,7 @@ def test_a_start_that_fails_is_tried_again_with_the_safest_settings(tmp_path, mo
         return None
     monkeypatch.setattr(server, "start", start)
     monkeypatch.setattr(server, "stop", lambda: False)
-    monkeypatch.setattr(web, "prepare", lambda info: None)
+    monkeypatch.setattr(web, "prepare", lambda info, host=None: None)
     monkeypatch.setattr(cli, "_local_hw", lambda: hardware.simulated(8, os_name="Linux"))
     monkeypatch.setattr(cli.tuner, "server_args", lambda path, s, **k: ["-c", str(s["ctx"]), "-ctk", s["kv"]]
                         + (["--mmproj", s["mmproj"]] if s.get("mmproj") else []))
@@ -164,6 +164,10 @@ def test_a_downloaded_file_is_known_by_its_real_model_name():
     m, q = cli._catalog_model_for("Qwen2.5-0.5B-Instruct-Q4_K_M.gguf")
     assert m.id == "qwen2.5-0.5b"
     assert cli._catalog_model_for("my-own-model.gguf") is None
+    # the compression levels setup downloads beyond the basic ones are known too (with the file's size)
+    m, q = cli._catalog_model_for("google_medgemma-4b-it-Q6_K_L.gguf", 3_353_309_664)
+    assert m.id == "medgemma-4b" and q.name == "Q6_K_L" and q.retention > 0.99 and 6.5 < q.bpw < 7.2
+    assert cli._catalog_model_for("Qwen_Qwen3.5-9B-IQ4_XS.gguf", 5_000_000_000)[0].id == "qwen3.5-9b"
 
 
 def test_tlav_use_lists_the_models_and_how_to_switch(tmp_path, monkeypatch, capsys):

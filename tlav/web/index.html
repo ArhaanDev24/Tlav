@@ -143,6 +143,7 @@ header { z-index: 4; }   /* above the chat list, so the model menu opens over it
 .math .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .15em; }
 .math .frac > span:last-child { padding: 0 .15em; }
 .math .frac.binom > span:first-child { border-bottom: 0; }
+.math .boxed { display: inline-block; border: 1.5px solid currentColor; padding: 0 .35em; margin: 0 .1em; }
 .math .sqrt { border-top: 1px solid currentColor; padding: 0 .1em; }
 .math .root { font-size: .65em; margin-right: -.35em; }
 .math sup, .math sub { font-size: .72em; line-height: 0; }
@@ -456,6 +457,12 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 .menu button[aria-selected="true"] { background: color-mix(in srgb, var(--deep) 12%, transparent); }
 .menu .px { flex: none; width: 8px; height: 8px; background: var(--line); }
 .menu button[aria-selected="true"] .px { background: var(--pixel); }
+.menu button:disabled { cursor: default; opacity: .6; }
+.menu button:disabled:hover { background: none; }
+.menu .px.mk { background: none; box-shadow: inset 0 0 0 2px var(--muted); }     /* opens its own page */
+.menu button[aria-selected="true"] .px.mk { box-shadow: inset 0 0 0 2px var(--pixel); }
+.menu .hd + .hd, .menu button + .hd { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.hint .health-note { color: var(--muted); }
 .menu .t { display: grid; min-width: 0; }
 .menu .n { font: 13px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu .s { font-size: 12px; color: var(--muted); }
@@ -575,7 +582,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     </div>
     <button class="send" id="send" type="submit" aria-label="Send"><svg class="arrow" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg><svg class="stopmark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="#fbfcf9"/></svg><span class="label">Send</span></button>
   </div>
-  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span></span><span class="right"><span class="count" id="count"></span><button class="pet-toggle" id="petToggle" type="button">Hide Tlav</button><span class="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
+  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span><span class="health-note" id="healthNote" hidden title="Health answers can be wrong. They are not medical advice: see a doctor for anything that matters."> · Not medical advice</span></span><span class="right"><span class="count" id="count"></span><button class="pet-toggle" id="petToggle" type="button">Hide Tlav</button><span class="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
 </form>
 </div>
 </div>
@@ -669,6 +676,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         else if (/^(vec|hat|bar|overline|dot|tilde|underline)$/.test(name)) {
           [a, i] = texGroup(s, i);
           out += `<span class="acc-${name}">${texHtml(a)}</span>`;
+        } else if (name === "boxed" || name === "fbox") {      // maths models box the final answer
+          [a, i] = texGroup(s, i);
+          out += `<span class="boxed">${texHtml(a)}</span>`;
         } else if (name === "binom") {
           [a, i] = texGroup(s, i); [b, i] = texGroup(s, i);
           out += `(<span class="frac binom"><span>${texHtml(a)}</span><span>${texHtml(b)}</span></span>)`;
@@ -2628,52 +2638,88 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
 
   // ---------- start
   // ---------- model menu (pure; checked by tests/web_check.js)
-  const modelRows = (list) => (Array.isArray(list) ? list : []).filter((m) => m && m.path && m.name).map((m) => ({
-    path: m.path, name: m.name, active: !!m.active, slow: !!m.slow,
-    note: [m.size, m.active ? "in use" : "", m.sees ? "sees pictures" : ""].filter(Boolean).join(" · "),
-  }));
+  const KIND_HEAD = { pictures: "Pictures", video: "Video", voice: "Voice", listen: "Speech to text", music: "Music" };
+  const modelRows = (list) => (Array.isArray(list) ? list : []).filter((m) => m && m.name && (m.path || m.id)).map((m) => {
+    const kind = m.kind && m.kind !== "chat" ? String(m.kind) : "chat";
+    return {
+      kind, path: m.path || "", id: m.id || "", name: m.name, active: !!m.active, slow: !!m.slow, hereOnly: !!m.here_only,
+      note: [m.size, m.active ? "in use" : "", m.sees ? "sees pictures" : "",
+        kind === "chat" ? "" : m.here_only ? "opens on the computer running Tlav" : "opens its own page"].filter(Boolean).join(" · "),
+    };
+  });
+  // chat models first, then one group per kind of maker (pictures, voice, music...)
+  const menuGroups = (rows) => {
+    const out = [{ head: "Chat", rows: rows.filter((r) => r.kind === "chat") }];
+    for (const r of rows) {
+      if (r.kind === "chat") continue;
+      const head = KIND_HEAD[r.kind] || (r.kind.charAt(0).toUpperCase() + r.kind.slice(1));
+      let g = out.find((x) => x.head === head);
+      if (!g) out.push(g = { head, rows: [] });
+      g.rows.push(r);
+    }
+    return out.filter((g) => g.rows.length);
+  };
   const switchNote = (s) => !s || !s.state || s.state === "idle" ? ""
     : s.state === "loading" ? (s.message || "Loading the model…")
     : s.state === "ready" ? (s.message || "Ready.")
     : (s.message || "That model didn't start.");
   // ---------- end of model menu
 
-  // The menu talks to Tlav's small helper on this computer (switcher.py), which stops this model and
-  // starts the chosen one on this same address. Without it (another device, one model) it stays hidden.
-  const sw = { base: "", token: "", list: [] };
+  // The menu talks to Tlav's small helper (switcher.py), which stops this model and starts the chosen
+  // one on this same address. On this computer the page proves itself with a secret from tlav.json;
+  // from a phone or another computer (the chat opened to them) it sends the chat's key instead.
+  // It always shows: with one model it says how to get more, and without the helper it still shows
+  // the model that runs.
+  const sw = { base: "", token: "", key: false, list: [], ok: false, why: "" };
   const mb = $("model"), menu = $("modelMenu");
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const swFetch = async (path, opts = {}) => {
+    const auth = sw.key ? { Authorization: "Bearer " + CHAT_KEY } : { "X-Tlav-Token": sw.token };
     const r = await fetch(sw.base + path, Object.assign({ cache: "no-store" }, opts,
-      { headers: Object.assign({ "X-Tlav-Token": sw.token }, opts.headers || {}) }));
+      { headers: Object.assign(auth, opts.headers || {}) }));
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `Tlav's model menu answered ${r.status}.`);
     return j;
   };
   const menuReady = async () => {
-    const s = cfg.switch;
-    if (!s || !s.port || !s.token || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
-    sw.base = `http://${location.hostname}:${s.port}`; sw.token = s.token;
-    try { sw.list = modelRows((await swFetch("/models")).models); } catch (e) { return; }
-    if (sw.list.length < 2) return;
     mb.disabled = false; mb.classList.add("can"); mb.parentElement.classList.add("can");
-    mb.title = "Choose another model";
+    mb.title = "Your models";
+    const s = cfg.switch;
+    sw.ok = false;
+    if (!s || !s.port) { sw.why = "Switching models needs Tlav's model menu helper. Type  tlav  in a terminal to start it."; return; }
+    sw.key = !!s.key; sw.token = s.token || "";
+    if (sw.key && !CHAT_KEY) { sw.why = "Open the chat with its link (tlav remote-key) to switch models from here."; return; }
+    if (!sw.key && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { sw.why = "Switch models on the computer running Tlav."; return; }
+    sw.base = `${location.protocol === "https:" ? "https:" : "http:"}//${location.hostname.includes(":") && !location.hostname.startsWith("[") ? "[" + location.hostname + "]" : location.hostname}:${s.port}`;
+    try { sw.list = modelRows((await swFetch("/models")).models); sw.ok = true; }
+    catch (e) { sw.why = sw.key ? `Couldn't reach Tlav's model menu on port ${s.port} (a firewall on the computer running Tlav may block it).` : e.message; }
+    mb.title = sw.ok ? "Choose another model" : sw.why;
   };
   const closeMenu = () => { menu.hidden = true; mb.setAttribute("aria-expanded", "false"); };
   const openMenu = async () => {
-    try { sw.list = modelRows((await swFetch("/models")).models); } catch (e) {}
+    if (sw.ok) { try { sw.list = modelRows((await swFetch("/models")).models); } catch (e) {} }
+    const rows = sw.ok && sw.list.length ? sw.list
+      : [{ kind: "chat", path: "", id: "", name: cfg.model || "local model", active: true, slow: false, note: "in use" }];
     menu.textContent = "";
-    menu.appendChild(el("div", "hd", "Models on this computer"));
-    for (const m of sw.list) {
-      const b = el("button"); b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(m.active));
-      const t = el("span", "t"), sub = el("span", "s", m.note);
-      if (m.slow) { if (m.note) sub.appendChild(document.createTextNode(" · ")); sub.appendChild(el("span", "slow", "may be slow on this PC")); }
-      t.append(el("span", "n", m.name), sub);
-      b.append(el("span", "px"), t);
-      b.addEventListener("click", () => switchTo(m));
-      menu.appendChild(b);
+    for (const g of menuGroups(rows)) {
+      menu.appendChild(el("div", "hd", g.head === "Chat" ? (/computers/.test(cfg.where || "") ? "Chat" : "Chat models on this computer") : g.head));
+      for (const m of g.rows) {
+        const b = el("button"); b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(m.active));
+        b.dataset.kind = m.kind;
+        const t = el("span", "t"), sub = el("span", "s", m.note);
+        if (m.slow) { if (m.note) sub.appendChild(document.createTextNode(" · ")); sub.appendChild(el("span", "slow", "may be slow on this PC")); }
+        t.append(el("span", "n", m.name), sub);
+        b.append(el("span", "px" + (m.kind !== "chat" ? " mk" : "")), t);
+        if (m.hereOnly) { b.disabled = true; b.setAttribute("aria-disabled", "true"); }
+        else b.addEventListener("click", () => switchTo(m));
+        menu.appendChild(b);
+      }
     }
-    const ft = el("div", "ft"); ft.innerHTML = "One model runs at a time. Get more with <code>tlav setup</code>.";
+    const ft = el("div", "ft");
+    const chats = rows.filter((r) => r.kind === "chat").length;
+    ft.innerHTML = !sw.ok ? esc(sw.why)
+      : chats < 2 && rows.length < 2 ? "Only one model so far. Get more with <code>tlav setup</code>, or make pictures with <code>tlav make pictures</code>."
+      : "One model runs at a time. Get more with <code>tlav setup</code>.";
     menu.appendChild(ft);
     menu.hidden = false; mb.setAttribute("aria-expanded", "true");
     (menu.querySelector('[aria-selected="true"]') || menu.querySelector("button"))?.focus();
@@ -2694,7 +2740,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   };
   const switchTo = async (m) => {
     closeMenu();
-    if (m.active || switching) return false;
+    if (m.active || switching || !sw.ok) return false;
     await stopAnswer();
     stopVoice();
     switching = true; document.body.classList.add("switching"); refresh();
@@ -2702,13 +2748,24 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     pet.think(); pet.status(`Loading <b>${esc(m.name)}</b> into memory…`);
     let st;
     try {
-      st = await swFetch("/switch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: m.path }) });
+      const body = m.kind === "chat" ? { path: m.path } : { media: m.id };
+      st = await swFetch("/switch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       for (let misses = 0; st.state === "loading";) {
         await wait(700);
         try { st = await swFetch("/switch"); misses = 0; }
         catch (e) { if (++misses > 20) throw new Error("Tlav's model menu stopped answering. In a terminal, type  tlav  to start your model again."); }
       }
     } catch (e) { st = { state: "failed", message: e.message }; }
+    if (st.state === "ready" && st.open) {       // a picture/voice/music page now runs here: go to it
+      pet.status(`Opening <b>${esc(m.name)}</b>…`);
+      for (let i = 0; i < 120; i++) {
+        // the engine may answer on another port (another origin): an opaque answer is enough
+        try { await fetch(st.url || "/", { cache: "no-store", mode: "no-cors" }); break; } catch (e) {}
+        await wait(500);
+      }
+      location.href = st.url || "/";
+      return true;
+    }
     for (let i = 0; i < 240; i++) {        // the engine answers again (the new model, or the old one back)
       try { if ((await fetch("health", { cache: "no-store" })).ok) break; } catch (e) {}
       await wait(500);
@@ -2868,7 +2925,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // what the running model is: Tlav's tlav.json and the engine's /props (again after a switch)
   const loadInfo = async () => {
     caps.vision = caps.audio = false;
-    try { const r = await fetch("tlav.json", { cache: "no-store" }); if (r.ok) cfg = Object.assign(cfg, { model: "", quant: "", reasons: false }, await r.json()); } catch (e) { /* plain llama-server */ }
+    try { const r = await fetch("tlav.json", { cache: "no-store" }); if (r.ok) cfg = Object.assign(cfg, { model: "", quant: "", reasons: false, health: false, health_note: "" }, await r.json()); } catch (e) { /* plain llama-server */ }
     try {
       const pr = await (await fetch("props")).json(), md = pr.modalities || {};
       caps.vision = !!md.vision; caps.audio = !!md.audio;
@@ -2886,6 +2943,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     }
     $("model").textContent = [cfg.model, cfg.quant].filter(Boolean).join(" · ") || "local model";
     $("where").textContent = `Offline · on ${cfg.where}`;
+    $("healthNote").hidden = !cfg.health;     // a model for health questions: it is not a doctor
+    if (cfg.health_note) $("healthNote").title = cfg.health_note;
     if (/computers/.test(cfg.where)) restartHint = "In a cluster this usually means a worker computer went offline: check `tlav cluster list`, start `tlav worker` there again, then type `tlav`.";
     if (!cfg.reasons) think = false;
     $("thinkWrap").hidden = !cfg.reasons;

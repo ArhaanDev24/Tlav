@@ -16,7 +16,7 @@ from . import __version__, config
 PAGE = Path(__file__).parent / "web" / "index.html"
 
 
-def prepare(info: Optional[dict] = None) -> Optional[Path]:
+def prepare(info: Optional[dict] = None, host: Optional[str] = None) -> Optional[Path]:
     """Write ~/.tlav/web (page + tlav.json). Returns the folder, or None if the page is missing."""
     if not PAGE.exists():
         return None
@@ -29,10 +29,14 @@ def prepare(info: Optional[dict] = None) -> Optional[Path]:
             "est_tps": float(info.get("est_tps") or 0), "reasons": bool(info.get("reasons", False)),
             "where": info.get("where_long") or ("your computers" if info.get("where", "").endswith("computers")
                                                 else "this computer"),
-            "think_default": default_think(info), "verbs": VERBS, "version": __version__}
+            "think_default": default_think(info), "verbs": VERBS, "version": __version__,
+            "health": bool(info.get("health"))}
+    if data["health"]:
+        from .planner import HEALTH_NOTE
+        data["health_note"] = HEALTH_NOTE
     try:
         from . import switcher
-        data["switch"] = switcher.page_info()     # the model menu, when there's more than one model
+        data["switch"] = switcher.page_info(host)     # the model menu: where its helper listens
     except Exception:  # noqa: BLE001 - the chat works without it
         data["switch"] = None
     (out / "tlav.json").write_text(json.dumps(data, indent=1))
@@ -40,6 +44,15 @@ def prepare(info: Optional[dict] = None) -> Optional[Path]:
 
 
 STUDIO = Path(__file__).parent / "web" / "studio.html"
+
+
+def studio_switch() -> Optional[dict]:
+    """The model menu on a picture/voice/music page: back to a chat model (this computer only)."""
+    try:
+        from . import switcher
+        return switcher.page_info("127.0.0.1")
+    except Exception:  # noqa: BLE001 - the page works without it
+        return None
 
 
 def prepare_studio(info: dict) -> Path:

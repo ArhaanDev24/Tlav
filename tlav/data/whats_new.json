@@ -1,4 +1,11 @@
 [
+ {"version": "0.13.0", "date": "2026-12-15", "changes": [
+  {"type": "New", "text": "Setup has two new choices: maths (DeepSeek R1 Distill and more) and health questions (Google's MedGemma)."},
+  {"type": "New", "text": "The model name in the web chat opens a menu of every model you have: chat, pictures, voice, music. It works from your phone too."},
+  {"type": "Improved", "text": "Health models say plainly that answers can be wrong and aren't medical advice. Boxed maths answers show as the answer."},
+  {"type": "Fixed", "text": "Models saved at levels such as Q6_K_L keep their real name and settings after `tlav use` or a switch from the menu."},
+  {"type": "Fixed", "text": "Two models whose picture part has the same file name no longer share it, so each one sees pictures with its own."}
+ ]},
  {"version": "0.12.31", "date": "2026-12-15", "changes": [
   {"type": "Improved", "text": "Small models answer faster: the built-in speed boost now runs only on models of about 7B and up, where it helps."},
   {"type": "Improved", "text": "The setup speed test also finds the number of threads that writes fastest on your computer, and uses it."}

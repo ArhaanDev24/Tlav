@@ -59,7 +59,7 @@ def _address(cmd):
             port = int(cmd[i + 1]) if cmd[i + 1].isdigit() else None
         elif a in ("--listen-ip", "--host"):
             host = cmd[i + 1].split(",")[0]
-    return ("127.0.0.1" if host == "0.0.0.0" else host), port
+    return {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host), port
 
 
 def port_free(host: str, port: int) -> bool:

@@ -171,10 +171,10 @@ Attach with the paperclip, by dragging onto the page, or by pasting.
 
 #### Switching models
 
-- With more than one chat model downloaded, the model's name at the top opens a menu: size, which one is in use, which can see pictures, and a warning when one is too big to run well.
-- Pick one and Tlav loads it on the same address. Your chats stay, and a line marks the change. If it won't start, Tlav says why and starts the one you had again.
-- A tiny helper does this. It only listens on this computer, only answers Tlav's own page, only switches between downloaded models, and ends a minute after the model stops.
-- On a phone the menu isn't shown. Switch with `tlav use` on the computer.
+- The model's name at the top always opens a menu of every model you downloaded: chat models first, then picture, video, voice and music models. It shows the size, which one is in use, which can see pictures, and a warning when one is too big to run well. With one model it says how to get more.
+- Pick a chat model and Tlav loads it on the same address. Your chats stay, a line marks the change, and the page adapts to the model (the Reasoning switch, picture attachments, the memory ring). If it won't start, Tlav says why and starts the one you had again.
+- Pick a picture, video, voice or music model and its page opens in the same tab. Its **Models** button takes you back to a chat model.
+- A tiny helper does this. It only answers Tlav's own page, only switches between downloaded models, and ends a minute after the last model stops. On this computer the page proves itself with a secret; on a phone or laptop (the chat opened with `--host` or `--remote`) it sends the chat's key, so the menu works there too. Picture, video, voice and music pages open only on the computer running Tlav.
 
 #### Voice typing
 
@@ -311,7 +311,7 @@ The same private network lets you use the chat on your home computer from your p
 tlav run --remote
 ```
 
-Tlav keeps the chat on this computer and also opens it on the private network, and prints a link like `http://100.101.1.2:8080/#key=…`. Open it on a phone or laptop that has Tailscale on, signed in to the same account. The link carries the chat's **key**: the engine refuses anything without it, the page keeps it and removes it from the address bar. `tlav remote-key` shows the link again; `tlav remote-key --new` makes a new key so links you shared stop working. `--host 0.0.0.0` (your home network) asks for the key too now. Switching models from the menu works on the computer itself; from far away the chat keeps the model that's running. Always on: `tlav service install --remote`.
+Tlav keeps the chat on this computer and also opens it on the private network, and prints a link like `http://100.101.1.2:8080/#key=…`. Open it on a phone or laptop that has Tailscale on, signed in to the same account. The link carries the chat's **key**: the engine refuses anything without it, the page keeps it and removes it from the address bar. `tlav remote-key` shows the link again; `tlav remote-key --new` makes a new key so links you shared stop working. `--host 0.0.0.0` (your home network) asks for the key too now. The model menu works there too (with the chat's key); picture, video, voice and music pages open only on the computer itself. Always on: `tlav service install --remote`.
 
 ### Watching it connect
 
@@ -364,6 +364,8 @@ tlav setup --hf unsloth/gemma-4-12b-it-GGUF
 | **Fast answers** | Speed weighs much more; nothing slower than 6 tokens/s; reasoning off in the chat |
 | **Deep thinking** | Speed weighs less; models that can reason step by step get a clear bonus; reasoning on in the chat |
 | **Coding** | Ranked by coding scores |
+| **Maths** | Only models that reason step by step or were trained on maths; ranked by published maths results (MATH-500, AIME); reasoning on |
+| **Health questions** | Ranked by medical knowledge (MedQA): MedGemma 4B on most PCs, MedGemma 27B with a big graphics card. The chat says plainly that answers can be wrong and aren't medical advice |
 
 Tlav remembers the answer for `tlav recommend`, `tlav search` and the chat; run `tlav setup` again to change it.
 

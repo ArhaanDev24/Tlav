@@ -103,6 +103,9 @@ def to_text(tex: str) -> str:
                 a, i = _group(s, i)
                 out.append(to_text(a) + {"vec": "⃗", "hat": "̂", "bar": "̄", "overline": "̄", "dot": "̇",
                                           "tilde": "̃", "underline": ""}[name])
+            elif name in ("boxed", "fbox"):              # maths models box the final answer
+                a, i = _group(s, i)
+                out.append(to_text(a))
             elif name in ("binom", "choose"):
                 a, i = _group(s, i)
                 b, i = _group(s, i)

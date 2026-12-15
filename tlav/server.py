@@ -15,19 +15,37 @@ from typing import List, Optional
 from . import config, keeper, runtime
 
 
+def reach_host(host: str) -> str:
+    """The address to talk to an engine listening on `host`: one listening on every address
+    (0.0.0.0, or :: for IPv6) answers on this computer's own."""
+    host = (host or "").strip()
+    if host in ("", "0.0.0.0"):
+        return "127.0.0.1"
+    if host in ("::", "[::]"):
+        return "::1"
+    return host.strip("[]")
+
+
+def url_host(host: str) -> str:
+    """For an address in a link: IPv6 goes in brackets (http://[::1]:8080)."""
+    h = reach_host(host)
+    return f"[{h}]" if ":" in h else h
+
+
 def port_free(host: str, port: int, strict: bool = False) -> bool:
     """Can a server listen here? (Binding is the honest test: another program may be listening.)
     strict: test the way the picture engine binds (without SO_REUSEADDR), so a port still resting
     after another engine stopped a moment ago counts as busy: that engine would fail to start there."""
     import socket
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    host = (host or "").strip("[]")
+    s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
     try:
         if os.name == "nt":
             # On Windows SO_REUSEADDR lets two programs share a port; ask for it exclusively instead.
             s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
         elif not strict:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind(("0.0.0.0" if host == "0.0.0.0" else host, port))
+        s.bind((host or "127.0.0.1", port))
         return True
     except OSError:
         return False
@@ -36,6 +54,13 @@ def port_free(host: str, port: int, strict: bool = False) -> bool:
 
 
 def pick_port(host: str, port: int, tries: int = 20, strict: bool = False) -> int:
+    if ":" in (host or ""):
+        import socket
+        try:
+            socket.socket(socket.AF_INET6, socket.SOCK_STREAM).close()
+        except OSError:
+            raise RuntimeError(f"This computer can't use IPv6 addresses ({host}). For every address "
+                               "on your network use --host 0.0.0.0 instead.") from None
     for p in range(port, port + tries):
         if port_free(host, p, strict):
             return p
@@ -132,7 +157,7 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             raise
         log.close()                          # the engine has its own copy of the file
         port = args[args.index(port_opt) + 1] if port_opt in args else str(config.default_port())
-        url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
+        url = f"http://{url_host(host)}:{port}"
         config.save_state(server_url=url, server_pid=None if keep else proc.pid, keeper_pid=None, server_keyed=keyed,
                           server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1")
         if not wait:
@@ -532,7 +557,7 @@ def _is_keeper(pid: int) -> bool:
 def _listening(host: str, port: int) -> bool:
     import socket
     try:
-        with socket.create_connection(("127.0.0.1" if host == "0.0.0.0" else host, port), timeout=1):
+        with socket.create_connection((reach_host(host), port), timeout=1):
             return True
     except OSError:
         return False

@@ -186,12 +186,25 @@ def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
     return u
 
 
+# other words people use for a purpose (`--for maths`, `--for medical`)
+PURPOSE_WORDS = {"maths": "math", "mathematics": "math", "medical": "health", "medicine": "health",
+                 "doctor": "health", "coding": "code", "think": "thinking", "picture": "pictures",
+                 "images": "pictures", "image": "pictures", "songs": "music", "speech": "voice"}
+
+
+def _purpose_word(v: str) -> str:
+    v = (v or "").strip().lower()
+    return PURPOSE_WORDS.get(v, v)
+
+
 # The first question, as people read it: what they want to do, in plain professional words.
 MENU = {
     "everyday": ("Everyday assistant", "Questions, writing and advice"),
     "fast": ("Quick answers", "A lighter model that replies fast"),
     "thinking": ("Deep reasoning", "Works hard problems through step by step"),
     "code": ("Coding", "Writes, fixes and explains code"),
+    "math": ("Maths", "Solves maths problems step by step"),
+    "health": ("Health questions", "Medical knowledge; not a doctor"),
     "pictures": ("Images", "Pictures from a description, or edit your own"),
     "video": ("Video", "Short clips from a description"),
     "voice": ("Text to speech", "Natural voices, saved as audio files"),
@@ -437,7 +450,7 @@ def cmd_recommend(args):
         card = (f"graphics card {hw.gpu_name or hw.gpu}" if hw.uses_gpu or hw.gpu == "metal" else "no graphics card used")
         _say(f"Machine: {who}, {hw.simd.upper()}, {card}; model budget {total:.1f} GB, "
              f"~{nodes[0].gbps:.1f} GB/s usable bandwidth, context cache {args.kv}")
-        _say(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking or code")
+        _say(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking, code, math or health")
     plans = _choose(args, nodes, max(5, args.top)) if not args.json else planner.candidates(
         nodes[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps, min_quant=_min_quant(args),
         kv=args.kv, workers=nodes[1:])
@@ -711,6 +724,9 @@ def cmd_setup(args):
     if getattr(args, "media", None):
         return _setup_media(args, hw, show)
     config.save_state(purpose=u.key, mode="chat")
+    if u.key == "health" and not getattr(args, "_health_said", False):
+        args._health_said = True
+        ui.detail(planner.HEALTH_NOTE)
     asked_cluster = False
     if (interactive and not again and not args.cluster and not getattr(args, "ram", None) and not args.model
             and not args.hf):
@@ -912,8 +928,9 @@ def _obtain_vision(plan, hw, show: bool) -> Optional[Path]:
     name = hub.find_mmproj(names)
     if not name:
         return None
-    have = (config.models_dir() / name).exists()
-    size = (config.models_dir() / name).stat().st_size if have else hub.file_size(plan.model.repo, name)
+    local = hub.mmproj_local_name(plan.model.repo, name)
+    have = (config.models_dir() / local).exists()
+    size = (config.models_dir() / local).stat().st_size if have else hub.file_size(plan.model.repo, name)
     spare = planner.system_ram_budget_gb(hw) - plan.memory_gb
     if not size or size / 1024 ** 3 + 0.3 > spare:
         return None
@@ -922,7 +939,7 @@ def _obtain_vision(plan, hw, show: bool) -> Optional[Path]:
         hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
         try:
             with ui.quiet(show):
-                path = hub.download(plan.model.repo, name)
+                path = hub.download(plan.model.repo, name, save_as=local)
         except Exception:  # noqa: BLE001
             st.fail("skipped (couldn't download it; chat works without it)")
             return None
@@ -1195,7 +1212,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     server.stop()
     config.save_state(studio_running=None)
     runtime.refresh_launcher()
-    webdir = web.prepare(info)
+    webdir = web.prepare(info, host)
     if "moe" not in s:
         s = dict(s, moe=_is_moe(model_path))         # settings saved before this was kept
     if "mtp" not in s:
@@ -1973,17 +1990,22 @@ def _chat_models():
             and not f.path.name.lower().startswith("mmproj")]
 
 
-def _catalog_model_for(filename: str):
-    """(catalog model, quant) when a downloaded file is one of Tlav's catalog models, else None."""
+def _catalog_model_for(filename: str, size_bytes: Optional[int] = None):
+    """(catalog model, quant) when a downloaded file is one of Tlav's catalog models, else None.
+    Any compression level works (Q6_K_L, Q4_K_L, IQ4_XS... as setup downloads them), not only the
+    basic ones: with the file's size, its real bits per weight."""
     m = re.search(r"[-.](I?Q\d[A-Z0-9_]*|BF16|F16)\.gguf$", filename, re.I)
-    q = catalog.QUANT_BY_NAME.get(m.group(1).upper()) if m else None
-    if not q:
+    if not m:
         return None
+    name = m.group(1).upper()
     for model in catalog.load():
         base = (model.repo or "").split("/")[-1]
         base = base[:-5] if base.lower().endswith("-gguf") else base
         if base and filename.lower().startswith(base.lower() + "-"):
-            return model, q
+            q = catalog.QUANT_BY_NAME.get(name)
+            if not q and size_bytes and catalog.retention_for(name) is not None:
+                q = catalog.quant_from_file(size_bytes, model.params_b, name)
+            return (model, q) if q else None
     return None
 
 
@@ -2006,7 +2028,7 @@ def _activate_file(f):
     hw = _local_hw()
     node = planner.Node(hw, benchmark.cached_or_run()["effective_gbps"])
     plan = None
-    known = _catalog_model_for(f.path.name)       # one Tlav knows: its real name, scores and quality
+    known = _catalog_model_for(f.path.name, f.size)   # one Tlav knows: its real name, scores and quality
     if known:
         plan = planner.evaluate_nodes(known[0], known[1], [node], kv=planner.DEFAULT_KV)
     plan = plan or _plan_for_file(f.path, [node], planner.DEFAULT_KV)
@@ -2320,8 +2342,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_help)
 
     def plan_opts(s, simulate=False):
-        s.add_argument("--for", dest="purpose", choices=list(planner.PURPOSES) + list(media.KINDS),
-                       help="what the AI is for: everyday, fast, thinking, code, or pictures, video, voice, "
+        s.add_argument("--for", dest="purpose", type=_purpose_word, choices=list(planner.PURPOSES) + list(media.KINDS),
+                       help="what the AI is for: everyday, fast, thinking, code, math, health, or pictures, video, voice, "
                             "listen, music (setup asks when not given)")
         s.add_argument("--task", choices=["chat", "code"], default="chat")
         s.add_argument("--min-tps", type=_number(0, 1000), default=None,
@@ -2391,7 +2413,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("web-helper", help=argparse.SUPPRESS)       # the web chat's model menu (switcher.py)
     s.add_argument("--port", type=_number(1, 65535, int, "port"), default=8970)
-    s.set_defaults(func=lambda a: __import__("tlav.switcher").switcher.serve(a.port))
+    s.add_argument("--host", default="127.0.0.1")
+    s.set_defaults(func=lambda a: __import__("tlav.switcher").switcher.serve(a.port, a.host))
 
     s = sub.add_parser("update", aliases=["updates", "upgrade"], help="get the newest Tlav (it also tells you when one is out)")
     s.add_argument("-y", "--yes", action="store_true", help="don't ask before updating")
@@ -2756,7 +2779,7 @@ def _start_studio(m, port: Optional[int] = None, host: str = "127.0.0.1", hw=Non
     if not m.present():
         sys.exit(f"{m.name}'s files are missing. Run `tlav make {m.kind}` to download them again.")
     server.stop()
-    page = web.prepare_studio(media.page_info(m, hw))
+    page = web.prepare_studio(dict(media.page_info(m, hw), switch=web.studio_switch()))
     exe = (media.find_sd() if m.engine == "sd" else engines.find(m.engine) if m.engine in engines.ENGINES
            else runtime.find("llama-server"))
     if not exe and m.engine in engines.ENGINES:
@@ -2857,7 +2880,7 @@ def _open_studio(m, port: Optional[int] = None, hw=None) -> None:
     with ui.Step("Starting") as step:
         step.status("loading the model (the first time can take a minute)")
         if running:
-            web.prepare_studio(media.page_info(m, hw))      # the page itself may be newer
+            web.prepare_studio(dict(media.page_info(m, hw), switch=web.studio_switch()))   # the page may be newer
         url = st["url"] if running else _start_studio(m, port, hw=hw, say=step.status)
         step.done(f"{m.name} is running on this computer, offline")
     _tell_better_media(m, hw)
