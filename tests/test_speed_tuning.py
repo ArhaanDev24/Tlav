@@ -2,6 +2,7 @@
 PC with b12974 the 2B wrote 20% slower with it and the 9B 13-75% faster), never across a cluster
 (each guess costs its own network trip), and the thread count that writes fastest on this computer."""
 import json
+import os
 import stat
 import sys
 
@@ -20,7 +21,7 @@ def test_the_thread_counts_tried(physical, logical, tried):
 
 def _fake_bench(tmp_path, speeds, fail=False):
     """A stand-in llama-bench: prints the writing speed for each thread count it's given."""
-    exe = tmp_path / "llama-bench"
+    exe = tmp_path / "llama-bench.py"
     exe.write_text(f"""#!{sys.executable}
 import json, sys
 speeds = {json.dumps({str(k): v for k, v in speeds.items()})}
@@ -30,6 +31,10 @@ ts = sys.argv[sys.argv.index("-t") + 1].split(",")
 print(json.dumps([{{"n_threads": int(t), "n_prompt": 0, "n_gen": 32, "avg_ts": speeds[t]}} for t in ts]))
 """)
     exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    if os.name == "nt":                     # Windows doesn't run a "#!" script by itself
+        cmd = tmp_path / "llama-bench.cmd"
+        cmd.write_text(f'@"{sys.executable}" "{exe}" %*\n')
+        return str(cmd)
     return str(exe)
 
 
