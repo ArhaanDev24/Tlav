@@ -61,3 +61,37 @@ Suggested credit line: *Footage: Prelinger Archives, via the Internet Archive (p
 - Public-domain marks on archive.org are the uploader's claim, not a legal guarantee. The people on
   screen are real people from the 1940s–60s. For paid placement, a quick rights check is worth it. This is not legal advice.
 - Workflow: Artem Novitckii's guide "Make a retro launch video with Claude and the Internet Archive".
+
+---
+
+# Tlav ad 02: the trailer (40 s, silent)
+
+A cold open on 1950s footage (a rocket, a tube computer, radar operators), then trailer-style cuts
+with big Space Grotesk type: "Your computer is too old." / "Too slow." / "Not enough memory." /
+"Time for a new one." / "No." / "Your old PC can run AI." / "Privately." / "Offline." / "Free."
+A radar scope breaks into pixels and lands on the same end card as ad 01. It has no audio track.
+
+```bash
+python3 build02.py <films_dir> <out_dir> 16x9
+```
+
+The titles are drawn by `titles.html` and rendered by `render_titles.cjs`. Every shot is from the
+Prelinger Archives, marked Public Domain:
+
+| Scene | Film | Year | Used (s) | Link |
+|-------|------|------|----------|------|
+| Cold open | On Guard! The Story of SAGE | 1956 | 8.6–9.6, 145.0–146.0, 295.5–296.5 | https://archive.org/details/OnGuard1956 |
+| Montage | On Guard! The Story of SAGE | 1956 | 560.0–561.05, 126.5–127.55 | https://archive.org/details/OnGuard1956 |
+| Montage | Consumers Want to Know (Part I) | 1960 | 584.0–585.05 | https://archive.org/details/Consumer1960 |
+| Montage | Logic By Machine (Part I) | n.d. | 126.5–127.55 | https://archive.org/details/logic_by_machine_1 |
+| Too slow | Your Family | 1948 | 266.2–268.6 | https://archive.org/details/YourFami1948 |
+| Not enough memory | The Social Security Story | 1962 | 465.0–467.4 | https://archive.org/details/SocialSe1962 |
+| Time for a new one | Consumers Want to Know (Part I) | 1960 | 23.0–25.4 | https://archive.org/details/Consumer1960 |
+| Your old PC can run AI | Basic Typing, Part I: Methods (Part I) | 1944 | 824.0–827.0 | https://archive.org/details/basic_typing_1 |
+| Privately | Your Family | 1948 | 384.0–386.4 | https://archive.org/details/YourFami1948 |
+| Offline | The Nation at Your Fingertips | 1951 | 322.9–324.55 | https://archive.org/details/Nationat1951 |
+| Free | Your Family | 1948 | 570.0–572.8 | https://archive.org/details/YourFami1948 |
+| Into pixels | On Guard! The Story of SAGE | 1956 | 321.4–323.7 | https://archive.org/details/OnGuard1956 |
+
+The cold-open rocket is a 1950s military launch, and the store shot shows a shop's name on its
+window, small. The same rights note as ad 01 applies.

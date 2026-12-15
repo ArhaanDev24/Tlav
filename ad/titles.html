@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Tlav ad titles</title>
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script>
+// Titles for Tlav ad 02, drawn frame by frame: window.draw(scene, t).
+// Scene types: "card" (big type on dark film),
+// "over" (big type on a transparent layer, laid over footage by the build).
+// A trailing full stop is drawn as Tlav's orange pixel, like the dot in the logo.
+const C = { cream: '#f3f6ee', pixel: '#ff6d3a', film: '#17130d', filmHi: '#d9cdb4' };
+const cv = document.getElementById('c'), x = cv.getContext('2d');
+let W, H, s, S, grains = [];
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+function seeded(n) { return () => (n = (n * 16807) % 2147483647) / 2147483647; }
+
+window.setup = async (o) => {
+  W = o.w; H = o.h; S = o.scenes; s = Math.min(W / 1920, H / 1080) * (W > H ? 1 : 1.55);
+  cv.width = W; cv.height = H;
+  for (const [fam, w, url] of o.fonts) { const f = new FontFace(fam, `url(${url})`, { weight: w }); await f.load(); document.fonts.add(f); }
+  // a few frames of film grain to cycle through
+  const r = seeded(5);
+  for (let g = 0; g < 6; g++) {
+    const gc = new OffscreenCanvas(W / 2, H / 2), gx = gc.getContext('2d'), id = gx.createImageData(W / 2, H / 2);
+    for (let i = 0; i < id.data.length; i += 4) { const v = r() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+    gx.putImageData(id, 0, 0); grains.push(gc);
+  }
+};
+
+function film(t, base = C.film) {
+  // dark warm film ground with grain, flicker, a vignette and the odd scratch
+  const f = Math.floor(t * 24);
+  x.fillStyle = base; x.fillRect(0, 0, W, H);
+  x.globalAlpha = .045 + .02 * Math.sin(f * 2.1); x.globalCompositeOperation = 'overlay';
+  x.drawImage(grains[f % grains.length], 0, 0, W, H); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  const v = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .2, W / 2, H / 2, Math.max(W, H) * .72);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)');
+  x.fillStyle = v; x.fillRect(0, 0, W, H);
+  const r = seeded(f * 31 + 7);
+  if (r() < .5) { x.fillStyle = 'rgba(230,220,200,0.10)'; x.fillRect(r() * W, 0, Math.max(1, 1.5 * s), H); }
+  if (r() < .25) { x.fillStyle = 'rgba(230,220,200,0.18)'; x.beginPath(); x.arc(r() * W, r() * H, 3 * s * r() + 1, 0, 7); x.fill(); }
+}
+
+function layout(lines, size, maxw) {
+  // fit: shrink until every line fits the width
+  let fs = size;
+  for (;;) {
+    x.font = `700 ${Math.round(fs)}px SG`;
+    if (lines.every(l => x.measureText(l).width + fs * .3 <= maxw) || fs < 30) break;
+    fs *= .94;
+  }
+  return fs;
+}
+
+function type(sc, t) {
+  const maxw = W * (W > H ? .82 : .86);
+  const fs = layout(sc.lines, (sc.size || 140) * s, maxw), lh = fs * 1.08;
+  const y0 = (sc.y || .5) * H - (sc.lines.length - 1) * lh / 2;
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  let k = 0;
+  sc.lines.forEach((line, li) => {
+    const at = sc.at ? sc.at[li] : 0;
+    const dot = line.endsWith('.'), text = dot ? line.slice(0, -1) : line;
+    x.font = `700 ${Math.round(fs)}px SG`;
+    const words = text.split(' '), sp = x.measureText(' ').width, d = Math.round(fs * .16), gap = fs * .03;
+    const total = x.measureText(text).width + (dot ? gap + d : 0);
+    let xx = (W - total) / 2; const y = y0 + li * lh + fs * .35;
+    words.forEach((w, wi) => {
+      const st = at + wi * (sc.stagger ?? .09), p = clamp((t - st) / .14);
+      const ww = x.measureText(w).width;
+      if (p > 0) {
+        const sc2 = 1 + .16 * (1 - easeOut(p));
+        x.save(); x.globalAlpha = clamp(p * 1.6);
+        x.translate(xx + ww / 2, y - fs * .35); x.scale(sc2, sc2);
+        x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = 30 * s; x.shadowOffsetY = 4 * s;
+        x.fillStyle = C.cream; x.fillText(w, -ww / 2, fs * .35);
+        x.restore();
+      }
+      xx += ww + (wi < words.length - 1 ? sp : 0);
+      k++;
+    });
+    if (dot) {
+      const st = at + words.length * (sc.stagger ?? .09), p = clamp((t - st) / .1);
+      if (p > 0) { x.fillStyle = C.pixel; const z = d * (1 + .5 * (1 - easeOut(p))); x.fillRect(Math.round(xx + gap + (d - z) / 2), Math.round(y - d - (z - d) / 2), Math.round(z), Math.round(z)); }
+    }
+  });
+}
+
+window.draw = (i, t) => {
+  const sc = S[i];
+  x.clearRect(0, 0, W, H);
+  if (sc.type === 'card') {
+    // the card can hold silent film for a beat before the words land, and shake as they hit
+    film(t);
+    const hit = sc.at ? sc.at[0] : 0, sh = sc.shake && t > hit && t < hit + .18 ? (seeded(Math.floor(t * 24))() - .5) * 18 * s : 0;
+    x.save(); x.translate(sh, sh * .5); type(sc, t); x.restore();
+    return;
+  }
+  type(sc, t);
+};
+</script></body></html>
