@@ -87,6 +87,8 @@ def ensure(chat_host: Optional[str] = None) -> Optional[Dict]:
     (None if it can't)."""
     st = config.load_state()
     want = bind_host(chat_host if chat_host is not None else st.get("server_host"))
+    if st.get("switch_pid") == os.getpid():
+        return info()        # asked from inside the helper itself (it is starting a picture page): it stays as it is
     if _alive(st):
         if (st.get("switch_host") or HOST) == want:
             return info()
@@ -122,6 +124,8 @@ def stop() -> None:
     """End the helper now (`tlav stop`, uninstall)."""
     st = config.load_state()
     pid = st.get("switch_pid")
+    if pid == os.getpid():
+        return                 # never itself
     if pid and server.pid_alive(pid) and _answers(st.get("switch_port"), st.get("switch_host")):
         server._end(pid)
     if pid:
@@ -221,7 +225,8 @@ class Switch:
         from . import cli, media
         port = engine_port()
         st = config.load_state()
-        host = st.get("server_host") or "127.0.0.1"   # opened to phones and other computers: it stays so
+        # opened to phones and other computers: it stays so, also after a picture page ran in between
+        host = st.get("chat_host") or st.get("server_host") or "127.0.0.1"
         before = st.get("active")
         before_studio = media.by_id(st.get("studio_running") or "") if st.get("studio_running") else None
         try:
@@ -279,12 +284,17 @@ def _local_origin(origin: str) -> bool:
         return False
 
 
-def _web_origin(origin: str) -> bool:
-    """The chat's page as another device opened it (http://192.168.1.20:8080)."""
+def _web_origin(origin: str, host_header: Optional[str] = None) -> bool:
+    """The chat's page as another device opened it (http://192.168.1.20:8080, or on port 80/443 with no
+    port in the address): the same computer name the helper itself was reached at, on another port."""
     from urllib.parse import urlsplit
     try:
         u = urlsplit(origin)
-        return u.scheme in ("http", "https") and bool(u.hostname) and u.port is not None
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return False
+        if host_header is None:
+            return True
+        return u.hostname == urlsplit("http://" + host_header).hostname
     except ValueError:
         return False
 
@@ -294,15 +304,15 @@ def make_handler(switch: Switch, bound: str = HOST):
 
     # The secret (or the chat's key) is what lets a page in; the origin check keeps out pages that
     # aren't Tlav's own address form at all.
-    def origin_ok(origin: Optional[str]) -> bool:
-        return not origin or _local_origin(origin) or (with_key and _web_origin(origin))
+    def origin_ok(origin: Optional[str], host: Optional[str] = None) -> bool:
+        return not origin or _local_origin(origin) or (with_key and _web_origin(origin, host or ""))
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):        # quiet: no line per request
             pass
 
         def _cors(self) -> bool:
             origin = self.headers.get("Origin")
-            if not origin_ok(origin):
+            if not origin_ok(origin, self.headers.get("Host")):
                 return False
             if origin:
                 self.send_header("Access-Control-Allow-Origin", origin)
@@ -320,10 +330,16 @@ def make_handler(switch: Switch, bound: str = HOST):
             self.wfile.write(data)
 
         def _remote(self) -> bool:
-            return self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+            ip = self.client_address[0]
+            if ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                return False
+            try:                 # the computer itself, reaching its own network address (the chat bound to it)
+                return ip != self.connection.getsockname()[0]
+            except OSError:
+                return True
 
         def _allowed(self) -> bool:
-            ok = origin_ok(self.headers.get("Origin")) and self._secret_ok()
+            ok = origin_ok(self.headers.get("Origin"), self.headers.get("Host")) and self._secret_ok()
             if not ok:
                 self._send(403, {"error": "not allowed"})
             return ok
@@ -342,7 +358,7 @@ def make_handler(switch: Switch, bound: str = HOST):
 
         def do_OPTIONS(self):             # the browser asks first: only Tlav's own page may come in
             origin = self.headers.get("Origin")
-            ok = bool(origin) and origin_ok(origin)
+            ok = bool(origin) and origin_ok(origin, self.headers.get("Host"))
             self.send_response(204 if ok else 403)
             if ok:
                 self.send_header("Access-Control-Allow-Origin", origin)

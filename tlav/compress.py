@@ -147,7 +147,10 @@ def quantize(src: Path, quant: str, threads: int, out: Optional[Path] = None,
              imatrix: Optional[Path] = None) -> Path:
     q = runtime.require("llama-quantize")
     base = re.sub(r"[-.](f16|bf16|f32|q8_0)$", "", src.stem, flags=re.I)
-    out = out or src.parent / f"{base}-{quant}{'-imat' if imatrix else ''}.gguf"
+    # "-tlav-" in the name: never the same name as a file downloaded ready-made ({model}-{quant}.gguf is
+    # how unsloth and bartowski name theirs), which this would otherwise hand back as its own and then
+    # delete as the worse variant: the model in use, gone
+    out = out or src.parent / f"{base}-tlav-{quant}{'-imat' if imatrix else ''}.gguf"
     if out.exists():
         return out
     cmd = [q]

@@ -304,6 +304,32 @@ console.log("model menu and voice typing ok");
   // only when asked: the hint goes with graph and chart questions, nothing is added to others
   assert(/const hint = \(plotAsked\(text\) \? PLOT_HINT : ""\) \+ \(chartAsked\(text\) \? CHART_HINT : ""\)/.test(page) && /!hint \? ms/.test(page), "the hint only when asked");
 }
+{
+  // sixth bug hunt: what the reviewers found in the graphs and charts
+  const G = new Function(page.slice(page.indexOf("  // ---------- graphs (pure"), page.indexOf("  // ---------- end of charts"))
+    + "; return { parseChart, parsePlot, chartNum, chartShort, plotNum };")();
+  assert(G.chartNum("8,849 m") === 8849 && G.chartNum("1.2M") === 1200000 && G.chartNum("3k") === 3000 && G.chartNum("4 million") === 4000000, "metres stay metres; 1.2M is a million");
+  const peaks = G.parseChart("Everest: 8,849 m\nK2: 8,611 m");
+  assert(peaks.unit === "m" && peaks.series[0].values.join() === "8849,8611", JSON.stringify(peaks));
+  assert(G.chartShort(999999, true) === "1M" && G.chartShort(999999999, false) === "1B" && G.chartShort(1234, true) === "1.23k", "no 1000k");
+  assert(G.plotNum(0.0002) === "0.0002" && G.plotNum(12.3456) === "12.346" && G.plotNum(0) === "0", "small numbers keep their digits");
+  for (const [r, lo, hi] of [["x: -pi..pi", -Math.PI, Math.PI], ["x: 0..2π", 0, 2 * Math.PI], ["x: -π..π", -Math.PI, Math.PI]]) {
+    const v = G.parsePlot("y = sin x\n" + r).range;
+    assert(v && Math.abs(v[0] - lo) < 1e-9 && Math.abs(v[1] - hi) < 1e-9, r);
+  }
+  assert(G.parseChart("type: line\n9:00: 12\n10:00: 15\n11:00: 9").labels.join() === "9:00,10:00,11:00", "times as labels");
+  assert(G.parseChart("chart\npie\nVegetables\n50%\nProtein\n25%\nGrains\n25%").series[0].values.join() === "50,25,25", "a name and its number on two lines (small models)");
+  // the unit and labels never become markup in the drawing; esc covers ' too
+  assert(/const fh = \(v\) => esc\(f\(v\)\)/.test(page) && !/<title>[^`]*\$\{f\(v\)\}/.test(page), "chart titles escape the model's unit");
+  assert(/"'": "&#39;"/.test(page), "esc escapes single quotes");
+  assert(/k < 60/.test(page) && /span < 1e-6/.test(page), "deep zoom can't freeze the page");
+  assert(/m\.graph = v\.graph/.test(page), "each answer version keeps its own figure");
+  const C2 = new Function(page.slice(page.indexOf("  // ---------- graphs (pure"), page.indexOf("  // ---------- end of charts")) + "; return { chartFromText };")();
+  const code = "```python\nimport matplotlib.pyplot as plt\n```";
+  assert(C2.chartFromText(code, "Make a pie chart of a healthy plate: vegetables 50%, protein 25%, grains 25%.") === "type: pie\nVegetables: 50%\nProtein: 25%\nGrains: 25%", "no numbers in the answer: the question's own");
+  assert(/Rent: \$1,200/.test(C2.chartFromText(code, "bar chart of my spending: rent $1,200, food $450 and travel $150")), "a thousands comma isn't a list comma");
+  assert(C2.chartFromText(code, "a bar chart of the calories in an apple, a banana and an orange") === "", "no numbers anywhere: no chart");
+}
 console.log("graphs ok");
 
 // Export: carry a chat to another model, shortened to fit; Markdown for any AI

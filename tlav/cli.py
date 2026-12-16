@@ -510,6 +510,10 @@ def cmd_install_runtime(args):
             return                     # already the right build: nothing to say
         else:
             print("  This version uses a newer AI engine build; updating it so your computers keep working together.")
+        if os.name == "nt" and server.status()["running"]:
+            # Windows keeps a running program's files locked: replacing them would leave half an engine
+            print("  Stopping the running model to replace its engine. Type `tlav` to start it again.")
+            server.stop()
     hw = hardware.detect()
     note = runtime.platform_note(hw)
     if note:
@@ -1207,10 +1211,12 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         active = config.load_state().get("active") or {}
         same = active.get("path") and Path(active["path"]) == Path(model_path)
         info = chat.model_info(active) if same else chat.file_info(str(model_path), ctx=s.get("ctx"))
+        if same and config.load_state().get("purpose") == "health":
+            info["health"] = True       # set up for health questions: the web chat shows the note too, as the terminal does
     # one model in memory at a time: whatever Tlav started before (a chat model, a picture or video
     # engine) stops first, or both would share the memory and the computer could run out of it
     server.stop()
-    config.save_state(studio_running=None)
+    config.save_state(studio_running=None, chat_host=host)     # where the chat was opened (it comes back there)
     runtime.refresh_launcher()
     webdir = web.prepare(info, host)
     if "moe" not in s:

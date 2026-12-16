@@ -17,7 +17,8 @@ from . import config, server, ui
 # Everything Tlav itself creates inside its home folder.
 OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "chat_history", "state.json",
                "discovered.json", "media_models.json", "catalog.json", "server.log", "compress.log", "switcher.log", ".updating",
-               "worker_cache", "chat_key", "service-server.log", "service-worker.log")
+               "worker_cache", "chat_key", "service-server.log", "service-worker.log",
+               "engine.pid", "engine.exit", "keeper.log")     # the keeper's files
 
 
 def _home() -> Path:

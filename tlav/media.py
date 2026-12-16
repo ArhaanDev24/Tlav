@@ -728,8 +728,8 @@ def _reason(e: Exception) -> str:
 
 
 def _has_compiler() -> bool:
-    names = ("cl",) if os.name == "nt" else ("c++", "g++", "clang++")
-    return any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
+    from . import runtime
+    return runtime.has_compiler()          # one answer everywhere (Visual Studio Build Tools count on Windows)
 
 
 def _build_sd(hw: Hardware) -> Path:

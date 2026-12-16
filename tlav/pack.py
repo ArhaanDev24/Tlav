@@ -109,10 +109,11 @@ if r:
 tlav = scripts / ("tlav.exe" if os.name == "nt" else "tlav")
 if os.name == "nt":
     path = os.environ.get("PATH", "")
+    ps = lambda p: str(p).replace("'", "''")      # inside '...' in PowerShell: C:\Users\O'Brien stays one path
     subprocess.call(["powershell", "-NoProfile", "-Command",
                      "$p=[Environment]::GetEnvironmentVariable('Path','User'); if(-not $p){$p=''}; "
                      "if(($p -split ';') -notcontains '%s'){[Environment]::SetEnvironmentVariable('Path',"
-                     "($p.TrimEnd(';')+';%s').TrimStart(';'),'User')}" % (scripts, scripts)])
+                     "($p.TrimEnd(';')+';%s').TrimStart(';'),'User')}" % (ps(scripts), ps(scripts))])
 else:
     bin_dir = Path.home() / ".local" / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)

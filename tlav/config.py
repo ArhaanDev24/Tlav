@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -36,7 +37,7 @@ _TYPES = {
     (int, float): ("calibration",),
     list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
     int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port"),
-    str: ("server_url", "server_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
+    str: ("server_url", "server_host", "chat_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
           "runtime_bin", "setup_best"),
 }
 
@@ -86,22 +87,32 @@ def load_state() -> dict:
     return _sane(st) if isinstance(st, dict) else {}     # a damaged file must not crash every command
 
 
+_SAVE_LOCK = threading.Lock()
+
+
 def save_state(**updates) -> dict:
-    state = load_state()
-    state.update(updates)
-    # write a new file and swap it in: a crash or power cut never leaves a half-written state.json
-    path = _state_file()
-    tmp = path.with_name(f".state.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(state, indent=2))
-    for attempt in range(20):
-        try:
-            os.replace(tmp, path)
-            break
-        except PermissionError:          # Windows: another Tlav process has it open for a moment
-            if attempt == 19:
-                raise
-            time.sleep(0.05)
-    return state
+    # one save at a time in this process (background checks and the model menu save from their own
+    # threads), each with its own temporary file: two saves never write into the same file
+    with _SAVE_LOCK:
+        state = load_state()
+        state.update(updates)
+        # write a new file and swap it in: a crash or power cut never leaves a half-written state.json
+        path = _state_file()
+        tmp = path.with_name(f".state.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(state, indent=2))
+        for attempt in range(20):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:          # Windows: another Tlav process has it open for a moment
+                if attempt == 19:
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
+                    raise
+                time.sleep(0.05)
+        return state
 
 
 # Tlav's own engines (this PC, or a helper or chat on the person's own network) are never behind a

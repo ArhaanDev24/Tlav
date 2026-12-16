@@ -346,6 +346,7 @@ def windows_script(python: str, source: str) -> str:
     """Kept for `tlav update` fallbacks: a .cmd that installs once this Tlav has exited."""
     return "\r\n".join([
         "@echo off",
+        "chcp 65001 >nul",          # the file is UTF-8: a user folder like C:\\Users\\José keeps its letters
         "title Updating Tlav",
         "echo Updating Tlav...",
         "ping 127.0.0.1 -n 3 >nul",
@@ -372,7 +373,7 @@ def run_update() -> bool:
     if os.name == "nt":
         # couldn't replace the files while Tlav runs: finish in a small window after it exits
         script = Path(tempfile.gettempdir()) / "tlav-update.cmd"
-        script.write_text(windows_script(sys.executable, source()), encoding="ascii", errors="replace")
+        script.write_text(windows_script(sys.executable, source()), encoding="utf-8")
         subprocess.Popen(["cmd", "/c", str(script)], creationflags=0x00000010, close_fds=True)
         print("  A small window is finishing the update. When it says it's done, type `tlav` again.")
         return False

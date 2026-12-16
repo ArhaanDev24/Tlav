@@ -180,6 +180,27 @@ test("curl gets the real script and one install is counted, by day and in total"
   assert.deepStrictEqual(net.db, { "installs:sh:2026-12-13": 1, "installs:sh:total": 1 });
 });
 
+test("an ?os= that is a built-in name of objects is just the usual script", async () => {
+  for (const os of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+    const net = fakeNet(), res = fakeRes();
+    await install({ url: "/api/install?os=" + os, method: "GET", headers: { "user-agent": "curl/8.5.0" } }, res, { fetch: net.fetch, now: NOW });
+    assert.strictEqual(res.statusCode, 200, os);
+    assert.match(res.body, /echo install\.sh/, os);
+    assert.deepStrictEqual(net.db, { "installs:sh:2026-12-13": 1, "installs:sh:total": 1 }, os);
+  }
+});
+
+test("the daily sync refuses everyone while CRON_SECRET isn't set", async () => {
+  delete process.env.CRON_SECRET;
+  const sync = require("../api/sync.js"), res = fakeRes();
+  let called = 0;
+  await sync({ headers: { authorization: "Bearer " } }, res, { fetch: async () => { called++; return { ok: false, status: 500 }; } });
+  assert.strictEqual(res.statusCode, 401);
+  assert.strictEqual(called, 0);
+  const page = require("fs").readFileSync(require("path").join(__dirname, "..", "site", "stats.html"), "utf8");
+  assert.ok(/else if \(i\) parts\.push/.test(page), "a day with no install counts is left out of the tooltip, not a crash");
+});
+
 test("PowerShell counts as Windows; Wget counts; browsers and bots don't", async () => {
   const net = fakeNet();
   const hit = (os, ua) => install({ url: "/api/install?os=" + os, method: "GET", headers: { "user-agent": ua } }, fakeRes(), { fetch: net.fetch, now: NOW });

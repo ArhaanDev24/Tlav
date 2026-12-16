@@ -188,8 +188,12 @@ def keyed_helper(home, monkeypatch):
     httpd.shutdown()
 
 
-def keyed_call(url, key=None, origin="http://192.168.1.20:8080", token=False, method="GET", body=None):
+def keyed_call(url, key=None, origin="http://192.168.1.20:8080", token=False, method="GET", body=None, host=None):
     req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None)
+    from urllib.parse import urlsplit
+    o = urlsplit(origin)
+    # as a phone sends it: the page and the helper are reached at the same address, other ports
+    req.add_header("Host", host or ((o.hostname or "127.0.0.1") + ":8970"))
     if key:
         req.add_header("Authorization", "Bearer " + key)
     if token:
@@ -208,7 +212,9 @@ def test_opened_to_other_devices_the_menu_asks_for_the_chats_key(keyed_helper):
     assert keyed_call(url + "/models", key="wrong-key-123456789")[0] == 403
     code, body, headers = keyed_call(url + "/models", key=key)
     assert code == 200 and headers["Access-Control-Allow-Origin"] == "http://192.168.1.20:8080"
-    assert keyed_call(url + "/models", key=key, origin="https://evil.example")[0] == 403
+    assert keyed_call(url + "/models", key=key, origin="https://evil.example", host="192.168.1.20:8970")[0] == 403
+    # a page on port 80 (no port in its address) on the same computer gets in
+    assert keyed_call(url + "/models", key=key, origin="http://192.168.1.20", host="192.168.1.20:8970")[0] == 200
     assert keyed_call(url + "/models", token=True, origin="http://127.0.0.1:8080")[0] == 200  # this computer
 
 

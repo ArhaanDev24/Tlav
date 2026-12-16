@@ -351,7 +351,9 @@ def ssh_tunnel(port: int) -> Optional[str]:
     except Exception:  # noqa: BLE001
         user = os.environ.get("USER") or "you"
     here = conn[2] if ":" not in conn[2] else f"[{conn[2]}]"
-    return f"ssh -L {port}:127.0.0.1:{port} {user}@{here}"
+    # SSH_CONNECTION is "client-ip client-port server-ip server-port": a server on another port needs -p
+    sshport = f" -p {conn[3]}" if len(conn) > 3 and conn[3].isdigit() and conn[3] != "22" else ""
+    return f"ssh{sshport} -L {port}:127.0.0.1:{port} {user}@{here}"
 
 
 def no_screen_help(port: int, chat: bool = True) -> str:

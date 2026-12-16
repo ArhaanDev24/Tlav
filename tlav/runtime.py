@@ -755,7 +755,24 @@ SIXTY_FOUR = ("x86_64", "arm64")
 
 def has_compiler() -> bool:
     names = ("cl",) if os.name == "nt" else ("c++", "g++", "clang++")
-    return any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
+    return (any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
+            or (os.name == "nt" and _vs_build_tools()))
+
+
+def _vs_build_tools() -> bool:
+    """Visual Studio (or its Build Tools) with the C++ tools installed. `cl` is only on PATH inside a
+    Developer Command Prompt, but CMake finds the installed tools by itself, so a normal window can build."""
+    root = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles") or r"C:\Program Files (x86)"
+    vswhere = Path(root) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    if not vswhere.exists():
+        return False
+    try:
+        out = subprocess.run([str(vswhere), "-latest", "-products", "*", "-requires",
+                              "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                             capture_output=True, text=True, timeout=20, errors="replace").stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return bool(out.strip())
 
 
 def llamafile_runs_here(hw: Hardware) -> bool:

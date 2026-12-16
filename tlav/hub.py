@@ -40,15 +40,19 @@ def is_sidecar(filename: str) -> bool:
 
 
 def mmproj_local_name(repo: str, name: str) -> str:
-    """Where a picture part is kept. Some repos name it only by precision ('mmproj-F16.gguf'), the
-    same in every repo: two such models would share one file and the second would load the wrong one.
-    Those get the model's name: 'mmproj-medgemma-4b-it-F16.gguf' (which also pairs it with its model)."""
+    """Where a picture part is kept. Some repos name it only by precision ('mmproj-F16.gguf',
+    'mmproj-model-f16.gguf'), the same in every repo: two such models would share one file and the second
+    would load the wrong one. Those get the model's name: 'mmproj-medgemma-4b-it-F16.gguf' (which also pairs
+    it with its model). A name with "mmproj" in the middle gets it in front, so Tlav knows it for a picture
+    part and never lists it as a chat model."""
     base = name.rsplit("/", 1)[-1]
-    rest = base[len("mmproj"):-len(".gguf")].strip("-_.") if base.lower().startswith("mmproj") else base
-    if re.fullmatch(r"(f16|bf16|f32|q8_0|model)?", rest, re.I):
+    stem = base[:-len(".gguf")] if base.lower().endswith(".gguf") else base
+    rest = re.sub(r"mmproj", "", stem, flags=re.I).strip("-_. ")
+    m = re.fullmatch(r"(?:(?:model|vision|proj|projector)[-_.]?)*(f16|bf16|f32|q8_0|fp16)?", rest, re.I)
+    if m:
         model = re.sub(r"[-_.]gguf$", "", repo.rsplit("/", 1)[-1], flags=re.I)
-        return f"mmproj-{model}-{rest or 'f16'}.gguf"
-    return base
+        return f"mmproj-{model}-{m.group(1) or 'f16'}.gguf"
+    return base if base.lower().startswith("mmproj") else "mmproj-" + base
 
 
 def find_mmproj(files: List[str]) -> Optional[str]:

@@ -841,7 +841,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     for (let line of String(src).split("\n")) {
       line = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\s+#.*$/, "").trim();
       if (!line) continue;
-      const r = /^x\s*(?::|=|in|∈|from)?\s*[[(]?\s*(-?[\d.]+(?:\s*\*?\s*pi)?)\s*(?:\.\.|,|to|…)\s*(-?[\d.]+(?:\s*\*?\s*pi)?)\s*[\])]?$/i.exec(line);
+      const r = /^x\s*(?::|=|in|∈|from)?\s*[[(]?\s*(-?(?:[\d.]+\s*\*?\s*)?(?:pi|π)|-?[\d.]+)\s*(?:\.\.|,|to|…)\s*(-?(?:[\d.]+\s*\*?\s*)?(?:pi|π)|-?[\d.]+)\s*[\])]?$/i.exec(line);
       if (r) { const a = plotExpr(r[1]), b = plotExpr(r[2]); if (a && b && a(0) < b(0)) range = [a(0), b(0)]; continue; }
       const m = /^(?:(?:y|[fgh])\s*_?\s*\d*\s*(?:\(\s*x\s*\))?\s*=)?\s*(.+)$/i.exec(line);
       const f = m && !/=/.test(m[1]) ? plotExpr(m[1]) : null;
@@ -926,7 +926,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const raw = span / 6, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
     return (r < 1.5 ? 1 : r < 3.5 ? 2 : r < 7.5 ? 5 : 10) * mag;
   };
-  const plotNum = (v) => { const r = Math.round(v * 1000) / 1000; return (Object.is(r, -0) ? 0 : r).toString().replace("-", "−"); };
+  // a number for a label: three decimals, or three significant digits for small ones (0.0002 stays 0.0002)
+  const plotNum = (v) => { const r = Math.abs(v) >= 1 || v === 0 ? Math.round(v * 1000) / 1000 : +v.toPrecision(3); return (Object.is(r, -0) ? 0 : r).toString().replace("-", "−"); };
   // the curve as SVG path pieces, broken where it jumps off the chart (tan, 1/x)
   const plotPath = (f, v, W, H) => {
     const sx = (x) => (x - v.x0) / (v.x1 - v.x0) * W, sy = (y) => H - (y - v.y0) / (v.y1 - v.y0) * H;
@@ -949,14 +950,27 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const chartNum = (t) => {
     const m = /^\s*([-+]?)\s*[$€£¥₹]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*([^\d]*)$/.exec(String(t).replace(/\*\*/g, ""));
     if (!m || /[=:]/.test(m[3])) return null;
-    const scale = /^(k|thousand)\b/i.test(m[3]) ? 1e3 : /^(m|mn|million)\b/i.test(m[3]) ? 1e6 : /^(bn?|billion)\b/i.test(m[3]) ? 1e9 : 1;
+    // 3k, 1.2M, 4bn written onto the number, or the words thousand/million/billion: a scale. "8,849 m" is metres.
+    const tight = !/^\s/.test(m[3]), u = m[3].trim();
+    const scale = /^thousand\b/i.test(u) || (tight && /^k\b/i.test(u)) ? 1e3 : /^(million|mn)\b/i.test(u) || (tight && /^M\b/.test(u)) ? 1e6
+      : /^(billion|bn)\b/i.test(u) || (tight && /^B\b/.test(u)) ? 1e9 : 1;
     return parseFloat((m[1] === "-" ? "-" : "") + m[2].replace(/,/g, "")) * scale;
   };
-  const chartUnit = (t) => { const m = /^\s*[-+]?\s*[$€£¥₹]?\s*[\d.,]+\s*([^\d]*)$/.exec(String(t)); return m ? m[1].trim().replace(/^(k|thousand|m|mn|million|bn?|billion)\b\s*/i, "") : ""; };
+  const chartUnit = (t) => { const m = /^\s*[-+]?\s*[$€£¥₹]?\s*[\d.,]+(\s*)([^\d]*)$/.exec(String(t)); if (!m) return "";
+    const u = m[2].trim(), tight = !m[1];
+    return u.replace(/^(thousand|million|mn|billion|bn)\b\s*/i, "").replace(tight ? /^(k|M|B)\b\s*/ : /^$/, ""); };
   const parseChart = (src) => {
     let type = "", title = "", unit = "", head = null;
     const rows = [];
-    for (let line of String(src).split("\n")) {
+    // small models often put a name on one line and its number on the next: join them ("Vegetables" + "50%")
+    const raw = String(src).split("\n").map((l) => l.trim()), joined = [];
+    for (let i = 0; i < raw.length; i++) {
+      const nx = raw[i + 1];
+      if (raw[i] && !/[:=|,\t]/.test(raw[i]) && chartNum(raw[i]) === null && !/^(?:a\s+)?(pie|bar|line|column|chart|graph)\b/i.test(raw[i])
+          && nx && chartNum(nx) !== null) { joined.push(raw[i] + ": " + nx); i++; }
+      else joined.push(raw[i]);
+    }
+    for (let line of joined) {
       line = line.trim();
       if (!line || /^\|?\s*:?-{2,}/.test(line)) continue;                  // blank, or a table's --- line
       const meta = /^(?:chart\s*)?(type|kind|title|unit|units)\s*:\s*(.+)$/i.exec(line.replace(/\*\*/g, ""));
@@ -969,7 +983,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       }
       let cells;
       if (/[|,\t]/.test(line) && !/^[^,|\t]+:\s*[-+$€£¥₹.\d]/.test(line)) cells = line.replace(/^\||\|$/g, "").split(/\s*[|\t]\s*|\s*,\s+|\s*,(?=\D)|(?<=\D),\s*/).map((c) => c.trim().replace(/\*\*/g, ""));
-      else { const m = /^[-*•]?\s*(.+?)\s*[:=]\s*(.+)$/.exec(line); if (!m) continue; cells = [m[1].replace(/\*\*/g, ""), m[2]]; }
+      else { const m = /^[-*•]?\s*(.+)\s*[:=]\s*(.+)$/.exec(line); if (!m) continue; cells = [m[1].trim().replace(/\*\*/g, ""), m[2]]; }   // "9:00: 12": the label is 9:00
       if (cells.length < 2) continue;
       const nums = cells.slice(1).map(chartNum);
       // the header row: no numbers, or years naming the columns ("month, 2024, 2025") over a label
@@ -1002,6 +1016,15 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       const src = `type: ${type}\n` + block.replace(/^[ \t]*(?:[-*•]|\d+[.)])[ \t]+/gm, "");
       if (parseChart(src)) return src;
     }
+    // no numbers in the answer (a small model may write plotting code instead): the numbers the person
+    // gave in the question itself ("a pie chart of my plate: vegetables 50%, protein 25%, grains 25%")
+    const ask = String(q || "").split(":").pop();
+    const pairs = ask.split(/\s*(?:,(?=\s*[A-Za-z])|;|\band\b|\n)\s*/).map((part) => /^\s*([A-Za-z][\w ()'&/-]{0,38}?)\s*(?:[:=]|\bis\b|\bat\b|-)?\s*([-+]?[$€£¥₹]?\s*\d[\d,.]*\s*(?:%|[A-Za-z]{1,12})?)\.?\s*$/.exec(part))
+      .filter(Boolean).map((m) => `${m[1].trim().replace(/^./, (c) => c.toUpperCase())}: ${m[2].trim()}`);
+    if (pairs.length >= 2) {
+      const src = `type: ${type}\n` + pairs.join("\n");
+      if (parseChart(src)) return src;
+    }
     return "";
   };
   // the kind of chart a question asks for ("a pie chart of ..."), for a block that didn't say
@@ -1011,7 +1034,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     || (/\b(graph|plot|visuali[sz]e|draw)\w*/i.test(q || "") && /\b(data|table|numbers|sales|percent\w*|%|statistic\w*|results|survey|population|budget|scores|prices|spending|growth|share)\b/i.test(q || ""));
   // a short form for the number on a bar: 950, 8.2k, 12.1k, 3.4M. One chart uses one style: thousands
   // as "k" only when some number reaches 10,000 (then 1,520 is 1.52k too)
-  const chartShort = (v, k) => { const a = Math.abs(v), sg = v < 0 ? "−" : "";
+  const chartShort = (v, k) => { const sg = v < 0 ? "−" : "";
+    let a = Math.abs(v);
+    if (a >= 999.5e6 && a < 1e9) a = 1e9; else if (a >= 999.5e3 && a < 1e6 && (k || a >= 1e6)) a = 1e6;   // 999,999 is 1M, not 1000k
     return a >= 1e9 ? sg + plotNum(+(a / 1e9).toPrecision(3)) + "B" : a >= 1e6 ? sg + plotNum(+(a / 1e6).toPrecision(3)) + "M"
       : k && a >= 1000 ? sg + plotNum(+(a / 1e3).toPrecision(3)) + "k" : plotNum(v); };
   const chartFmt = (v) => { const t = plotNum(v); return Math.abs(v) >= 1000 ? t.replace(/\d(?=(\d{3})+(?!\d))/g, "$&,") : t; };
@@ -1888,9 +1913,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   };
 
   // ---------- answer versions (pure; checked by tests/web_check.js)
-  const showVersion = (m, k) => { const v = m.versions && m.versions[k]; if (v) { m.vi = k; m.content = v.content; m.stats = v.stats; } return m; };
+  const showVersion = (m, k) => { const v = m.versions && m.versions[k]; if (v) { m.vi = k; m.content = v.content; m.stats = v.stats; m.graph = v.graph; m.chart = v.chart; m.chartType = v.chartType; } return m; };   // each answer keeps its own graph or chart
   const withVersion = (old, content, stats) => {
-    const versions = (old.versions || [{ content: old.content, stats: old.stats }]).concat({ content, stats });
+    const versions = (old.versions || [{ content: old.content, stats: old.stats, graph: old.graph, chart: old.chart, chartType: old.chartType }]).concat({ content, stats });
     return { role: "assistant", content, stats, versions, vi: versions.length - 1 };
   };
   // ---------- end of pure helpers
@@ -1916,6 +1941,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const btn = (label, title, fn) => { const b = el("button", null, label); b.type = "button"; b.title = title; b.addEventListener("click", fn); bar.appendChild(b); return b; };
     const zoom = (k, cx, cy) => {
       cx = cx ?? (v.x0 + v.x1) / 2; cy = cy ?? (v.y0 + v.y1) / 2;
+      // no further than numbers can tell apart, nor out to where nothing is left to see
+      const span = Math.min(v.x1 - v.x0, v.y1 - v.y0) * k, wide = Math.max(v.x1 - v.x0, v.y1 - v.y0) * k;
+      if (span < 1e-6 * Math.max(1, Math.abs(cx), Math.abs(cy)) || wide > 1e9) return;
       v = { x0: cx + (v.x0 - cx) * k, x1: cx + (v.x1 - cx) * k, y0: cy + (v.y0 - cy) * k, y1: cy + (v.y1 - cy) * k };
       draw();
     };
@@ -1926,11 +1954,12 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       const sx = (x) => (x - v.x0) / (v.x1 - v.x0) * W, sy = (y) => H - (y - v.y0) / (v.y1 - v.y0) * H;
       let g = "";
       const tick = (lo, hi, along) => {
-        const st = plotStep(hi - lo);
-        for (let t = Math.ceil(lo / st) * st; t <= hi; t += st) {
+        const st = plotStep(hi - lo), dec = Math.max(0, -Math.floor(Math.log10(st)));
+        const lab = (t) => plotNum(+t.toFixed(Math.min(dec, 12)));       // labels as fine as the step, never "1, 1, 1"
+        for (let k = 0, t = Math.ceil(lo / st) * st; t <= hi && k < 60; k++, t = (Math.ceil(lo / st) + k) * st) {
           const at = Math.abs(t) < st / 1e6 ? 0 : t;
-          if (along === "x") { const X = sx(at).toFixed(1); g += `<line class="grid" x1="${X}" x2="${X}" y1="0" y2="${H}"/>`; if (at && +X > 14 && +X < W - 14) g += `<text class="tl" x="${X}" y="${Math.min(H - 4, Math.max(12, sy(0) + 14)).toFixed(1)}" text-anchor="middle">${plotNum(at)}</text>`; }
-          else { const Y = sy(at).toFixed(1); g += `<line class="grid" y1="${Y}" y2="${Y}" x1="0" x2="${W}"/>`; if (at && +Y > 10 && +Y < H - 8) g += `<text class="tl" y="${(+Y + 4).toFixed(1)}" x="${Math.min(W - 4, Math.max(4, sx(0) - 6)).toFixed(1)}" text-anchor="${sx(0) - 6 < 30 ? "start" : "end"}">${plotNum(at)}</text>`; }
+          if (along === "x") { const X = sx(at).toFixed(1); g += `<line class="grid" x1="${X}" x2="${X}" y1="0" y2="${H}"/>`; if (at && +X > 14 && +X < W - 14) g += `<text class="tl" x="${X}" y="${Math.min(H - 4, Math.max(12, sy(0) + 14)).toFixed(1)}" text-anchor="middle">${lab(at)}</text>`; }
+          else { const Y = sy(at).toFixed(1); g += `<line class="grid" y1="${Y}" y2="${Y}" x1="0" x2="${W}"/>`; if (at && +Y > 10 && +Y < H - 8) g += `<text class="tl" y="${(+Y + 4).toFixed(1)}" x="${Math.min(W - 4, Math.max(4, sx(0) - 6)).toFixed(1)}" text-anchor="${sx(0) - 6 < 30 ? "start" : "end"}">${lab(at)}</text>`; }
         }
       };
       tick(v.x0, v.x1, "x"); tick(v.y0, v.y1, "y");
@@ -2000,6 +2029,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const svg = document.createElementNS(SVGNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img");
     const f = (v) => chartFmt(v) + (c.unit && c.unit !== "%" ? " " + c.unit : c.unit);
+    const fh = (v) => esc(f(v));          // inside the drawing's markup: the unit comes from the model, never markup
     const pie = c.type === "pie";
     // a pie with many slices keeps the 5 biggest and puts the rest together as "Other"
     let labels = c.labels, series = c.series;
@@ -2020,7 +2050,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         const share = v / total, a1 = a0 + share * 2 * Math.PI, big = share > 0.5 ? 1 : 0;
         const p = (a) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`;
         const d = share >= 0.9999 ? `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0` : `M${cx} ${cy}L${p(a0)}A${r} ${r} 0 ${big} 1 ${p(a1)}Z`;
-        g += `<path class="slice s${i % 6}" d="${d}"><title>${esc(labels[i])}: ${f(v)} (${plotNum(share * 100)}%)</title></path>`;
+        g += `<path class="slice s${i % 6}" d="${d}"><title>${esc(labels[i])}: ${fh(v)} (${plotNum(share * 100)}%)</title></path>`;
         a0 = a1;
       });
       // the key beside it: each slice with its share
@@ -2065,7 +2095,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         series.forEach((s, k) => s.values.forEach((v, i) => {
           if (v === null) return;
           const x = L + band * i + (band - gw) / 2 + bw * k, y0 = sy(Math.max(0, v)), y1 = sy(Math.min(0, v));
-          g += `<rect class="bar s${k % 6}" x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(1, y1 - y0).toFixed(1)}"><title>${esc(labels[i])}${series.length > 1 ? " · " + esc(s.name) : ""}: ${f(v)}</title></rect>`;
+          g += `<rect class="bar s${k % 6}" x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(1, y1 - y0).toFixed(1)}"><title>${esc(labels[i])}${series.length > 1 ? " · " + esc(s.name) : ""}: ${fh(v)}</title></rect>`;
           if (!tags.length) return;
           const cx = (x + bw / 2 - 1).toFixed(1), t = chartShort(v, useK);
           g += upright
@@ -2077,7 +2107,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
           let d = "";
           s.values.forEach((v, i) => { if (v === null) return; d += (d ? "L" : "M") + (L + band * (i + 0.5)).toFixed(1) + " " + sy(v).toFixed(1); });
           g += `<path class="curve s${k % 6}" d="${d}"/>`;
-          s.values.forEach((v, i) => { if (v !== null) g += `<circle class="pt s${k % 6}" cx="${(L + band * (i + 0.5)).toFixed(1)}" cy="${sy(v).toFixed(1)}" r="3.5"><title>${esc(labels[i])}${series.length > 1 ? " · " + esc(s.name) : ""}: ${f(v)}</title></circle>`; });
+          s.values.forEach((v, i) => { if (v !== null) g += `<circle class="pt s${k % 6}" cx="${(L + band * (i + 0.5)).toFixed(1)}" cy="${sy(v).toFixed(1)}" r="3.5"><title>${esc(labels[i])}${series.length > 1 ? " · " + esc(s.name) : ""}: ${fh(v)}</title></circle>`; });
         });
       }
     }
@@ -2756,6 +2786,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (graph) am.graph = graph; else delete am.graph;
       if (chart) am.chart = chart; else delete am.chart;
       if (ctype) am.chartType = ctype; else delete am.chartType;
+      if (am.versions) Object.assign(am.versions[am.vi], { graph: am.graph, chart: am.chart, chartType: am.chartType });
       retrying = null;
       messages.push(am);
       answerTools(a, am);
@@ -2840,7 +2871,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     return Math.max(200, cfg.ctx - reserve - 96 - history);
   };
   const modelName = () => cfg.model || "this model";
-  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const showNotice = (total, room) => {
     const box = $("notice"), share = room / Math.max(1, total);
     if (!total || share >= .15) { box.hidden = true; box.textContent = ""; return; }

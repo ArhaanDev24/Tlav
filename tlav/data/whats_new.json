@@ -1,4 +1,11 @@
 [
+ {"version": "0.13.6", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Charts can't carry hidden page code in a unit any more, and zooming deep into a graph no longer freezes the page."},
+  {"type": "Fixed", "text": "Picking a picture model from the menu works while the chat is open to your network, and the chat comes back there."},
+  {"type": "Fixed", "text": "`tlav compress` never touches a model you downloaded, and two cluster helpers with the same name never get mixed up."},
+  {"type": "Fixed", "text": "Windows: the start-at-logon task keeps running past 3 days and on battery, and updates replace a running engine."},
+  {"type": "Improved", "text": "Charts read units like metres and calories, times as labels, and numbers written the way small models write them."}
+ ]},
  {"version": "0.13.5", "date": "2026-12-16", "changes": [
   {"type": "Fixed", "text": "Numbers on bar charts never run into each other: they are shortened (12.1k), sized to the bar, or stand upright."}
  ]},
