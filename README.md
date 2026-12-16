@@ -168,7 +168,7 @@ First Tlav asks what you'd like to do. Then it shows the three strongest models 
 | **Fast answers** | At least 6 tokens/s; reasoning off in the chat |
 | **Deep thinking** | Models that reason step by step; reasoning on in the chat |
 | **Coding** | The best coding scores |
-| **Maths** | Models trained to solve maths step by step, such as DeepSeek R1 Distill; reasoning on. The web chat draws the graphs they write |
+| **Maths** | Models trained to solve maths step by step, such as DeepSeek R1 Distill; reasoning on. Ask for a graph or a chart and the web chat draws it |
 | **Health questions** | Models with medical knowledge, such as Google's MedGemma. Not a doctor: Tlav says so in the chat |
 
 Everyday picks on a 2013 iMac:

@@ -39,10 +39,33 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 /* graphs drawn from a model's ```plot block */
-:root { --plot-a: var(--pixel); --plot-b: #2f7d4a; --plot-c: #2c6db5; --plot-d: #a0670c; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --plot-b: #72c48b; --plot-c: #7fb2ef; --plot-d: #e0b048; } }
-:root[data-theme="dark"] { --plot-b: #72c48b; --plot-c: #7fb2ef; --plot-d: #e0b048; }
-.plot { margin: 12px 0; padding: 10px 12px 8px; border: 1px solid var(--line); background: var(--surface); max-width: 640px; }
+:root { --plot-a: var(--pixel); --plot-b: #2f7d4a; --plot-c: #2c6db5; --plot-d: #a0670c; --plot-e: #8a4fbf; --plot-f: #5c6b73; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --plot-b: #72c48b; --plot-c: #7fb2ef; --plot-d: #e0b048; --plot-e: #c39bf0; --plot-f: #a9b8bf; } }
+:root[data-theme="dark"] { --plot-b: #72c48b; --plot-c: #7fb2ef; --plot-d: #e0b048; --plot-e: #c39bf0; --plot-f: #a9b8bf; }
+/* charts share the graphs' frame, axes and buttons */
+.chart { margin: 12px 0; padding: 10px 12px 8px; border: 1px solid var(--line); background: var(--surface); width: 100%; max-width: 640px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .ctitle { font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.chart .grid { stroke: var(--line); stroke-width: 1; } .chart .axis { stroke: var(--muted); stroke-width: 1.4; }
+.chart .tl, .chart .kl { fill: var(--muted); font: 11px var(--mono); stroke: none; } .chart .kl { fill: var(--ink); font-size: 12px; }
+.chart .vl { fill: var(--ink); font: 11px var(--mono); }
+.chart .curve { fill: none; stroke-width: 2.4; stroke-linejoin: round; }
+.chart .pt { stroke: var(--surface); stroke-width: 1.5; }
+.chart .slice { stroke: var(--surface); stroke-width: 2; }
+.chart .s0 { fill: var(--plot-a); } .chart .s1 { fill: var(--plot-b); } .chart .s2 { fill: var(--plot-c); }
+.chart .s3 { fill: var(--plot-d); } .chart .s4 { fill: var(--plot-e); } .chart .s5 { fill: var(--plot-f); }
+.chart .curve.s0 { stroke: var(--plot-a); fill: none; } .chart .curve.s1 { stroke: var(--plot-b); fill: none; } .chart .curve.s2 { stroke: var(--plot-c); fill: none; }
+.chart .curve.s3 { stroke: var(--plot-d); fill: none; } .chart .curve.s4 { stroke: var(--plot-e); fill: none; } .chart .curve.s5 { stroke: var(--plot-f); fill: none; }
+.chart .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 6px; font: 12.5px var(--mono); }
+.chart .key { display: inline-flex; align-items: center; gap: 6px; }
+.chart .key i { width: 12px; height: 12px; background: var(--plot-a); }
+.chart .key.s1 i { background: var(--plot-b); } .chart .key.s2 i { background: var(--plot-c); } .chart .key.s3 i { background: var(--plot-d); }
+.chart .key.s4 i { background: var(--plot-e); } .chart .key.s5 i { background: var(--plot-f); }
+.chart figcaption { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.chart .pbar { display: flex; gap: 6px; margin-top: 6px; }
+.chart .pbar button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 12px var(--mono); padding: 3px 9px; cursor: pointer; }
+.chart .pbar button:hover { border-color: var(--ink); }
+.plot { margin: 12px 0; padding: 10px 12px 8px; border: 1px solid var(--line); background: var(--surface); width: 100%; max-width: 640px; }
 .plot.wait { color: var(--muted); font: 13px var(--mono); }
 .plot svg { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; user-select: none; }
 .plot svg:active { cursor: grabbing; }
@@ -848,7 +871,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   };
   const plotAsked = (q) => /\b(graph|plot|sketch|draw|visuali[sz]e|chart)\w*/i.test(q || "")
     && /(y\s*=|f\s*\(\s*x\s*\)|\bfunctions?\b|\bcurves?\b|parabola|\bline\b|\bsin|\bcos|\btan|\blog|\bln\b|\bexp|\bsqrt|x\s*\^|x²|equation|polynomial|quadratic|cubic|linear|exponential)/i.test(q || "");
-  const PLOT_HINT = "\n\n(If a graph would help, you can draw one: add a ```plot block with one curve per line, such as y = x^2 - 3x + 2, and an optional range line such as x: -2..5.)";
+  const PLOT_HINT = "\n\n(To show the graph, add one ```plot block with one curve per line, such as y = x^2 - 3x + 2, and an optional range line such as x: -2..5.)";
   // where a function crosses zero, between a and b (bisection; jumps such as tan's are not counted)
   const plotRoots = (f, a, b, n = 800) => {
     const out = [], h = (b - a) / n;
@@ -918,6 +941,76 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     return d;
   };
   // ---------- end of graphs
+  // ---------- charts (pure; checked by tests/web_check.js). Numbers from an answer as a bar, line or pie
+  // chart: a ```chart block ("type: bar", then "Label: value" lines or comma rows with a header), or a
+  // table of numbers the answer wrote when a chart was asked for.
+  // a number as people write it: 12%, $1,200, 95 calories, 3.5 kg, 1.2 million (the words after it are its unit)
+  const chartNum = (t) => {
+    const m = /^\s*([-+]?)\s*[$€£¥₹]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*([^\d]*)$/.exec(String(t).replace(/\*\*/g, ""));
+    if (!m || /[=:]/.test(m[3])) return null;
+    const scale = /^(k|thousand)\b/i.test(m[3]) ? 1e3 : /^(m|mn|million)\b/i.test(m[3]) ? 1e6 : /^(bn?|billion)\b/i.test(m[3]) ? 1e9 : 1;
+    return parseFloat((m[1] === "-" ? "-" : "") + m[2].replace(/,/g, "")) * scale;
+  };
+  const chartUnit = (t) => { const m = /^\s*[-+]?\s*[$€£¥₹]?\s*[\d.,]+\s*([^\d]*)$/.exec(String(t)); return m ? m[1].trim().replace(/^(k|thousand|m|mn|million|bn?|billion)\b\s*/i, "") : ""; };
+  const parseChart = (src) => {
+    let type = "", title = "", unit = "", head = null;
+    const rows = [];
+    for (let line of String(src).split("\n")) {
+      line = line.trim();
+      if (!line || /^\|?\s*:?-{2,}/.test(line)) continue;                  // blank, or a table's --- line
+      const meta = /^(?:chart\s*)?(type|kind|title|unit|units)\s*:\s*(.+)$/i.exec(line.replace(/\*\*/g, ""));
+      if (!meta && /^(?:a\s+)?(pie|bar|line|column)\s*(chart|graph)?:?$/i.test(line.replace(/\*\*|#+\s*/g, ""))) { type = /pie/i.test(line) ? "pie" : /line/i.test(line) ? "line" : "bar"; continue; }
+      if (meta) {
+        const k = meta[1].toLowerCase(), v = meta[2].trim();
+        if (k === "type" || k === "kind") type = (/pie|donut|doughnut/i.test(v) ? "pie" : /line|trend/i.test(v) ? "line" : /bar|column|histogram/i.test(v) ? "bar" : type);
+        else if (k === "title") title = v.slice(0, 80); else unit = v.slice(0, 12);
+        continue;
+      }
+      let cells;
+      if (/[|,\t]/.test(line) && !/^[^,|\t]+:\s*[-+$€£¥₹.\d]/.test(line)) cells = line.replace(/^\||\|$/g, "").split(/\s*[|\t]\s*|\s*,\s+|\s*,(?=\D)|(?<=\D),\s*/).map((c) => c.trim().replace(/\*\*/g, ""));
+      else { const m = /^[-*•]?\s*(.+?)\s*[:=]\s*(.+)$/.exec(line); if (!m) continue; cells = [m[1].replace(/\*\*/g, ""), m[2]]; }
+      if (cells.length < 2) continue;
+      const nums = cells.slice(1).map(chartNum);
+      // the header row: no numbers, or years naming the columns ("month, 2024, 2025") over a label
+      const years = chartNum(cells[0]) === null && nums.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100);
+      if (!rows.length && !head && (nums.every((n) => n === null) || years)) { head = cells; continue; }
+      if (nums.every((n) => n === null)) continue;
+      rows.push({ label: cells[0].replace(/^[-*•]\s*/, "").slice(0, 40), nums, units: cells.slice(1).map(chartUnit) });
+    }
+    if (rows.length < 2) return null;
+    const width = Math.min(6, Math.max(...rows.map((r) => r.nums.length)));
+    const names = Array.from({ length: width }, (_, i) => (head && head[i + 1]) || (width === 1 ? (title || "Value") : `Series ${i + 1}`));
+    const labels = rows.slice(0, 40).map((r) => r.label);
+    const series = names.map((name, i) => ({ name, values: rows.slice(0, 40).map((r) => r.nums[i] ?? null) }))
+      .filter((s) => s.values.some((v) => v !== null));
+    if (!series.length) return null;
+    type = type || (labels.length > 12 ? "line" : "bar");
+    // the same word after every number ("95 calories") is the chart's unit
+    const us = rows.map((r) => r.units[0]);
+    if (!unit && us[0] && us.every((u) => u === us[0]) && us[0].length <= 12) unit = us[0];
+    if (type === "pie" && (series[0].values.some((v) => v !== null && v < 0) || !series[0].values.some((v) => v > 0))) type = "bar";
+    return { type, title, unit, labels, series };
+  };
+  // a table of numbers in an answer (markdown | rows, or "Label: value" lines), for a chart that was asked for
+  const chartFromText = (t, q) => {
+    const text = String(t).replace(/^ {0,3}(```|~~~).*$/gm, "");      // numbers inside a block it wrote count too
+    const tables = text.match(/(?:^\|.*\|[ \t]*$\n?){3,}/gm) || [];
+    const lists = text.match(/(?:^[ \t]*(?:[-*•]|\d+[.)])?[ \t]*\**[^:\n]{1,40}\**:[ \t]*[-+$€£¥₹]?[\d.,]+[ \t]*%?.*$\n?){2,}/gm) || [];
+    const type = /pie|share|split|breakdown|proportion|percent/i.test(q || "") ? "pie" : /line|trend|over time|growth/i.test(q || "") ? "line" : "bar";
+    for (const block of tables.concat(lists)) {
+      const src = `type: ${type}\n` + block.replace(/^[ \t]*(?:[-*•]|\d+[.)])[ \t]+/gm, "");
+      if (parseChart(src)) return src;
+    }
+    return "";
+  };
+  // the kind of chart a question asks for ("a pie chart of ..."), for a block that didn't say
+  const chartTypeFor = (q) => /\bpie\b|donut|doughnut/i.test(q || "") ? "pie" : /\bline (chart|graph)|trend|over time/i.test(q || "") ? "line" : /\bbar\b|column|histogram/i.test(q || "") ? "bar" : "";
+  const typedChart = (src, type) => !type || /^(?:chart\s*)?(type|kind)\s*:|^\W*(pie|bar|line|column)\s*(chart|graph)?\W*$/im.test(src) ? src : `type: ${type}\n` + src;
+  const chartAsked = (q) => /\b(chart|pie chart|pie graph|histogram|bar graph|bar diagram|line graph)s?\b/i.test(q || "")
+    || (/\b(graph|plot|visuali[sz]e|draw)\w*/i.test(q || "") && /\b(data|table|numbers|sales|percent\w*|%|statistic\w*|results|survey|population|budget|scores|prices|spending|growth|share)\b/i.test(q || ""));
+  const chartFmt = (v) => { const t = plotNum(v); return Math.abs(v) >= 1000 ? t.replace(/\d(?=(\d{3})+(?!\d))/g, "$&,") : t; };
+  const CHART_HINT = "\n\n(To show the chart, add a ```chart block: a first line type: bar, line or pie, an optional title: line, then one Label: value per line, or comma-separated rows under a header row for several series.)";
+  // ---------- end of charts
   // ---------- code blocks: ```lang fences become a box with the language, Copy and Save; a fence that
   // isn't closed yet (the answer is still being written) is shown as a box being written
   const fences = (s) => {
@@ -988,6 +1081,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // a ```plot block is drawn as a graph (see plotMount); one Tlav can't read stays a code box
   const plotHtml = (c) => c.open ? '<div class="plot wait">Drawing the graph…</div>'
     : parsePlot(c.code) ? `<figure class="plot" data-src="${esc(c.code)}"></figure>` : codeHtml(c);
+  const chartHtml = (c) => c.open ? '<div class="plot wait">Drawing the chart…</div>'
+    : parseChart(c.code) ? `<figure class="chart" data-src="${esc(c.code)}"></figure>` : codeHtml(c);
   // Basic markdown for replies (models write **bold**, `code`, bullets and headings). Everything is
   // escaped first, so a reply can never inject HTML into the page; math is drawn in its own boxes.
   const md = (s) => {
@@ -1007,7 +1102,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
       .replace(/`([^`\n]+)`/g, "<code>$1</code>")
       .replace(/\u0000(\d+)\u0000/g, (m, n) => boxes[+n])
-      .replace(/\n?\u0001(\d+)\u0001\n{0,2}/g, (m, n) => /^(plot|graph)$/.test(f.codes[+n].lang) ? plotHtml(f.codes[+n]) : codeHtml(f.codes[+n]));
+      .replace(/\n?\u0001(\d+)\u0001\n{0,2}/g, (m, n) => /^(plot|graph)$/.test(f.codes[+n].lang) ? plotHtml(f.codes[+n])
+        : /^(chart|bar|pie)$/.test(f.codes[+n].lang) ? chartHtml(f.codes[+n]) : codeHtml(f.codes[+n]));
   };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -1818,17 +1914,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     };
     btn("+", "Zoom in", () => zoom(1 / 1.5)); btn("−", "Zoom out", () => zoom(1.5));
     btn("Reset", "Back to the first view", () => { v = Object.assign({}, start); draw(); });
-    btn("Save", "Save the graph as a picture (SVG)", () => {
-      const copy = svg.cloneNode(true), all = svg.querySelectorAll("*"), mine = copy.querySelectorAll("*");
-      all.forEach((n, i) => { const s = getComputedStyle(n); mine[i].setAttribute("style", `stroke:${s.stroke};fill:${s.fill};stroke-width:${s.strokeWidth};font:${s.font};opacity:${s.opacity}`); });
-      copy.setAttribute("xmlns", SVGNS); copy.setAttribute("width", W); copy.setAttribute("height", H);
-      copy.insertBefore(Object.assign(document.createElementNS(SVGNS, "rect"), {}), copy.firstChild);
-      copy.firstChild.setAttribute("width", W); copy.firstChild.setAttribute("height", H);
-      copy.firstChild.setAttribute("style", `fill:${getComputedStyle(fig).backgroundColor}`);
-      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
-      const link = el("a"); link.href = url; link.download = "graph.svg"; document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    });
+    btn("Save", "Save the graph as a picture (SVG)", () => svgSave(svg, fig, W, H, "graph.svg"));
     const draw = () => {
       const sx = (x) => (x - v.x0) / (v.x1 - v.x0) * W, sy = (y) => H - (y - v.y0) / (v.y1 - v.y0) * H;
       let g = "";
@@ -1885,8 +1971,117 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     fig.append(legend, svg, cap, bar);
     draw();
   };
-  // every graph that appears in the chat (answers being written, old chats opened) is drawn here
-  new MutationObserver(() => log.querySelectorAll("figure.plot:not([data-ready])").forEach(plotMount))
+  // ---------- charts on the page: a ```chart block becomes a bar, line or pie chart you can save
+  const svgSave = (svg, fig, W, H, name) => {
+    const copy = svg.cloneNode(true), all = svg.querySelectorAll("*"), mine = copy.querySelectorAll("*");
+    all.forEach((n, i) => { const s = getComputedStyle(n); mine[i].setAttribute("style", `stroke:${s.stroke};fill:${s.fill};stroke-width:${s.strokeWidth};font:${s.font};opacity:${s.opacity}`); });
+    copy.setAttribute("xmlns", SVGNS); copy.setAttribute("width", W); copy.setAttribute("height", H);
+    const bg = document.createElementNS(SVGNS, "rect");
+    bg.setAttribute("width", W); bg.setAttribute("height", H); bg.setAttribute("style", `fill:${getComputedStyle(fig).backgroundColor}`);
+    copy.insertBefore(bg, copy.firstChild);
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+    const link = el("a"); link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  const chartMount = (fig) => {
+    if (fig.dataset.ready) return;
+    const c = parseChart(fig.dataset.src || "");
+    if (!c) return;
+    fig.dataset.ready = "1";
+    const W = Math.round(Math.min(600, Math.max(300, (fig.clientWidth || 600) - 26))), H = Math.round(W * (c.type === "pie" ? 0.5 : 0.58));
+    const svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img");
+    const f = (v) => chartFmt(v) + (c.unit && c.unit !== "%" ? " " + c.unit : c.unit);
+    const pie = c.type === "pie";
+    // a pie with many slices keeps the 5 biggest and puts the rest together as "Other"
+    let labels = c.labels, series = c.series;
+    if (pie) {
+      const idx = labels.map((l, i) => i).filter((i) => series[0].values[i] > 0).sort((a, b) => series[0].values[b] - series[0].values[a]);
+      const keep = idx.length > 6 ? idx.slice(0, 5) : idx, rest = idx.slice(keep.length).reduce((n, i) => n + series[0].values[i], 0);
+      labels = keep.map((i) => c.labels[i]).concat(rest ? ["Other"] : []);
+      series = [{ name: series[0].name, values: keep.map((i) => series[0].values[i]).concat(rest ? [rest] : []) }];
+    }
+    svg.setAttribute("aria-label", `${c.title || "Chart"}: ` + (pie ? labels.map((l, i) => `${l} ${f(series[0].values[i])}`).join(", ")
+      : series.map((s) => `${s.name}: ` + labels.map((l, i) => `${l} ${s.values[i] === null ? "none" : f(s.values[i])}`).join(", ")).join("; ")));
+    let g = "";
+    const total = pie ? series[0].values.reduce((a, b) => a + b, 0) : 0;
+    if (pie) {
+      const r = H / 2 - 10, cx = Math.min(W / 2, r + 20), cy = H / 2;
+      let a0 = -Math.PI / 2;
+      series[0].values.forEach((v, i) => {
+        const share = v / total, a1 = a0 + share * 2 * Math.PI, big = share > 0.5 ? 1 : 0;
+        const p = (a) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`;
+        const d = share >= 0.9999 ? `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0` : `M${cx} ${cy}L${p(a0)}A${r} ${r} 0 ${big} 1 ${p(a1)}Z`;
+        g += `<path class="slice s${i % 6}" d="${d}"><title>${esc(labels[i])}: ${f(v)} (${plotNum(share * 100)}%)</title></path>`;
+        a0 = a1;
+      });
+      // the key beside it: each slice with its share
+      const kx = cx + r + 22, rowH = Math.min(24, (H - 20) / labels.length);
+      labels.forEach((l, i) => {
+        const y = 10 + rowH * i + rowH / 2, pct = ` · ${plotNum(series[0].values[i] / total * 100)}%`;
+        const room = Math.max(4, Math.floor((W - kx - 20) / 7.2) - pct.length);       // what fits beside the pie
+        g += `<rect class="chip s${i % 6}" x="${kx}" y="${(y - 6).toFixed(1)}" width="12" height="12"/>`
+          + `<text class="kl" x="${kx + 18}" y="${(y + 4).toFixed(1)}">${esc(l.length > room ? l.slice(0, room - 1) + "…" : l)}${pct}</text>`;
+      });
+    } else {
+      const vals = series.flatMap((s) => s.values).filter((v) => v !== null);
+      // bars start at zero; a line shows its own range, so a trend (72 to 63) isn't flattened
+      let lo = c.type === "bar" ? Math.min(0, ...vals) : Math.min(...vals), hi = c.type === "bar" ? Math.max(0, ...vals) : Math.max(...vals);
+      if (c.type !== "bar") { const pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.1 || 1; lo -= pad; hi += pad; if (Math.min(...vals) >= 0 && lo < 0) lo = 0; }
+      if (hi === lo) hi = lo + 1;
+      const st = plotStep(hi - lo); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+      const longest = Math.max(...labels.map((l) => l.length)), tilt = labels.length * Math.min(longest, 14) * 6.5 > W - 60;
+      const L = Math.max(34, 8 + 7 * Math.max(...[lo, hi].map((v) => chartFmt(v).length))), B = tilt ? Math.min(90, 14 + Math.min(longest, 14) * 5) : 26, T = 12, R = 10;
+      const pw = W - L - R, ph = H - T - B, sy = (v) => T + ph - (v - lo) / (hi - lo) * ph, band = pw / labels.length;
+      for (let t = lo; t <= hi + st / 2; t += st) {
+        const y = sy(t).toFixed(1);
+        g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="tl" x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${chartFmt(t)}</text>`;
+      }
+      if (lo <= 0 && hi >= 0) g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${sy(0).toFixed(1)}" y2="${sy(0).toFixed(1)}"/>`;
+      labels.forEach((l, i) => {
+        const x = L + band * (i + 0.5), short = l.length > 14 ? l.slice(0, 13) + "…" : l;
+        g += tilt ? `<text class="tl" text-anchor="end" transform="translate(${x.toFixed(1)} ${H - B + 14}) rotate(-35)">${esc(short)}</text>`
+          : `<text class="tl" x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(short)}</text>`;
+      });
+      if (c.type === "bar") {
+        const gw = band * 0.72, bw = gw / series.length;
+        const few = labels.length * series.length <= 16 && bw >= 7.5 * Math.max(...vals.map((v) => chartFmt(v).length));   // labels that fit above their bar
+        series.forEach((s, k) => s.values.forEach((v, i) => {
+          if (v === null) return;
+          const x = L + band * i + (band - gw) / 2 + bw * k, y0 = sy(Math.max(0, v)), y1 = sy(Math.min(0, v));
+          g += `<rect class="bar s${k % 6}" x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(1, y1 - y0).toFixed(1)}"><title>${esc(labels[i])}${series.length > 1 ? " · " + esc(s.name) : ""}: ${f(v)}</title></rect>`;
+          if (few) g += `<text class="vl" x="${(x + bw / 2 - 1).toFixed(1)}" y="${(v >= 0 ? y0 - 5 : y1 + 13).toFixed(1)}" text-anchor="middle">${chartFmt(v)}</text>`;
+        }));
+      } else {
+        series.forEach((s, k) => {
+          let d = "";
+          s.values.forEach((v, i) => { if (v === null) return; d += (d ? "L" : "M") + (L + band * (i + 0.5)).toFixed(1) + " " + sy(v).toFixed(1); });
+          g += `<path class="curve s${k % 6}" d="${d}"/>`;
+          s.values.forEach((v, i) => { if (v !== null) g += `<circle class="pt s${k % 6}" cx="${(L + band * (i + 0.5)).toFixed(1)}" cy="${sy(v).toFixed(1)}" r="3.5"><title>${esc(labels[i])}${series.length > 1 ? " · " + esc(s.name) : ""}: ${f(v)}</title></circle>`; });
+        });
+      }
+    }
+    svg.innerHTML = g;
+    const head = el("div", "ctitle", c.title || ""), legend = el("div", "legend"), cap = el("figcaption"), bar = el("div", "pbar");
+    if (!pie && series.length > 1) series.forEach((s, i) => { const k = el("span", "key s" + (i % 6)); k.appendChild(el("i")); k.appendChild(document.createTextNode(s.name)); legend.appendChild(k); });
+    // one plain sentence: the biggest and smallest (or the biggest share)
+    if (pie) { const i = series[0].values.indexOf(Math.max(...series[0].values)); cap.textContent = `Biggest share: ${labels[i]} (${plotNum(series[0].values[i] / total * 100)}%). Total ${f(total)}.`; }
+    else {
+      const all = series.flatMap((s) => s.values.map((v, i) => [v, i, s.name])).filter((x) => x[0] !== null);
+      const mx = all.reduce((a, b) => (b[0] > a[0] ? b : a)), mn = all.reduce((a, b) => (b[0] < a[0] ? b : a));
+      const who = (x) => labels[x[1]] + (series.length > 1 ? ` (${x[2]})` : "");
+      cap.textContent = `Highest: ${who(mx)}, ${f(mx[0])}. Lowest: ${who(mn)}, ${f(mn[0])}.`;
+    }
+    const sv = el("button", null, "Save"); sv.type = "button"; sv.title = "Save the chart as a picture (SVG)";
+    sv.addEventListener("click", () => svgSave(svg, fig, W, H, "chart.svg"));
+    bar.appendChild(sv);
+    fig.textContent = "";
+    if (c.title) fig.appendChild(head);
+    if (legend.childNodes.length) fig.appendChild(legend);
+    fig.append(svg, cap, bar);
+  };
+  // every graph and chart that appears in the chat (answers being written, old chats opened) is drawn here
+  new MutationObserver(() => { log.querySelectorAll("figure.plot:not([data-ready])").forEach(plotMount); log.querySelectorAll("figure.chart:not([data-ready])").forEach(chartMount); })
     .observe(log, { childList: true, subtree: true });
   const atBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
   const toBottom = (force) => { if (force || atBottom()) scroller.scrollTop = scroller.scrollHeight; };
@@ -2033,6 +2228,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const a = aiBlock();
     a.text.innerHTML = md(m.content);
     if (m.graph && !a.text.querySelector(".plot")) a.text.insertAdjacentHTML("beforeend", `<figure class="plot" data-src="${esc(m.graph)}"></figure>`);
+    if (m.chartType) a.text.querySelectorAll("figure.chart").forEach((f) => { f.dataset.src = typedChart(f.dataset.src, m.chartType); });
+    if (m.chart && !a.text.querySelector(".chart")) a.text.insertAdjacentHTML("beforeend", `<figure class="chart" data-src="${esc(m.chart)}"></figure>`);
     if (m.stats) a.meta.appendChild(el("span", null, m.stats));
     a.text.appendChild(copyBtn(() => m.content));
     answerTools(a, m);
@@ -2387,10 +2584,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     try {
       const wire = (m) => !m.media ? m : { role: m.role, content: [{ type: "text", text: m.content }].concat(m.media.map((x) => x.image
         ? { type: "image_url", image_url: { url: x.image } } : { type: "input_audio", input_audio: { data: x.audio, format: "wav" } })) };
-      // every model is told it can draw graphs, and uses it when a graph helps (only on the wire: the
-      // chat keeps the person's own words)
-      const hinted = (ms) => ms.map((m, i) => i === ms.length - 1 && m.role === "user" && typeof m.content === "string"
-        ? Object.assign({}, m, { content: m.content + PLOT_HINT }) : m);
+      // asked for a graph or a chart: the model is told how to give one Tlav can draw (only then, and only on
+      // the wire: the chat keeps the person's own words)
+      const hint = (plotAsked(text) ? PLOT_HINT : "") + (chartAsked(text) ? CHART_HINT : "");
+      const hinted = (ms) => !hint ? ms : ms.map((m, i) => i === ms.length - 1 && m.role === "user" && typeof m.content === "string"
+        ? Object.assign({}, m, { content: m.content + hint }) : m);
       // the answer may use all the memory the question leaves free: long workings and explanations
       // aren't cut at a fixed length (the reserve only decides how much history is kept)
       const room = Math.max(reserve, Math.floor(cfg.ctx - tokens(hinted(prompt)) - 64));
@@ -2512,8 +2710,14 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (thinkBox) { thinkBox.classList.remove("live"); thinkBox.firstChild.firstChild.textContent = `Thought for ${Math.max(1, Math.round(((writeAt || performance.now()) - t0) / 1000))}s`; }
     answer = answer.trim();
     a.text.innerHTML = md(answer);
-    let graph = "";
-    if (answer && plotAsked(text) && !a.text.querySelector(".plot")) {
+    let graph = "", chart = "";
+    const ctype = chartAsked(text) ? chartTypeFor(text) : "";
+    if (ctype) a.text.querySelectorAll("figure.chart").forEach((f) => { f.dataset.src = typedChart(f.dataset.src, ctype); });
+    if (answer && chartAsked(text) && !a.text.querySelector(".chart")) {
+      chart = chartFromText(answer, text);   // a chart was asked for but not given as a block: chart the numbers it wrote
+      if (chart) a.text.insertAdjacentHTML("beforeend", `<figure class="chart" data-src="${esc(chart)}"></figure>`);
+    }
+    if (answer && plotAsked(text) && !chart && !a.text.querySelector(".plot")) {
       graph = plotFromText(answer);      // a graph was asked for but not given as a block: draw the y = ... it wrote
       if (graph) a.text.insertAdjacentHTML("beforeend", `<figure class="plot" data-src="${esc(graph)}"></figure>`);
     }
@@ -2530,6 +2734,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       a.text.appendChild(copyBtn(() => answer));
       const am = retrying ? withVersion(retrying.old, answer, stats) : { role: "assistant", content: answer, stats };
       if (graph) am.graph = graph; else delete am.graph;
+      if (chart) am.chart = chart; else delete am.chart;
+      if (ctype) am.chartType = ctype; else delete am.chartType;
       retrying = null;
       messages.push(am);
       answerTools(a, am);

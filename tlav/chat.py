@@ -1249,7 +1249,7 @@ class Chat:
         if ans.text:
             self.messages.append({"role": "assistant", "content": ans.text})
             if PLOT_FENCE.search(ans.text):
-                print(dim("  (the web chat draws this graph: type  tlav  and choose the browser)"))
+                print(dim("  (the web chat draws this: type  tlav  and choose the browser)"))
             self.last = ans.text
         else:
             self.messages.pop()
@@ -1668,7 +1668,7 @@ def default_think(info: Dict) -> bool:
 
 
 # a graph the model wrote for the web chat to draw (```plot)
-PLOT_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*(plot|graph)\s*$", re.M | re.I)
+PLOT_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*(plot|graph|chart)\s*$", re.M | re.I)
 
 # models made for medical questions, known by name when they aren't in the catalog
 HEALTH_NAMES = re.compile(r"med-?gemma|medical|clinical|meditron|biomistral|med42|openbiollm", re.I)

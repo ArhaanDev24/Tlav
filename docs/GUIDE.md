@@ -171,11 +171,12 @@ Attach with the paperclip, by dragging onto the page, or by pasting.
 
 #### Graphs
 
-- Any model can draw a graph in its answer when it helps: ask "plot y = x² − 3x + 2" or "draw sin x and cos x together". Tlav tells the model it can, and draws what it writes.
+- Ask for a graph ("plot y = x² − 3x + 2", "draw sin x and cos x together") and any model can draw one. Tlav tells the model how only when you ask; other questions get plain answers.
 - The model writes a small `plot` block (one curve per line, such as `y = x^2 - 3x + 2`, and an optional range such as `x: -2..5`). Tlav reads the formula itself and draws it on this computer; it is never run as code.
 - Up to 4 curves, each in its own colour. Where a curve crosses the x-axis, and where two curves meet, is marked and written under the graph.
 - Drag to move, + and − (or a pinch) to zoom, Reset, and Save as a picture (SVG).
 - If you asked for a graph and the model only wrote the formula (y = …), Tlav draws that.
+- **Charts:** ask for a bar, line or pie chart ("a pie chart of my budget: rent 1,200, food 450, travel 150", "a bar chart of the calories in an apple, a banana and an orange") and Tlav draws it from the numbers in the answer: a `chart` block, a table, or a list of "Label: value" lines. Units ("95 calories", "$1,200", "12%") are read, several series get a key, a pie shows each share, and a line chart shows its own range so a trend isn't flattened. Save it as a picture (SVG).
 - The terminal chat shows the block as text and says the web chat draws it.
 
 #### Switching models

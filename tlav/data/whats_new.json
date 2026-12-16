@@ -1,4 +1,8 @@
 [
+ {"version": "0.13.3", "date": "2026-12-16", "changes": [
+  {"type": "New", "text": "Ask for a bar, line or pie chart and the web chat draws it from the numbers in the answer, ready to save."},
+  {"type": "Improved", "text": "Graphs and charts only come when you ask for one. The model isn't told about them otherwise."}
+ ]},
  {"version": "0.13.2", "date": "2026-12-16", "changes": [
   {"type": "New", "text": "The web chat draws graphs: any model can add one when it helps. Drag, zoom and save it; roots and crossings are marked."},
   {"type": "Improved", "text": "Answers can use all of the model's free memory, so long maths workings and medical explanations aren't cut short."}

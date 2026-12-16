@@ -89,6 +89,7 @@ def test_the_terminal_points_graphs_to_the_web_chat():
     assert chat.PLOT_FENCE.search("Here it is:\n```plot\ny = x^2\n```")
     assert chat.PLOT_FENCE.search("~~~graph\ny = 2x\n~~~")
     assert not chat.PLOT_FENCE.search("```python\nplot(x)\n```")
+    assert chat.PLOT_FENCE.search("```chart\ntype: pie\nA: 1\nB: 2\n```")
 
 
 def test_an_answer_may_use_all_the_memory_the_question_leaves():

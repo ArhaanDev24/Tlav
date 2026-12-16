@@ -269,6 +269,37 @@ console.log("model menu and voice typing ok");
   assert(page.includes("hinted(prompt)") && page.includes("plotFromText(answer)") && page.includes("m.graph"), "asked graphs get the hint, the fallback and are kept");
   assert(/max_tokens: room/.test(page) && /cfg\.ctx - tokens\(hinted\(prompt\)\)/.test(page), "the answer may use all the memory left");
 }
+{
+  const c0 = page.indexOf("  // ---------- charts (pure"), c1 = page.indexOf("  // ---------- end of charts");
+  assert(c0 > 0 && c1 > c0, "the chart section is marked");
+  const C = new Function(page.slice(c0, c1) + "; return { parseChart, chartFromText, chartAsked, chartNum, CHART_HINT, chartTypeFor, typedChart };")();
+  // as the models really wrote them: units in words, "Chart type:", a bold type line, no type at all
+  const fruit = C.parseChart("Title: Calories in Fruits\nSeries:\n  Apple (Medium): 95 calories\n  Banana (Medium): 105 calories\n  Orange (Medium): 62 calories");
+  assert(fruit && fruit.unit === "calories" && fruit.series[0].values.join() === "95,105,62", JSON.stringify(fruit));
+  assert(C.parseChart("Chart type: Pie\nA: 50%\nB: 25%").type === "pie" && C.parseChart("**Pie chart**\nA: 1\nB: 2").type === "pie", "type spellings");
+  assert(C.chartNum("1.2 million") === 1200000 && C.chartNum("x=3") === null, "scale words");
+  assert(C.chartTypeFor("Make a pie chart of my plate") === "pie" && C.chartTypeFor("a line chart of my weight") === "line" && C.chartTypeFor("chart these") === "", "the type asked for");
+  assert(C.parseChart(C.typedChart("A: 1\nB: 2", "pie")).type === "pie" && C.typedChart("type: bar\nA: 1", "pie").startsWith("type: bar"), "the asked type fills in only a missing one");
+  const pie = C.parseChart("type: pie\ntitle: A balanced plate\nVegetables: 50%\nProtein: 25%\nGrains: 25%");
+  assert(pie.type === "pie" && pie.title === "A balanced plate" && pie.labels.join() === "Vegetables,Protein,Grains" && pie.series[0].values.join() === "50,25,25", JSON.stringify(pie));
+  const line = C.parseChart("type: line\nmonth, 2024, 2025\nJan, 10, 12\nFeb, 14, 1,200\nMar, 9, 15");
+  assert(line.type === "line" && line.labels.join() === "Jan,Feb,Mar" && line.series.map((x) => x.name).join() === "2024,2025" && line.series[1].values[1] === 1200, JSON.stringify(line));
+  const tbl = C.parseChart("| Fruit | Calories |\n|---|---|\n| Apple | 95 |\n| Banana | 105 |\n| Orange | 62 |");
+  assert(tbl.type === "bar" && tbl.series[0].name === "Calories" && tbl.series[0].values.join() === "95,105,62", JSON.stringify(tbl));
+  assert(C.parseChart("hello\nworld") === null && C.parseChart("Only: 1") === null, "too little to chart");
+  assert(C.parseChart("type: pie\nA: 5\nB: -3").type === "bar", "negative numbers can't be a pie");
+  assert([C.chartNum("12%"), C.chartNum("$1,200"), C.chartNum("3.5 kg"), C.chartNum("abc")].join() === "12,1200,3.5,", "numbers with units and money");
+  assert(/type: line/.test(C.chartFromText("Numbers:\n\n| Year | Cases |\n|---|---|\n| 2020 | 1,200 |\n| 2021 | 1,450 |\n| 2022 | 1,610 |", "a line chart of cases")), "a table in the answer, for a chart that was asked for");
+  assert(/type: pie/.test(C.chartFromText("- **Rent**: $1,200\n- **Food**: $450\n- **Travel**: $150\n", "pie chart of my budget")), "a list of numbers");
+  assert(C.chartAsked("Make a bar chart of these sales") && C.chartAsked("plot the survey results") && !C.chartAsked("plot y = x^2") && !C.chartAsked("what is a pie made of") && !C.chartAsked("Hello"), "chart questions");
+  const ms = page.indexOf("  const TEX_SYM"), me = page.indexOf("  const el = ");
+  const R = new Function("const esc = (t) => String(t).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);"
+    + page.slice(ms, me) + "; return { md };")();
+  assert(R.md("```chart\ntype: bar\nA: 1\nB: 2\n```").includes('<figure class="chart"'), "a chart block becomes a chart");
+  assert(R.md("```chart\ntype: bar\nA: 1").includes("Drawing the chart"), "a chart block still being written");
+  // only when asked: the hint goes with graph and chart questions, nothing is added to others
+  assert(/const hint = \(plotAsked\(text\) \? PLOT_HINT : ""\) \+ \(chartAsked\(text\) \? CHART_HINT : ""\)/.test(page) && /!hint \? ms/.test(page), "the hint only when asked");
+}
 console.log("graphs ok");
 
 // Export: carry a chat to another model, shortened to fit; Markdown for any AI
