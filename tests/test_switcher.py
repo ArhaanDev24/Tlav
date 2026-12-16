@@ -1,5 +1,6 @@
 """The web chat's model menu: the helper that switches models for the page."""
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -266,3 +267,32 @@ def test_models_tlav_knows_are_listed_by_their_real_name(home):
     (home / "models" / "Qwen_Qwen3.5-4B-Q6_K_L.gguf").write_bytes(b"GGUF" + b"\0" * 4096)
     names = [m["name"] for m in switcher.models()]
     assert "Qwen3.5 4B · Q6_K_L" in names and "Alpha-Q4_K_M" in names
+
+
+def _serve_in_thread(port):
+    t = threading.Thread(target=switcher.serve, args=(port, "127.0.0.1"), daemon=True)
+    t.start()
+    for _ in range(100):
+        if switcher._answers(port):
+            return t
+        time.sleep(0.05)
+    raise AssertionError("the helper didn't start")
+
+
+def test_on_windows_the_helper_keeps_running_though_its_number_differs(home, monkeypatch):
+    """Python in a virtual environment on Windows is a launcher with the real Python as its child: the
+    number Tlav saved was the launcher's, the helper saw another and stopped after 5 seconds, so the web
+    chat's menu showed only the model in use ("NetworkError")."""
+    from tlav import server
+    monkeypatch.setattr(switcher, "WATCH_EVERY", 0.1)
+    monkeypatch.setattr(server, "pid_alive", lambda pid: True)        # a chat model runs
+    port = server.pick_port("127.0.0.1", 18970)
+    t = _serve_in_thread(port)
+    assert config.load_state()["switch_pid"] == os.getpid()           # its own number, once it listens
+    config.save_state(switch_pid=os.getpid() + 12345)                 # the launcher's, saved by ensure()
+    time.sleep(0.6)
+    assert t.is_alive() and switcher._answers(port)
+    # a newer helper (another port) takes over: this one ends
+    config.save_state(switch_port=port + 1)
+    t.join(3)
+    assert not t.is_alive()

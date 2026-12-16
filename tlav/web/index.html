@@ -3273,13 +3273,23 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (sw.key && !CHAT_KEY) { sw.why = "Open the chat with its link (tlav remote-key) to switch models from here."; return; }
     if (!sw.key && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { sw.why = "Switch models on the computer running Tlav."; return; }
     sw.base = `${location.protocol === "https:" ? "https:" : "http:"}//${location.hostname.includes(":") && !location.hostname.startsWith("[") ? "[" + location.hostname + "]" : location.hostname}:${s.port}`;
+    await menuLoad();
+  };
+  // The browser's own words for "nothing answered" ("NetworkError when attempting to fetch resource",
+  // "Failed to fetch") mean nothing to people: say what it is and what to do
+  const MENU_DOWN = "Tlav's model menu isn't answering. In a terminal, `tlav use` switches models, or `tlav stop` then `tlav` brings the menu back.";
+  const menuLoad = async () => {
+    if (!sw.base) return;
     try { sw.list = modelRows((await swFetch("/models")).models); sw.ok = true; }
-    catch (e) { sw.why = sw.key ? `Couldn't reach Tlav's model menu on port ${s.port} (a firewall on the computer running Tlav may block it).` : e.message; }
+    catch (e) {
+      sw.ok = false;
+      sw.why = e instanceof TypeError ? (sw.key ? `Couldn't reach Tlav's model menu on port ${cfg.switch.port} (a firewall on the computer running Tlav may block it).` : MENU_DOWN) : e.message;
+    }
     mb.title = sw.ok ? "Choose another model" : sw.why;
   };
   const closeMenu = () => { menu.hidden = true; mb.setAttribute("aria-expanded", "false"); };
   const openMenu = async () => {
-    if (sw.ok) { try { sw.list = modelRows((await swFetch("/models")).models); } catch (e) {} }
+    await menuLoad();          // every time: a helper that started again since is found, and the list is fresh
     const rows = sw.ok && sw.list.length ? sw.list
       : [{ kind: "chat", path: "", id: "", name: cfg.model || "local model", active: true, slow: false, note: "in use" }];
     menu.textContent = "";
@@ -3299,7 +3309,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     }
     const ft = el("div", "ft");
     const chats = rows.filter((r) => r.kind === "chat").length;
-    ft.innerHTML = !sw.ok ? esc(sw.why)
+    ft.innerHTML = !sw.ok ? esc(sw.why).replace(/`([^`]+)`/g, "<code>$1</code>")
       : chats < 2 && rows.length < 2 ? "Only one model so far. Get more with <code>tlav setup</code>, or make pictures with <code>tlav make pictures</code>."
       : "One model runs at a time. Get more with <code>tlav setup</code>.";
     menu.appendChild(ft);

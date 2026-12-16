@@ -626,7 +626,9 @@ def _strays(skip: Optional[int] = None) -> List[int]:
 
 def _end(pid: int) -> None:
     if os.name == "nt":
-        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+        # /T: the whole tree. Python in a virtual environment is a small launcher with the real Python as
+        # its child: ending only the launcher would leave the program running
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
         for _ in range(100):                 # until it has really gone and given its memory back
             if not pid_alive(pid):
                 return

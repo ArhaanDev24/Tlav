@@ -330,6 +330,11 @@ console.log("model menu and voice typing ok");
   assert(/Rent: \$1,200/.test(C2.chartFromText(code, "bar chart of my spending: rent $1,200, food $450 and travel $150")), "a thousands comma isn't a list comma");
   assert(C2.chartFromText(code, "a bar chart of the calories in an apple, a banana and an orange") === "", "no numbers anywhere: no chart");
 }
+{
+  // a helper that doesn't answer: a plain message and what to do, never the browser's "NetworkError"
+  assert(page.includes("Tlav's model menu isn't answering") && /e instanceof TypeError/.test(page), "the menu says plainly when its helper is gone");
+  assert(/const openMenu = async \(\) => \{\n\s*await menuLoad\(\);/.test(page), "opening the menu asks the helper again");
+}
 console.log("graphs ok");
 
 // Export: carry a chat to another model, shortened to fit; Markdown for any AI

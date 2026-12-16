@@ -1,4 +1,8 @@
 [
+ {"version": "0.13.7", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Windows: the web chat's model menu lists all your models again. Its helper no longer stops itself after 5 seconds."},
+  {"type": "Improved", "text": "When the model menu can't reach its helper, it says what to do instead of showing the browser's error."}
+ ]},
  {"version": "0.13.6", "date": "2026-12-16", "changes": [
   {"type": "Fixed", "text": "Charts can't carry hidden page code in a unit any more, and zooming deep into a graph no longer freezes the page."},
   {"type": "Fixed", "text": "Picking a picture model from the menu works while the chat is open to your network, and the chat comes back there."},

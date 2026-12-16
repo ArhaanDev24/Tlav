@@ -26,6 +26,7 @@ from . import config, server
 HOST = "127.0.0.1"
 FIRST_PORT = 8970
 IDLE_EXIT = 60          # seconds without a chat model before the helper ends itself
+WATCH_EVERY = 5         # how often the helper looks whether it is still needed
 
 
 def token() -> str:
@@ -407,13 +408,21 @@ def serve(port: int, host: str = HOST) -> None:
     httpd = ThreadingHTTPServer((host, port), make_handler(switch, host))
     httpd.daemon_threads = True
     me = os.getpid()
+    # Its own process number, now that it listens. On Windows, Python in a virtual environment (as the npm
+    # launcher makes it) is a small program that starts the real Python as a second process: the number
+    # Tlav saved when starting the helper is that small program's, not this one's.
+    config.save_state(switch_pid=me, switch_port=port, switch_host=host)
+
+    def mine(st: dict) -> bool:
+        """Still the helper Tlav uses: a newer one always listens on another port (this one holds its own)."""
+        return st.get("switch_port") == port and (st.get("switch_host") or HOST) == host
 
     def watch():
         quiet_since = None
         while True:
-            time.sleep(5)
+            time.sleep(WATCH_EVERY)
             st = config.load_state()
-            if st.get("switch_pid") not in (None, me):
+            if not mine(st):
                 break                          # a newer helper took over
             up = server.pid_alive(st.get("server_pid"))     # a chat model, or a picture/voice/music page
             if up or switch.busy():
@@ -429,7 +438,7 @@ def serve(port: int, host: str = HOST) -> None:
         httpd.serve_forever()
     finally:
         httpd.server_close()
-        if config.load_state().get("switch_pid") == me:
+        if mine(config.load_state()):
             config.save_state(switch_pid=None)
 
 
