@@ -230,6 +230,47 @@ console.log("code icons and progress ok");
 }
 console.log("model menu and voice typing ok");
 
+// Graphs: a ```plot block is drawn by Tlav's own formula reader (never run as code)
+{
+  const g0 = page.indexOf("  // ---------- graphs (pure"), g1 = page.indexOf("  // ---------- end of graphs");
+  assert(g0 > 0 && g1 > g0, "the graph section is marked");
+  const G = new Function(page.slice(g0, g1) + "; return { plotExpr, parsePlot, plotFromText, plotAsked, plotRoots, plotView, plotPath, PLOT_HINT };")();
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  const q = G.plotExpr("x^2 - 3x + 2");
+  const r = G.plotRoots(q, -10, 10);
+  assert(r.length === 2 && near(r[0], 1) && near(r[1], 2), "x^2-3x+2 crosses at 1 and 2: " + r);
+  assert(near(G.plotExpr("2x")(3), 6) && near(G.plotExpr("3sin x")(Math.PI / 2), 3) && near(G.plotExpr("(x+1)(x-1)")(3), 8), "implicit multiplication");
+  assert(near(G.plotExpr("\\frac{1}{x}")(4), 0.25) && near(G.plotExpr("x²")(3), 9) && near(G.plotExpr("|x|")(-2), 2), "LaTeX and typed symbols");
+  assert(near(G.plotExpr("-x^2")(3), -9) && near(G.plotExpr("sin 2x")(Math.PI / 4), 1), "minus and function arguments");
+  for (const bad of ["alert(1)", "constructor", "x=2", "this", "", "fetch(x)"]) assert(G.plotExpr(bad) === null, "refused: " + bad);
+  const t = G.plotRoots(G.plotExpr("tan x"), 0, 3);
+  assert(t.length === 1 && near(t[0], 0), "tan's jump at pi/2 is not a root: " + t);
+  const tp = G.plotPath(G.plotExpr("tan x"), { x0: -3, x1: 3, y0: -5, y1: 5 }, 600, 360);
+  assert((tp.match(/M/g) || []).length >= 3, "the tan curve breaks at its jumps");
+  const p = G.parsePlot("y = x^2 - 3x + 2\nf(x) = 2x - 1\nx: -2..5");
+  assert(p.curves.length === 2 && p.range[0] === -2 && p.range[1] === 5 && p.curves[1].label === "f(x) = 2x - 1", JSON.stringify(p.range));
+  assert(G.parsePlot("print('hi')") === null, "a block with no formula stays a code box");
+  const v = G.plotView(G.parsePlot("y = x^2 - 3x + 2").curves, null);
+  assert(v.x0 < 1 && v.x1 > 2 && v.y0 < 0 && v.y1 > 2, "the first view shows the roots: " + JSON.stringify(v));
+  assert(G.plotFromText("So $f(x) = x^2 - 4$ and y = 2x + 1.") === "f(x) = x^2 - 4\ny = 2x + 1", G.plotFromText("So $f(x) = x^2 - 4$ and y = 2x + 1."));
+  const worked = "To plot y = x^2 - 3x + 2: at x = 0, y = (0)^2 - 3(0) + 2 = 2, so y = 2. Factored: y = (x-1)(x-2). The axis is y = 0.";
+  assert(G.plotFromText(worked) === "y = x^2 - 3x + 2", "worked steps and the same function again are left out: " + G.plotFromText(worked));
+  assert(G.plotRoots(G.plotExpr("0x"), -5, 5).length === 0, "a flat zero line has no roots");
+  assert(G.plotRoots(G.plotExpr("x"), -5, 5).length === 1, "y = x has one root");
+  assert(G.plotAsked("Plot y = x^2 - 3x + 2") && G.plotAsked("graph sin x and cos x") && !G.plotAsked("Draw me a cat") && !G.plotAsked("What is 2+2?"), "graph questions");
+  assert(/```plot/.test(G.PLOT_HINT), "the hint asks for a plot block");
+  // in the answer: a closed block becomes a graph, one still being written says so, others stay code
+  const ms = page.indexOf("  const TEX_SYM"), me = page.indexOf("  const el = ");
+  const R = new Function("const esc = (t) => String(t).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);"
+    + page.slice(ms, me) + "; return { md };")();
+  assert(/<figure class="plot" data-src="y = x\^2"><\/figure>/.test(R.md("Here:\n```plot\ny = x^2\n```")), R.md("Here:\n```plot\ny = x^2\n```"));
+  assert(R.md("```plot\ny = x^2").includes("Drawing the graph"), "a block still being written");
+  assert(R.md("```plot\nnot a formula\n```").includes('class="code'), "unreadable: shown as code");
+  assert(page.includes("hinted(prompt)") && page.includes("plotFromText(answer)") && page.includes("m.graph"), "asked graphs get the hint, the fallback and are kept");
+  assert(/max_tokens: room/.test(page) && /cfg\.ctx - tokens\(hinted\(prompt\)\)/.test(page), "the answer may use all the memory left");
+}
+console.log("graphs ok");
+
 // Export: carry a chat to another model, shortened to fit; Markdown for any AI
 {
   const a = page.indexOf("  const MAX_FILE"), b = page.indexOf("  const withFiles");

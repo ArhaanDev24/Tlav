@@ -83,3 +83,19 @@ def test_everyday_words_for_a_purpose_work_too():
     for word, key in (("maths", "math"), ("Medical", "health"), ("coding", "code"), ("images", "pictures")):
         assert cli._purpose_word(word) == key
     assert cli._purpose_word("thinking") == "thinking"
+
+
+def test_the_terminal_points_graphs_to_the_web_chat():
+    assert chat.PLOT_FENCE.search("Here it is:\n```plot\ny = x^2\n```")
+    assert chat.PLOT_FENCE.search("~~~graph\ny = 2x\n~~~")
+    assert not chat.PLOT_FENCE.search("```python\nplot(x)\n```")
+
+
+def test_an_answer_may_use_all_the_memory_the_question_leaves():
+    c = chat.Chat.__new__(chat.Chat)
+    c.ctx = 8192
+    prompt = [{"role": "user", "content": "Explain how insulin works, step by step."}]
+    room = c._answer_room(prompt, 2048)
+    assert room > 7000                          # not cut at 2048 tokens
+    big = [{"role": "user", "content": "word " * 30000}]
+    assert c._answer_room(big, 2048) == 2048    # never less than what was set aside

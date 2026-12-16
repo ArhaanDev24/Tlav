@@ -169,6 +169,15 @@ Attach with the paperclip, by dragging onto the page, or by pasting.
 - A short note says what's happening (Reading the file · 45%, Thinking · 12s, Writing · 24 tokens/s) and how it went (Done in 8.1s · 412 tokens, Stopped, or what went wrong).
 - Tap it for a tip that fits the moment (for example when the chat is filling the model's memory). It never asks the model anything. **Hide Tlav** puts it away.
 
+#### Graphs
+
+- Any model can draw a graph in its answer when it helps: ask "plot y = x² − 3x + 2" or "draw sin x and cos x together". Tlav tells the model it can, and draws what it writes.
+- The model writes a small `plot` block (one curve per line, such as `y = x^2 - 3x + 2`, and an optional range such as `x: -2..5`). Tlav reads the formula itself and draws it on this computer; it is never run as code.
+- Up to 4 curves, each in its own colour. Where a curve crosses the x-axis, and where two curves meet, is marked and written under the graph.
+- Drag to move, + and − (or a pinch) to zoom, Reset, and Save as a picture (SVG).
+- If you asked for a graph and the model only wrote the formula (y = …), Tlav draws that.
+- The terminal chat shows the block as text and says the web chat draws it.
+
 #### Switching models
 
 - The model's name at the top always opens a menu of every model you downloaded: chat models first, then picture, video, voice and music models. It shows the size, which one is in use, which can see pictures, and a warning when one is too big to run well. With one model it says how to get more.

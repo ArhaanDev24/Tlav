@@ -1,4 +1,8 @@
 [
+ {"version": "0.13.2", "date": "2026-12-16", "changes": [
+  {"type": "New", "text": "The web chat draws graphs: any model can add one when it helps. Drag, zoom and save it; roots and crossings are marked."},
+  {"type": "Improved", "text": "Answers can use all of the model's free memory, so long maths workings and medical explanations aren't cut short."}
+ ]},
  {"version": "0.13.1", "date": "2026-12-15", "changes": [
   {"type": "Improved", "text": "The model menu shows each model by its real name, such as MedGemma 4B · Q6_K_L, as the chat's header does."}
  ]},

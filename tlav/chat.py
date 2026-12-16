@@ -1026,6 +1026,11 @@ class Chat:
             if not self.reasons:
                 self.think = False
 
+    def _answer_room(self, prompt: List[dict], budget: int) -> int:
+        """How long the answer may be: all the memory the question leaves free (at least `budget`, which
+        decides how much history is kept). Long workings and explanations aren't cut at a fixed length."""
+        return max(budget, self.ctx - estimate_tokens(prompt) - 64)
+
     def header(self) -> None:
         i = self.info
         print()
@@ -1140,7 +1145,7 @@ class Chat:
         echo_back = _quiet_keys()
         try:
             try:
-                ans = stream(self.url, prompt, self.temperature, budget,
+                ans = stream(self.url, prompt, self.temperature, self._answer_room(prompt, budget),
                              self.think if self.reasons else None, on_text)
                 rest = maths.flush()
                 if rest:
@@ -1185,7 +1190,7 @@ class Chat:
                         if estimate_tokens(prompt[-1:]) > left:
                             prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], left))
                     try:
-                        ans = stream(self.url, prompt, self.temperature, budget, think, on_text)
+                        ans = stream(self.url, prompt, self.temperature, budget, think, on_text)   # what was measured to fit
                         break
                     except urllib.error.HTTPError as e2:
                         if e2.code != 400:
@@ -1243,6 +1248,8 @@ class Chat:
             print(dim("  (the answer reached its length limit; ask it to continue)"))
         if ans.text:
             self.messages.append({"role": "assistant", "content": ans.text})
+            if PLOT_FENCE.search(ans.text):
+                print(dim("  (the web chat draws this graph: type  tlav  and choose the browser)"))
             self.last = ans.text
         else:
             self.messages.pop()
@@ -1659,6 +1666,9 @@ def default_think(info: Dict) -> bool:
     params = info.get("params_b")
     return float(info.get("est_tps") or 0) >= 8 and (params is None or params >= 3)
 
+
+# a graph the model wrote for the web chat to draw (```plot)
+PLOT_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*(plot|graph)\s*$", re.M | re.I)
 
 # models made for medical questions, known by name when they aren't in the catalog
 HEALTH_NAMES = re.compile(r"med-?gemma|medical|clinical|meditron|biomistral|med42|openbiollm", re.I)

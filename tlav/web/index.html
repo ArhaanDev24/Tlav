@@ -38,6 +38,28 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* graphs drawn from a model's ```plot block */
+:root { --plot-a: var(--pixel); --plot-b: #2f7d4a; --plot-c: #2c6db5; --plot-d: #a0670c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --plot-b: #72c48b; --plot-c: #7fb2ef; --plot-d: #e0b048; } }
+:root[data-theme="dark"] { --plot-b: #72c48b; --plot-c: #7fb2ef; --plot-d: #e0b048; }
+.plot { margin: 12px 0; padding: 10px 12px 8px; border: 1px solid var(--line); background: var(--surface); max-width: 640px; }
+.plot.wait { color: var(--muted); font: 13px var(--mono); }
+.plot svg { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; user-select: none; }
+.plot svg:active { cursor: grabbing; }
+.plot .grid { stroke: var(--line); stroke-width: 1; }
+.plot .axis { stroke: var(--muted); stroke-width: 1.4; }
+.plot .tl { fill: var(--muted); font: 11px var(--mono); stroke: none; }
+.plot .curve { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.plot .c0 { stroke: var(--plot-a); } .plot .c1 { stroke: var(--plot-b); } .plot .c2 { stroke: var(--plot-c); } .plot .c3 { stroke: var(--plot-d); }
+.plot .dot { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+.plot .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 6px; font: 12.5px var(--mono); }
+.plot .key { display: inline-flex; align-items: center; gap: 6px; }
+.plot .key i { width: 14px; height: 3px; background: var(--plot-a); }
+.plot .key.c1 i { background: var(--plot-b); } .plot .key.c2 i { background: var(--plot-c); } .plot .key.c3 i { background: var(--plot-d); }
+.plot figcaption { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.plot .pbar { display: flex; gap: 6px; margin-top: 6px; }
+.plot .pbar button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 12px var(--mono); padding: 3px 9px; cursor: pointer; }
+.plot .pbar button:hover { border-color: var(--ink); }
 html, body { height: 100%; margin: 0; }
 body { background: radial-gradient(1100px 620px at 0% 0%, var(--wash-a), transparent 62%), radial-gradient(900px 560px at 100% 100%, var(--wash-b), transparent 60%) fixed, var(--bg);
   color: var(--ink); font: 16px/1.55 var(--sans); display: flex; flex-direction: column; transition: background-color .35s, color .35s; }
@@ -705,6 +727,197 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // $$..$$, \[..\], \(..\), and $..$ (not money: no space just inside the dollars, and it looks like math)
   const MATH_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]{1,400}?)(?<![\s\\])\$(?![\w$])/g;
   const looksMath = (t) => /\\[A-Za-z]|[\^_=]|^[A-Za-z]$|^[A-Za-z0-9]+[+\-*/][A-Za-z0-9]+$|^-?\d+\.\d+$/.test(t);
+  // ---------- graphs (pure; checked by tests/web_check.js). A model writes the function and the page
+  // draws it, offline. The formula is read by Tlav's own small reader (numbers, x, + - * / ^, brackets and
+  // the usual functions) and never run as code: anything else is refused and stays as text.
+  const PLOT_FN = { sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
+    arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan, sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+    sec: (v) => 1 / Math.cos(v), csc: (v) => 1 / Math.sin(v), cot: (v) => 1 / Math.tan(v), sqrt: Math.sqrt, cbrt: Math.cbrt,
+    abs: Math.abs, ln: Math.log, log: Math.log10, exp: Math.exp, floor: Math.floor, ceil: Math.ceil };
+  const PLOT_WORDS = Object.keys(PLOT_FN).concat(["pi", "x", "e"]).sort((a, b) => b.length - a.length);
+  // LaTeX and typed symbols into the reader's plain form: \frac{1}{x} -> ((1)/(x)), x² -> x^2, |x| -> abs(x)
+  const plotPlain = (s) => {
+    s = String(s).replace(/\\left|\\right|\\[,;!]|\\displaystyle|\$/g, "").replace(/\\(?:operatorname|mathrm)\{([a-z]+)\}/g, "\\$1");
+    for (let i = 0; i < 6; i++) {
+      const t = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))").replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)");
+      if (t === s) break; s = t;
+    }
+    return s.replace(/\\(cdot|times)/g, "*").replace(/\\div/g, "/").replace(/\\pi/g, "pi").replace(/\\([a-z]+)/g, "$1")
+      .replace(/[{[]/g, "(").replace(/[}\]]/g, ")").replace(/[·×∙]/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-")
+      .replace(/²/g, "^2").replace(/³/g, "^3").replace(/π/g, "pi").replace(/√/g, "sqrt").replace(/\*\*/g, "^")
+      .replace(/\|([^|]+)\|/g, "abs($1)").replace(/\s+/g, " ").trim();
+  };
+  // one formula of x -> a function of x (null when it isn't one Tlav can read)
+  const plotExpr = (src) => {
+    const s = plotPlain(src).toLowerCase();
+    if (!s || s.length > 200) return null;
+    const tk = [];
+    for (let i = 0; i < s.length;) {
+      const c = s[i];
+      if (c === " ") { i++; continue; }
+      const num = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+      if (num) { tk.push({ t: "n", v: parseFloat(num[1]) }); i += num[1].length; continue; }
+      if ("+-*/^()".includes(c)) { tk.push({ t: c }); i++; continue; }
+      const w = PLOT_WORDS.find((k) => s.startsWith(k, i));
+      if (!w) return null;
+      tk.push(w === "x" ? { t: "x" } : w === "pi" ? { t: "n", v: Math.PI } : w === "e" ? { t: "n", v: Math.E } : { t: "f", v: PLOT_FN[w] });
+      i += w.length;
+    }
+    let p = 0;
+    const peek = () => tk[p] || { t: "" };
+    const starts = (k) => ["n", "x", "f", "("].includes(k.t);
+    const expr = () => {
+      let a = term();
+      while (peek().t === "+" || peek().t === "-") { const op = tk[p++].t, l = a, r = term(); a = op === "+" ? (v) => l(v) + r(v) : (v) => l(v) - r(v); }
+      return a;
+    };
+    const term = () => {
+      let a = unary();
+      for (;;) {
+        const k = peek();
+        if (k.t === "*" || k.t === "/") { p++; const l = a, r = unary(); a = k.t === "*" ? (v) => l(v) * r(v) : (v) => l(v) / r(v); }
+        else if (starts(k)) { const l = a, r = power(); a = (v) => l(v) * r(v); }      // 2x, 3sin x, (x+1)(x-1)
+        else return a;
+      }
+    };
+    const unary = () => {
+      if (peek().t === "-") { p++; const r = unary(); return (v) => -r(v); }
+      if (peek().t === "+") { p++; return unary(); }
+      return power();
+    };
+    const power = () => {
+      const b = atom();
+      if (peek().t !== "^") return b;
+      p++; const r = unary(); return (v) => Math.pow(b(v), r(v));
+    };
+    const atom = () => {
+      const k = tk[p++] || { t: "" };
+      if (k.t === "n") { const n = k.v; return () => n; }
+      if (k.t === "x") return (v) => v;
+      if (k.t === "(") { const a = expr(); if ((tk[p++] || {}).t !== ")") throw 0; return a; }
+      if (k.t === "f") {
+        const fn = k.v;
+        if (peek().t === "(") { p++; const a = expr(); if ((tk[p++] || {}).t !== ")") throw 0; return (v) => fn(a(v)); }
+        // sin x, sin 2x, sin x^2: the argument runs until the next + - * / or function
+        let a = power();
+        while (peek().t === "n" || peek().t === "x") { const l = a, r = power(); a = (v) => l(v) * r(v); }
+        return (v) => fn(a(v));
+      }
+      throw 0;
+    };
+    try {
+      const f = expr();
+      if (p !== tk.length || !tk.some((k) => k.t === "x" || k.t === "n")) return null;
+      return f;
+    } catch (e) { return null; }
+  };
+  // a ```plot block: "y = x^2 - 3x + 2" per curve (f(x) =, g(x) =, y1 = all fine), and "x: -2..5" for the range
+  const parsePlot = (src) => {
+    const curves = []; let range = null;
+    for (let line of String(src).split("\n")) {
+      line = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\s+#.*$/, "").trim();
+      if (!line) continue;
+      const r = /^x\s*(?::|=|in|∈|from)?\s*[[(]?\s*(-?[\d.]+(?:\s*\*?\s*pi)?)\s*(?:\.\.|,|to|…)\s*(-?[\d.]+(?:\s*\*?\s*pi)?)\s*[\])]?$/i.exec(line);
+      if (r) { const a = plotExpr(r[1]), b = plotExpr(r[2]); if (a && b && a(0) < b(0)) range = [a(0), b(0)]; continue; }
+      const m = /^(?:(?:y|[fgh])\s*_?\s*\d*\s*(?:\(\s*x\s*\))?\s*=)?\s*(.+)$/i.exec(line);
+      const f = m && !/=/.test(m[1]) ? plotExpr(m[1]) : null;
+      if (f && curves.length < 4) curves.push({ label: line.replace(/^(?!(?:y|[fgh])\s*_?\s*\d*\s*(?:\(\s*x\s*\))?\s*=)/i, "y = "), f });
+    }
+    return curves.length ? { curves, range } : null;
+  };
+  // the y = ... formulas an answer wrote out, for a graph that was asked for but not given as a block
+  const plotFromText = (t) => {
+    const out = [], seen = new Set();
+    const text = String(t).replace(/```[\s\S]*?(```|$)/g, "").replace(/\\\(|\\\)|\\\[|\\\]|\$\$?/g, "\n");
+    const re = /(?:^|[\s(:])((?:y|[fgh])\s*(?:\(\s*x\s*\))?\s*=\s*)([^\n,;=]{1,120})/gi;
+    for (let m; (m = re.exec(text)) && out.length < 4;) {
+      // the formula is the longest start of what follows "y =" that reads as one ("x^2 - 3x + 2: at x" -> x^2 - 3x + 2)
+      const words = m[2].trim().split(/\s+/);
+      let e = "", f = null;
+      for (let k = words.length; k > 0 && !f; k--) {
+        e = words.slice(0, k).join(" ").replace(/[.:!?]+$/, "");
+        f = plotExpr(e);
+      }
+      if (!f || !/x/i.test(plotPlain(e).replace(/exp/gi, ""))) continue;   // a worked step (y = (0)^2 - 3(0) + 2) has no x
+      // the same function written another way ((x-1)(x-2) and x^2 - 3x + 2) is drawn once
+      const key = [-2.3, -0.7, 0.4, 1.9, 3.1].map((v) => { const y = f(v); return Number.isFinite(y) ? y.toPrecision(6) : "-"; }).join();
+      if (seen.has(key)) continue;
+      seen.add(key); out.push(m[1].replace(/\s+/g, " ") + e);
+    }
+    return out.join("\n");
+  };
+  const plotAsked = (q) => /\b(graph|plot|sketch|draw|visuali[sz]e|chart)\w*/i.test(q || "")
+    && /(y\s*=|f\s*\(\s*x\s*\)|\bfunctions?\b|\bcurves?\b|parabola|\bline\b|\bsin|\bcos|\btan|\blog|\bln\b|\bexp|\bsqrt|x\s*\^|x²|equation|polynomial|quadratic|cubic|linear|exponential)/i.test(q || "");
+  const PLOT_HINT = "\n\n(If a graph would help, you can draw one: add a ```plot block with one curve per line, such as y = x^2 - 3x + 2, and an optional range line such as x: -2..5.)";
+  // where a function crosses zero, between a and b (bisection; jumps such as tan's are not counted)
+  const plotRoots = (f, a, b, n = 800) => {
+    const out = [], h = (b - a) / n;
+    let x0 = a, y0 = f(a);
+    for (let i = 1; i <= n; i++) {
+      const x1 = a + i * h, y1 = f(x1);
+      if (Number.isFinite(y0) && Number.isFinite(y1)) {
+        if (y0 === 0 && y1 !== 0 && !(i > 1 && f(x0 - h) === 0)) out.push(x0);     // a flat zero line has no roots
+        else if (y0 * y1 < 0) {
+          let lo = x0, hi = x1, flo = y0;
+          for (let k = 0; k < 50; k++) { const mid = (lo + hi) / 2, fm = f(mid); if (flo * fm <= 0) hi = mid; else { lo = mid; flo = fm; } }
+          const r = (lo + hi) / 2;
+          if (Math.abs(f(r)) < 1e-6 * (1 + Math.abs(y0) + Math.abs(y1))) out.push(r);
+        }
+      }
+      x0 = x1; y0 = y1;
+    }
+    return out.filter((r, i) => i === 0 || Math.abs(r - out[i - 1]) > h / 2).slice(0, 12);
+  };
+  // the part worth seeing: around the roots and turning points (or -5..5), y without the far-off spikes
+  const plotView = (curves, range) => {
+    let xr = range;
+    if (!xr) {
+      const pts = [];
+      for (const c of curves) {
+        pts.push(...plotRoots(c.f, -20, 20));
+        const d = (v) => (c.f(v + 1e-4) - c.f(v - 1e-4)) / 2e-4;
+        pts.push(...plotRoots(d, -20, 20, 400));
+      }
+      if (pts.length > 12) xr = [-2 * Math.PI, 2 * Math.PI];
+      else if (pts.length) {
+        let lo = Math.min(...pts), hi = Math.max(...pts);
+        const near = 3 * Math.max(hi - lo, 1);
+        if (lo > 0 && lo < near) lo = 0;                  // the y-axis too, when it's close
+        if (hi < 0 && -hi < near) hi = 0;
+        const pad = Math.max((hi - lo) * 0.4, 1);
+        xr = [lo - pad, hi + pad];
+      } else xr = [-5, 5];
+    }
+    const ys = [];
+    for (const c of curves) for (let i = 0; i <= 200; i++) { const y = c.f(xr[0] + (xr[1] - xr[0]) * i / 200); if (Number.isFinite(y)) ys.push(y); }
+    ys.sort((a, b) => a - b);
+    let y0 = ys.length ? ys[Math.floor(ys.length * 0.03)] : -1, y1 = ys.length ? ys[Math.ceil(ys.length * 0.97) - 1] : 1;
+    if (y0 > 0 && y0 < (y1 - y0) * 0.6) y0 = 0;          // keep the x-axis in sight when it's close
+    if (y1 < 0 && -y1 < (y1 - y0) * 0.6) y1 = 0;
+    if (!(y1 - y0 > 1e-9)) { y0 -= 1; y1 += 1; }
+    const pad = (y1 - y0) * 0.12;
+    return { x0: xr[0], x1: xr[1], y0: y0 - pad, y1: y1 + pad };
+  };
+  const plotStep = (span) => {
+    const raw = span / 6, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+    return (r < 1.5 ? 1 : r < 3.5 ? 2 : r < 7.5 ? 5 : 10) * mag;
+  };
+  const plotNum = (v) => { const r = Math.round(v * 1000) / 1000; return (Object.is(r, -0) ? 0 : r).toString().replace("-", "−"); };
+  // the curve as SVG path pieces, broken where it jumps off the chart (tan, 1/x)
+  const plotPath = (f, v, W, H) => {
+    const sx = (x) => (x - v.x0) / (v.x1 - v.x0) * W, sy = (y) => H - (y - v.y0) / (v.y1 - v.y0) * H;
+    const n = Math.max(200, Math.round(W)), span = v.y1 - v.y0;
+    let d = "", pen = false, prev = null;
+    for (let i = 0; i <= n; i++) {
+      const x = v.x0 + (v.x1 - v.x0) * i / n, y = f(x);
+      const ok = Number.isFinite(y) && Math.abs(y - (v.y0 + v.y1) / 2) < span * 20;
+      if (!ok || (prev !== null && Math.abs(y - prev) > span * 2)) { pen = false; prev = ok ? y : null; if (!ok) continue; }
+      d += (pen ? "L" : "M") + sx(x).toFixed(1) + " " + sy(y).toFixed(1);
+      pen = true; prev = y;
+    }
+    return d;
+  };
+  // ---------- end of graphs
   // ---------- code blocks: ```lang fences become a box with the language, Copy and Save; a fence that
   // isn't closed yet (the answer is still being written) is shown as a box being written
   const fences = (s) => {
@@ -772,6 +985,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       + `<button type="button" data-act="save" title="Save as ${esc(file)}" aria-label="Save this code as ${esc(file)}">${SAVE_ICON.replace("<svg ", '<svg class="two" ')}${CODE_OK}</button></div>`
       + `<pre><code>${hl(c.code, c.lang)}</code></pre></div>`;
   };
+  // a ```plot block is drawn as a graph (see plotMount); one Tlav can't read stays a code box
+  const plotHtml = (c) => c.open ? '<div class="plot wait">Drawing the graph…</div>'
+    : parsePlot(c.code) ? `<figure class="plot" data-src="${esc(c.code)}"></figure>` : codeHtml(c);
   // Basic markdown for replies (models write **bold**, `code`, bullets and headings). Everything is
   // escaped first, so a reply can never inject HTML into the page; math is drawn in its own boxes.
   const md = (s) => {
@@ -791,7 +1007,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
       .replace(/`([^`\n]+)`/g, "<code>$1</code>")
       .replace(/\u0000(\d+)\u0000/g, (m, n) => boxes[+n])
-      .replace(/\n?\u0001(\d+)\u0001\n{0,2}/g, (m, n) => codeHtml(f.codes[+n]));
+      .replace(/\n?\u0001(\d+)\u0001\n{0,2}/g, (m, n) => /^(plot|graph)$/.test(f.codes[+n].lang) ? plotHtml(f.codes[+n]) : codeHtml(f.codes[+n]));
   };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -1579,6 +1795,99 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
 
   // ---------- rendering
   const log = $("log"), scroller = $("scroller");
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const plotMount = (fig) => {
+    if (fig.dataset.ready) return;
+    const p = parsePlot(fig.dataset.src || "");
+    if (!p) return;
+    fig.dataset.ready = "1";
+    // drawn at the size it shows (labels stay readable on a phone)
+    const W = Math.round(Math.min(600, Math.max(300, (fig.clientWidth || 600) - 26))), H = Math.round(W * 0.57);
+    const start = plotView(p.curves, p.range);
+    let v = Object.assign({}, start);
+    const svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Graph of " + p.curves.map((c) => c.label).join(" and "));
+    const cap = el("figcaption"), legend = el("div", "legend"), bar = el("div", "pbar");
+    p.curves.forEach((c, i) => { const k = el("span", "key c" + i); k.appendChild(el("i")); k.appendChild(document.createTextNode(c.label)); legend.appendChild(k); });
+    const btn = (label, title, fn) => { const b = el("button", null, label); b.type = "button"; b.title = title; b.addEventListener("click", fn); bar.appendChild(b); return b; };
+    const zoom = (k, cx, cy) => {
+      cx = cx ?? (v.x0 + v.x1) / 2; cy = cy ?? (v.y0 + v.y1) / 2;
+      v = { x0: cx + (v.x0 - cx) * k, x1: cx + (v.x1 - cx) * k, y0: cy + (v.y0 - cy) * k, y1: cy + (v.y1 - cy) * k };
+      draw();
+    };
+    btn("+", "Zoom in", () => zoom(1 / 1.5)); btn("−", "Zoom out", () => zoom(1.5));
+    btn("Reset", "Back to the first view", () => { v = Object.assign({}, start); draw(); });
+    btn("Save", "Save the graph as a picture (SVG)", () => {
+      const copy = svg.cloneNode(true), all = svg.querySelectorAll("*"), mine = copy.querySelectorAll("*");
+      all.forEach((n, i) => { const s = getComputedStyle(n); mine[i].setAttribute("style", `stroke:${s.stroke};fill:${s.fill};stroke-width:${s.strokeWidth};font:${s.font};opacity:${s.opacity}`); });
+      copy.setAttribute("xmlns", SVGNS); copy.setAttribute("width", W); copy.setAttribute("height", H);
+      copy.insertBefore(Object.assign(document.createElementNS(SVGNS, "rect"), {}), copy.firstChild);
+      copy.firstChild.setAttribute("width", W); copy.firstChild.setAttribute("height", H);
+      copy.firstChild.setAttribute("style", `fill:${getComputedStyle(fig).backgroundColor}`);
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+      const link = el("a"); link.href = url; link.download = "graph.svg"; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    });
+    const draw = () => {
+      const sx = (x) => (x - v.x0) / (v.x1 - v.x0) * W, sy = (y) => H - (y - v.y0) / (v.y1 - v.y0) * H;
+      let g = "";
+      const tick = (lo, hi, along) => {
+        const st = plotStep(hi - lo);
+        for (let t = Math.ceil(lo / st) * st; t <= hi; t += st) {
+          const at = Math.abs(t) < st / 1e6 ? 0 : t;
+          if (along === "x") { const X = sx(at).toFixed(1); g += `<line class="grid" x1="${X}" x2="${X}" y1="0" y2="${H}"/>`; if (at && +X > 14 && +X < W - 14) g += `<text class="tl" x="${X}" y="${Math.min(H - 4, Math.max(12, sy(0) + 14)).toFixed(1)}" text-anchor="middle">${plotNum(at)}</text>`; }
+          else { const Y = sy(at).toFixed(1); g += `<line class="grid" y1="${Y}" y2="${Y}" x1="0" x2="${W}"/>`; if (at && +Y > 10 && +Y < H - 8) g += `<text class="tl" y="${(+Y + 4).toFixed(1)}" x="${Math.min(W - 4, Math.max(4, sx(0) - 6)).toFixed(1)}" text-anchor="${sx(0) - 6 < 30 ? "start" : "end"}">${plotNum(at)}</text>`; }
+        }
+      };
+      tick(v.x0, v.x1, "x"); tick(v.y0, v.y1, "y");
+      if (v.y0 < 0 && v.y1 > 0) g += `<line class="axis" x1="0" x2="${W}" y1="${sy(0).toFixed(1)}" y2="${sy(0).toFixed(1)}"/>`;
+      if (v.x0 < 0 && v.x1 > 0) g += `<line class="axis" y1="0" y2="${H}" x1="${sx(0).toFixed(1)}" x2="${sx(0).toFixed(1)}"/>`;
+      p.curves.forEach((c, i) => { g += `<path class="curve c${i}" d="${plotPath(c.f, v, W, H)}"/>`; });
+      // where each curve crosses the x-axis, and where two curves meet
+      const roots = [], meets = [];
+      p.curves.forEach((c) => plotRoots(c.f, v.x0, v.x1).forEach((x) => roots.push(x)));
+      for (let i = 0; i < p.curves.length; i++) for (let j = i + 1; j < p.curves.length; j++) {
+        const a = p.curves[i].f, b = p.curves[j].f;
+        plotRoots((x) => a(x) - b(x), v.x0, v.x1).forEach((x) => meets.push([x, a(x)]));
+      }
+      for (const [x, y] of roots.map((x) => [x, 0]).concat(meets).slice(0, 16)) {
+        if (y < v.y0 || y > v.y1) continue;
+        g += `<circle class="dot" cx="${sx(x).toFixed(1)}" cy="${sy(y).toFixed(1)}" r="4.5"><title>(${plotNum(x)}, ${plotNum(y)})</title></circle>`;
+      }
+      svg.innerHTML = g;
+      const rs = [...new Set(roots.sort((a, b) => a - b).map(plotNum))];
+      cap.textContent = (rs.length ? `Crosses the x-axis at x = ${rs.slice(0, 6).join(", ")}${rs.length > 6 ? "…" : ""}.` : "Doesn't cross the x-axis here.")
+        + (meets.length ? ` The curves meet at ${meets.slice(0, 4).map((m) => `(${plotNum(m[0])}, ${plotNum(m[1])})`).join(", ")}.` : "")
+        + " Drag to move, + and − to zoom.";
+    };
+    // drag to move; two fingers (or Ctrl + wheel, a trackpad pinch) to zoom
+    const pts = new Map(); let last = null, pinch = 0;
+    const toV = (e) => { const r = svg.getBoundingClientRect(); return [v.x0 + (e.clientX - r.left) / r.width * (v.x1 - v.x0), v.y1 - (e.clientY - r.top) / r.height * (v.y1 - v.y0)]; };
+    svg.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, e); svg.setPointerCapture(e.pointerId); last = e; pinch = 0; });
+    svg.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, e);
+      const r = svg.getBoundingClientRect();
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (pinch) { const [cx, cy] = toV({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 }); zoom(pinch / d, cx, cy); }
+        pinch = d; return;
+      }
+      if (!last) return;
+      const dx = (e.clientX - last.clientX) / r.width * (v.x1 - v.x0), dy = (e.clientY - last.clientY) / r.height * (v.y1 - v.y0);
+      v = { x0: v.x0 - dx, x1: v.x1 - dx, y0: v.y0 + dy, y1: v.y1 + dy }; last = e; draw();
+    });
+    const up = (e) => { pts.delete(e.pointerId); last = pts.size ? [...pts.values()][0] : null; pinch = 0; };
+    svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+    svg.addEventListener("wheel", (e) => { if (!e.ctrlKey) return; e.preventDefault(); const [cx, cy] = toV(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, cx, cy); }, { passive: false });
+    fig.textContent = "";
+    fig.append(legend, svg, cap, bar);
+    draw();
+  };
+  // every graph that appears in the chat (answers being written, old chats opened) is drawn here
+  new MutationObserver(() => log.querySelectorAll("figure.plot:not([data-ready])").forEach(plotMount))
+    .observe(log, { childList: true, subtree: true });
   const atBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
   const toBottom = (force) => { if (force || atBottom()) scroller.scrollTop = scroller.scrollHeight; };
 
@@ -1723,6 +2032,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const aiView = (m) => {
     const a = aiBlock();
     a.text.innerHTML = md(m.content);
+    if (m.graph && !a.text.querySelector(".plot")) a.text.insertAdjacentHTML("beforeend", `<figure class="plot" data-src="${esc(m.graph)}"></figure>`);
     if (m.stats) a.meta.appendChild(el("span", null, m.stats));
     a.text.appendChild(copyBtn(() => m.content));
     answerTools(a, m);
@@ -2077,7 +2387,14 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     try {
       const wire = (m) => !m.media ? m : { role: m.role, content: [{ type: "text", text: m.content }].concat(m.media.map((x) => x.image
         ? { type: "image_url", image_url: { url: x.image } } : { type: "input_audio", input_audio: { data: x.audio, format: "wav" } })) };
-      const body = { messages: prompt.map(wire), stream: true, temperature, max_tokens: reserve, return_progress: true };
+      // every model is told it can draw graphs, and uses it when a graph helps (only on the wire: the
+      // chat keeps the person's own words)
+      const hinted = (ms) => ms.map((m, i) => i === ms.length - 1 && m.role === "user" && typeof m.content === "string"
+        ? Object.assign({}, m, { content: m.content + PLOT_HINT }) : m);
+      // the answer may use all the memory the question leaves free: long workings and explanations
+      // aren't cut at a fixed length (the reserve only decides how much history is kept)
+      const room = Math.max(reserve, Math.floor(cfg.ctx - tokens(hinted(prompt)) - 64));
+      const body = { messages: hinted(prompt).map(wire), stream: true, temperature, max_tokens: room, return_progress: true };
       if (cfg.reasons) body.chat_template_kwargs = { enable_thinking: think && !direct };
       const post = () => fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
       const down = "Tlav's model isn't running (it was stopped, or the computer restarted). In a terminal, type `tlav` to start it again, then send your message once more.";
@@ -2120,7 +2437,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
           const note = a.meta.querySelector(".dropnote") || a.meta.appendChild(el("span", "dropnote"));
           note.textContent = `older messages were left out to make room (this chat is bigger than ${cfg.model || "the model"} can hold at once)`;
         }
-        body.messages = prompt.map(wire);
+        // the engine said it didn't fit: from here, exactly the room that was measured (and the graph line)
+        body.messages = hinted(prompt).map(wire);
+        body.max_tokens = Math.min(body.max_tokens, rsv);
         res = await post();
       }
       if (res.status === 400) { const why = await refusal(res); const e = new Error(why.context ? `too long: this chat is bigger than the model can hold (${cfg.ctx} tokens)` : why.text || "it couldn't read the request"); e.refused = !why.context; throw e; }
@@ -2193,6 +2512,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (thinkBox) { thinkBox.classList.remove("live"); thinkBox.firstChild.firstChild.textContent = `Thought for ${Math.max(1, Math.round(((writeAt || performance.now()) - t0) / 1000))}s`; }
     answer = answer.trim();
     a.text.innerHTML = md(answer);
+    let graph = "";
+    if (answer && plotAsked(text) && !a.text.querySelector(".plot")) {
+      graph = plotFromText(answer);      // a graph was asked for but not given as a block: draw the y = ... it wrote
+      if (graph) a.text.insertAdjacentHTML("beforeend", `<figure class="plot" data-src="${esc(graph)}"></figure>`);
+    }
     if (error) a.meta.appendChild(el("span", "error", error));
     let tps = 0, doneNote = "";
     if (answer) {
@@ -2205,6 +2529,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (direct && think) a.meta.appendChild(el("span", null, "it thought for too long without an answer, so this one is direct"));
       a.text.appendChild(copyBtn(() => answer));
       const am = retrying ? withVersion(retrying.old, answer, stats) : { role: "assistant", content: answer, stats };
+      if (graph) am.graph = graph; else delete am.graph;
       retrying = null;
       messages.push(am);
       answerTools(a, am);
