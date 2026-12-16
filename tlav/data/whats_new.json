@@ -1,4 +1,7 @@
 [
+ {"version": "0.13.5", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Numbers on bar charts never run into each other: they are shortened (12.1k), sized to the bar, or stand upright."}
+ ]},
  {"version": "0.13.4", "date": "2026-12-16", "changes": [
   {"type": "Fixed", "text": "Graphs and charts use the full width of the chat, even after a short answer, so their labels fit."}
  ]},

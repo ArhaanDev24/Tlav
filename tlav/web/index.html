@@ -1009,6 +1009,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const typedChart = (src, type) => !type || /^(?:chart\s*)?(type|kind)\s*:|^\W*(pie|bar|line|column)\s*(chart|graph)?\W*$/im.test(src) ? src : `type: ${type}\n` + src;
   const chartAsked = (q) => /\b(chart|pie chart|pie graph|histogram|bar graph|bar diagram|line graph)s?\b/i.test(q || "")
     || (/\b(graph|plot|visuali[sz]e|draw)\w*/i.test(q || "") && /\b(data|table|numbers|sales|percent\w*|%|statistic\w*|results|survey|population|budget|scores|prices|spending|growth|share)\b/i.test(q || ""));
+  // a short form for the number on a bar: 950, 8.2k, 12.1k, 3.4M. One chart uses one style: thousands
+  // as "k" only when some number reaches 10,000 (then 1,520 is 1.52k too)
+  const chartShort = (v, k) => { const a = Math.abs(v), sg = v < 0 ? "−" : "";
+    return a >= 1e9 ? sg + plotNum(+(a / 1e9).toPrecision(3)) + "B" : a >= 1e6 ? sg + plotNum(+(a / 1e6).toPrecision(3)) + "M"
+      : k && a >= 1000 ? sg + plotNum(+(a / 1e3).toPrecision(3)) + "k" : plotNum(v); };
   const chartFmt = (v) => { const t = plotNum(v); return Math.abs(v) >= 1000 ? t.replace(/\d(?=(\d{3})+(?!\d))/g, "$&,") : t; };
   const CHART_HINT = "\n\n(To show the chart, add a ```chart block: a first line type: bar, line or pie, an optional title: line, then one Label: value per line, or comma-separated rows under a header row for several series.)";
   // ---------- end of charts
@@ -2034,7 +2039,15 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (hi === lo) hi = lo + 1;
       const st = plotStep(hi - lo); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
       const longest = Math.max(...labels.map((l) => l.length)), tilt = labels.length * Math.min(longest, 14) * 6.5 > W - 60;
-      const L = Math.max(34, 8 + 7 * Math.max(...[lo, hi].map((v) => chartFmt(v).length))), B = tilt ? Math.min(90, 14 + Math.min(longest, 14) * 5) : 26, T = 12, R = 10;
+      // the number on each bar fits its own bar: shortened (12.1k), a smaller size, or standing upright
+      // above a thin bar (with room made for it), so neighbours never run into each other
+      const L0 = Math.max(34, 8 + 7 * Math.max(...[lo, hi].map((v) => chartFmt(v).length)));
+      const bw0 = c.type === "bar" ? (W - L0 - 10) / labels.length * 0.72 / series.length : 0;
+      const useK = vals.some((v) => Math.abs(v) >= 1e4);
+      const tags = c.type === "bar" && labels.length * series.length <= 40 ? vals.map((v) => chartShort(v, useK)) : [];
+      const tagLen = Math.max(1, ...tags.map((t) => t.length));
+      const tagSize = Math.min(11, (bw0 - 3) / (tagLen * 0.62)), upright = tags.length > 0 && tagSize < 8;
+      const L = L0, B = tilt ? Math.min(90, 14 + Math.min(longest, 14) * 5) : 26, T = upright ? 10 + tagLen * 6.4 : tags.length ? 16 : 12, R = 10;
       const pw = W - L - R, ph = H - T - B, sy = (v) => T + ph - (v - lo) / (hi - lo) * ph, band = pw / labels.length;
       for (let t = lo; t <= hi + st / 2; t += st) {
         const y = sy(t).toFixed(1);
@@ -2048,12 +2061,16 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       });
       if (c.type === "bar") {
         const gw = band * 0.72, bw = gw / series.length;
-        const few = labels.length * series.length <= 16 && bw >= 7.5 * Math.max(...vals.map((v) => chartFmt(v).length));   // labels that fit above their bar
+        const fs = upright ? Math.min(10, Math.max(7, bw - 2)) : Math.max(8, tagSize);
         series.forEach((s, k) => s.values.forEach((v, i) => {
           if (v === null) return;
           const x = L + band * i + (band - gw) / 2 + bw * k, y0 = sy(Math.max(0, v)), y1 = sy(Math.min(0, v));
           g += `<rect class="bar s${k % 6}" x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(1, y1 - y0).toFixed(1)}"><title>${esc(labels[i])}${series.length > 1 ? " · " + esc(s.name) : ""}: ${f(v)}</title></rect>`;
-          if (few) g += `<text class="vl" x="${(x + bw / 2 - 1).toFixed(1)}" y="${(v >= 0 ? y0 - 5 : y1 + 13).toFixed(1)}" text-anchor="middle">${chartFmt(v)}</text>`;
+          if (!tags.length) return;
+          const cx = (x + bw / 2 - 1).toFixed(1), t = chartShort(v, useK);
+          g += upright
+            ? `<text class="vl" style="font-size:${fs.toFixed(1)}px" transform="translate(${(+cx + fs * 0.35).toFixed(1)} ${(v >= 0 ? y0 - 4 : y1 + 4).toFixed(1)}) rotate(-90)" text-anchor="${v >= 0 ? "start" : "end"}">${t}</text>`
+            : `<text class="vl" style="font-size:${fs.toFixed(1)}px" x="${cx}" y="${(v >= 0 ? y0 - 5 : y1 + fs + 3).toFixed(1)}" text-anchor="middle">${t}</text>`;
         }));
       } else {
         series.forEach((s, k) => {
