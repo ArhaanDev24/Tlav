@@ -1,4 +1,8 @@
 [
+ {"version": "0.13.8", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "The picture page always has its Models button back to your chat models, also while a big picture model loads."},
+  {"type": "Improved", "text": "When the picture page can't switch models itself, its menu says how to get back to the chat."}
+ ]},
  {"version": "0.13.7", "date": "2026-12-16", "changes": [
   {"type": "Fixed", "text": "Windows: the web chat's model menu lists all your models again. Its helper no longer stops itself after 5 seconds."},
   {"type": "Improved", "text": "When the model menu can't reach its helper, it says what to do instead of showing the browser's error."}

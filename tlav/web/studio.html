@@ -309,12 +309,15 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   let busy = false, fxBusy = false;
   const ripples = [];
 
-  // ---------- the model menu: back to a chat model (Tlav's helper switches; this computer only)
+  // ---------- the model menu: back to a chat model (Tlav's helper switches; this computer only).
+  // The button is always there: when switching can't happen from this page, the menu says how to get back.
   (() => {
-    const s = INFO.switch;
-    if (!s || !s.port || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    const s = INFO.switch || {};
     let key = ""; try { key = localStorage.getItem("tlav.key") || ""; } catch (e) {}
-    if (s.key && !key) return;
+    const BACK = "In a terminal, type  tlav chat  to go back to the chat.";
+    const cant = !s.port ? "Tlav's model menu didn't start with this page. " + BACK
+      : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? "Switch models on the computer running Tlav. " + BACK
+      : s.key && !key ? "Open the chat once with its link (tlav remote-key) to switch from here. " + BACK : "";
     const base = `http://${location.hostname}:${s.port}`;
     const call = async (path, opts = {}) => {
       const r = await fetch(base + path, Object.assign({ cache: "no-store" }, opts, { headers: Object.assign(
@@ -350,10 +353,19 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       btn.disabled = false; $("model").textContent = INFO.model ? `${INFO.model} · on this computer` : "";
       const err = $("err"); err.textContent = st.message || "That model didn't start."; err.hidden = false;
     };
+    const load = async () => {
+      if (cant) return { list: [], why: cant };
+      for (let tries = 0; ; tries++) {          // a helper that is still starting: once more after a moment
+        try { return { list: (await call("/models")).models || [], why: "" }; }
+        catch (e) {
+          if (tries >= 1) return { list: [], why: e instanceof TypeError ? "Tlav's model menu isn't answering. " + BACK : (e.message + " " + BACK) };
+          await new Promise((ok) => setTimeout(ok, 1500));
+        }
+      }
+    };
     btn.addEventListener("click", async () => {
       if (!menu.hidden) return close();
-      let list = [];
-      try { list = (await call("/models")).models || []; } catch (e) { list = []; }
+      const { list, why } = await load();
       menu.textContent = "";
       const chats = list.filter((m) => m && m.kind === "chat"), makers = list.filter((m) => m && m.kind && m.kind !== "chat");
       for (const [head, rows] of [["Chat", chats], ["Make", makers]]) {
@@ -366,7 +378,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
           menu.appendChild(b);
         }
       }
-      menu.appendChild(el("div", "ft", chats.length ? "One model runs at a time." : "No chat model yet: type  tlav setup  to get one."));
+      menu.appendChild(el("div", "ft", why || (chats.length ? "One model runs at a time." : "No chat model yet: type  tlav setup  to get one.")));
       menu.hidden = false; btn.setAttribute("aria-expanded", "true");
     });
     document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".swbox")) close(); });

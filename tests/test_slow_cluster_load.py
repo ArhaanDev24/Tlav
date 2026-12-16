@@ -63,3 +63,14 @@ def test_the_cluster_message_names_the_network_not_the_builds():
     block = src[i:src.index("except RuntimeError as e:", i)]
     assert "cable and start again" in block and "later starts are quick" in block and "Wi-Fi" in block
     assert i < src.index('"on each so they match."'), "a slow load is caught before the builds advice"
+
+
+def test_a_loading_engine_is_known_while_it_loads(engine, monkeypatch):
+    """A picture model can take minutes to load: while it does, Tlav knows an engine is starting (the
+    model menu's helper stays for the picture page's way back to chat), and forgets it afterwards."""
+    seen = []
+    monkeypatch.setattr(server, "_io_bytes", lambda pid: seen.append(config.load_state().get("server_starting")) or 0)
+    with pytest.raises(server.SlowLoad):
+        _start(engine, 1, 3)
+    assert seen and all(seen)                                       # the loading engine's number
+    assert config.load_state().get("server_starting") is None       # gone once it gave up

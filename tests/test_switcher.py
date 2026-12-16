@@ -12,6 +12,8 @@ import pytest
 
 from tlav import cli, config, remove, switcher
 
+_REAL_ENSURE = switcher.ensure      # tests otherwise never start the real helper
+
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
@@ -296,3 +298,35 @@ def test_on_windows_the_helper_keeps_running_though_its_number_differs(home, mon
     config.save_state(switch_port=port + 1)
     t.join(3)
     assert not t.is_alive()
+
+
+def test_the_helper_stays_while_a_picture_model_loads(home, monkeypatch):
+    """`tlav make pictures` with a big model: the chat stopped, the picture engine loads for minutes. The
+    helper left after a minute without a running engine, and the picture page had no way back to chat."""
+    from tlav import server
+    monkeypatch.setattr(switcher, "WATCH_EVERY", 0.1)
+    monkeypatch.setattr(switcher, "IDLE_EXIT", 0.3)
+    loading = {"pid": 4242}
+    monkeypatch.setattr(server, "pid_alive", lambda pid: pid is not None and pid == loading["pid"])
+    config.save_state(server_pid=None, server_starting=4242)
+    port = server.pick_port("127.0.0.1", 18990)
+    t = _serve_in_thread(port)
+    time.sleep(1.0)
+    assert t.is_alive() and switcher._answers(port)                 # still here while it loads
+    config.save_state(server_starting=None)                          # nothing runs any more
+    t.join(3)
+    assert not t.is_alive()
+
+
+def test_a_helper_slow_to_start_still_gives_the_page_its_address(home, monkeypatch):
+    from tlav import server
+    class Slow:
+        pid = 777
+        def poll(self):
+            return None
+    monkeypatch.setattr(switcher, "START_WAIT", 0)
+    monkeypatch.setattr(switcher.subprocess, "Popen", lambda *a, **k: Slow())
+    monkeypatch.setattr(switcher, "_alive", lambda st: False)
+    monkeypatch.setattr(server, "pick_port", lambda host, port: 8977)
+    got = _REAL_ENSURE("127.0.0.1")
+    assert got == {"port": 8977, "token": switcher.token()}

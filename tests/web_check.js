@@ -17,6 +17,13 @@ assert(english.length > packed.length * 1.5, "plain English keeps more character
 // the studio page (pictures, video, speech, music) parses
 const studio = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "studio.html"), "utf8");
 new Function(studio.split("<script>")[1].split("</script>")[0]);
+{
+  // the picture page always has its way back to chat: the Models button is never left out
+  const sm = studio.slice(studio.indexOf("// ---------- the model menu"), studio.indexOf("btn.addEventListener(\"click\", async () => {"));
+  assert(!/\)\) return;/.test(sm) && !/if \(s\.key && !key\) return;/.test(sm), "no early return before the Models button shows");
+  assert(/box\.hidden = false;/.test(sm) && sm.includes("tlav chat  to go back to the chat"), "it says how to get back when it can't switch");
+  assert(studio.includes("Tlav's model menu isn't answering. ") && /why \|\| \(chats\.length/.test(studio), "a failed call isn't read as 'no chat model'");
+}
 
 // a long file with one fact buried in the middle: compressed, and the fact survives
 let doc = "";

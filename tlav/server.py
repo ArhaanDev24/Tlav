@@ -158,8 +158,11 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
         log.close()                          # the engine has its own copy of the file
         port = args[args.index(port_opt) + 1] if port_opt in args else str(config.default_port())
         url = f"http://{url_host(host)}:{port}"
+        # server_starting: an engine (or the keeper starting one) that is still loading counts as running, so
+        # the model menu's helper doesn't leave while a big picture model loads for a minute or more
         config.save_state(server_url=url, server_pid=None if keep else proc.pid, keeper_pid=None, server_keyed=keyed,
-                          server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1")
+                          server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1",
+                          server_starting=proc.pid)
         if not wait:
             return proc
         t0 = time.time()
@@ -182,18 +185,20 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             if proc.poll() is not None:
                 if _port_taken(time.time() - t_start) and port_opt in args and attempt < 5:
                     break                    # the port is still resting after an engine stopped: next one
+                config.save_state(server_starting=None)
                 raise EngineStopped(why_failed(config.home() / "server.log", _engine_code(proc, keep)))
             if healthy(url) and proc.poll() is None:
                 if keep:
                     # the keeper takes it on from here: from now on it starts the engine again if it dies
                     config.save_state(server_pid=_kept_pid(), keeper_pid=proc.pid)
+                config.save_state(server_starting=None)
                 return proc
             time.sleep(0.5 if time.time() - t0 < 10 else 1)
         else:
             _end(proc.pid)                   # don't leave it loading in the background, holding memory
             if keep and _kept_pid():
                 _end(_kept_pid())            # (Windows ends the keeper at once, without its engine)
-            config.save_state(server_pid=None)
+            config.save_state(server_pid=None, server_starting=None)
             raise SlowLoad(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
         i = args.index(port_opt) + 1
         args[i] = str(pick_port(host, int(args[i]) + 1, strict=True))
@@ -665,6 +670,6 @@ def stop() -> bool:
     strays = _strays(pid if mine else None)
     for other in strays:
         _end(other)
-    if pid:
-        config.save_state(server_pid=None)   # gone now (or the number belongs to another program)
+    if pid or st.get("server_starting"):
+        config.save_state(server_pid=None, server_starting=None)   # gone now (or the number belongs to another program)
     return bool(kept or mine or strays)

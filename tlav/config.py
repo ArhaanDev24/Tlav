@@ -36,7 +36,7 @@ _TYPES = {
     dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "benchmark", "studio_crash", "tuned_threads"),
     (int, float): ("calibration",),
     list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
-    int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port"),
+    int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port", "server_starting"),
     str: ("server_url", "server_host", "chat_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
           "runtime_bin", "setup_best"),
 }

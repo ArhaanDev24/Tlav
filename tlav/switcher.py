@@ -27,6 +27,7 @@ HOST = "127.0.0.1"
 FIRST_PORT = 8970
 IDLE_EXIT = 60          # seconds without a chat model before the helper ends itself
 WATCH_EVERY = 5         # how often the helper looks whether it is still needed
+START_WAIT = 15         # seconds to wait for a helper that was just started
 
 
 def token() -> str:
@@ -112,13 +113,14 @@ def ensure(chat_host: Optional[str] = None) -> Optional[Dict]:
     except OSError:
         return None
     config.save_state(switch_pid=proc.pid, switch_port=port, switch_host=want)
-    for _ in range(40):
+    for _ in range(START_WAIT * 10):     # Python can take a while to start on a slow Windows PC
         if _answers(port, want):
             return info()
         if proc.poll() is not None:
             return None
         time.sleep(0.1)
-    return None
+    # still starting: the page gets its address anyway and asks again each time its menu opens
+    return {"port": port, "key": True} if keyed(want) else {"port": port, "token": token()}
 
 
 def stop() -> None:
@@ -424,7 +426,9 @@ def serve(port: int, host: str = HOST) -> None:
             st = config.load_state()
             if not mine(st):
                 break                          # a newer helper took over
-            up = server.pid_alive(st.get("server_pid"))     # a chat model, or a picture/voice/music page
+            # a chat model, a picture/voice/music page, or one still loading (a big picture model on a
+            # processor can take minutes before it answers: the page then still needs its way back)
+            up = server.pid_alive(st.get("server_pid")) or server.pid_alive(st.get("server_starting"))
             if up or switch.busy():
                 quiet_since = None
             elif quiet_since is None:
