@@ -573,17 +573,57 @@ def _resolve_plan(args, nodes):
     return plans[0], None
 
 
+CUSTOM_STEPS = ["Original weights", "Weight importance", "Compressing", "Original answers", "Same answers?"]
+
+
+def _custom_go_ahead(plan, hw, yes: bool) -> bool:
+    """Say what an exact-fit build involves before it starts (it can take hours on an old computer),
+    and on a processor without AVX2, where it is very slow, ask first."""
+    ui.detail(f"Building {plan.model.name} sized exactly for this computer, in {len(CUSTOM_STEPS)} steps: download the "
+              "original, measure the weights that matter, compress, then check it against the original.")
+    ui.detail("Each step shows how far it is. On an older computer this can take an hour or more. Ctrl+C stops "
+              "it safely: the finished steps are kept, and `tlav setup --custom` carries on from there.")
+    flags = set(getattr(hw, "cpu_flags", None) or [])
+    if "avx2" in flags or "neon" in flags or getattr(hw, "arch", "") == "arm64" or yes:
+        return True
+    ui.detail("This processor has no AVX2, so building here is very slow (hours). A ready-made file is almost "
+              "as good and only needs a download.")
+    return ui.ask("Build it here anyway?", default="y")
+
+
+def _build_custom(plan, hw, min_tps: float = 0.0, yes: bool = False) -> Optional[Path]:
+    """`setup --custom`: build the model sized exactly for this computer, each step on screen with how
+    far it is (it can take hours on an old computer). None when it can't or the person chose a ready-made
+    file. Runs outside setup's quiet "Downloading" step: inside it, every step's progress was hidden and
+    the screen showed only "Downloading" and a clock for the whole build."""
+    fit = planner.fit_target(plan.model, plan.nodes[0], plan.kv, min_tps=min_tps)
+    if not fit:
+        ui.detail("no room for an exact-fit build here: using a ready-made file")
+        return None
+    if not _custom_go_ahead(plan, hw, yes):
+        ui.detail("using a ready-made file instead")
+        return None
+    with compress.numbered(CUSTOM_STEPS):
+        with ui.Step(compress._label("Original weights")) as st:
+            hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+            try:
+                src = compress.fetch_source(plan.model, say=False)
+            finally:
+                hub.PROGRESS = None
+            st.status("")
+            st.done(f"{src.name} · {src.stat().st_size / 1024 ** 3:.2f} GB")
+        res = compress.compress_to_size(src, fit[0], hw.physical_cores)
+    plan.quant = catalog.quant_from_file(int(res["size_gb"] * 1024 ** 3), plan.model.params_b, "FIT")
+    plan.ctx = fit[1]
+    return Path(res["path"])
+
+
 def _obtain_model(plan, hw, local_compress: bool, files: Optional[dict] = None, custom: bool = False,
-                  min_tps: float = 0.0) -> Path:
+                  min_tps: float = 0.0, yes: bool = False) -> Path:
     if custom and not plan.is_cluster:
-        fit = planner.fit_target(plan.model, plan.nodes[0], plan.kv, min_tps=min_tps)
-        if fit:
-            src = compress.fetch_source(plan.model)
-            res = compress.compress_to_size(src, fit[0], hw.physical_cores)
-            plan.quant = catalog.quant_from_file(int(res["size_gb"] * 1024 ** 3), plan.model.params_b, "FIT")
-            plan.ctx = fit[1]
-            return Path(res["path"])
-        print("  (no room for an exact-fit build; using a ready-made file)")
+        built = _build_custom(plan, hw, min_tps, yes)
+        if built:
+            return built
     local = _local_model_file(plan, files)
     if local and not local_compress:
         return local                     # already here: works offline, no network call
@@ -839,12 +879,14 @@ def cmd_setup(args):
                  + (" (" + "; ".join(runtime.WHY_NOT) + ")" if runtime.WHY_NOT else "") + ".\n  "
                  + runtime.no_cluster_help(hw) + "\n  Or run a model on this computer alone: `tlav setup`.")
 
-    label = "Model" if have else "Downloading"
+    # an exact-fit build first, in the open: its steps show how far along they are
+    custom_path = _build_custom(plan, hw, args.min_tps, args.yes) if (args.custom and not plan.is_cluster) else None
+    label = "Model" if (have or custom_path) else "Downloading"
     with ui.Step(label) as st:
         hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
         try:
             with ui.quiet(show):
-                path = _obtain_model(plan, hw, args.local_compress, files, custom=args.custom, min_tps=args.min_tps)
+                path = custom_path or _obtain_model(plan, hw, args.local_compress, files, min_tps=args.min_tps)
                 draft = _obtain_draft(plan)
         finally:
             hub.PROGRESS = None
@@ -872,7 +914,12 @@ def cmd_setup(args):
                 args._rechecked = True
                 args.skip_bench = True
                 print()
-                return cmd_setup(args)
+                if cmd_setup(args) is not _DECLINED:
+                    return
+                # a "no" to the faster pick: the model already here (maybe built for hours) is set up after all
+                args._rechecked = False
+                print()
+                ui.detail(f"Keeping {plan.model.name}: it's set up as it is, just slower than this computer would like")
 
     if not (args.model or args.hf):
         hint = _fast_hint(plan, measured or plan.est_tps, nodes, args)
@@ -2660,9 +2707,16 @@ def _recommend_media(kind: str, hw, as_json: bool = False) -> None:
     _say(f"Best pick: {options[0].name}  ->  `tlav make {kind}`")
 
 
+_DECLINED = object()      # a "no" to the faster pick offered after the speed test
+
+
 def _back_to_menu(args):
     """A "no" at the install question: back to "What would you like to do?" (when that was asked;
-    with --model or --for the person chose already, so it just stops)."""
+    with --model or --for the person chose already, so it just stops). After "pick again using the
+    measured speed", a "no" keeps the model already here: starting setup again from there asked the
+    same question forever (it can't ask anything else in that round)."""
+    if getattr(args, "_rechecked", False):
+        return _DECLINED
     if not getattr(args, "_asked", False):
         print(ui.c(ui.DIM, "  Nothing installed. Run `tlav` again any time."))
         return

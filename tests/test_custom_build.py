@@ -1,0 +1,73 @@
+"""Arno's report from a 2008 laptop: `tlav setup --custom` ran 2 hours without saying how far it was, a
+"no" to the faster pick after it looped forever, and the website's install command hid under its Copy
+button."""
+import argparse
+import inspect
+import re
+from pathlib import Path
+
+
+from tlav import cli, compress, hardware
+
+
+def test_a_no_to_the_faster_pick_keeps_the_model_already_built(monkeypatch):
+    """After "Pick again using the measured speed?", setup can't ask anything else in that round: a "no"
+    to the new pick started setup again, which picked the same model and asked again, forever."""
+    def again(args):
+        raise AssertionError("setup started again: the loop")
+    monkeypatch.setattr(cli, "cmd_setup", again)
+    args = argparse.Namespace(_rechecked=True, _asked=True, _first={})
+    assert cli._back_to_menu(args) is cli._DECLINED
+    # and the speed-test re-pick goes on with the model it had when it hears that "no"
+    src = inspect.getsource(cli)
+    assert "if cmd_setup(args) is not _DECLINED:" in src and "Keeping {plan.model.name}" in src
+
+
+def test_a_no_without_the_re_pick_still_goes_back_to_the_question(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "cmd_setup", lambda args: seen.append(args.purpose) or "menu")
+    args = argparse.Namespace(_rechecked=False, _asked=True, _first={}, purpose="fast", media=None)
+    assert cli._back_to_menu(args) == "menu" and seen == [None]
+
+
+def test_the_measuring_steps_say_how_long_is_left():
+    clock = [100.0]
+    step, on_text = compress._chunk_step("Weight importance", "finding the weights that matter most", now=lambda: clock[0])
+    notes = []
+    step.status = notes.append
+    on_text("computing over 4 chunks\n")
+    clock[0] += 600
+    on_text("[1]12.3,")
+    clock[0] += 600
+    on_text("[2]11.9,")
+    assert notes[0].endswith("part 1 of 4")
+    assert notes[-1].endswith("part 3 of 4 · about 20 min left"), notes[-1]
+
+
+def test_the_steps_of_a_custom_build_are_numbered(capsys):
+    assert compress._label("Compressing") == "Compressing"
+    with compress.numbered(cli.CUSTOM_STEPS):
+        assert compress._label("Weight importance") == "Weight importance (2 of 5)"
+        assert compress._label("Same answers?") == "Same answers? (5 of 5)"
+    assert compress._label("Weight importance") == "Weight importance"
+    assert compress.time_left(30) == "about 30 s" and compress.time_left(1260) == "about 21 min"
+    assert compress.time_left(5400) == "about 1 h 30 min"
+
+
+def test_without_avx2_it_asks_before_building_for_hours(monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(cli.ui, "ask", lambda q, default="y": asked.append(q) or False)
+    plan = type("P", (), {"model": type("M", (), {"name": "Qwen3.5 0.8B"})()})()
+    old = hardware.simulated(4, simd="avx")             # a 2008 laptop: SSE/AVX at best
+    assert cli._custom_go_ahead(plan, old, yes=False) is False and asked == ["Build it here anyway?"]
+    out = capsys.readouterr().out
+    assert "Ctrl+C stops it safely" in out and "no AVX2" in out
+    asked.clear()
+    assert cli._custom_go_ahead(plan, hardware.simulated(16), yes=False) is True and asked == []
+    assert cli._custom_go_ahead(plan, old, yes=True) is True and asked == []
+
+
+def test_the_websites_commands_are_never_cut_off():
+    page = (Path(__file__).parent.parent / "site" / "index.html").read_text(encoding="utf-8")
+    rule = re.search(r"\n\.cmd code \{([^}]*)\}", page).group(1)
+    assert "white-space: normal" in rule and "nowrap" not in rule and "overflow-x" not in rule
