@@ -155,6 +155,7 @@ header { z-index: 4; }   /* above the chat list, so the model menu opens over it
 .me { justify-self: end; max-width: 85%; color: var(--on-deep); padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; position: relative; isolation: isolate; }
 .me::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--deep); clip-path: var(--notch); }
 .ai { justify-self: start; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.ai.wide { justify-self: stretch; }      /* an answer with a graph or chart: the full column */
 .head { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 20px; }
 .head b { font-weight: 650; }
 .head .verb { color: var(--muted); }
@@ -1897,6 +1898,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const p = parsePlot(fig.dataset.src || "");
     if (!p) return;
     fig.dataset.ready = "1";
+    const box = fig.closest(".ai"); if (box) box.classList.add("wide");      // a short answer's box takes the column's width
     // drawn at the size it shows (labels stay readable on a phone)
     const W = Math.round(Math.min(600, Math.max(300, (fig.clientWidth || 600) - 26))), H = Math.round(W * 0.57);
     const start = plotView(p.curves, p.range);
@@ -1988,6 +1990,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const c = parseChart(fig.dataset.src || "");
     if (!c) return;
     fig.dataset.ready = "1";
+    const box = fig.closest(".ai"); if (box) box.classList.add("wide");
     const W = Math.round(Math.min(600, Math.max(300, (fig.clientWidth || 600) - 26))), H = Math.round(W * (c.type === "pie" ? 0.5 : 0.58));
     const svg = document.createElementNS(SVGNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img");

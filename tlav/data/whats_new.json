@@ -1,4 +1,7 @@
 [
+ {"version": "0.13.4", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Graphs and charts use the full width of the chat, even after a short answer, so their labels fit."}
+ ]},
  {"version": "0.13.3", "date": "2026-12-16", "changes": [
   {"type": "New", "text": "Ask for a bar, line or pie chart and the web chat draws it from the numbers in the answer, ready to save."},
   {"type": "Improved", "text": "Graphs and charts only come when you ask for one. The model isn't told about them otherwise."}

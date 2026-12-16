@@ -296,6 +296,7 @@ console.log("model menu and voice typing ok");
   const R = new Function("const esc = (t) => String(t).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);"
     + page.slice(ms, me) + "; return { md };")();
   assert(R.md("```chart\ntype: bar\nA: 1\nB: 2\n```").includes('<figure class="chart"'), "a chart block becomes a chart");
+  assert(/\.ai\.wide \{ justify-self: stretch; \}/.test(page) && (page.match(/box\.classList\.add\("wide"\)/g) || []).length === 2, "a short answer with a graph or chart takes the full width");
   assert(R.md("```chart\ntype: bar\nA: 1").includes("Drawing the chart"), "a chart block still being written");
   // only when asked: the hint goes with graph and chart questions, nothing is added to others
   assert(/const hint = \(plotAsked\(text\) \? PLOT_HINT : ""\) \+ \(chartAsked\(text\) \? CHART_HINT : ""\)/.test(page) && /!hint \? ms/.test(page), "the hint only when asked");
