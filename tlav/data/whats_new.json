@@ -1,4 +1,9 @@
 [
+ {"version": "0.14.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib` builds your own model by merging models good at different skills, then checks it with a quiz."},
+  {"type": "New", "text": "LLIB measures how far each model moved from its base first, and leaves out ones that can't be combined."},
+  {"type": "Improved", "text": "The web chat's model menu points to `tlav llib`, and tlav.online/llib explains it."}
+ ]},
  {"version": "0.13.13", "date": "2026-12-17", "changes": [
   {"type": "Fixed", "text": "`tlav use` lists your picture, video, voice and music models too, and opens the one you pick."},
   {"type": "Fixed", "text": "Over SSH, the tunnel command Tlav prints brings the model menu along, so you can switch models from the web page."}

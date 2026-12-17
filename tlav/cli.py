@@ -2569,6 +2569,19 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("welcome", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_welcome)
 
+    s = sub.add_parser("llib", help="build your own model from the strengths of others (Tlav LLIB)")
+    s.add_argument("action", nargs="?", choices=["build", "list"], default="build",
+                   help="build (the default) or list the models LLIB made")
+    s.add_argument("--skills", help="what it should be good at, e.g. medicine,maths (asked when left out)")
+    s.add_argument("--family", help="the base model family, e.g. \"Qwen2.5 0.5B\" (LLIB suggests one when left out)")
+    s.add_argument("--method", choices=["ties", "dare", "linear"], help="how to combine the models (default linear: averages what each model learned)")
+    s.add_argument("--density", type=float, help="ties/dare: the share of each model's changes kept, 0.05-1 (default 0.5)")
+    s.add_argument("--no-check", action="store_true", help="skip the before-and-after quiz")
+    s.add_argument("--keep", action="store_true", help="keep the merged folder and 16-bit file")
+    s.add_argument("--clean", action="store_true", help="delete the downloaded original models")
+    s.add_argument("-y", "--yes", action="store_true", help="don't ask, take the best options")
+    s.set_defaults(func=cmd_llib)
+
     s = sub.add_parser("make", help="make pictures, videos, speech or music (opens in your browser)")
     s.add_argument("kind", choices=list(media.KINDS), help="pictures, video, voice, listen or music")
     s.add_argument("--again", action="store_true", help="pick and download a model again even if one is here")
@@ -3076,6 +3089,21 @@ def _tell_better_chat() -> None:
     print(ui.c(ui.ORANGE, "  ✦ ") + f"A better model for this computer is out{where}: {ui.c(ui.BOLD, offer['name'])}, "
           f"quality {offer['quality']} vs {offer['was']}, about {offer['tps']:g} tokens/s here. "
           "Type `tlav setup` to switch; your chats are kept.")
+
+
+def cmd_llib(args):
+    """`tlav llib`: build your own model from the strengths of others."""
+    from .llib import flow
+    if args.clean:
+        return flow.clean()
+    if args.action == "list":
+        return flow.list_made()
+    if args.density is not None and not 0.05 <= args.density <= 1:
+        sys.exit("--density is the share of each model's changes kept: between 0.05 and 1.")
+    try:
+        flow.run(args)
+    except RuntimeError as e:
+        sys.exit(str(e))
 
 
 def cmd_make(args):

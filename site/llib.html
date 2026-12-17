@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tlav LLIB</title>
+<meta name="description" content="Tlav LLIB builds your own AI model from the strengths of others: pick the skills, and it finds models that can be combined, merges them on your computer and checks the result with numbers.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://www.tlav.online/llib">
+<meta name="theme-color" content="#121a14">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.tlav.online/llib">
+<meta property="og:title" content="Tlav LLIB: build your own model">
+<meta property="og:description" content="Pick the skills. LLIB finds models that can be combined, merges them on your computer and checks the result with numbers.">
+<meta property="og:image" content="https://www.tlav.online/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  if (/(^|\.)tlav\.online$|\.vercel\.app$/.test(location.hostname)) {
+    const va = document.createElement("script"); va.defer = true; va.src = "/_vercel/insights/script.js"; document.head.appendChild(va);
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Tlav LLIB: the main site's sage, forest and signal orange, with an archive-film hero. */
+:root {
+  --bg: #eaf0e3; --surface: #f6f9f2; --ink: #121811; --muted: #4f5948; --line: #cfd8c5;
+  --deep: #2f5a3d; --night: #121a14; --on-deep: #f3f6ee; --pixel: #ff6d3a; --pixel-soft: #f5c9b6;
+  --display: "Space Grotesk", "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gl: max(20px, env(safe-area-inset-left, 0px)); --gr: max(20px, env(safe-area-inset-right, 0px));
+  --ease: cubic-bezier(.2, .7, .1, 1);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+::selection { background: var(--pixel); color: var(--night); }
+html { scroll-behavior: smooth; background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+a { color: inherit; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -0.035em; line-height: 1; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+code { font-family: var(--mono); font-size: .92em; }
+.wrap { max-width: 1200px; margin-inline: auto; padding-left: var(--gl); padding-right: var(--gr); }
+:focus-visible { outline: 2px solid var(--pixel); outline-offset: 3px; }
+.px { shape-rendering: crispEdges; }
+.eyebrow { font: 500 13px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* nav */
+.nav { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 10; color: #eef3e8; }
+.nav .wrap { display: flex; align-items: center; gap: 24px; height: 72px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 20px var(--sans); letter-spacing: -0.04em; }
+.brand svg { width: 16px; height: 16px; }
+.brand .tag { font: 500 12px var(--mono); letter-spacing: .1em; padding: 3px 7px; border: 1px solid rgba(238, 243, 232, .35); border-radius: 5px; }
+.nav .back { margin-left: auto; font-size: 15px; color: #c9d4c3; text-decoration: none; }
+.nav .back:hover { color: #fff; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 10px; background: var(--pixel); color: var(--night); text-decoration: none; font: 600 15px var(--sans); box-shadow: 0 5px 0 #b4471f; transition: transform .35s cubic-bezier(.34, 1.9, .5, 1), box-shadow .35s cubic-bezier(.34, 1.9, .5, 1); }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 7px 0 #b4471f; }
+.btn:active { transform: translateY(5px); box-shadow: 0 0 0 #b4471f; transition-duration: .06s; }
+.btn.ghost { background: transparent; color: #eef3e8; box-shadow: inset 0 0 0 1.5px rgba(238, 243, 232, .55); }
+.btn.ghost:hover { box-shadow: inset 0 0 0 1.5px #fff; transform: none; }
+.btn svg { width: 11px; height: 11px; }
+
+/* hero: the archive film, darkened, behind the words */
+.hero { position: relative; min-height: min(100svh, 920px); display: flex; align-items: flex-end; color: #eef3e8; background: var(--night); overflow: hidden; }
+.film { position: absolute; inset: 0; }
+.film video, .film img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(.25) contrast(1.08) brightness(.62) sepia(.18); }
+.film::after { content: ""; position: absolute; inset: 0; background:
+  linear-gradient(180deg, rgba(18, 26, 20, .55) 0%, rgba(18, 26, 20, .15) 35%, rgba(18, 26, 20, .78) 78%, var(--night) 100%),
+  repeating-linear-gradient(0deg, rgba(0, 0, 0, .12) 0 1px, transparent 1px 3px); }
+.grain { position: absolute; inset: -50%; opacity: .07; pointer-events: none; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>"); animation: grain 1.2s steps(6) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 33% { transform: translate(-4%, 3%); } 66% { transform: translate(3%, -5%); } 100% { transform: translate(0, 0); } }
+.hero .wrap { position: relative; z-index: 2; width: 100%; padding-top: 120px; padding-bottom: clamp(56px, 9vh, 110px); }
+.hero .eyebrow { color: #ffb08f; }
+.hero h1 { margin-top: 18px; font-size: clamp(46px, 8.4vw, 118px); font-weight: 700; letter-spacing: -0.045em; line-height: .92; max-width: 11ch; }
+.hero h1 em { font-style: normal; color: var(--pixel); }
+.hero .lede { margin-top: 26px; max-width: 46ch; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.5; color: #d8e0d2; }
+.hero .ctas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
+.cmdline { display: inline-flex; align-items: center; gap: 10px; margin-top: 26px; padding: 10px 14px; border-radius: 9px; background: rgba(0, 0, 0, .42); border: 1px solid rgba(238, 243, 232, .16); font: 500 15px var(--mono); color: #eef3e8; }
+.cmdline b { color: var(--pixel); font-weight: 500; }
+.reel { position: absolute; right: var(--gr); bottom: 18px; z-index: 3; font: 400 11px/1.4 var(--mono); color: rgba(238, 243, 232, .55); text-align: right; max-width: 60vw; }
+.reel a { color: inherit; }
+
+/* sections */
+section { padding-block: clamp(72px, 10vw, 140px); }
+.sec-head { display: grid; gap: 18px; max-width: 760px; }
+.sec-head h2 { font-size: clamp(34px, 5vw, 64px); }
+.sec-head p { color: var(--muted); font-size: 19px; max-width: 56ch; }
+
+/* the merge diagram */
+.merge { margin-top: clamp(40px, 6vw, 72px); display: grid; grid-template-columns: 1fr auto 1fr; gap: clamp(16px, 3vw, 40px); align-items: center; }
+.parts { display: grid; gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.card .k { font: 500 12px var(--mono); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.card .n { margin-top: 4px; font: 600 17px var(--sans); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.card .d { margin-top: 6px; font: 400 13px var(--mono); color: var(--muted); }
+.card.base { border-style: dashed; }
+.card.out { background: var(--night); color: #eef3e8; border-color: var(--night); }
+.card.out .k, .card.out .d { color: #a9b8a3; }
+.arrow { width: clamp(40px, 6vw, 80px); height: 14px; position: relative; }
+.arrow::before { content: ""; position: absolute; inset: 6px 0; background: repeating-linear-gradient(90deg, var(--pixel) 0 8px, transparent 8px 14px); background-size: 28px 2px; animation: flow 1.2s linear infinite; }
+@keyframes flow { to { background-position: 28px 0; } }
+.arrow::after { content: ""; position: absolute; right: -2px; top: 2px; border: 5px solid transparent; border-left: 8px solid var(--pixel); }
+.score { margin-top: 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 8px 14px; align-items: center; font: 400 14px var(--mono); }
+.score .bar { height: 8px; border-radius: 4px; background: rgba(238, 243, 232, .14); overflow: hidden; }
+.score .bar i { display: block; height: 100%; background: var(--pixel); width: 0; transition: width 1.2s var(--ease); }
+.score .bar i.b { background: #6f8a72; }
+.legend { margin-top: 10px; font: 400 12px var(--mono); color: #a9b8a3; }
+
+/* steps */
+.steps { margin-top: clamp(40px, 6vw, 72px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.step { background: var(--surface); padding: clamp(22px, 3vw, 34px); display: grid; gap: 10px; align-content: start; }
+.step .no { font: 500 13px var(--mono); color: var(--pixel); }
+.step h3 { font-size: 23px; letter-spacing: -0.02em; line-height: 1.15; }
+.step p { color: var(--muted); font-size: 16px; }
+.step.soon { background: #eef2e9; }
+.pill { display: inline-block; justify-self: start; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: var(--pixel-soft); color: #7a2f12; }
+
+/* the rule */
+.rule { background: var(--night); color: #eef3e8; }
+.rule .sec-head p { color: #b9c6b4; }
+.rule .eyebrow { color: #ffb08f; }
+.fam { margin-top: clamp(36px, 5vw, 60px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.fam .box { border: 1px solid #2c4433; border-radius: 14px; padding: 22px; }
+.fam .box h3 { font-size: 20px; letter-spacing: -0.01em; display: flex; gap: 10px; align-items: center; }
+.fam .box p { margin-top: 10px; color: #b9c6b4; font-size: 16px; }
+.dot { width: 10px; height: 10px; border-radius: 2px; background: #5fae74; flex: none; }
+.dot.no { background: var(--pixel); }
+.metric { margin-top: 18px; font: 400 14px var(--mono); color: #d8e0d2; display: grid; gap: 6px; }
+.metric span b { color: #fff; font-weight: 500; }
+
+/* skills */
+.chips { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { font: 500 15px var(--sans); padding: 10px 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.chip.any { border-style: dashed; color: var(--muted); }
+
+/* get it */
+.get { border-top: 1px solid var(--line); }
+.get .row { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.get .btn.ghost { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.cmd { display: inline-flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 10px; background: var(--night); color: #eef3e8; font: 500 15px var(--mono); }
+.cmd b { color: var(--pixel); font-weight: 500; }
+.cmd button { border: 0; background: rgba(255, 255, 255, .1); color: #eef3e8; font: 500 12px var(--sans); padding: 5px 9px; border-radius: 6px; cursor: pointer; }
+.cmd button:hover { background: rgba(255, 255, 255, .2); }
+footer { padding-block: 34px 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+footer a { color: var(--muted); }
+
+@media (max-width: 860px) {
+  .merge { grid-template-columns: 1fr; }
+  .arrow { transform: rotate(90deg); justify-self: center; margin-block: 6px; }
+  .steps { grid-template-columns: 1fr; }
+  .fam { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .nav .back span { display: none; }
+  .reel { left: var(--gl); right: var(--gr); max-width: none; text-align: left; bottom: 10px; }
+  .hero .wrap { padding-bottom: 76px; }
+  .cmdline { font-size: 13.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grain, .arrow::before { animation: none; }
+  .btn { transition: none; }
+  html { scroll-behavior: auto; }
+}
+</style>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Tlav home"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav <span class="tag">LLIB</span></a>
+    <a class="back" href="/">&larr; <span>Back to </span>tlav.online</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="h1">
+    <div class="film" aria-hidden="true">
+      <img src="/media/llib-hero.jpg" alt="" id="poster">
+      <video id="reel" muted loop playsinline preload="none" poster="/media/llib-hero.jpg" hidden>
+        <source src="/media/llib-hero.webm" type="video/webm">
+        <source src="/media/llib-hero.mp4" type="video/mp4">
+      </video>
+      <div class="grain"></div>
+    </div>
+    <div class="wrap">
+      <p class="eyebrow">Tlav LLIB · new</p>
+      <h1 id="h1">Build your own <em>model</em>.</h1>
+      <p class="lede">Pick what it should be good at. LLIB finds models that each do one thing well, merges them into one on your own computer, and checks the result with numbers before you use it.</p>
+      <div class="ctas">
+        <a class="btn" href="#how">See how it works <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v5h1V4h1V3h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1v1h1v1h1z"/></svg></a>
+        <a class="btn ghost" href="/#install">Get Tlav</a>
+      </div>
+      <p class="cmdline" aria-label="The command"><b>$</b> tlav llib</p>
+    </div>
+    <p class="reel">Film: <a href="https://archive.org/details/OnGuard1956" rel="noopener">On Guard! The Story of SAGE</a> (IBM, 1956), public domain, via the Internet Archive.</p>
+  </section>
+
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Measured, not promised</p>
+        <h2 id="how-h">Two small models. One that does both.</h2>
+        <p>A real run on a 4-core computer, start to finish in under two minutes after the downloads. The merged model was quizzed against the model it grew from.</p>
+      </div>
+      <div class="merge">
+        <div class="parts">
+          <div class="card base"><p class="k">Base</p><p class="n">Qwen2.5 0.5B Instruct</p><p class="d">what both were trained from</p></div>
+          <div class="card"><p class="k">Maths</p><p class="n">mathphd-plus-plus-0.5b</p><p class="d">0.057 apart from the base</p></div>
+          <div class="card"><p class="k">Code</p><p class="n">Andromeda-Code-0.5B</p><p class="d">0.001 apart from the base</p></div>
+        </div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="card out" id="result">
+          <p class="k">Your model · 0.4 GB</p>
+          <p class="n">Qwen2.5-0.5B-maths-code</p>
+          <div class="score" role="table" aria-label="Quiz results, base model then merged model">
+            <span role="cell">maths</span><span class="bar" role="cell"><i class="b" data-w="33"></i></span><span role="cell">2/6</span>
+            <span role="cell"></span><span class="bar" role="cell"><i data-w="100"></i></span><span role="cell">6/6</span>
+            <span role="cell">code</span><span class="bar" role="cell"><i class="b" data-w="80"></i></span><span role="cell">4/5</span>
+            <span role="cell"></span><span class="bar" role="cell"><i data-w="80"></i></span><span role="cell">4/5</span>
+            <span role="cell">general</span><span class="bar" role="cell"><i class="b" data-w="100"></i></span><span role="cell">4/4</span>
+            <span role="cell"></span><span class="bar" role="cell"><i data-w="100"></i></span><span role="cell">4/4</span>
+          </div>
+          <p class="legend">grey: the base model · orange: your model. A short quiz, so it shows big changes, not small ones.</p>
+        </div>
+      </div>
+
+      <div class="steps">
+        <div class="step"><p class="no">01</p><h3>Name the skills</h3><p>Medicine, maths, code, law, writing, languages, or anything you type. Two or more at once.</p></div>
+        <div class="step"><p class="no">02</p><h3>LLIB finds a family</h3><p>It searches Hugging Face for models built on the same base that are good at each skill, and picks a family that fits your computer's memory.</p></div>
+        <div class="step"><p class="no">03</p><h3>It measures each one</h3><p>Before downloading, it reads a few weights of each model to see how far it moved from its base. Models retrained from scratch are left out, with the reason.</p></div>
+        <div class="step"><p class="no">04</p><h3>Merge, on your PC</h3><p>What each model learned is combined into one, streamed layer by layer, then turned into a compressed file Tlav runs offline.</p></div>
+        <div class="step"><p class="no">05</p><h3>A quiz, before and after</h3><p>The same questions go to the base and to your model. You see what got better and what got worse, side by side.</p></div>
+        <div class="step"><p class="no">06</p><h3>Chat with it</h3><p>It joins your model list. <code>tlav llib list</code> shows what every model you built is made of.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="rule" aria-labelledby="rule-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">The one rule</p>
+        <h2 id="rule-h">Only relatives can be combined.</h2>
+        <p>A model's skills live in how its weights moved during training. That only adds up when the models started from the same base: the same shape, the same vocabulary. LLIB checks it from each model's own files, so you can't combine the wrong ones by accident.</p>
+      </div>
+      <div class="fam">
+        <div class="box">
+          <h3><i class="dot"></i>Fine-tunes of one base</h3>
+          <p>A medical and a maths fine-tune of the same Qwen, Gemma or Llama: combinable. Most of them moved only a few percent from where they started.</p>
+          <div class="metric"><span><b>0.001 – 0.06</b> apart, in the run above</span></div>
+        </div>
+        <div class="box">
+          <h3><i class="dot no"></i>Retrained or different models</h3>
+          <p>A Qwen and a Llama can't be combined. Neither can a model retrained at length on new data, even with the same name: Qwen2.5-Coder moved as far as its weights are big.</p>
+          <div class="metric"><span><b>0.71 – 0.87</b> apart: LLIB skips it and says why</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="skills-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Any skill</p>
+        <h2 id="skills-h">What should yours be good at?</h2>
+        <p>These are built in, with the words LLIB looks for in each model's name and tags. Type anything else and it searches for that.</p>
+      </div>
+      <div class="chips">
+        <span class="chip">medicine</span><span class="chip">maths</span><span class="chip">code</span><span class="chip">reasoning</span><span class="chip">writing</span><span class="chip">science</span><span class="chip">law</span><span class="chip">finance</span><span class="chip">languages</span><span class="chip">teaching</span><span class="chip">chat</span><span class="chip">tools</span><span class="chip any">anything you type</span>
+      </div>
+      <div class="steps" style="margin-top:56px">
+        <div class="step soon"><span class="pill">Coming next</span><h3>Teach it your own examples</h3><p>Train the merged model further on your documents, a Q&amp;A file or a dataset LLIB finds for the skill, and resume where it stopped.</p></div>
+        <div class="step soon"><span class="pill">Coming next</span><h3>Train across your PCs</h3><p>Use the computers <code>tlav cluster</code> already finds. LLIB will measure your network first and tell you plainly whether the cluster or one PC finishes sooner.</p></div>
+        <div class="step"><p class="no">Private</p><h3>On your computer</h3><p>Models come from Hugging Face. Merging, checking and chatting happen on your machine. A gated model asks for your own free Hugging Face account, kept in a file only you can read.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="get" id="get" aria-labelledby="get-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Get it</p>
+        <h2 id="get-h">It's part of Tlav.</h2>
+        <p>Install or update Tlav, then run one command. The first time, LLIB sets up its own tools in Tlav's folder (about 1 GB), nowhere else.</p>
+      </div>
+      <div class="row">
+        <span class="cmd"><b>$</b> <span id="cmd">tlav llib</span><button type="button" id="copy">Copy</button></span>
+        <a class="btn" href="/#install">Install Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <span>© Tlav · MIT License · <a href="/">tlav.online</a></span>
+    <span>Hero film: <a href="https://archive.org/details/OnGuard1956" rel="noopener">On Guard! The Story of SAGE</a>, IBM Military Products Division, 1956. Public domain (Prelinger Archives, Internet Archive).</span>
+  </div>
+</footer>
+<script>
+(() => {
+  "use strict";
+  // the film plays only for people who want motion and aren't saving data; otherwise the still stays
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.connection && navigator.connection.saveData);
+  const v = document.getElementById("reel"), poster = document.getElementById("poster");
+  if (!still && v) {
+    v.hidden = false; v.preload = "auto";
+    v.addEventListener("playing", () => { poster.hidden = true; }, { once: true });
+    v.play().catch(() => { v.hidden = true; });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) v.pause(); else v.play().catch(() => {}); });
+  }
+  // the quiz bars fill when the result comes into view
+  const bars = document.querySelectorAll(".score .bar i");
+  const fill = () => bars.forEach((b) => { b.style.width = b.dataset.w + "%"; });
+  if ("IntersectionObserver" in window && !still) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { fill(); io.disconnect(); } }, { threshold: .35 });
+    io.observe(document.getElementById("result"));
+  } else fill();
+  const copy = document.getElementById("copy");
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText("tlav llib"); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Select it"; }
+    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+  });
+})();
+</script>
+</body>
+</html>
