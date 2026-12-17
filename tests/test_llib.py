@@ -278,7 +278,7 @@ def test_the_file_server_serves_only_the_helpers_with_the_word(tmp_path):
     import urllib.request
     from tlav.llib import cluster_train as ct
     f = tmp_path / "examples.jsonl"
-    f.write_text("{}\n")
+    f.write_bytes(b"{}\n")
     srv = ct.FileServer("127.0.0.1", {"examples.jsonl": f}, "word", ["127.0.0.1"])
     try:
         get = lambda name, tok: urllib.request.urlopen(urllib.request.Request(
