@@ -208,7 +208,7 @@ The card's layers don't take up RAM, and a model that's only a little better but
 
 `tlav llib` builds a model from the strengths of others. Name the skills (medicine, maths, code, law, writing, languages, or anything you type), and LLIB finds models on Hugging Face that are good at each and were built on the same base model, since only those can be combined. Before downloading, it reads a few weights of each one to measure how far it moved from its base, and leaves out models retrained so far that merging them would give nonsense. Then it merges them on your computer, turns the result into a compressed GGUF and quizzes it next to the base model, so you see what got better and what got worse.
 
-Measured on 4 processor cores: Qwen2.5 0.5B + a maths fine-tune + a code fine-tune became one 0.4 GB model in under two minutes after the downloads. On the quiz, maths went from 2/6 to 6/6 while code (4/5) and general knowledge (4/4) held. The first run sets up LLIB's own tools (PyTorch, about 1 GB) in Tlav's folder only; it needs Python 3.10 or newer. Training on your own examples, and across your PCs, come next. [More on tlav.online/llib](https://www.tlav.online/llib)
+Measured on 4 processor cores: Qwen2.5 0.5B + a maths fine-tune + a code fine-tune became one 0.4 GB model in under two minutes after the downloads. On the quiz, maths went from 2/6 to 6/6 while code (4/5) and general knowledge (4/4) held. The first run sets up LLIB's own tools (PyTorch, about 1 GB) in Tlav's folder only; it needs Python 3.10 or newer. **Teach it your own examples:** `tlav llib train` trains a model (one LLIB built, or a family's original) on a folder of your documents (.txt, .md), a Q&A file (.jsonl, .csv), your saved terminal chats, or an openly licensed Hugging Face dataset LLIB finds for a skill (`--data skill:medicine`). It trains small LoRA weights next to the model's own, so it fits an ordinary computer's memory, merges them in at the end, and quizzes it before and after. It saves its progress every 25 steps and on Ctrl+C; run the same command again to continue. On a processor it is slow (measured: a 0.5B model takes about 13 seconds a step on 4 cores, so 60 steps in about 7 minutes); the time left shows as it goes. Training across your PCs comes next. [More on tlav.online/llib](https://www.tlav.online/llib)
 
 ## Cluster
 
@@ -233,7 +233,7 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 | `tlav setup --for thinking` | Pick again for everyday, fast, thinking, code, math or health (`--use-gpu` / `--no-gpu` answer the card question) |
 | `tlav recommend` | What this PC can run (`--for fast` and so on) |
 | `tlav chat` | Terminal chat |
-| `tlav llib` | Build your own model from several others (`--skills medicine,maths`, `tlav llib list`) |
+| `tlav llib` | Build your own model from several others (`--skills medicine,maths`), teach one your examples (`tlav llib train`), `tlav llib list` |
 | `tlav make pictures` | Pictures, `video`, `voice` (read aloud), `listen` (write down speech) or `music`, in your browser |
 | `tlav run` | Web chat + OpenAI-compatible API |
 | `tlav worker` | Lend this PC to a cluster |

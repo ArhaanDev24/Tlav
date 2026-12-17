@@ -1,6 +1,6 @@
 """LLIB's own Python environment: PyTorch and the converter's packages, in Tlav's folder only.
 
-Tlav itself stays plain Python. Merging and training need PyTorch (about 1 GB on disk, for the
+Tlav itself stays plain Python. Merging and training need PyTorch (and peft for training) (about 1 GB on disk, for the
 processor), so the first `tlav llib` makes a private environment in ~/.tlav/llib/venv and installs
 exactly what the pinned llama.cpp's converter asks for (its requirements file), plus safetensors.
 Nothing is installed anywhere else on the computer.
@@ -17,6 +17,8 @@ from .. import config, runtime
 
 MIN_PY = (3, 10)               # the converter's numpy and torch need it
 SIZE_NOTE = "about 1 GB on disk"
+TOOLS = 2                      # what's installed: 1 merging, 2 + training (peft). An older environment is topped up.
+EXTRA = ["safetensors", "peft>=0.13"]
 
 
 def folder() -> Path:
@@ -77,7 +79,7 @@ def ready() -> bool:
     if not p.exists():
         return False
     marker = folder() / "venv" / ".tlav-ready"
-    return marker.exists() and marker.read_text().strip() == runtime.llama_tag()
+    return marker.exists() and marker.read_text().strip() == f"{runtime.llama_tag()}:{TOOLS}"
 
 
 def _pip(py: Path, args: List[str], log: Path) -> None:
@@ -114,7 +116,7 @@ def ensure(say=print) -> Path:
     py = venv_python()
     say(f"installing PyTorch and the converter's tools ({SIZE_NOTE}; this happens once)")
     _pip(py, ["--upgrade", "pip"], log)
-    _pip(py, ["-r", str(src / "requirements" / "requirements-convert_hf_to_gguf.txt"), "safetensors"], log)
+    _pip(py, ["-r", str(src / "requirements" / "requirements-convert_hf_to_gguf.txt")] + EXTRA, log)
     _pip(py, [str(src / "gguf-py")], log)       # the converter's own gguf package, from the same pinned source
-    (venv / ".tlav-ready").write_text(runtime.llama_tag())
+    (venv / ".tlav-ready").write_text(f"{runtime.llama_tag()}:{TOOLS}")
     return py

@@ -178,3 +178,66 @@ def test_a_merge_that_lost_what_the_base_knew_is_called_out():
     assert flow.broken({"general": (4, 4)}, {"general": (2, 4)})
     assert not flow.broken({"general": (4, 4)}, {"general": (3, 4)})
     assert not flow.broken({"general": (1, 4)}, {"general": (0, 4)})      # too little to judge from
+
+
+# ---------------------------------------------------------------- training data
+
+def test_dataset_rows_of_every_common_shape_become_conversations():
+    from tlav.llib import data
+    q = data.to_example({"question": "2+2?", "answer": "It is 4. <<2+2=4>>\n#### 4"})
+    assert q["messages"][1]["content"] == "It is 4.\nThe answer is 4."           # GSM8K's marks tidied
+    i = data.to_example({"instruction": "Sum the list", "input": "[1, 2]", "output": "3"})
+    assert i["messages"][0]["content"] == "Sum the list\n\n[1, 2]"
+    sg = data.to_example({"conversations": [{"from": "human", "value": "hi"}, {"from": "gpt", "value": "hello"}]})
+    assert sg == {"messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]}
+    mc = data.to_example({"question": "Insulin comes from?", "opa": "liver", "opb": "pancreas", "opc": "kidney",
+                          "opd": "spleen", "cop": 1, "exp": "Beta cells."})
+    assert "B) pancreas" in mc["messages"][0]["content"] and mc["messages"][1]["content"].startswith("B) pancreas")
+    assert data.to_example({"text": "plain"}) == {"text": "plain"}
+    assert data.to_example({"image": "x"}) is None
+    assert data.to_example({"messages": [{"role": "user", "content": "no answer"}]}) is None
+
+
+def test_files_folders_and_saved_chats_are_read(tmp_path, monkeypatch):
+    from tlav.llib import data
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "home"))
+    d = tmp_path / "mine"
+    d.mkdir()
+    (d / "notes.md").write_text("# Ward rules\n\n" + ("Visiting hours are 2 to 4. " * 120), encoding="utf-8")
+    (d / "qa.jsonl").write_text('{"question": "Q1", "answer": "A1"}\n{"prompt": "Q2", "response": "A2"}\n', encoding="utf-8")
+    (d / "qa.csv").write_text("Frage,Antwort\nWie?,So.\n", encoding="utf-8")       # any two columns: question, answer
+    (d / ".hidden.txt").write_text("secret", encoding="utf-8")
+    ex = data.from_path(d)
+    texts = [e for e in ex if "text" in e]
+    assert len(texts) >= 2 and all(len(e["text"]) <= data.CHUNK_CHARS + 200 for e in texts)
+    assert {"role": "assistant", "content": "A2"} in [m for e in ex if "messages" in e for m in e["messages"]]
+    assert any(e.get("messages", [{}])[0].get("content") == "Wie?" for e in ex)
+    assert not any("secret" in json.dumps(e) for e in ex)
+    chats = tmp_path / "home" / "chats"
+    chats.mkdir(parents=True)
+    (chats / "a.json").write_text(json.dumps({"messages": [{"role": "system", "content": "be kind"},
+                                                           {"role": "user", "content": "hi"}, {"role": "assistant", "content": "hey"}]}))
+    assert data.from_chats() == [{"messages": [{"role": "system", "content": "be kind"}, {"role": "user", "content": "hi"},
+                                               {"role": "assistant", "content": "hey"}]}]
+    assert data.describe(ex).endswith("pieces of text")
+
+
+def test_only_openly_licensed_datasets_are_offered(monkeypatch):
+    from tlav.llib import data
+    found = [{"id": "a/mit", "tags": ["license:mit"], "downloads": 9}, {"id": "a/unknown", "tags": [], "downloads": 9},
+             {"id": "a/other", "tags": ["license:other"]}, {"id": "a/gated", "tags": ["license:mit"], "gated": "auto"},
+             {"id": "a/pics", "tags": ["license:mit", "modality:image"]}, {"id": "a/cc", "tags": ["license:cc-by-4.0"]}]
+    monkeypatch.setattr(data, "_get", lambda url: found)
+    ids = [d["id"] for d in data.find_datasets("maths")]
+    assert ids == ["openai/gsm8k", "a/mit", "a/cc"]
+
+
+def test_training_steps_and_memory():
+    assert flow.default_steps(10) == 20 and flow.default_steps(400) == 200 and flow.default_steps(100000) == 300
+    assert flow.train_memory_gb(0.5) < 5 and 20 < flow.train_memory_gb(8.0) < 25
+
+
+def test_the_cli_has_llib_train():
+    from tlav import cli
+    a = cli.build_parser().parse_args(["llib", "train", "--model", "x", "--data", "hf:openai/gsm8k", "--steps", "40", "--fresh"])
+    assert a.action == "train" and a.data == "hf:openai/gsm8k" and a.steps == 40 and a.fresh

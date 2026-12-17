@@ -1,4 +1,10 @@
 [
+ {"version": "0.15.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib train` teaches a model your documents, Q&A files, saved chats or an open dataset, and quizzes it before and after."},
+  {"type": "New", "text": "Training saves its progress every 25 steps and on Ctrl+C; the same command continues where it stopped."},
+  {"type": "Improved", "text": "LLIB finds openly licensed datasets for a skill on Hugging Face and reads them without extra downloads."},
+  {"type": "Improved", "text": "The LLIB page at tlav.online/llib has a new look: a machine-room drawing and a console that types a real run."}
+ ]},
  {"version": "0.14.0", "date": "2026-12-17", "changes": [
   {"type": "New", "text": "`tlav llib` builds your own model by merging models good at different skills, then checks it with a quiz."},
   {"type": "New", "text": "LLIB measures how far each model moved from its base first, and leaves out ones that can't be combined."},

@@ -1,5 +1,8 @@
 """`tlav llib`: the steps, asked one at a time (see __init__.py for what LLIB is)."""
 import json
+import math
+import os
+import re
 import shutil
 import sys
 import time
@@ -189,14 +192,279 @@ def run(args) -> None:
             recipe["check"] = {label: {k: list(v) for k, v in res.items()} for label, res in rows}
         except Exception as e:  # noqa: BLE001 - the model is made; only its check didn't run
             print(f"  The check didn't run ({str(e)[:160]}). The model is ready all the same.")
+    # the merged model stays as a folder too: training starts from it (tlav llib train)
+    kept = built_dir(name)
+    shutil.rmtree(kept, ignore_errors=True)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(work), str(kept))
+    recipe.update(folder=str(kept), params_b=fam.params_b, skills=skills)
     recipe_path(out).write_text(json.dumps(recipe, indent=1))
-    if not getattr(args, "keep", False):
-        shutil.rmtree(work, ignore_errors=True)
-        for g in work.parent.glob(f"{name}-f16.gguf"):
-            g.unlink(missing_ok=True)
+    for g in list(work.parent.glob(f"{name}-f16.gguf")) + list(work.parent.glob(f"{slug(fam.name)}-base-*.gguf")):
+        g.unlink(missing_ok=True)
     print()
     print(f"  Your model is ready: {out.name}")
-    print("  The downloaded originals stay in " + str(env.folder() / "models") + " for training; `tlav llib --clean` frees them.")
+    print(f"  Teach it your own examples any time:  tlav llib train --model {name}")
+    print("  The downloaded originals stay in " + str(env.folder() / "models") + "; `tlav llib --clean` frees them.")
+    if interactive and ui.ask("Teach it your own examples now (training)?", default="n"):
+        args.model = name
+        return train(args)
+    from ..cli import _chat_models
+    f = next((x for x in _chat_models() if x.path == out), None)
+    if f and interactive and ui.ask("Chat with it now?"):
+        _use_file(f)
+
+
+def built_dir(name: str) -> Path:
+    return env.folder() / "built" / name
+
+
+# ---------------------------------------------------------------- training: teach a model your own examples
+
+def pick_model(args, interactive: bool) -> dict:
+    """What to train: a model LLIB built (its folder is kept), a family's base, or any model on
+    Hugging Face by id. Returns {name, folder or repo, params_b, skills, gguf}."""
+    built = [d for d in made() if d.get("folder") and Path(d["folder"]).is_dir()]
+    want = getattr(args, "model", None)
+    if not want and interactive:
+        print("  Which model should learn?")
+        rows = [(d["name"], d) for d in built] + [(f"{f.name} (the original, downloaded if needed)", f) for f in find.FAMILIES[:8]]
+        for i, (label, _) in enumerate(rows, 1):
+            print(f"  {ui.c(ui.BOLD, str(i)):>4}  {label}")
+        from ..cli import _ask_number
+        want = rows[_ask_number(len(rows), 1) - 1][1]
+    if isinstance(want, dict):
+        d = want
+    elif isinstance(want, find.Family):
+        return {"name": slug(want.name), "repo": want.id, "params_b": want.params_b, "skills": []}
+    else:
+        key = (want or "").lower()
+        d = next((x for x in built if x["name"].lower() == key), None) or next((x for x in built if key and key in x["name"].lower()), None)
+        if not d:
+            fam = next((f for f in find.FAMILIES if key.replace(" ", "") in f.name.lower().replace(" ", "") or key == f.id.lower()), None)
+            if fam:
+                return {"name": slug(fam.name), "repo": fam.id, "params_b": fam.params_b, "skills": []}
+            if "/" in (want or ""):
+                return {"name": slug(want.split("/", 1)[1]), "repo": want, "params_b": None, "skills": []}
+            sys.exit(f"No model called '{want}'. `tlav llib list` shows the ones LLIB built; a family name "
+                     "(e.g. \"Qwen2.5 0.5B\") or a Hugging Face id works too.")
+    gguf = config.models_dir() / d["file"] if d.get("file") else None
+    return {"name": d["name"], "folder": d["folder"], "params_b": d.get("params_b"), "skills": d.get("skills") or [],
+            "gguf": gguf if gguf and gguf.exists() else None}
+
+
+def pick_data(args, skills: List[str], interactive: bool) -> tuple:
+    """(examples, where they came from)."""
+    from . import data
+    src = getattr(args, "data", None)
+    limit = int(getattr(args, "examples", None) or 1000)
+    if not src and interactive:
+        n_chats = len(list((config.home() / "chats").glob("*.json")))
+        print("  What should it learn from?")
+        print(f"  {ui.c(ui.BOLD, '1'):>4}  Your own files: a folder or file of documents (.txt, .md) or Q&A (.jsonl, .csv)")
+        print(f"  {ui.c(ui.BOLD, '2'):>4}  A dataset LLIB finds on Hugging Face for a skill")
+        print(f"  {ui.c(ui.BOLD, '3'):>4}  Your saved terminal chats ({n_chats} saved)")
+        from ..cli import _ask_number
+        k = _ask_number(3, 2 if not n_chats else 1)
+        if k == 1:
+            try:
+                src = input("  Path to the file or folder: ").strip().strip('"').strip("'")
+            except EOFError:
+                src = ""
+        elif k == 3:
+            src = "chats"
+        else:
+            try:
+                skill = input(f"  Which skill{' [' + skills[0] + ']' if skills else ''}: ").strip().lower() or (skills[0] if skills else "")
+            except EOFError:
+                skill = skills[0] if skills else ""
+            src = "skill:" + skill
+    if not src:
+        sys.exit("Say what to learn from:  --data FOLDER, --data chats, --data hf:owner/name or --data skill:medicine")
+    if src == "chats":
+        ex = data.from_chats()
+        return ex, "your saved chats"
+    if src.startswith("skill:"):
+        skill = src.split(":", 1)[1].strip() or (skills[0] if skills else "")
+        found = data.find_datasets(skill)
+        if not found:
+            sys.exit(f"No openly licensed dataset found for {skill}. Use your own files:  --data FOLDER")
+        print(f"  Openly licensed datasets for {skill} on Hugging Face:")
+        for i, d in enumerate(found, 1):
+            lic = f"  ({d['license']})" if d["license"] else ""
+            print(f"  {ui.c(ui.BOLD, str(i)):>4}  {d['id']}{lic}")
+        k = 1
+        if interactive:
+            from ..cli import _ask_number
+            k = _ask_number(len(found), 1)
+        src = "hf:" + found[k - 1]["id"]
+    if src.startswith("hf:"):
+        name = src[3:]
+        with ui.Step(f"Reading {name}") as st:
+            ex = data.from_hub(name, limit, say=lambda n, of: st.status(f"{min(n, of)} of {of} examples"))
+            st.done(data.describe(ex))
+        return ex, f"Hugging Face dataset {name} (first {len(ex)} examples)"
+    p = Path(src).expanduser()
+    if not p.exists():
+        sys.exit(f"There's no file or folder at {p}.")
+    ex = data.from_path(p)
+    return ex, str(p)
+
+
+def default_steps(n: int, accum: int = 4) -> int:
+    """Two passes over the examples, at least 20 steps and at most 300 (an ordinary PC's evening)."""
+    return max(20, min(300, math.ceil(2 * n / accum)))
+
+
+def train_memory_gb(params_b: float) -> float:
+    """Memory training needs: the weights (32-bit up to ~1B, 16-bit above), a third more while it
+    learns, and the rest of the program."""
+    per = 4 if params_b <= 1.2 else 2
+    return params_b * per * 1.35 + 1.5
+
+
+def _run_training(py: Path, job: Path, log: Path, steps: int) -> int:
+    """Run the training script with a progress line. Ctrl+C asks it to save where it is (it can take a
+    moment) instead of throwing the work away."""
+    import subprocess
+    from .. import compress
+    step = ui.Step("Teaching it your examples")
+    began, first = time.time(), [None]
+    with step, open(log, "a", encoding="utf-8", errors="replace") as lf:
+        p = subprocess.Popen([str(py), str(Path(__file__).parent / "train_worker.py"), str(job)],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                             env=dict(os.environ, PYTHONUNBUFFERED="1"))
+        try:
+            for ln in p.stdout:
+                lf.write(ln)
+                lf.flush()
+                m = re.search(r"\[train\] (\d+)/(\d+) loss ([\d.]+)", ln)
+                if m:
+                    done, total = int(m.group(1)), int(m.group(2))
+                    if first[0] is None:
+                        first[0] = (done, time.time())
+                    note = f"step {done} of {total} · loss {m.group(3)}"
+                    d0, t0 = first[0]
+                    if done > d0:
+                        note += f" · {compress.time_left((time.time() - t0) / (done - d0) * (total - done))} left"
+                    step.status(note)
+                elif "[train] resuming" in ln:
+                    step.status(ln.strip()[8:])
+            p.wait()
+        except KeyboardInterrupt:
+            step.status("saving where it is, so it can continue later…")
+            try:
+                p.wait(timeout=300)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                p.kill()
+            step.fail("stopped")
+            sys.exit("  Stopped. Run the same command again to continue from the last saved step.")
+        if p.returncode:
+            step.fail(f"failed (details in {log})")
+            tail = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-4:]
+            raise RuntimeError("Training didn't work. Details: " + str(log) + "\n  " + "\n  ".join(tail))
+        step.done(f"{steps} steps in {compress.time_left(time.time() - began)}")
+    return p.returncode
+
+
+def train(args) -> None:
+    """`tlav llib train`: teach a model your own examples, check it before and after, use it."""
+    from .. import compress, runtime
+    from ..cli import _local_hw, _use_file
+    from . import data
+    load_token()
+    interactive = sys.stdin.isatty() and not getattr(args, "yes", False)
+    ui.heading("Tlav LLIB: teach a model your own examples")
+    hw = _local_hw()
+    m = pick_model(args, interactive)
+    if not m["skills"] and getattr(args, "skills", None):
+        m["skills"] = parse_skills(args.skills)
+    examples, origin = pick_data(args, m["skills"], interactive)
+    examples = [e for e in examples if e]
+    if len(examples) < 5:
+        sys.exit(f"Only {len(examples)} usable examples in {origin}: give it at least 5 (more is better, a few hundred is good).")
+    if not m.get("folder"):
+        m["folder"] = str(fetch(m["repo"], say=lambda t: print("  " + t)))
+        if m.get("params_b") is None:
+            size = sum(f.stat().st_size for f in Path(m["folder"]).glob("*.safetensors"))
+            m["params_b"] = round(size / 2 / 1e9, 2)
+    need, have = train_memory_gb(m["params_b"]), hw.ram_total_gb
+    if need > have * 0.85:
+        sys.exit(f"Training a {m['params_b']:g}B model needs about {need:.0f} GB of memory; this computer has {have:.0f} GB. "
+                 "Pick a smaller model (Qwen2.5 0.5B or 1.5B train on 8 GB).")
+    accum = 4
+    steps = int(getattr(args, "steps", None) or default_steps(len(examples), accum))
+    name = slug(m["name"] + "-trained")
+    tdir = env.folder() / "train" / name
+    tdir.mkdir(parents=True, exist_ok=True)
+    data.save(examples, tdir / "examples.jsonl")
+    job = {"model": m["folder"], "data": str(tdir / "examples.jsonl"), "work": str(tdir), "out": str(built_dir(name)),
+           "steps": steps, "accum": accum, "lr": float(getattr(args, "lr", None) or 2e-4), "rank": 16,
+           "max_len": 512, "params_b": m["params_b"], "save_every": 25}
+    sig = json.dumps({k: job[k] for k in ("model", "steps", "accum", "lr", "rank", "max_len")}, sort_keys=True)
+    old = tdir / "job.json"
+    if (tdir / "checkpoint").exists():
+        same = old.exists() and json.dumps({k: json.loads(old.read_text()).get(k) for k in ("model", "steps", "accum", "lr", "rank", "max_len")},
+                                           sort_keys=True) == sig
+        if getattr(args, "fresh", False) or not same:
+            shutil.rmtree(tdir / "checkpoint", ignore_errors=True)
+        else:
+            print("  Continuing the training that was stopped before.")
+    old.write_text(json.dumps(job, indent=1))
+    print(f"  {m['name']} will learn from {data.describe(examples)} ({origin}), in {steps} steps.")
+    print(ui.c(ui.DIM, "  It works on the processor; the time left shows once it's going. Ctrl+C stops it and keeps the progress."))
+    if interactive and not ui.ask("Start?"):
+        return
+    if not (runtime.find("llama-quantize") and runtime.find("llama-server")):
+        with ui.Step("AI engine") as st:
+            with ui.quiet():
+                runtime.install(hw)
+            st.done("installed")
+    py = env.ensure(say=lambda t: print("  " + t))
+    log = env.folder() / "train.log"
+    log.write_text("")
+    _run_training(py, old, log, steps)
+    report = json.loads((tdir / "report.json").read_text()) if (tdir / "report.json").exists() else {}
+    threads = max(1, hw.physical_cores or 1)
+    f16 = convert(py, built_dir(name), tdir / f"{name}-f16.gguf", log)
+    out = config.models_dir() / f"{name}-tlav-llib-{QUANT}.gguf"
+    out.unlink(missing_ok=True)
+    compress.quantize(f16, QUANT, threads, out=out)
+    f16.unlink(missing_ok=True)
+    recipe = {"name": name, "trained_from": m["name"], "family": m.get("repo") or "", "parts": [], "method": "LoRA training",
+              "training": dict(report, data=origin), "folder": str(built_dir(name)), "params_b": m["params_b"],
+              "skills": m["skills"], "quant": QUANT, "made": time.strftime("%Y-%m-%d")}
+    if report.get("first_loss") is not None:
+        print(f"  Loss (how wrong it was on your examples, lower is better): {report['first_loss']} at the start, "
+              f"{report['last_loss']} at the end.")
+    if not getattr(args, "no_check", False):
+        quizzes = check.quiz_for(m["skills"] or parse_skills(getattr(args, "skills", None) or ""))
+        before = m.get("gguf")
+        try:
+            if not before:
+                bf = convert(py, Path(m["folder"]), tdir / "before-f16.gguf", log)
+                before = compress.quantize(bf, QUANT, threads, out=tdir / f"before-{QUANT}.gguf")
+                bf.unlink(missing_ok=True)
+            rows = []
+            for label, model in (("before", before), ("after", out)):
+                with ui.Step(f"Checking it {label} training") as st:
+                    res = check.score(model, quizzes, threads, on_question=lambda s, i, n: st.status(f"{s} {i}/{n}"))
+                    st.done(", ".join(f"{k} {a}/{b}" for k, (a, b) in res.items()))
+                rows.append((label, res))
+            print()
+            for ln in check.table(rows):
+                print(ln)
+            note = check.best_note(rows[0][1], rows[1][1])
+            if note:
+                print("  " + note)
+            if broken(rows[0][1], rows[1][1]):
+                print("  " + ui.c(ui.ORANGE, "It forgot much of what it knew.") + " Train fewer steps (--steps), or on more varied examples.")
+            recipe["check"] = {label: {k: list(v) for k, v in res.items()} for label, res in rows}
+        except Exception as e:  # noqa: BLE001 - the model is made; only its check didn't run
+            print(f"  The check didn't run ({str(e)[:160]}). The model is ready all the same.")
+    recipe_path(out).write_text(json.dumps(recipe, indent=1))
+    shutil.rmtree(tdir / "checkpoint", ignore_errors=True)
+    print()
+    print(f"  Your trained model is ready: {out.name}")
     from ..cli import _chat_models
     f = next((x for x in _chat_models() if x.path == out), None)
     if f and interactive and ui.ask("Chat with it now?"):
@@ -216,14 +484,21 @@ def list_made() -> None:
         return
     for d in items:
         parts = " + ".join(f"{p['name']} ({p.get('skill', '')})" for p in d.get("parts", []))
-        print(f"  {d['file']}\n      {d.get('family', '')} + {parts}  ·  {d.get('method', '')}  ·  {d.get('made', '')}")
+        if d.get("trained_from"):
+            t = d.get("training") or {}
+            what = f"{d['trained_from']} taught {t.get('examples', '?')} examples from {t.get('data', '?')}"
+        else:
+            what = f"{d.get('family', '')} + {parts}"
+        print(f"  {d['file']}\n      {what}  ·  {d.get('method', '')}  ·  {d.get('made', '')}")
 
 
 def clean() -> None:
-    m = env.folder() / "models"
-    if m.exists():
-        gb = sum(f.stat().st_size for f in m.rglob("*") if f.is_file()) / 1024 ** 3
-        shutil.rmtree(m, ignore_errors=True)
-        print(f"  Freed {gb:.1f} GB of downloaded originals. Your built models stay.")
-    else:
-        print("  Nothing to free.")
+    """Free the downloads and the folders kept for training; the models themselves (GGUF) stay."""
+    gb = 0.0
+    for sub in ("models", "built", "train", "work"):
+        m = env.folder() / sub
+        if m.exists():
+            gb += sum(f.stat().st_size for f in m.rglob("*") if f.is_file()) / 1024 ** 3
+            shutil.rmtree(m, ignore_errors=True)
+    print(f"  Freed {gb:.1f} GB (downloaded originals and the folders kept for training). Your models stay and still chat;"
+          " training one again downloads its original first." if gb else "  Nothing to free.")

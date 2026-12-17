@@ -2570,12 +2570,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_welcome)
 
     s = sub.add_parser("llib", help="build your own model from the strengths of others (Tlav LLIB)")
-    s.add_argument("action", nargs="?", choices=["build", "list"], default="build",
-                   help="build (the default) or list the models LLIB made")
+    s.add_argument("action", nargs="?", choices=["build", "train", "list"], default="build",
+                   help="build (the default: merge models), train (teach a model your examples) or list")
     s.add_argument("--skills", help="what it should be good at, e.g. medicine,maths (asked when left out)")
     s.add_argument("--family", help="the base model family, e.g. \"Qwen2.5 0.5B\" (LLIB suggests one when left out)")
     s.add_argument("--method", choices=["ties", "dare", "linear"], help="how to combine the models (default linear: averages what each model learned)")
     s.add_argument("--density", type=float, help="ties/dare: the share of each model's changes kept, 0.05-1 (default 0.5)")
+    s.add_argument("--model", help="train: the model to teach (one LLIB built, a family name or a Hugging Face id)")
+    s.add_argument("--data", help="train: what it learns from: a file or folder, chats, hf:owner/name or skill:medicine")
+    s.add_argument("--examples", type=int, help="train: how many examples to read from a Hugging Face dataset (default 1000)")
+    s.add_argument("--steps", type=int, help="train: training steps (default: two passes over the examples, 20-300)")
+    s.add_argument("--lr", type=float, help="train: learning rate (default 0.0002)")
+    s.add_argument("--fresh", action="store_true", help="train: start over instead of continuing a stopped run")
     s.add_argument("--no-check", action="store_true", help="skip the before-and-after quiz")
     s.add_argument("--keep", action="store_true", help="keep the merged folder and 16-bit file")
     s.add_argument("--clean", action="store_true", help="delete the downloaded original models")
@@ -3098,6 +3104,13 @@ def cmd_llib(args):
         return flow.clean()
     if args.action == "list":
         return flow.list_made()
+    if args.action == "train":
+        if args.steps is not None and not 1 <= args.steps <= 100000:
+            sys.exit("--steps is the number of training steps: 1 or more.")
+        try:
+            return flow.train(args)
+        except RuntimeError as e:
+            sys.exit(str(e))
     if args.density is not None and not 0.05 <= args.density <= 1:
         sys.exit("--density is the share of each model's changes kept: between 0.05 and 1.")
     try:

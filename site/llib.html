@@ -3,14 +3,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tlav LLIB</title>
-<meta name="description" content="Tlav LLIB builds your own AI model from the strengths of others: pick the skills, and it finds models that can be combined, merges them on your computer and checks the result with numbers.">
+<meta name="description" content="Tlav LLIB builds your own AI model from the strengths of others: it merges models that are each good at one thing, teaches it your examples and checks the result with numbers, on your own computer.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://www.tlav.online/llib">
-<meta name="theme-color" content="#121a14">
+<meta name="theme-color" content="#0a0b0d">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.tlav.online/llib">
-<meta property="og:title" content="Tlav LLIB: build your own model">
-<meta property="og:description" content="Pick the skills. LLIB finds models that can be combined, merges them on your computer and checks the result with numbers.">
+<meta property="og:title" content="Tlav LLIB: many minds, one model">
+<meta property="og:description" content="Merge models that are each good at one thing, teach it your examples, check it with numbers. On your own computer.">
 <meta property="og:image" content="https://www.tlav.online/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <script>
@@ -21,156 +21,155 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-/* Tlav LLIB: the main site's sage, forest and signal orange, with an archive-film hero. */
+/* Tlav LLIB. A machine room after hours: near-black, line drawings like an engineering manual,
+   slabs of deep blue and teal, a plain terminal. Tlav's orange is a single
+   pixel of brand, nothing more. */
 :root {
-  --bg: #eaf0e3; --surface: #f6f9f2; --ink: #121811; --muted: #4f5948; --line: #cfd8c5;
-  --deep: #2f5a3d; --night: #121a14; --on-deep: #f3f6ee; --pixel: #ff6d3a; --pixel-soft: #f5c9b6;
-  --display: "Space Grotesk", "Inter Tight", "Helvetica Neue", Arial, sans-serif;
-  --sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --gl: max(20px, env(safe-area-inset-left, 0px)); --gr: max(20px, env(safe-area-inset-right, 0px));
+  --bg: #0a0b0d; --bg2: #0e1014; --ink: #eceae4; --muted: #8a8d93; --dim: #55595f; --line: rgba(236, 234, 228, .1);
+  --wire: rgba(236, 234, 228, .78); --blue: #2a4fc9; --navy: #12204a; --teal: #1d6d6b; 
+  --pixel: #ff6d3a;
+  --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gl: max(22px, env(safe-area-inset-left, 0px)); --gr: max(22px, env(safe-area-inset-right, 0px));
   --ease: cubic-bezier(.2, .7, .1, 1);
-  color-scheme: light;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-::selection { background: var(--pixel); color: var(--night); }
+::selection { background: var(--blue); color: #fff; }
 html { scroll-behavior: smooth; background: var(--bg); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: .05; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>"); }
 a { color: inherit; }
-h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -0.035em; line-height: 1; margin: 0; text-wrap: balance; }
+h1, h2 { font-family: var(--sans); font-weight: 600; letter-spacing: -0.03em; line-height: .98; margin: 0; text-wrap: balance; }
 p { margin: 0; }
-code { font-family: var(--mono); font-size: .92em; }
 .wrap { max-width: 1200px; margin-inline: auto; padding-left: var(--gl); padding-right: var(--gr); }
-:focus-visible { outline: 2px solid var(--pixel); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .px { shape-rendering: crispEdges; }
-.eyebrow { font: 500 13px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.label { font: 500 12px/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 
 /* nav */
-.nav { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 10; color: #eef3e8; }
-.nav .wrap { display: flex; align-items: center; gap: 24px; height: 72px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 20px var(--sans); letter-spacing: -0.04em; }
-.brand svg { width: 16px; height: 16px; }
-.brand .tag { font: 500 12px var(--mono); letter-spacing: .1em; padding: 3px 7px; border: 1px solid rgba(238, 243, 232, .35); border-radius: 5px; }
-.nav .back { margin-left: auto; font-size: 15px; color: #c9d4c3; text-decoration: none; }
-.nav .back:hover { color: #fff; }
-.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 10px; background: var(--pixel); color: var(--night); text-decoration: none; font: 600 15px var(--sans); box-shadow: 0 5px 0 #b4471f; transition: transform .35s cubic-bezier(.34, 1.9, .5, 1), box-shadow .35s cubic-bezier(.34, 1.9, .5, 1); }
-.btn:hover { transform: translateY(-2px); box-shadow: 0 7px 0 #b4471f; }
-.btn:active { transform: translateY(5px); box-shadow: 0 0 0 #b4471f; transition-duration: .06s; }
-.btn.ghost { background: transparent; color: #eef3e8; box-shadow: inset 0 0 0 1.5px rgba(238, 243, 232, .55); }
-.btn.ghost:hover { box-shadow: inset 0 0 0 1.5px #fff; transform: none; }
-.btn svg { width: 11px; height: 11px; }
+.nav { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 10; }
+.nav .wrap { display: flex; align-items: center; height: 76px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 19px var(--sans); letter-spacing: -0.02em; }
+.brand svg { width: 15px; height: 15px; }
+.brand .tag { font: 500 11px var(--mono); letter-spacing: .18em; color: var(--muted); padding-left: 10px; border-left: 1px solid var(--line); }
+.nav .back { margin-left: auto; font: 400 13px var(--mono); color: var(--muted); text-decoration: none; letter-spacing: .04em; }
+.nav .back:hover { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 2px; background: var(--ink); color: var(--bg); text-decoration: none; font: 500 15px var(--sans); transition: background-color .2s, color .2s, box-shadow .2s; }
+.btn:hover { background: #fff; box-shadow: 0 0 0 4px rgba(236, 234, 228, .08); }
+.btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(236, 234, 228, .3); }
+.btn.ghost:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 
-/* hero: the archive film, darkened, behind the words */
-.hero { position: relative; min-height: min(100svh, 920px); display: flex; align-items: flex-end; color: #eef3e8; background: var(--night); overflow: hidden; }
+/* hero: the 1956 film, drained of colour */
+.hero { position: relative; min-height: min(100svh, 940px); display: flex; align-items: flex-end; background: #000; overflow: hidden; }
 .film { position: absolute; inset: 0; }
-.film video, .film img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(.25) contrast(1.08) brightness(.62) sepia(.18); }
+.film video, .film img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.25) brightness(.5); }
 .film::after { content: ""; position: absolute; inset: 0; background:
-  linear-gradient(180deg, rgba(18, 26, 20, .55) 0%, rgba(18, 26, 20, .15) 35%, rgba(18, 26, 20, .78) 78%, var(--night) 100%),
-  repeating-linear-gradient(0deg, rgba(0, 0, 0, .12) 0 1px, transparent 1px 3px); }
-.grain { position: absolute; inset: -50%; opacity: .07; pointer-events: none; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>"); animation: grain 1.2s steps(6) infinite; }
-@keyframes grain { 0% { transform: translate(0, 0); } 33% { transform: translate(-4%, 3%); } 66% { transform: translate(3%, -5%); } 100% { transform: translate(0, 0); } }
-.hero .wrap { position: relative; z-index: 2; width: 100%; padding-top: 120px; padding-bottom: clamp(56px, 9vh, 110px); }
-.hero .eyebrow { color: #ffb08f; }
-.hero h1 { margin-top: 18px; font-size: clamp(46px, 8.4vw, 118px); font-weight: 700; letter-spacing: -0.045em; line-height: .92; max-width: 11ch; }
-.hero h1 em { font-style: normal; color: var(--pixel); }
-.hero .lede { margin-top: 26px; max-width: 46ch; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.5; color: #d8e0d2; }
-.hero .ctas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
-.cmdline { display: inline-flex; align-items: center; gap: 10px; margin-top: 26px; padding: 10px 14px; border-radius: 9px; background: rgba(0, 0, 0, .42); border: 1px solid rgba(238, 243, 232, .16); font: 500 15px var(--mono); color: #eef3e8; }
-.cmdline b { color: var(--pixel); font-weight: 500; }
-.reel { position: absolute; right: var(--gr); bottom: 18px; z-index: 3; font: 400 11px/1.4 var(--mono); color: rgba(238, 243, 232, .55); text-align: right; max-width: 60vw; }
+  radial-gradient(120% 90% at 70% 40%, transparent 0%, rgba(10, 11, 13, .55) 60%, rgba(10, 11, 13, .94) 100%),
+  linear-gradient(180deg, rgba(10, 11, 13, .6) 0%, rgba(10, 11, 13, .1) 30%, rgba(10, 11, 13, .7) 72%, var(--bg) 100%),
+  repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px); }
+.flicker { position: absolute; inset: 0; background: #000; opacity: 0; animation: flicker 7s steps(1) infinite; pointer-events: none; }
+@keyframes flicker { 0%, 100% { opacity: 0; } 41% { opacity: .08; } 42% { opacity: 0; } 77% { opacity: .05; } 78% { opacity: 0; } }
+.hero .wrap { position: relative; z-index: 2; width: 100%; padding-top: 130px; padding-bottom: clamp(70px, 11vh, 130px); }
+.hero h1 { margin-top: 20px; font-size: clamp(50px, 9vw, 132px); font-weight: 600; letter-spacing: -0.045em; line-height: .9; max-width: 10ch; }
+.hero h1 i { font-style: normal; display: inline-block; width: .13em; height: .13em; background: var(--pixel); margin-left: .04em; }
+.hero .lede { margin-top: 26px; max-width: 40ch; font-size: clamp(17px, 1.5vw, 20px); color: #c4c3be; }
+.hero .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+.reel { position: absolute; right: var(--gr); bottom: 20px; z-index: 3; font: 400 11px/1.4 var(--mono); color: var(--dim); text-align: right; max-width: 60vw; }
 .reel a { color: inherit; }
 
-/* sections */
-section { padding-block: clamp(72px, 10vw, 140px); }
-.sec-head { display: grid; gap: 18px; max-width: 760px; }
-.sec-head h2 { font-size: clamp(34px, 5vw, 64px); }
-.sec-head p { color: var(--muted); font-size: 19px; max-width: 56ch; }
+section { position: relative; padding-block: clamp(90px, 12vw, 170px); }
 
-/* the merge diagram */
-.merge { margin-top: clamp(40px, 6vw, 72px); display: grid; grid-template-columns: 1fr auto 1fr; gap: clamp(16px, 3vw, 40px); align-items: center; }
-.parts { display: grid; gap: 14px; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
-.card .k { font: 500 12px var(--mono); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
-.card .n { margin-top: 4px; font: 600 17px var(--sans); letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.card .d { margin-top: 6px; font: 400 13px var(--mono); color: var(--muted); }
-.card.base { border-style: dashed; }
-.card.out { background: var(--night); color: #eef3e8; border-color: var(--night); }
-.card.out .k, .card.out .d { color: #a9b8a3; }
-.arrow { width: clamp(40px, 6vw, 80px); height: 14px; position: relative; }
-.arrow::before { content: ""; position: absolute; inset: 6px 0; background: repeating-linear-gradient(90deg, var(--pixel) 0 8px, transparent 8px 14px); background-size: 28px 2px; animation: flow 1.2s linear infinite; }
-@keyframes flow { to { background-position: 28px 0; } }
-.arrow::after { content: ""; position: absolute; right: -2px; top: 2px; border: 5px solid transparent; border-left: 8px solid var(--pixel); }
-.score { margin-top: 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 8px 14px; align-items: center; font: 400 14px var(--mono); }
-.score .bar { height: 8px; border-radius: 4px; background: rgba(238, 243, 232, .14); overflow: hidden; }
-.score .bar i { display: block; height: 100%; background: var(--pixel); width: 0; transition: width 1.2s var(--ease); }
-.score .bar i.b { background: #6f8a72; }
-.legend { margin-top: 10px; font: 400 12px var(--mono); color: #a9b8a3; }
+/* the drawing: models as blocks on a machine-room floor, wired into one */
+.scene { overflow: hidden; }
+.scene .grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(30px, 5vw, 70px); align-items: center; }
+.scene h2 { font-size: clamp(44px, 6.6vw, 96px); font-weight: 600; letter-spacing: -0.045em; line-height: .92; }
+.scene h2 span { display: block; }
+.scene h2 span:last-child { color: var(--muted); }
+.scene .note { margin-top: 26px; color: var(--muted); max-width: 40ch; }
+.art { position: relative; aspect-ratio: 1 / 1.02; }
+.slab { position: absolute; height: 17%; opacity: 0; transform: translateX(-12%); transition: transform 1.8s var(--ease), opacity 1.6s var(--ease); transition-delay: var(--d); }
+.slab.s1 { top: 0; left: 26%; right: -30%; background: linear-gradient(90deg, transparent, var(--navy) 40%, var(--blue)); }
+.slab.s2 { top: 20%; left: 41%; width: 42%; height: 18%; background: linear-gradient(90deg, var(--teal), #2a5ba0 60%, var(--blue)); }
+.slab.s3 { top: 58%; left: -6%; width: 22%; height: 19%; background: linear-gradient(90deg, var(--teal), transparent); }
+.slab.s4 { bottom: 0; left: 58%; right: -30%; height: 18%; background: linear-gradient(90deg, var(--teal), var(--blue) 45%, var(--navy) 80%, transparent); }
+.scene.on .slab { opacity: .9; transform: none; }
+.art svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.art .face-t { fill: #141518; } .art .face-l { fill: #0f1012; } .art .face-r { fill: #0c0d0f; }
+.art .edge { fill: none; stroke: var(--wire); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.art .dash { fill: none; stroke: rgba(236, 234, 228, .6); stroke-width: 1; stroke-dasharray: 5 6; vector-effect: non-scaling-stroke; }
+.scene.on .art .dash { animation: march 2.4s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -22; } }
+.art .node { fill: var(--ink); } .art .node.o { fill: var(--bg); stroke: var(--wire); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.art .node.g { fill: #b9f7c9; }
+.scene.on .art .node.g { animation: pulse 2.8s ease-in-out infinite; }
+@keyframes pulse { 50% { fill: #4fe08a; } }
+.art .hole { fill: url(#holeg); }
+.art .blk { opacity: 0; transform: translateY(-18px); transition: opacity 1s var(--ease), transform 1.2s var(--ease); transition-delay: var(--d); }
+.scene.on .art .blk { opacity: 1; transform: none; }
 
-/* steps */
-.steps { margin-top: clamp(40px, 6vw, 72px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.step { background: var(--surface); padding: clamp(22px, 3vw, 34px); display: grid; gap: 10px; align-content: start; }
-.step .no { font: 500 13px var(--mono); color: var(--pixel); }
-.step h3 { font-size: 23px; letter-spacing: -0.02em; line-height: 1.15; }
-.step p { color: var(--muted); font-size: 16px; }
-.step.soon { background: #eef2e9; }
-.pill { display: inline-block; justify-self: start; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: var(--pixel-soft); color: #7a2f12; }
+/* the console: a plain terminal window that types the real run */
+.console { background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%); }
+.console h2 { font-size: clamp(34px, 4.4vw, 60px); max-width: 16ch; }
+.console .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px; }
+.console .head p { color: var(--muted); max-width: 38ch; }
+.term { margin-top: clamp(40px, 6vw, 70px); border: 1px solid rgba(236, 234, 228, .12); border-radius: 8px; background: #0d0e11; overflow: hidden; }
+.term .bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgba(236, 234, 228, .08); background: #121317; }
+.term .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2a2c31; }
+.term .bar span { margin-left: 10px; font: 400 12px var(--mono); color: var(--dim); }
+.screen { padding: clamp(18px, 3vw, 30px); min-height: 380px; font: 400 clamp(11.5px, 1.2vw, 14.5px)/1.8 var(--mono); color: #c9c7c1; }
+.screen pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.screen .dim { color: var(--dim); }
+.screen .hi { color: #fff; }
+.cursor { display: inline-block; width: .55em; height: 1.1em; vertical-align: -.2em; background: #c9c7c1; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
 
-/* the rule */
-.rule { background: var(--night); color: #eef3e8; }
-.rule .sec-head p { color: #b9c6b4; }
-.rule .eyebrow { color: #ffb08f; }
-.fam { margin-top: clamp(36px, 5vw, 60px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.fam .box { border: 1px solid #2c4433; border-radius: 14px; padding: 22px; }
-.fam .box h3 { font-size: 20px; letter-spacing: -0.01em; display: flex; gap: 10px; align-items: center; }
-.fam .box p { margin-top: 10px; color: #b9c6b4; font-size: 16px; }
-.dot { width: 10px; height: 10px; border-radius: 2px; background: #5fae74; flex: none; }
-.dot.no { background: var(--pixel); }
-.metric { margin-top: 18px; font: 400 14px var(--mono); color: #d8e0d2; display: grid; gap: 6px; }
-.metric span b { color: #fff; font-weight: 500; }
-
-/* skills */
-.chips { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 10px; }
-.chip { font: 500 15px var(--sans); padding: 10px 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-.chip.any { border-style: dashed; color: var(--muted); }
+/* three lines, no boxes */
+.how { border-top: 1px solid var(--line); }
+.how ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(28px, 4vw, 56px); }
+.how li { border-top: 1px solid rgba(236, 234, 228, .25); padding-top: 22px; }
+.how .n { font: 500 12px var(--mono); letter-spacing: .16em; color: var(--muted); }
+.how h3 { margin: 14px 0 10px; font: 600 24px/1.15 var(--sans); letter-spacing: -0.02em; }
+.how p { color: var(--muted); font-size: 16px; }
+.how .soon { margin-top: 44px; font: 500 11px var(--mono); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
 
 /* get it */
-.get { border-top: 1px solid var(--line); }
-.get .row { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
-.get .btn.ghost { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
-.cmd { display: inline-flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 10px; background: var(--night); color: #eef3e8; font: 500 15px var(--mono); }
-.cmd b { color: var(--pixel); font-weight: 500; }
-.cmd button { border: 0; background: rgba(255, 255, 255, .1); color: #eef3e8; font: 500 12px var(--sans); padding: 5px 9px; border-radius: 6px; cursor: pointer; }
-.cmd button:hover { background: rgba(255, 255, 255, .2); }
-footer { padding-block: 34px 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+.get { overflow: hidden; }
+.get h2 { font-size: clamp(40px, 6vw, 84px); letter-spacing: -0.045em; }
+.get .row { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.cmd { display: inline-flex; align-items: center; gap: 14px; padding: 11px 11px 11px 16px; border-radius: 6px; background: #0d0e11; color: #e6e4de; font: 500 15px var(--mono); border: 1px solid rgba(236, 234, 228, .14); }
+.cmd button { border: 1px solid rgba(236, 234, 228, .18); background: transparent; color: var(--muted); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+.cmd button:hover { color: var(--ink); border-color: var(--ink); }
+.get .glow { position: absolute; right: -10%; bottom: -30%; width: 60%; height: 80%; background: radial-gradient(closest-side, rgba(42, 79, 201, .28), transparent); pointer-events: none; }
+footer { padding-block: 30px 46px; color: var(--dim); font: 400 12px/1.6 var(--mono); border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 28px; justify-content: space-between; }
 footer a { color: var(--muted); }
 
-@media (max-width: 860px) {
-  .merge { grid-template-columns: 1fr; }
-  .arrow { transform: rotate(90deg); justify-self: center; margin-block: 6px; }
-  .steps { grid-template-columns: 1fr; }
-  .fam { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
+  .scene .grid { grid-template-columns: 1fr; }
+  .art { max-width: 560px; }
+  .how ol { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
-  .nav .back span { display: none; }
-  .reel { left: var(--gl); right: var(--gr); max-width: none; text-align: left; bottom: 10px; }
-  .hero .wrap { padding-bottom: 76px; }
-  .cmdline { font-size: 13.5px; }
+  .reel { left: var(--gl); right: var(--gr); max-width: none; text-align: left; bottom: 12px; }
+  .hero .wrap { padding-bottom: 84px; }
+  .screen { min-height: 470px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .grain, .arrow::before { animation: none; }
-  .btn { transition: none; }
+  .flicker, .cursor, .scene.on .art .dash, .scene.on .art .node.g { animation: none; }
+  .slab, .art .blk { transition: none; opacity: 1; transform: none; }
+  .slab { opacity: .9; }
   html { scroll-behavior: auto; }
 }
 </style>
 <body>
 <header class="nav">
   <div class="wrap">
-    <a class="brand" href="/" aria-label="Tlav home"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav <span class="tag">LLIB</span></a>
-    <a class="back" href="/">&larr; <span>Back to </span>tlav.online</a>
+    <a class="brand" href="/" aria-label="Tlav home"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eceae4"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav <span class="tag">LLIB</span></a>
+    <a class="back" href="/">&larr; tlav.online</a>
   </div>
 </header>
 
@@ -182,111 +181,70 @@ footer a { color: var(--muted); }
         <source src="/media/llib-hero.webm" type="video/webm">
         <source src="/media/llib-hero.mp4" type="video/mp4">
       </video>
-      <div class="grain"></div>
+      <div class="flicker"></div>
     </div>
     <div class="wrap">
-      <p class="eyebrow">Tlav LLIB · new</p>
-      <h1 id="h1">Build your own <em>model</em>.</h1>
-      <p class="lede">Pick what it should be good at. LLIB finds models that each do one thing well, merges them into one on your own computer, and checks the result with numbers before you use it.</p>
+      <p class="label">Tlav LLIB</p>
+      <h1 id="h1">Build your own model<i aria-hidden="true"></i></h1>
+      <p class="lede">From the strengths of others. On your own computer.</p>
       <div class="ctas">
-        <a class="btn" href="#how">See how it works <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v5h1V4h1V3h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1v1h1v1h1z"/></svg></a>
+        <a class="btn" href="#run">Watch it run</a>
         <a class="btn ghost" href="/#install">Get Tlav</a>
       </div>
-      <p class="cmdline" aria-label="The command"><b>$</b> tlav llib</p>
     </div>
-    <p class="reel">Film: <a href="https://archive.org/details/OnGuard1956" rel="noopener">On Guard! The Story of SAGE</a> (IBM, 1956), public domain, via the Internet Archive.</p>
+    <p class="reel">Film: <a href="https://archive.org/details/OnGuard1956" rel="noopener">On Guard! The Story of SAGE</a>, IBM, 1956. Public domain.</p>
   </section>
 
-  <section id="how" aria-labelledby="how-h">
-    <div class="wrap">
-      <div class="sec-head">
-        <p class="eyebrow">Measured, not promised</p>
-        <h2 id="how-h">Two small models. One that does both.</h2>
-        <p>A real run on a 4-core computer, start to finish in under two minutes after the downloads. The merged model was quizzed against the model it grew from.</p>
+  <section class="scene" id="scene" aria-labelledby="scene-h">
+    <div class="wrap grid">
+      <div>
+        <p class="label">Why LLIB</p>
+        <h2 id="scene-h" style="margin-top:20px"><span>Many minds.</span><span>One model.</span></h2>
+        <p class="note">Each model is good at something. LLIB wires the good parts into one, and only joins models built from the same base.</p>
       </div>
-      <div class="merge">
-        <div class="parts">
-          <div class="card base"><p class="k">Base</p><p class="n">Qwen2.5 0.5B Instruct</p><p class="d">what both were trained from</p></div>
-          <div class="card"><p class="k">Maths</p><p class="n">mathphd-plus-plus-0.5b</p><p class="d">0.057 apart from the base</p></div>
-          <div class="card"><p class="k">Code</p><p class="n">Andromeda-Code-0.5B</p><p class="d">0.001 apart from the base</p></div>
-        </div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="card out" id="result">
-          <p class="k">Your model · 0.4 GB</p>
-          <p class="n">Qwen2.5-0.5B-maths-code</p>
-          <div class="score" role="table" aria-label="Quiz results, base model then merged model">
-            <span role="cell">maths</span><span class="bar" role="cell"><i class="b" data-w="33"></i></span><span role="cell">2/6</span>
-            <span role="cell"></span><span class="bar" role="cell"><i data-w="100"></i></span><span role="cell">6/6</span>
-            <span role="cell">code</span><span class="bar" role="cell"><i class="b" data-w="80"></i></span><span role="cell">4/5</span>
-            <span role="cell"></span><span class="bar" role="cell"><i data-w="80"></i></span><span role="cell">4/5</span>
-            <span role="cell">general</span><span class="bar" role="cell"><i class="b" data-w="100"></i></span><span role="cell">4/4</span>
-            <span role="cell"></span><span class="bar" role="cell"><i data-w="100"></i></span><span role="cell">4/4</span>
-          </div>
-          <p class="legend">grey: the base model · orange: your model. A short quiz, so it shows big changes, not small ones.</p>
-        </div>
-      </div>
-
-      <div class="steps">
-        <div class="step"><p class="no">01</p><h3>Name the skills</h3><p>Medicine, maths, code, law, writing, languages, or anything you type. Two or more at once.</p></div>
-        <div class="step"><p class="no">02</p><h3>LLIB finds a family</h3><p>It searches Hugging Face for models built on the same base that are good at each skill, and picks a family that fits your computer's memory.</p></div>
-        <div class="step"><p class="no">03</p><h3>It measures each one</h3><p>Before downloading, it reads a few weights of each model to see how far it moved from its base. Models retrained from scratch are left out, with the reason.</p></div>
-        <div class="step"><p class="no">04</p><h3>Merge, on your PC</h3><p>What each model learned is combined into one, streamed layer by layer, then turned into a compressed file Tlav runs offline.</p></div>
-        <div class="step"><p class="no">05</p><h3>A quiz, before and after</h3><p>The same questions go to the base and to your model. You see what got better and what got worse, side by side.</p></div>
-        <div class="step"><p class="no">06</p><h3>Chat with it</h3><p>It joins your model list. <code>tlav llib list</code> shows what every model you built is made of.</p></div>
+      <div class="art" aria-hidden="true">
+        <div class="slab s1" style="--d:.1s"></div>
+        <div class="slab s2" style="--d:.35s"></div>
+        <div class="slab s3" style="--d:.6s"></div>
+        <div class="slab s4" style="--d:.8s"></div>
+        <svg id="iso" viewBox="0 0 600 612"></svg>
       </div>
     </div>
   </section>
 
-  <section class="rule" aria-labelledby="rule-h">
+  <section class="console" id="run" aria-labelledby="run-h">
     <div class="wrap">
-      <div class="sec-head">
-        <p class="eyebrow">The one rule</p>
-        <h2 id="rule-h">Only relatives can be combined.</h2>
-        <p>A model's skills live in how its weights moved during training. That only adds up when the models started from the same base: the same shape, the same vocabulary. LLIB checks it from each model's own files, so you can't combine the wrong ones by accident.</p>
+      <div class="head">
+        <h2 id="run-h">Measured, not promised.</h2>
+        <p>A real run on a 4-core computer. Every number below came out of it.</p>
       </div>
-      <div class="fam">
-        <div class="box">
-          <h3><i class="dot"></i>Fine-tunes of one base</h3>
-          <p>A medical and a maths fine-tune of the same Qwen, Gemma or Llama: combinable. Most of them moved only a few percent from where they started.</p>
-          <div class="metric"><span><b>0.001 – 0.06</b> apart, in the run above</span></div>
-        </div>
-        <div class="box">
-          <h3><i class="dot no"></i>Retrained or different models</h3>
-          <p>A Qwen and a Llama can't be combined. Neither can a model retrained at length on new data, even with the same name: Qwen2.5-Coder moved as far as its weights are big.</p>
-          <div class="metric"><span><b>0.71 – 0.87</b> apart: LLIB skips it and says why</span></div>
+      <div class="term">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>tlav llib</span></div>
+        <div class="screen" role="img" aria-label="A real LLIB run: models measured, merged and quizzed (maths 2/6 to 6/6), then a model taught 800 maths problems (maths 2/6 to 3/6).">
+          <pre id="tty"></pre>
         </div>
       </div>
     </div>
   </section>
 
-  <section aria-labelledby="skills-h">
+  <section class="how" aria-label="How it works">
     <div class="wrap">
-      <div class="sec-head">
-        <p class="eyebrow">Any skill</p>
-        <h2 id="skills-h">What should yours be good at?</h2>
-        <p>These are built in, with the words LLIB looks for in each model's name and tags. Type anything else and it searches for that.</p>
-      </div>
-      <div class="chips">
-        <span class="chip">medicine</span><span class="chip">maths</span><span class="chip">code</span><span class="chip">reasoning</span><span class="chip">writing</span><span class="chip">science</span><span class="chip">law</span><span class="chip">finance</span><span class="chip">languages</span><span class="chip">teaching</span><span class="chip">chat</span><span class="chip">tools</span><span class="chip any">anything you type</span>
-      </div>
-      <div class="steps" style="margin-top:56px">
-        <div class="step soon"><span class="pill">Coming next</span><h3>Teach it your own examples</h3><p>Train the merged model further on your documents, a Q&amp;A file or a dataset LLIB finds for the skill, and resume where it stopped.</p></div>
-        <div class="step soon"><span class="pill">Coming next</span><h3>Train across your PCs</h3><p>Use the computers <code>tlav cluster</code> already finds. LLIB will measure your network first and tell you plainly whether the cluster or one PC finishes sooner.</p></div>
-        <div class="step"><p class="no">Private</p><h3>On your computer</h3><p>Models come from Hugging Face. Merging, checking and chatting happen on your machine. A gated model asks for your own free Hugging Face account, kept in a file only you can read.</p></div>
-      </div>
+      <ol>
+        <li><p class="n">01</p><h3>Name the skills</h3><p>Medicine, maths, code, law, anything you type.</p></li>
+        <li><p class="n">02</p><h3>Measured, then merged</h3><p>Models that drifted too far from their base are skipped, with the reason.</p></li>
+        <li><p class="n">03</p><h3>Taught, then quizzed</h3><p>Your documents, chats or an open dataset. Before and after, in numbers.</p></li>
+      </ol>
+      <p class="soon">Next · training across your PCs</p>
     </div>
   </section>
 
-  <section class="get" id="get" aria-labelledby="get-h">
+  <section class="get" aria-labelledby="get-h">
+    <div class="glow" aria-hidden="true"></div>
     <div class="wrap">
-      <div class="sec-head">
-        <p class="eyebrow">Get it</p>
-        <h2 id="get-h">It's part of Tlav.</h2>
-        <p>Install or update Tlav, then run one command. The first time, LLIB sets up its own tools in Tlav's folder (about 1 GB), nowhere else.</p>
-      </div>
+      <h2 id="get-h">Yours, in one command.</h2>
       <div class="row">
-        <span class="cmd"><b>$</b> <span id="cmd">tlav llib</span><button type="button" id="copy">Copy</button></span>
-        <a class="btn" href="/#install">Install Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
+        <span class="cmd"><span>$ tlav llib</span><button type="button" id="copy">Copy</button></span>
+        <a class="btn ghost" href="/#install">Install Tlav</a>
       </div>
     </div>
   </section>
@@ -294,14 +252,15 @@ footer a { color: var(--muted); }
 <footer>
   <div class="wrap">
     <span>© Tlav · MIT License · <a href="/">tlav.online</a></span>
-    <span>Hero film: <a href="https://archive.org/details/OnGuard1956" rel="noopener">On Guard! The Story of SAGE</a>, IBM Military Products Division, 1956. Public domain (Prelinger Archives, Internet Archive).</span>
+    <span>Film: <a href="https://archive.org/details/OnGuard1956" rel="noopener">On Guard! The Story of SAGE</a>, IBM Military Products Division, 1956. Public domain, Prelinger Archives / Internet Archive.</span>
   </div>
 </footer>
 <script>
 (() => {
   "use strict";
-  // the film plays only for people who want motion and aren't saving data; otherwise the still stays
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.connection && navigator.connection.saveData);
+
+  // ---- the film
   const v = document.getElementById("reel"), poster = document.getElementById("poster");
   if (!still && v) {
     v.hidden = false; v.preload = "auto";
@@ -309,13 +268,103 @@ footer a { color: var(--muted); }
     v.play().catch(() => { v.hidden = true; });
     document.addEventListener("visibilitychange", () => { if (document.hidden) v.pause(); else v.play().catch(() => {}); });
   }
-  // the quiz bars fill when the result comes into view
-  const bars = document.querySelectorAll(".score .bar i");
-  const fill = () => bars.forEach((b) => { b.style.width = b.dataset.w + "%"; });
-  if ("IntersectionObserver" in window && !still) {
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { fill(); io.disconnect(); } }, { threshold: .35 });
-    io.observe(document.getElementById("result"));
-  } else fill();
+  const seen = (el, fn, t = .3) => {
+    if (!("IntersectionObserver" in window)) return fn();
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { fn(); io.disconnect(); } }, { threshold: t });
+    io.observe(el);
+  };
+
+  // ---- the isometric drawing: blocks (x, y, z, width, depth, height) in grid units, drawn back to front
+  const S = 62, O = [340, 330];
+  const P = (x, y, z) => [O[0] + (x - y) * S * .866, O[1] + (x + y) * S * .5 - z * S];
+  const pts = (a) => a.map((p) => p.join(",")).join(" ");
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("iso");
+  const mk = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const defs = mk("defs", {});
+  const g0 = mk("linearGradient", { id: "holeg", x1: "0", x2: "1" }, defs);
+  mk("stop", { offset: "0", "stop-color": "#4fe08a" }, g0); mk("stop", { offset: "1", "stop-color": "#0a0b0d" }, g0);
+  const blocks = [
+    { x: -2.6, y: -1.4, z: 0, w: 4.6, d: 4.6, h: .7, d0: 0 },       // the floor: the one model it all becomes
+    { x: -2.6, y: -1.4, z: .7, w: 1.4, d: 1.4, h: 1.6, d0: .25 },   // three models on it
+    { x: -.6, y: -.2, z: .7, w: 1.2, d: 1.2, h: .6, d0: .45 },
+    { x: 1, y: -1.4, z: .7, w: 1, d: 1.1, h: 2.6, d0: .65 },
+  ];
+  blocks.sort((a, b) => (a.x + a.y + a.z) - (b.x + b.y + b.z));
+  for (const b of blocks) {
+    const g = mk("g", { class: "blk", style: `--d:${b.d0 + .2}s` });
+    const { x, y, z, w, d, h } = b;
+    const top = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)];
+    const left = [P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x, y + d, z + h)];
+    const right = [P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)];
+    mk("polygon", { points: pts(left), class: "face-l" }, g);
+    mk("polygon", { points: pts(right), class: "face-r" }, g);
+    mk("polygon", { points: pts(top), class: "face-t" }, g);
+    for (const f of [left, right, top]) mk("polygon", { points: pts(f), class: "edge" }, g);
+    const panels = Math.round(h / .8);                               // cabinet-door seams on the tall ones
+    for (let k = 1; k < panels; k++) { const zz = z + (h * k) / panels;
+      mk("polyline", { points: pts([P(x, y + d, zz), P(x + w, y + d, zz), P(x + w, y, zz)]), class: "edge", opacity: .45 }, g); }
+  }
+  const c = P(-1.7, 2.2, .7);                                        // where a new skill goes in
+  mk("ellipse", { cx: c[0], cy: c[1], rx: 30, ry: 15, class: "hole" });
+  mk("ellipse", { cx: c[0], cy: c[1], rx: 30, ry: 15, class: "edge" });
+  const wire = (a, b, q) => mk("path", { d: q ? `M${a} Q${q} ${b}` : `M${a} L${b}`, class: "dash" });
+  const A = P(-1.2, -1.4, 2.3), B = P(1, -1.4, 3.3), C = P(0, -.2, 1.3), D = P(2, 1.4, .7);
+  wire(A.join(","), B.join(","));
+  wire(C.join(","), B.join(","));
+  wire(P(-2.6, -1.4, .7).join(","), P(2, 3.2, .35).join(","), P(-3.6, 4.4, .2).join(","));
+  wire(P(2, 3.2, .7).join(","), P(2, 3.2, 0).join(","));
+  const nodes = [[A, "n"], [B, "g"], [C, "o"], [D, "g"], [P(-2.6, -1.4, 2.3), "o"], [P(-1.2, 0, 2.3), "g"], [P(.6, 1, .7), "n"],
+    [P(2, -.3, 3.3), "n"], [P(2, -.3, .7), "o"], [P(-.6, 1, 1.3), "n"], [P(2, 3.2, .7), "g"], [P(-2.6, 3.2, .7), "n"]];
+  for (const [p, k] of nodes) mk("circle", { cx: p[0], cy: p[1], r: 5.5, class: "node" + (k === "g" ? " g" : k === "o" ? " o" : "") });
+  const scene = document.getElementById("scene");
+  if (still) scene.classList.add("on"); else seen(scene, () => scene.classList.add("on"), .25);
+
+  // ---- the terminal types the real run (every number is from a real run on 4 processor cores)
+  const LINES = [
+    ["$ ", "hi", "tlav llib --skills maths,code --family \"qwen2.5 0.5b\""],
+    ["  measuring  Qwen2.5-Coder-0.5B ........ ", "", "0.71 apart   skipped: retrained too far"],
+    ["  measuring  mathphd-plus-plus-0.5b .... ", "", "0.057 apart  ok"],
+    ["  measuring  Andromeda-Code-0.5B ....... ", "", "0.001 apart  ok"],
+    ["  merging    290 tensors ............... ", "", "done"],
+    ["  quiz       skill     base    yours", "dim", ""],
+    ["             maths     2/6     ", "hi", "6/6"],
+    ["             code      4/5     4/5", "", ""],
+    ["             general   4/4     4/4", "", ""],
+    ["  ready      Qwen2.5-0.5B-maths-code · 0.4 GB", "", ""],
+    ["", "", ""],
+    ["$ ", "hi", "tlav llib train --data hf:openai/gsm8k --examples 800"],
+    ["  teaching   800 maths problems · 200 steps · loss 0.79 to 0.52", "", ""],
+    ["  quiz       maths     2/6     ", "hi", "3/6"],
+    ["             general   4/4     4/4", "", ""],
+  ];
+  if (innerWidth < 600) for (const l of LINES) if (/\.{3,}/.test(l[0])) { l[0] = l[0].replace(/ \.{3,} /, " · ").replace(/^  (\w+)\s+/, "  $1 "); l[2] = l[2].replace(/\s{2,}/g, "  "); }
+  const tty = document.getElementById("tty");
+  const render = (n, partial) => {
+    tty.textContent = "";
+    LINES.slice(0, n).forEach(([a, cls, b], i) => {
+      const last = i === n - 1 && partial != null;
+      const full = a + b, shown = last ? full.slice(0, partial) : full;
+      tty.appendChild(document.createTextNode(shown.slice(0, a.length)));
+      const tail = shown.slice(a.length);
+      if (tail) { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = tail; tty.appendChild(s); }
+      tty.appendChild(document.createTextNode("\n"));
+    });
+    const cur = document.createElement("span"); cur.className = "cursor"; tty.appendChild(cur);
+  };
+  if (still) render(LINES.length);
+  else seen(document.getElementById("run"), () => {
+    let line = 1, ch = 0;
+    const tick = () => {
+      const [a, , b] = LINES[line - 1], len = (a + b).length;
+      ch = Math.min(len, ch + (a.startsWith("$") ? 2 : 6));
+      render(line, ch);
+      if (ch >= len) { line++; ch = 0; if (line > LINES.length) return render(LINES.length); setTimeout(tick, a.startsWith("$") ? 420 : 160); }
+      else setTimeout(tick, 18);
+    };
+    tick();
+  }, .35);
+
   const copy = document.getElementById("copy");
   copy.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText("tlav llib"); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Select it"; }
