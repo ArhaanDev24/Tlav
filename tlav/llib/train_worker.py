@@ -170,8 +170,9 @@ def run(job: dict) -> dict:
 
     stop = {"now": False}
     signal.signal(signal.SIGINT, lambda *a: stop.update(now=True))
-    if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, lambda *a: stop.update(now=True))
+    for name in ("SIGTERM", "SIGBREAK"):          # SIGBREAK: Stop in the LLIB app on Windows
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *a: stop.update(now=True))
     model.train()
     began = time.time()
     every = int(job.get("save_every", 25 if world == 1 else 10))

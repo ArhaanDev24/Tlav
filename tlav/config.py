@@ -39,6 +39,7 @@ _TYPES = {
     int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port", "server_starting"),
     str: ("server_url", "server_host", "chat_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
           "runtime_bin", "setup_best"),
+    bool: ("llib_hidden",),
 }
 
 

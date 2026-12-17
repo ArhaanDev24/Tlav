@@ -155,9 +155,23 @@ def from_chats() -> List[dict]:
 
 # ---------------------------------------------------------------- Hugging Face datasets
 
-def _get(url: str):
-    with urllib.request.urlopen(_request(url), timeout=30) as r:
-        return json.load(r)
+WAITS = (5, 15, 30, 60)          # seconds to wait when Hugging Face says "too many requests"
+
+
+def _get(url: str, sleep=None):
+    """JSON from Hugging Face. When it asks to slow down (429), wait and try again, longer each time."""
+    import time
+    import urllib.error
+    sleep = sleep or time.sleep
+    for i, wait in enumerate(WAITS + (None,)):
+        try:
+            with urllib.request.urlopen(_request(url), timeout=30) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or wait is None:
+                raise
+            ra = e.headers.get("Retry-After") if e.headers else None
+            sleep(min(120, int(ra)) if ra and ra.isdigit() else wait)
 
 
 def splits(dataset: str) -> List[dict]:
@@ -177,7 +191,12 @@ def from_hub(dataset: str, limit: int = 2000, say=None) -> List[dict]:
     pick = next((s for s in sp if s["split"] == "train"), sp[0])
     out, offset = [], 0
     while len(out) < limit:
-        got = rows(dataset, pick["config"], pick["split"], offset)
+        try:
+            got = rows(dataset, pick["config"], pick["split"], offset)
+        except Exception as e:  # noqa: BLE001 - still busy after waiting: enough examples already is enough
+            if len(out) >= 50 and getattr(e, "code", None) == 429:
+                break
+            raise
         if not got:
             break
         offset += len(got)

@@ -30,7 +30,7 @@ def prepare(info: Optional[dict] = None, host: Optional[str] = None) -> Optional
             "where": info.get("where_long") or ("your computers" if info.get("where", "").endswith("computers")
                                                 else "this computer"),
             "think_default": default_think(info), "verbs": VERBS, "version": __version__,
-            "health": bool(info.get("health"))}
+            "health": bool(info.get("health")), "llib": not config.load_state().get("llib_hidden")}
     if data["health"]:
         from .planner import HEALTH_NOTE
         data["health_note"] = HEALTH_NOTE

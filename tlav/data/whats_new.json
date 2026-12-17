@@ -1,4 +1,10 @@
 [
+ {"version": "0.17.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib` opens LLIB's own app in your browser: build, teach and test models, and watch training live."},
+  {"type": "New", "text": "`tlav llib hide` keeps LLIB out of sight, and `tlav llib remove` deletes its tools; plain Tlav works as before."},
+  {"type": "Improved", "text": "LLIB waits out Hugging Face rate limits when it reads a dataset, and keeps what it already has."},
+  {"type": "Fixed", "text": "`tlav llib --clean` cleans up again instead of opening the app."}
+ ]},
  {"version": "0.16.0", "date": "2026-12-17", "changes": [
   {"type": "New", "text": "`tlav llib train --cluster` trains across your PCs: run `tlav worker --train` on each helper."},
   {"type": "New", "text": "Before a cluster run, LLIB measures every PC and the network and says which finishes sooner, alone or together."},

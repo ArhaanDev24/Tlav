@@ -3340,7 +3340,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     ft.innerHTML = !sw.ok ? esc(sw.why).replace(/`([^`]+)`/g, "<code>$1</code>")
       : chats < 2 && rows.length < 2 ? "Only one model so far. Get more with <code>tlav setup</code>, or make pictures with <code>tlav make pictures</code>."
       : "One model runs at a time. Get more with <code>tlav setup</code>.";
-    if (sw.ok) ft.innerHTML += " Build your own from the strengths of others with <code>tlav llib</code>.";
+    if (sw.ok && cfg.llib !== false) ft.innerHTML += " Build your own from the strengths of others with <code>tlav llib</code>.";
     menu.appendChild(ft);
     menu.hidden = false; mb.setAttribute("aria-expanded", "true");
     (menu.querySelector('[aria-selected="true"]') || menu.querySelector("button"))?.focus();

@@ -134,6 +134,7 @@ def _run_worker(py: Path, script: str, args: List[str], label: str, pattern: str
         if m:
             done, total = int(m.group(1)), int(m.group(2))
             note = f"{done} of {total}"
+            ui.event("progress", label=label, done=done, total=total)
             if 0 < done < total:
                 note += f" · {compress.time_left((time.time() - began) / done * (total - done))} left"
             step.status(note)

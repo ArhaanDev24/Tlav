@@ -124,7 +124,7 @@ def test_a_gated_model_walks_the_person_through_access(monkeypatch, tmp_path, ca
 def test_the_cli_has_llib():
     from tlav import cli
     a = cli.build_parser().parse_args(["llib", "--skills", "medicine,maths", "--method", "dare"])
-    assert a.func is cli.cmd_llib and a.skills == "medicine,maths" and a.method == "dare" and a.action == "build"
+    assert a.func is cli.cmd_llib and a.skills == "medicine,maths" and a.method == "dare" and a.action is None
     assert cli.build_parser().parse_args(["llib", "list"]).action == "list"
 
 
@@ -322,3 +322,64 @@ def test_the_cli_has_cluster_training():
     a = cli.build_parser().parse_args(["llib", "train", "--cluster", "--helpers", "10.0.0.2", "--token", "w"])
     assert a.cluster and a.helpers == "10.0.0.2" and a.token == "w"
     assert cli.build_parser().parse_args(["worker", "--train"]).train
+
+
+# ---------------------------------------------------------------- LLIB stays out of the way
+
+def test_llib_can_be_hidden_and_removed(monkeypatch, tmp_path, capsys):
+    from tlav import cli, config, web
+    from tlav.llib import env
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    cli.main(["llib", "hide"])
+    assert config.load_state()["llib_hidden"] is True
+    assert json.loads((web.prepare({"model": "m"}) / "tlav.json").read_text())["llib"] is False
+    cli.main(["llib", "show"])
+    assert json.loads((web.prepare({"model": "m"}) / "tlav.json").read_text())["llib"] is True
+    (env.folder() / "venv").mkdir(parents=True)
+    (env.folder() / "venv" / "big").write_bytes(b"x" * 1000)
+    built = config.models_dir() / "Qwen2.5-0.5B-maths-tlav-llib-Q4_K_M.gguf"
+    built.write_bytes(b"GGUF")
+    other = config.models_dir() / "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf"
+    other.write_bytes(b"GGUF")
+    flow.remove(ask=False)
+    assert not (tmp_path / "llib" / "venv").exists() and built.exists() and other.exists()
+    flow.remove(models=True, ask=False)
+    assert not built.exists() and other.exists()                    # Tlav's own models stay
+    assert "Tlav works as before" in capsys.readouterr().out
+
+
+def test_events_for_the_app_carry_any_field(monkeypatch, capsys):
+    from tlav import ui
+    monkeypatch.setenv("TLAV_EVENTS", "1")
+    monkeypatch.setattr("sys.__stdout__", __import__("sys").stdout)
+    ui.event("ready", file="x.gguf", name="x", kind="build")          # "kind" broke a real build at its last line
+    line = capsys.readouterr().out.strip()
+    assert line.startswith("@@") and json.loads(line[2:]) == {"file": "x.gguf", "name": "x", "kind": "build", "ev": "ready"}
+    monkeypatch.delenv("TLAV_EVENTS")
+    ui.event("ready", file="y")
+    assert capsys.readouterr().out == ""
+
+
+def test_hugging_face_asking_to_slow_down_is_waited_out(monkeypatch):
+    import io
+    import urllib.error
+    from tlav.llib import data
+    calls, slept = [], []
+
+    def fake(req, timeout=30):
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError("u", 429, "Too Many Requests", {"Retry-After": "2"}, None)
+        return io.BytesIO(b'{"ok": true}')
+    monkeypatch.setattr(data.urllib.request, "urlopen", fake)
+    assert data._get("https://x", sleep=slept.append) == {"ok": True} and slept == [2, 2]
+    # still busy: a dataset that already gave 50 examples keeps them
+    monkeypatch.setattr(data, "splits", lambda d: [{"config": "c", "split": "train"}])
+    pages = [[{"question": f"q{i}", "answer": "a"} for i in range(100)]]
+
+    def rows(d, c, sp, off, length=100):
+        if pages:
+            return pages.pop()
+        raise urllib.error.HTTPError("u", 429, "busy", {}, None)
+    monkeypatch.setattr(data, "rows", rows)
+    assert len(data.from_hub("x/y", 1000)) == 100

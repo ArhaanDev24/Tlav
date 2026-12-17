@@ -2577,10 +2577,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_welcome)
 
     s = sub.add_parser("llib", help="build your own model from the strengths of others (Tlav LLIB)")
-    s.add_argument("action", nargs="?", choices=["build", "train", "list"], default="build",
-                   help="build (the default: merge models), train (teach a model your examples) or list")
+    s.add_argument("action", nargs="?", choices=["app", "build", "train", "list", "hide", "show", "remove"],
+                   help="app (the default: opens the LLIB app in your browser), build (merge models, in the terminal), "
+                        "train (teach a model your examples), list, hide or show LLIB in Tlav, or remove what LLIB installed")
+    s.add_argument("--port", type=_port, help="app: the port for the LLIB app (default 8977)")
+    s.add_argument("--models", action="store_true", help="remove: also delete the models LLIB built")
     s.add_argument("--skills", help="what it should be good at, e.g. medicine,maths (asked when left out)")
     s.add_argument("--family", help="the base model family, e.g. \"Qwen2.5 0.5B\" (LLIB suggests one when left out)")
+    s.add_argument("--picks", help="build: the exact models, skill=owner/model pairs (with --family)")
     s.add_argument("--method", choices=["ties", "dare", "linear"], help="how to combine the models (default linear: averages what each model learned)")
     s.add_argument("--density", type=float, help="ties/dare: the share of each model's changes kept, 0.05-1 (default 0.5)")
     s.add_argument("--model", help="train: the model to teach (one LLIB built, a family name or a Hugging Face id)")
@@ -3111,6 +3115,23 @@ def _tell_better_chat() -> None:
 def cmd_llib(args):
     """`tlav llib`: build your own model from the strengths of others."""
     from .llib import flow
+    if args.action is None and args.clean:
+        return flow.clean()
+    if args.action is None:
+        # options that say what to build: the terminal build, as before; otherwise the app
+        args.action = "build" if (args.skills or args.picks or args.family or args.yes) else "app"
+    if args.action == "app":
+        from .llib import app
+        try:
+            return app.run(args.port or app.PORT)
+        except RuntimeError as e:
+            sys.exit(str(e))
+    if args.action in ("hide", "show"):
+        config.save_state(llib_hidden=args.action == "hide")
+        return print("  LLIB is hidden: Tlav won't mention it anywhere. `tlav llib show` brings it back."
+                     if args.action == "hide" else "  LLIB shows again (a line in the web chat's model menu).")
+    if args.action == "remove":
+        return flow.remove(models=args.models, ask=sys.stdin.isatty() and not args.yes)
     if args.clean:
         return flow.clean()
     if args.action == "list":

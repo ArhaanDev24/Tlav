@@ -17,6 +17,32 @@ SKILL_MENU = ["medicine", "maths", "code", "reasoning", "writing", "science", "l
               "teaching", "chat", "tools"]
 
 
+def parse_picks(text: Optional[str]) -> List[tuple]:
+    """--picks "maths=owner/model,code=owner/other" -> [(skill, repo)]."""
+    out = []
+    for part in [p.strip() for p in (text or "").split(",") if p.strip()]:
+        skill, _, repo = part.partition("=")
+        if not repo or "/" not in repo:
+            sys.exit(f"--picks wants skill=owner/model pairs, e.g. maths=Edmon02/mathphd-plus-plus-0.5b (got '{part}').")
+        out.append((skill.strip().lower(), repo.strip()))
+    return out
+
+
+def events_progress() -> None:
+    """In the LLIB app, downloads report their progress as events too."""
+    if not os.environ.get("TLAV_EVENTS"):
+        return
+    from .. import hub
+    last = [0.0]
+
+    def progress(done, total, speed):
+        now = time.time()
+        if now - last[0] > .5 or done >= total:
+            last[0] = now
+            ui.event("download", done=done, total=total, speed=speed)
+    hub.PROGRESS = progress
+
+
 def ask_skills() -> List[str]:
     print("  What should your model be good at? Pick two or more (numbers or words, separated by commas):")
     for i, s in enumerate(SKILL_MENU, 1):
@@ -101,7 +127,12 @@ def run(args) -> None:
     print("  Combines models that are each good at one thing into one model that's good at all of them.")
     print(ui.c(ui.DIM, "  Only models built on the same base model can be combined; LLIB finds those for you."))
     print()
-    skills = parse_skills(args.skills) if getattr(args, "skills", None) else (ask_skills() if interactive else [])
+    events_progress()
+    chosen = parse_picks(getattr(args, "picks", None))
+    if chosen:
+        skills = list(dict.fromkeys(s for s, _ in chosen))
+    else:
+        skills = parse_skills(args.skills) if getattr(args, "skills", None) else (ask_skills() if interactive else [])
     if len(skills) < 1:
         sys.exit("Name at least one skill, e.g.  tlav llib --skills medicine,maths")
     hw = _local_hw()
@@ -112,9 +143,15 @@ def run(args) -> None:
         fams = [f for f in find.FAMILIES if want in f.name.lower().replace(" ", "") or want in f.id.lower().replace("-", "")]
         if not fams:
             sys.exit(f"No family matches '{args.family}'. Families: " + ", ".join(f.name for f in find.FAMILIES))
-    with ui.Step("Looking for models that can be combined") as st:  # (each pick is measured after)
-        opts = find.options(skills, ram, families=fams)
-        st.done(f"{len(opts)} famil{'y' if len(opts) == 1 else 'ies'}")
+    if chosen:                      # the models were picked already (the LLIB app): no search
+        if not fams:
+            sys.exit("With --picks, name the family too (--family).")
+        opts = [{"family": fams[0], "covered": len(skills),
+                 "picks": {s: [find.Pick(r, s) for sk, r in chosen if sk == s] for s in skills}}]
+    else:
+        with ui.Step("Looking for models that can be combined") as st:  # (each pick is measured after)
+            opts = find.options(skills, ram, families=fams)
+            st.done(f"{len(opts)} famil{'y' if len(opts) == 1 else 'ies'}")
     if not opts:
         sys.exit("No models for these skills fit this computer. Try other words for the skills, or fewer of them.")
     print()
@@ -129,9 +166,11 @@ def run(args) -> None:
         sys.exit("None of the models found for these skills can be combined with " + fam.name + ".")
     missing = [s for s in skills if s not in [p.skill for p in picks]]
     if missing:
-        print(f"  No model for {', '.join(missing)} in {fam.name}; training on your own examples is coming to LLIB next.")
+        print(f"  No model for {', '.join(missing)} in {fam.name}: teach it afterwards with your own examples (tlav llib train).")
     need = find.disk_gb(fam.params_b, len(picks))
     free = _free_gb(env.folder())
+    ui.event("plan", family=fam.name, family_id=fam.id, params_b=fam.params_b, need_gb=round(need, 1), free_gb=round(free, 1),
+             picks=[{"id": p.id, "skill": p.skill, "distance": p.distance} for p in picks], missing=missing)
     print()
     print(f"  Plan: {fam.name} + " + " + ".join(f"{p.id} ({p.skill}, {p.distance:.3f} apart)" if p.distance is not None
                                                else f"{p.id} ({p.skill})" for p in picks))
@@ -139,6 +178,7 @@ def run(args) -> None:
           f"about {fam.params_b * 0.62:.1f} GB.")
     if free < need:
         sys.exit(f"Not enough free disk: about {need:.0f} GB needed, {free:.0f} GB free. Free some space, or pick a smaller family.")
+    first_time_note()
     if interactive and not ui.ask("Build it?"):
         return
     from .. import runtime
@@ -190,6 +230,7 @@ def run(args) -> None:
                       (" Try again with  --method linear  (the default), or pick other models." if method != "linear"
                        else " Try other models for these skills (tlav llib shows the next ones), or fewer skills at once."))
             recipe["check"] = {label: {k: list(v) for k, v in res.items()} for label, res in rows}
+            ui.event("quiz", rows=[[label, {k: list(v) for k, v in res.items()}] for label, res in rows])
         except Exception as e:  # noqa: BLE001 - the model is made; only its check didn't run
             print(f"  The check didn't run ({str(e)[:160]}). The model is ready all the same.")
     # the merged model stays as a folder too: training starts from it (tlav llib train)
@@ -202,6 +243,7 @@ def run(args) -> None:
     for g in list(work.parent.glob(f"{name}-f16.gguf")) + list(work.parent.glob(f"{slug(fam.name)}-base-*.gguf")):
         g.unlink(missing_ok=True)
     print()
+    ui.event("ready", file=out.name, name=name, kind="build")
     print(f"  Your model is ready: {out.name}")
     print(f"  Teach it your own examples any time:  tlav llib train --model {name}")
     print("  The downloaded originals stay in " + str(env.folder() / "models") + "; `tlav llib --clean` frees them.")
@@ -343,6 +385,7 @@ def _run_training(py: Path, job: Path, log: Path, steps: int, extra_env: Optiona
                     if first[0] is None:
                         first[0] = (done, time.time())
                     note = f"step {done} of {total} · loss {m.group(3)}"
+                    ui.event("loss", step=done, of=total, loss=float(m.group(3)))
                     d0, t0 = first[0]
                     if done > d0:
                         note += f" · {compress.time_left((time.time() - t0) / (done - d0) * (total - done))} left"
@@ -376,6 +419,7 @@ def _run_training(py: Path, job: Path, log: Path, steps: int, extra_env: Optiona
 
 def train(args) -> None:
     """`tlav llib train`: teach a model your own examples, check it before and after, use it."""
+    events_progress()
     from .. import compress, runtime
     from ..cli import _local_hw, _use_file
     from . import data
@@ -420,6 +464,7 @@ def train(args) -> None:
     old.write_text(json.dumps(job, indent=1))
     print(f"  {m['name']} will learn from {data.describe(examples)} ({origin}), in {steps} steps.")
     print(ui.c(ui.DIM, "  It works on the processor; the time left shows once it's going. Ctrl+C stops it and keeps the progress."))
+    first_time_note()
     if interactive and not ui.ask("Start?"):
         return
     if not (runtime.find("llama-quantize") and runtime.find("llama-server")):
@@ -475,11 +520,13 @@ def train(args) -> None:
             if broken(rows[0][1], rows[1][1]):
                 print("  " + ui.c(ui.ORANGE, "It forgot much of what it knew.") + " Train fewer steps (--steps), or on more varied examples.")
             recipe["check"] = {label: {k: list(v) for k, v in res.items()} for label, res in rows}
+            ui.event("quiz", rows=[[label, {k: list(v) for k, v in res.items()}] for label, res in rows])
         except Exception as e:  # noqa: BLE001 - the model is made; only its check didn't run
             print(f"  The check didn't run ({str(e)[:160]}). The model is ready all the same.")
     recipe_path(out).write_text(json.dumps(recipe, indent=1))
     shutil.rmtree(tdir / "checkpoint", ignore_errors=True)
     print()
+    ui.event("ready", file=out.name, name=name, kind="train", report=report)
     print(f"  Your trained model is ready: {out.name}")
     from ..cli import _chat_models
     f = next((x for x in _chat_models() if x.path == out), None)
@@ -531,6 +578,9 @@ def plan_cluster(args, m: dict, examples: List[dict], job: dict, tdir: Path, acc
     model_gb = sum(f.stat().st_size for f in Path(m["folder"]).glob("*.safetensors")) / 1024 ** 3
     est = ct.estimate(m["params_b"], ct.avg_tokens(examples), accum, steps, local, measured,
                       ct.lora_params(cfg, int(job.get("rank", 16))), model_gb)
+    ui.event("cluster", alone=round(est["alone"]), together=round(est["together"]), network=round(est["exchange"] * steps),
+             faster=est["faster"], helpers=[{k: r.get(k) for k in ("hostname", "gflops", "mb_s", "ms")} for r in measured],
+             local_gflops=local)
     print(f"  This PC alone: {_when(est['alone'])}. These {1 + len(measured)} computers together: "
           f"{_when(est['together'])} (of which {_when(est['exchange'] * steps)} is the network).")
     if not est["faster"] and not os.environ.get("TLAV_FORCE_CLUSTER"):     # (the variable: for Tlav's own tests)
@@ -563,6 +613,34 @@ def list_made() -> None:
         else:
             what = f"{d.get('family', '')} + {parts}"
         print(f"  {d['file']}\n      {what}  ·  {d.get('method', '')}  ·  {d.get('made', '')}")
+
+
+def remove(models: bool = False, ask: bool = True) -> None:
+    """`tlav llib remove`: take away everything LLIB installed (its tools, downloads, work folders);
+    with models=True also the models it built. Tlav itself and its other models stay."""
+    folder = env.folder()
+    gb = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()) / 1024 ** 3
+    built = [f for f in config.models_dir().glob("*-tlav-llib-*")]
+    what = f"LLIB's tools and work ({gb:.1f} GB in {folder})"
+    if models and built:
+        what += f" and the {len([b for b in built if b.suffix == '.gguf'])} models it built"
+    if ask and not ui.ask(f"Delete {what}?", default="n"):
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+    if models:
+        from .. import remove as rm
+        active, _ = rm._active_paths()
+        for f in built:
+            if str(f) != active:                         # never the model Tlav is using right now
+                f.unlink(missing_ok=True)
+    print(f"  Removed {what}. Tlav works as before" + ("" if models else "; the models LLIB built stay in your list") + ".")
+
+
+def first_time_note() -> None:
+    """Before LLIB installs anything: say it's optional and how to take it away again."""
+    if not env.ready():
+        print(ui.c(ui.DIM, "  LLIB is optional. The first time, it installs its own tools (PyTorch, about 1 GB) in its own folder;"))
+        print(ui.c(ui.DIM, "  the rest of Tlav doesn't use them.  `tlav llib remove` takes them away,  `tlav llib hide`  hides LLIB."))
 
 
 def clean() -> None:

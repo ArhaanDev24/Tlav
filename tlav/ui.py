@@ -212,6 +212,15 @@ def banner(subtitle: str = "", lines: Optional[list] = None, animate: bool = Fal
 
 # ------------------------------------------------------------------ steps
 
+def event(_ev: str, **data) -> None:
+    """For the LLIB app (TLAV_EVENTS=1): one JSON line it reads to show progress, charts and results.
+    Nothing is printed otherwise."""
+    if os.environ.get("TLAV_EVENTS"):
+        import json as _json
+        sys.__stdout__.write("@@" + _json.dumps(dict(data, ev=_ev)) + "\n")
+        sys.__stdout__.flush()
+
+
 class Step:
     """One line per stage: a moving square while it works, then a settled result.
 
@@ -260,6 +269,7 @@ class Step:
                 self._draw()
 
     def __enter__(self):
+        event("step", label=self.label)
         if self.on:
             self._draw()
             self._thread = threading.Thread(target=self._run, daemon=True)
@@ -268,6 +278,8 @@ class Step:
 
     def status(self, note: str) -> None:
         """Change the small grey text after the label while the step runs."""
+        if note != self.note:
+            event("status", label=self.label, note=re.sub(r"\033\[[0-9;]*m", "", note))
         self.note = note
 
     def done(self, result: str = "") -> None:
@@ -291,6 +303,7 @@ class Step:
             self.fail("stopped" if exc_type is KeyboardInterrupt else "failed")
         mark = c(GREEN if self.ok else RED, "■" if self.ok else "✗")
         text = self.result if self.result is not None else ""
+        event("done" if self.ok else "fail", label=self.label, text=text)
         if self.on:
             self.out.write(f"  {mark} {self.label:<{self.LABEL}} {text}\n")
         else:
