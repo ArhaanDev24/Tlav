@@ -1,4 +1,7 @@
 [
+ {"version": "0.13.10", "date": "2026-12-17", "changes": [
+  {"type": "Improved", "text": "Setup no longer suggests --custom for models under 2B: for them a ready-made file answers as well or better."}
+ ]},
  {"version": "0.13.9", "date": "2026-12-16", "changes": [
   {"type": "Fixed", "text": "After the speed test, a no to the faster pick keeps the model you just built, instead of asking the same question forever."},
   {"type": "Improved", "text": "`tlav setup --custom` shows each step of the build with how far it is and the time left. Ctrl+C keeps the finished steps."},

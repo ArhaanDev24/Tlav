@@ -57,7 +57,7 @@ def test_the_steps_of_a_custom_build_are_numbered(capsys):
 def test_without_avx2_it_asks_before_building_for_hours(monkeypatch, capsys):
     asked = []
     monkeypatch.setattr(cli.ui, "ask", lambda q, default="y": asked.append(q) or False)
-    plan = type("P", (), {"model": type("M", (), {"name": "Qwen3.5 0.8B"})()})()
+    plan = type("P", (), {"model": type("M", (), {"name": "Qwen3.5 9B", "params_b": 9.0})()})()
     old = hardware.simulated(4, simd="avx")             # a 2008 laptop: SSE/AVX at best
     assert cli._custom_go_ahead(plan, old, yes=False) is False and asked == ["Build it here anyway?"]
     out = capsys.readouterr().out
@@ -71,3 +71,23 @@ def test_the_websites_commands_are_never_cut_off():
     page = (Path(__file__).parent.parent / "site" / "index.html").read_text(encoding="utf-8")
     rule = re.search(r"\n\.cmd code \{([^}]*)\}", page).group(1)
     assert "white-space: normal" in rule and "nowrap" not in rule and "overflow-x" not in rule
+
+
+def test_small_models_get_no_custom_tip_and_a_question_first(monkeypatch, capsys):
+    """A tester's exact-fit Qwen3 0.6B on a 2008 laptop answered worse than the ready-made file: below 2B
+    setup doesn't suggest --custom, and asked for anyway, it says why and asks (default no)."""
+    from tlav import catalog, planner
+    asked = []
+    monkeypatch.setattr(cli.ui, "ask", lambda q, default="y": asked.append((q, default)) or False)
+    tiny = type("P", (), {"model": type("M", (), {"name": "Qwen3 0.6B", "params_b": 0.6})()})()
+    assert cli._custom_go_ahead(tiny, hardware.simulated(16), yes=False) is False
+    assert asked == [("Build it here anyway?", "n")] and "as well or better" in capsys.readouterr().out
+    assert cli._custom_go_ahead(tiny, hardware.simulated(16), yes=True) is True      # --yes: as asked
+    # no tip for a small model
+    hw = hardware.simulated(4)
+    plan = planner.plan_for_model(catalog.get("qwen3-0.6b"), [planner.Node(hw, 16.0)], "chat", 0.5,
+                                  catalog.DEFAULT_MIN_QUANT, "q8_0")
+    args = argparse.Namespace(custom=False, min_tps=2.5)
+    capsys.readouterr()
+    cli._custom_tip(plan, args)
+    assert "--custom" not in capsys.readouterr().out

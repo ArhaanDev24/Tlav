@@ -574,6 +574,9 @@ def _resolve_plan(args, nodes):
 
 
 CUSTOM_STEPS = ["Original weights", "Weight importance", "Compressing", "Original answers", "Same answers?"]
+# Below this an exact-fit build isn't worth it: small models lose more from being compressed, and a tester on a
+# 2008 laptop found his exact-fit Qwen3 0.6B answered worse than the ready-made file
+CUSTOM_MIN_PARAMS_B = 2.0
 
 
 def _custom_go_ahead(plan, hw, yes: bool) -> bool:
@@ -583,6 +586,10 @@ def _custom_go_ahead(plan, hw, yes: bool) -> bool:
               "original, measure the weights that matter, compress, then check it against the original.")
     ui.detail("Each step shows how far it is. On an older computer this can take an hour or more. Ctrl+C stops "
               "it safely: the finished steps are kept, and `tlav setup --custom` carries on from there.")
+    if getattr(plan.model, "params_b", 99) < CUSTOM_MIN_PARAMS_B and not yes:
+        ui.detail(f"For a model as small as {plan.model.name}, a ready-made file usually answers as well or better: "
+                  "small models lose more from being compressed, and the build can take a long time.")
+        return ui.ask("Build it here anyway?", default="n")
     flags = set(getattr(hw, "cpu_flags", None) or [])
     if "avx2" in flags or "neon" in flags or getattr(hw, "arch", "") == "arm64" or yes:
         return True
@@ -644,8 +651,8 @@ def _obtain_model(plan, hw, local_compress: bool, files: Optional[dict] = None, 
 
 def _custom_tip(plan, args):
     """Tell the user when an exact-fit build would use clearly more of their RAM."""
-    if getattr(args, "custom", False) or plan.is_cluster:
-        return
+    if getattr(args, "custom", False) or plan.is_cluster or plan.model.params_b < CUSTOM_MIN_PARAMS_B:
+        return                         # (a small model: a ready-made file answers as well or better)
     fit = planner.fit_target(plan.model, plan.nodes[0], plan.kv, min_tps=args.min_tps)
     weights = plan.model.weights_gb(plan.quant)
     if fit and fit[0] > weights * 1.12:
