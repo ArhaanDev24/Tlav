@@ -6,7 +6,10 @@
 // The end card of Tlav ad 01, drawn frame by frame: window.draw(t) paints time t (seconds).
 // The last film frame breaks into pixels; the pixels fly into the Tlav wordmark; then the
 // tagline and address, pixels shimmering in the corners, and the Tlav pet hopping onto the logo.
-const C = { night: '#24452f', deep: '#1b3524', cream: '#f3f6ee', pixel: '#ff6d3a', sys: '#b3bca6', dot: 'rgba(238,243,232,0.07)' };
+let C = { night: '#24452f', deep: '#1b3524', cream: '#f3f6ee', pixel: '#ff6d3a', sys: '#b3bca6', dot: 'rgba(238,243,232,0.07)' };
+// Text and look; a theme from setup() (e.g. LLIB's) replaces any of these.
+let T = { word: 'Tlav', tagline: 'Old PCs. New minds.', url: 'tlav.online', trust: ['Works offline', 'macOS, Linux, Windows', 'Free forever'],
+          eyebrow: '', pet: true, shimmer: null };
 const cv = document.getElementById('c'), x = cv.getContext('2d');
 let W, H, L, s, img, parts = [], targets = [], dotCells = [], wm, rnd;
 
@@ -21,6 +24,7 @@ const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], t))).jo
 function seeded(n) { return () => (n = (n * 16807) % 2147483647) / 2147483647; }
 
 window.setup = async (o) => {
+  if (o.theme) { C = { ...C, ...(o.theme.colors || {}) }; T = { ...T, ...o.theme }; }
   W = o.w; H = o.h; L = W > H; s = L ? H / 1080 : W / 1080 * 0.98;
   cv.width = W; cv.height = H; rnd = seeded(7);
   for (const [fam, w, url] of o.fonts) { const f = new FontFace(fam, `url(${url})`, { weight: w }); await f.load(); document.fonts.add(f); }
@@ -32,13 +36,13 @@ function layout() {
   // Wordmark: "Tlav" in the site's display face, with its square orange dot.
   const fs = Math.round(L ? 250 * s : 270 * s);
   x.font = `700 ${fs}px SG`;
-  const tw = x.measureText('Tlav').width, dot = Math.round(fs * .16), gap = fs * .03;
+  const tw = x.measureText(T.word).width, dot = Math.round(fs * .16), gap = fs * .03;
   const baseY = L ? H * .43 : H * .37;
   wm = { fs, tw, dot, gap, x: (W - (tw + gap + dot)) / 2, y: baseY };
   // Sample the wordmark on a pixel grid: these cells are where the film's pixels land.
   const g = Math.max(6, Math.round(L ? 11 * s : 12 * s));
   const oc = new OffscreenCanvas(W, H), o = oc.getContext('2d');
-  o.font = x.font; o.fillStyle = '#fff'; o.fillText('Tlav', wm.x, wm.y);
+  o.font = x.font; o.fillStyle = '#fff'; o.fillText(T.word, wm.x, wm.y);
   o.fillRect(wm.x + tw + gap, wm.y - dot, dot, dot);
   const d = o.getImageData(0, 0, W, H).data;
   for (let yy = Math.floor((wm.y - fs) / g) * g; yy < wm.y + g; yy += g)
@@ -114,7 +118,8 @@ function particles(t) {
 
 function wordmark(a) {
   x.globalAlpha = a; x.font = `700 ${wm.fs}px SG`; x.fillStyle = C.cream; x.textBaseline = 'alphabetic';
-  x.fillText('Tlav', wm.x, wm.y);
+  x.fillText(T.word, wm.x, wm.y);
+  if (T.eyebrow) { x.font = `500 ${Math.round(wm.fs * .12)}px JB`; x.fillStyle = C.sys; x.textAlign = 'center'; x.fillText(T.eyebrow, W / 2, wm.y - wm.fs * .86); x.textAlign = 'left'; }
   x.fillStyle = C.pixel; x.fillRect(Math.round(wm.x + wm.tw + wm.gap), Math.round(wm.y - wm.dot), wm.dot, wm.dot);
   x.globalAlpha = 1;
 }
@@ -124,7 +129,7 @@ function rise(t, a, fn) { const k = easeOut(prog(t, a, .55)); if (k <= 0) return
 function tagline(t) {
   rise(t, 2.85, () => {
     x.font = `500 ${Math.round((L ? 62 : 66) * s)}px IT`; x.fillStyle = C.cream; x.textAlign = 'center';
-    x.fillText('Old PCs. New minds.', W / 2, wm.y + (L ? 120 : 140) * s); x.textAlign = 'left';
+    x.fillText(T.tagline, W / 2, wm.y + (L ? 120 : 140) * s); x.textAlign = 'left';
   });
 }
 
@@ -137,12 +142,12 @@ function lines() {
 function url(t) {
   rise(t, 3.3, () => {
     x.font = `500 ${Math.round((L ? 44 : 48) * s)}px JB`; x.fillStyle = C.pixel; x.textAlign = 'center';
-    x.fillText('tlav.online', W / 2, lines().url); x.textAlign = 'left';
+    x.fillText(T.url, W / 2, lines().url); x.textAlign = 'left';
   });
 }
 
 function trust(t) {
-  const items = ['Works offline', 'macOS, Linux, Windows', 'Free forever'];
+  const items = T.trust;
   const fs = Math.round(30 * s); x.font = `500 ${fs}px IT`;
   const sq = Math.round(8 * s), gp = 14 * s, sep = 44 * s;
   const ws = items.map(i => x.measureText(i).width + sq + gp);
@@ -177,7 +182,7 @@ function shimmer(t) {
       const wave = Math.pow(Math.max(0, Math.sin(2 * Math.PI * (t * .55 - p.d * .11 - q * .23))), 4);
       const tw = .22 + .78 * Math.max(wave, Math.pow(Math.max(0, Math.sin(2 * Math.PI * (t * .9 + p.ph))), 12) * .7);
       x.globalAlpha = a * tw * (1 - p.d * .09);
-      x.fillStyle = p.orange ? C.pixel : C.cream;
+      x.fillStyle = T.shimmer ? T.shimmer[Math.floor(p.ph * T.shimmer.length)] : (p.orange ? C.pixel : C.cream);
       const px = sx > 0 ? m + p.i * step : cx - m - p.i * step - c;
       const py = sy > 0 ? m + p.j * step : cy - m - p.j * step - c;
       x.fillRect(px, py, c, c);
@@ -257,7 +262,8 @@ window.draw = (t) => {
   tagline(t);
   url(t);
   trust(t);
-  pet(t);
+  if (T.pet) pet(t);
+  if (T.url2) rise(t, 4.2, () => { x.font = `500 ${Math.round((L ? 30 : 34) * s)}px JB`; x.fillStyle = C.sys; x.textAlign = 'center'; x.fillText(T.url2, W / 2, lines().trust + (L ? 90 : 230) * s); x.textAlign = 'left'; });
 };
 window.HOPS = HOPS;
 </script></body></html>

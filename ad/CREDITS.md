@@ -98,3 +98,31 @@ Prelinger Archives, marked Public Domain:
 
 The cold-open rocket is a 1950s military launch, and the store shot shows a shop's name on its
 window, small. The same rights note as ad 01 applies.
+
+---
+
+# Tlav LLIB ad (30 s, HD, silent)
+
+Old film in LLIB's cool black and white says the idea: "Every model is good at something." / "One
+knows maths." / "One knows code." / "LLIB wires the good parts into one." Then a "Measured, not
+promised." card types the real run from tlav.online/llib (4 processor cores: maths 2/6 to 6/6, code and
+general held, one 0.4 GB model, a model that drifted too far skipped). "Teach it your own documents." /
+"Train it across your PCs.", and the last frame breaks into pixels that form the LLIB end card:
+"LLIB. Build your own model." / `$ tlav llib` / tlav.online/llib. 1920×1080 and 1080×1920, no audio.
+
+```bash
+python3 build_llib.py <films_dir> <out_dir> 16x9
+```
+
+Type is IBM Plex Sans and Mono, as on the LLIB page (`fonts/`, SIL Open Font License). The end card is
+`endcard.html` with `llib_theme.json`. Every shot is from the Prelinger Archives, marked Public Domain:
+
+| Scene | Film | Year | Used (s) | Link |
+|-------|------|------|----------|------|
+| Cold open | On Guard! The Story of SAGE | 1956 | 145.0–146.2, 599.0–600.2 | https://archive.org/details/OnGuard1956 |
+| Every model is good at something | Logic By Machine (Part I) | n.d. | 188.5–191.3 | https://archive.org/details/logic_by_machine_1 |
+| One knows maths | Logic By Machine (Part I) | n.d. | 541.4–543.8 | https://archive.org/details/logic_by_machine_1 |
+| One knows code | On Guard! The Story of SAGE | 1956 | 162.2–164.6 | https://archive.org/details/OnGuard1956 |
+| LLIB wires the good parts into one | On Guard! The Story of SAGE | 1956 | 287.2–290.2 | https://archive.org/details/OnGuard1956 |
+| Teach it your own documents | Basic Typing, Part I: Methods (Part I) | 1944 | 824.0–826.4 | https://archive.org/details/basic_typing_1 |
+| Train it across your PCs | On Guard! The Story of SAGE | 1956 | 295.5–297.9 | https://archive.org/details/OnGuard1956 |

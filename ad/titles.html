@@ -28,7 +28,7 @@ window.setup = async (o) => {
   }
 };
 
-function film(t, base = C.film) {
+function film(t, base = C.film, clean = false) {
   // dark warm film ground with grain, flicker, a vignette and the odd scratch
   const f = Math.floor(t * 24);
   x.fillStyle = base; x.fillRect(0, 0, W, H);
@@ -38,6 +38,7 @@ function film(t, base = C.film) {
   v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)');
   x.fillStyle = v; x.fillRect(0, 0, W, H);
   const r = seeded(f * 31 + 7);
+  if (clean) return;
   if (r() < .5) { x.fillStyle = 'rgba(230,220,200,0.10)'; x.fillRect(r() * W, 0, Math.max(1, 1.5 * s), H); }
   if (r() < .25) { x.fillStyle = 'rgba(230,220,200,0.18)'; x.beginPath(); x.arc(r() * W, r() * H, 3 * s * r() + 1, 0, 7); x.fill(); }
 }
@@ -71,7 +72,7 @@ function type(sc, t) {
       const ww = x.measureText(w).width;
       if (p > 0) {
         const sc2 = 1 + .16 * (1 - easeOut(p));
-        x.save(); x.globalAlpha = clamp(p * 1.6);
+        x.save(); x.globalAlpha = clamp(p * 1.6) * (sc._fo ?? 1);
         x.translate(xx + ww / 2, y - fs * .35); x.scale(sc2, sc2);
         x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = 30 * s; x.shadowOffsetY = 4 * s;
         x.fillStyle = C.cream; x.fillText(w, -ww / 2, fs * .35);
@@ -82,17 +83,70 @@ function type(sc, t) {
     });
     if (dot) {
       const st = at + words.length * (sc.stagger ?? .09), p = clamp((t - st) / .1);
-      if (p > 0) { x.fillStyle = C.pixel; const z = d * (1 + .5 * (1 - easeOut(p))); x.fillRect(Math.round(xx + gap + (d - z) / 2), Math.round(y - d - (z - d) / 2), Math.round(z), Math.round(z)); }
+      if (p > 0) { x.globalAlpha = sc._fo ?? 1; x.fillStyle = C.pixel; const z = d * (1 + .5 * (1 - easeOut(p))); x.fillRect(Math.round(xx + gap + (d - z) / 2), Math.round(y - d - (z - d) / 2), Math.round(z), Math.round(z)); x.globalAlpha = 1; }
     }
   });
 }
 
+// The real LLIB run, as the LLIB page types it (every number from one run on 4 processor cores).
+const RUN = [
+  ['$ ', 'cmd', 'tlav llib --skills maths,code --family "qwen2.5 0.5b"'],
+  ['  measuring  Qwen2.5-Coder-0.5B ........ ', '', '0.71 apart   skipped: retrained too far'],
+  ['  measuring  mathphd-plus-plus-0.5b .... ', '', '0.057 apart  ok'],
+  ['  measuring  Andromeda-Code-0.5B ....... ', '', '0.001 apart  ok'],
+  ['  merging    290 tensors ............... ', '', 'done'],
+  ['  quiz       skill     base    yours', 'dim', ''],
+  ['             maths     2/6     ', 'hot', '6/6'],
+  ['             code      4/5     4/5', '', ''],
+  ['             general   4/4     4/4', '', ''],
+  ['  ready      Qwen2.5-0.5B-maths-code · 0.4 GB', '', ''],
+];
+function terminal(sc, t) {
+  film(t, sc.bg || C.film, !!sc.bg);
+  type({ ...sc, y: sc.ty || .13 }, t);
+  const L = W > H, fs = Math.round((L ? 28 : 21) * s), lh = fs * 1.62;
+  x.font = `500 ${fs}px JB`;
+  const cw = x.measureText('M').width, pad = fs * 1.6;
+  const bw = Math.min(W * .94, cw * 81 + pad * 2), bh = lh * RUN.length + pad * 2 + fs * 1.8;
+  const bx = (W - bw) / 2, by = H * (L ? .27 : .3);
+  x.fillStyle = '#0e1013'; x.strokeStyle = 'rgba(236,234,228,0.12)'; x.lineWidth = Math.max(1, 1.5 * s);
+  x.beginPath(); x.roundRect(bx, by, bw, bh, 10 * s); x.fill(); x.stroke();
+  // window dots and title, like the page's terminal
+  for (let k = 0; k < 3; k++) { x.fillStyle = 'rgba(236,234,228,0.18)'; x.beginPath(); x.arc(bx + pad * .6 + k * fs * .8, by + fs * 1.1, fs * .22, 0, 7); x.fill(); }
+  x.fillStyle = '#55595f'; x.fillText('tlav llib', bx + pad * .6 + fs * 3, by + fs * 1.3);
+  // type the run: all characters spread across sc.type seconds, from sc.t0
+  const all = RUN.map(r => r[0] + r[2]), total = all.reduce((a, b) => a + b.length, 0);
+  let n = Math.floor(clamp((t - (sc.t0 || .5)) / (sc.typeDur || 4)) * total);
+  let cx = 0, cy = 0;
+  RUN.forEach((r, i) => {
+    const y = by + fs * 1.8 + pad + i * lh + fs * .35;
+    const full = r[0] + r[2]; const shown = Math.max(0, Math.min(full.length, n)); n -= full.length;
+    if (shown <= 0) return;
+    const a = full.slice(0, Math.min(shown, r[0].length)), b = full.slice(r[0].length, shown);
+    x.fillStyle = r[1] === 'dim' ? '#55595f' : r[1] === 'cmd' ? '#ff6d3a' : 'rgba(236,234,228,0.82)';
+    x.fillText(a, bx + pad, y);
+    const cmdX = bx + pad + x.measureText(r[0]).width;
+    x.fillStyle = r[1] === 'hot' ? '#ff6d3a' : r[1] === 'cmd' ? '#eceae4' : (b.includes('skipped') ? '#8a8d93' : 'rgba(236,234,228,0.82)');
+    x.fillText(b, cmdX, y);
+    if (r[1] === 'hot' && shown === full.length) {
+      // the result that matters: a soft orange box around 6/6
+      const k = clamp((t - (sc.t0 || .5) - (sc.typeDur || 4) * (all.slice(0, i + 1).join('').length / total)) / .3);
+      x.strokeStyle = `rgba(255,109,58,${.9 * k})`; x.lineWidth = 2 * s;
+      x.strokeRect(cmdX - fs * .35, y - fs * 1.05, x.measureText(b).width + fs * .7, fs * 1.5);
+    }
+    cx = bx + pad + x.measureText(full.slice(0, shown)).width; cy = y;
+  });
+  if (Math.floor(t * 2.5) % 2 === 0 || n < 0) { x.fillStyle = '#ff6d3a'; x.fillRect(cx + 2 * s, cy - fs * .85, cw * .9, fs * 1.1); }
+}
+
 window.draw = (i, t) => {
   const sc = S[i];
+  sc._fo = sc.fadeOut ? clamp((sc.dur - t) / sc.fadeOut) : 1;
   x.clearRect(0, 0, W, H);
+  if (sc.type === 'terminal') return terminal(sc, t);
   if (sc.type === 'card') {
     // the card can hold silent film for a beat before the words land, and shake as they hit
-    film(t);
+    film(t, sc.bg || C.film, !!sc.bg);
     const hit = sc.at ? sc.at[0] : 0, sh = sc.shake && t > hit && t < hit + .18 ? (seeded(Math.floor(t * 24))() - .5) * 18 * s : 0;
     x.save(); x.translate(sh, sh * .5); type(sc, t); x.restore();
     return;

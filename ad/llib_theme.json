@@ -1,0 +1,32 @@
+{
+ "word": "LLIB",
+ "eyebrow": "TLAV",
+ "tagline": "Build your own model.",
+ "url": "$ tlav llib",
+ "trust": [
+  "Many minds",
+  "One model",
+  "On your own computer"
+ ],
+ "pet": false,
+ "shimmer": [
+  "#ff6d3a",
+  "#2a4fc9",
+  "#1d6d6b",
+  "#eceae4"
+ ],
+ "colors": {
+  "night": "#0a0b0d",
+  "deep": "#121418",
+  "cream": "#eceae4",
+  "pixel": "#ff6d3a",
+  "sys": "#8a8d93",
+  "dot": "rgba(236,234,228,0.05)"
+ },
+ "fonts": {
+  "SG": "IBMPlexSans-600.ttf",
+  "IT": "IBMPlexSans-500.ttf",
+  "JB": "IBMPlexMono-500.ttf"
+ },
+ "url2": "tlav.online/llib"
+}

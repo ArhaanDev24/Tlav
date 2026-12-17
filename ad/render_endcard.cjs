@@ -9,9 +9,12 @@ const fs = require('fs'), path = require('path');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 1 });
   await page.goto('file://' + path.join(here, 'endcard.html'));
+  // An optional theme JSON (THEME env) swaps the text, colours and fonts, e.g. for the LLIB ad.
+  const theme = process.env.THEME ? JSON.parse(fs.readFileSync(process.env.THEME)) : null;
+  const ff = (theme && theme.fonts) || { SG: 'SpaceGrotesk-700.ttf', IT: 'InterTight-500.ttf', JB: 'JetBrainsMono-500.ttf' };
   await page.evaluate(o => window.setup(o), {
-    w: +w, h: +h, frame: d(frame, 'image/png'),
-    fonts: [['SG', '700', font('SpaceGrotesk-700.ttf')], ['IT', '500', font('InterTight-500.ttf')], ['JB', '500', font('JetBrainsMono-500.ttf')]],
+    w: +w, h: +h, frame: d(frame, 'image/png'), theme,
+    fonts: [['SG', '700', font(ff.SG)], ['IT', '500', font(ff.IT)], ['JB', '500', font(ff.JB)]],
   });
   const n = Math.round(+secs * +fps), el = await page.$('canvas');
   for (let i = 0; i < n; i++) {
