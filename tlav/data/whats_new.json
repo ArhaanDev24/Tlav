@@ -1,4 +1,10 @@
 [
+ {"version": "0.13.11", "date": "2026-12-17", "changes": [
+  {"type": "Improved", "text": "On a slow computer the web chat and picture page stop their animations, so the model gets the whole processor."},
+  {"type": "New", "text": "Esc stops an answer in the web chat, like the Stop button."},
+  {"type": "Fixed", "text": "Setup no longer promises a picture in a minute on processors from before 2011, and says why a build uses fewer cores."},
+  {"type": "Fixed", "text": "On Linux, the browser's own messages no longer show up in Tlav's terminal when it opens a page."}
+ ]},
  {"version": "0.13.10", "date": "2026-12-17", "changes": [
   {"type": "Improved", "text": "Setup no longer suggests --custom for models under 2B: for them a ready-made file answers as well or better."}
  ]},

@@ -577,6 +577,15 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   .idea:hover { transform: none; }
   .busy .chat-row.on::before { animation: none; }
 }
+/* calm: a slow computer (two processor threads, little memory, or a model under 3 tokens/s) gets no decorative
+   animation: on a 2008 laptop the page's animations took the processor the model needed (0.9 -> 0.2 tokens/s) */
+.calm .moving .q, .calm .send .q, .calm .send .arrow, .calm .me, .calm .ai, .calm .empty *, .calm .compose, .calm .ghost, .calm .sw, .calm .sw i, .calm .toggle .tl, .calm .tip, .calm .think *, .calm .toggle .spark { animation: none !important; transition: none !important; }
+.calm .toggle .spark { display: none; }
+.calm .think.live summary .lbl { color: var(--muted); background: none; }
+.calm .mic.on, .calm .menu { animation: none !important; }
+.calm header::after, .calm .compose.busy, .calm .idea, .calm .code, .calm .send.ready, .calm .pet *, .calm .pet .wrap, .calm .say, .calm .ai.flip .text { animation: none !important; }
+.calm .idea:hover { transform: none; }
+.calm .busy .chat-row.on::before { animation: none; }
 </style>
 </head>
 <body>
@@ -628,7 +637,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     </div>
     <button class="send" id="send" type="submit" aria-label="Send"><svg class="arrow" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg><svg class="stopmark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="#fbfcf9"/></svg><span class="label">Send</span></button>
   </div>
-  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span><span class="health-note" id="healthNote" hidden title="Health answers can be wrong. They are not medical advice: see a doctor for anything that matters."> · Not medical advice</span></span><span class="right"><span class="count" id="count"></span><button class="pet-toggle" id="petToggle" type="button">Hide Tlav</button><span class="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
+  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span><span class="health-note" id="healthNote" hidden title="Health answers can be wrong. They are not medical advice: see a doctor for anything that matters."> · Not medical advice</span></span><span class="right"><span class="count" id="count"></span><button class="pet-toggle" id="petToggle" type="button">Hide Tlav</button><span class="keys" id="keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
 </form>
 </div>
 </div>
@@ -1808,11 +1817,18 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
               verbs: ["Defragmenting the C: drive", "Warming up the CRT", "Counting to 640K", "Tlaving"] };
   const KEY = "tlav.chat.v1";
   let messages = [], busy = null, think = false, temperature = 0.7, fxBusy = false, switching = false;
+  // calm: no decorative motion. Asked for (reduced motion), or a slow computer, where the browser's drawing
+  // would take the processor the model needs: two threads or fewer, 2 GB or less, or a model under 3 tokens/s
+  let CALM = matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.hardwareConcurrency || 8) <= 2
+    || (navigator.deviceMemory || 8) <= 2;
+  const calm = () => CALM;
+  const setCalm = (on) => { CALM = CALM || on; document.documentElement.classList.toggle("calm", CALM); };
+  setCalm(false);
   let attached = [];   // files waiting to be sent: {name, size, text?, image?, audio?, reading?, error?}
   const caps = { vision: false, audio: false };   // the engine says whether this model sees pictures / hears sound
   const fullText = new Map();   // message -> its files' full text (this page only; re-compressed for each question)
   const ripples = [];   // {x, y, t0, k}: a ring of brighter pixels spreading through the background
-  const fxRipple = (x, y, k) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) ripples.push({ x, y, t0: performance.now(), k }); };
+  const fxRipple = (x, y, k) => { if (!calm()) ripples.push({ x, y, t0: performance.now(), k }); };
   let restartHint = "In a terminal, type `tlav stop` and then `tlav` to start it fresh; the details are in Tlav's server.log.";
 
   // ---------- chats. Each one is kept on its own in this browser, with a list of them (title, last
@@ -2777,6 +2793,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       const secs = (performance.now() - t0) / 1000;
       const tok = timings ? timings.predicted_n : n;
       tps = timings && timings.predicted_per_second ? timings.predicted_per_second : (first ? n / Math.max(.01, (performance.now() - first) / 1000) : 0);
+      if (tps > 0 && tps < 3 && n > 8) setCalm(true);           // measured slow: calm from now on
       const stats = `${tok} tokens · ${tps.toFixed(1)} tokens/s · ${secs.toFixed(1)}s${ctrl.signal.aborted ? " · stopped" : ""}`;
       doneNote = `Done in <b>${secs.toFixed(1)}s</b> · ${tok} tokens`;
       a.meta.prepend(el("span", null, stats));
@@ -2824,6 +2841,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const label = btn.querySelector(".label");
   const setBusy = (on) => {
     fxBusy = on; label.textContent = on ? "Stop" : "Send"; btn.setAttribute("aria-label", on ? "Stop" : "Send");
+    btn.title = on ? "Stop the answer (Esc)" : "Send (Enter)";
+    $("keys").innerHTML = on ? "<kbd>Esc</kbd> or <b>Stop</b> stops the answer" : "<kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line";
     document.body.classList.toggle("busy", on); $("compose").classList.toggle("busy", on);
     btn.classList.toggle("stop", on); btn.type = on ? "button" : "submit"; refresh();
   };
@@ -2842,8 +2861,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const EXAMPLES = ["Ask anything", "Explain RAM like I'm ten", "Give me three dinner ideas", "Summarise a long email", "Why do old computers feel slow?", "Write a short birthday message"];
   let ex = 0;
   ghost.textContent = EXAMPLES[0];
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => {
-    if (input.value) return;        // never move while there's text in the box
+  setInterval(() => {
+    if (input.value || calm()) return;        // never move while there's text in the box (nor on a slow computer)
     ghost.classList.add("out");
     setTimeout(() => { ex = (ex + 1) % EXAMPLES.length; ghost.textContent = EXAMPLES[ex]; ghost.classList.remove("out"); }, 450);
   }, 3600);
@@ -2986,6 +3005,13 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   $("sideBtn").addEventListener("click", () => { const open = document.body.classList.toggle("side-open"); $("sideBtn").setAttribute("aria-expanded", String(open)); });
   $("scrim").addEventListener("click", closeSide);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("side-open")) closeSide(); });
+  // Esc stops an answer (Ctrl+C means copy in a browser), when nothing else is open that Esc would close
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !busy || e.defaultPrevented || document.body.classList.contains("side-open")) return;
+    if ([...document.querySelectorAll(".menu, .ctxpop")].some((m) => !m.hidden)) return;
+    e.preventDefault();
+    stopAnswer();
+  });
   let tipTimer = 0;
   const tip = (text) => {
     document.querySelectorAll(".tip").forEach((t) => t.remove());
@@ -3000,7 +3026,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     ctxUpdate();
     const w = $("thinkWrap");
     w.classList.remove("pop", "on-anim"); void w.offsetWidth; w.classList.add("pop");
-    if (think && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (think && !calm()) {
       w.classList.add("on-anim");
       for (let i = 0; i < 8; i++) {                       // pixels thrown out of the knob
         const sp = el("span", "spark"), ang = (i / 8) * Math.PI * 2, d = 14 + (i % 3) * 5;
@@ -3141,7 +3167,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // ---------- background: slow pixel field, kept clear of the reading column
   (() => {
     const c = $("fx"), g = c.getContext("2d");
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = calm();
     const GAP = 22, SZ = 5;
     let W = 0, H = 0, cells = [], motes = [], colA = "#7aa886", colB = "#f26b3a", energy = 0, lastT = 0, prevT = 0;
     const mote = (y) => ({ x: Math.random() * W, y: y ?? H + Math.random() * 40, s: 2 + Math.round(Math.random() * 4),
@@ -3207,6 +3233,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     };
     const loop = (t) => {
       // 20 fps is plenty for motion this slow; 10 fps while the model writes, so it gets the processor
+      if (calm()) { draw(4000); return; }        // turned calm since (a slow model): one still picture, then stop
       if (!document.hidden && t - lastT > (fxBusy ? 100 : 50)) { lastT = t; draw(t); }
       requestAnimationFrame(loop);
     };
@@ -3535,6 +3562,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     }
     $("model").textContent = [cfg.model, cfg.quant].filter(Boolean).join(" · ") || "local model";
     $("where").textContent = `Offline · on ${cfg.where}`;
+    if (cfg.est_tps > 0 && cfg.est_tps < 3) setCalm(true);      // a slow model: every bit of processor counts
     $("healthNote").hidden = !cfg.health;     // a model for health questions: it is not a doctor
     if (cfg.health_note) $("healthNote").title = cfg.health_note;
     if (/computers/.test(cfg.where)) restartHint = "In a cluster this usually means a worker computer went offline: check `tlav cluster list`, start `tlav worker` there again, then type `tlav`.";

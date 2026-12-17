@@ -253,6 +253,9 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* calm: on a slow computer (two processor threads or fewer, 2 GB or less) the page doesn't move, so the
+   picture engine gets the whole processor (on a Core 2 Duo one picture already takes over 10 minutes) */
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
 </style>
 </head>
 <body>
@@ -295,6 +298,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 <script>
 (() => {
   "use strict";
+  // a slow computer: no motion at all (see .calm)
+  if ((navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2) document.documentElement.classList.add("calm");
   let INFO = {};
   try { INFO = JSON.parse(document.getElementById("tlav").textContent); } catch (e) { INFO = {}; }
   const kind = INFO.kind || "pictures", D = INFO.defaults || {};
@@ -1518,7 +1523,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   // ---------- background: the chat's slow pixel field (brighter while it works; a ripple when done)
   (() => {
     const c = $("fx"), g = c.getContext("2d");
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("calm");
     const GAP = 22, SZ = 5;
     let W = 0, H = 0, cells = [], motes = [], colA = "#7aa886", colB = "#f26b3a", energy = 0, lastT = 0, prevT = 0;
     const mote = (y) => ({ x: Math.random() * W, y: y ?? H + Math.random() * 40, s: 2 + Math.round(Math.random() * 4),

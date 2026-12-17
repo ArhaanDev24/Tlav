@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -377,7 +378,13 @@ def no_screen_help(port: int, chat: bool = True) -> str:
 
 
 def open_browser(url: str) -> None:
+    """Open the page in the person's browser. On Linux the browser's own messages are kept out of Tlav's
+    terminal: Chromium prints log lines there ("Check failed: ... zygote"), which look like Tlav's errors."""
     try:
+        if sys.platform.startswith("linux") and shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            return
         webbrowser.open(url)
     except Exception:
         pass

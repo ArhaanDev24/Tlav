@@ -91,3 +91,37 @@ def test_small_models_get_no_custom_tip_and_a_question_first(monkeypatch, capsys
     capsys.readouterr()
     cli._custom_tip(plan, args)
     assert "--custom" not in capsys.readouterr().out
+
+
+# ---- the same tester's second evening: web chat speed, stopping, pictures, the browser's messages
+
+def test_a_picture_on_a_core_2_duo_isnt_promised_in_a_minute():
+    """SD-Turbo took 13 minutes for one picture on a Core 2 Duo T7300; setup had said 'about a minute'."""
+    from tlav import media
+    old = hardware.simulated(3, cores=2, simd="")            # no AVX: before 2011
+    m = media.by_id("sd-turbo")
+    assert media.estimate_seconds(m, old) > 8 * 60
+    assert media.estimate_seconds(m, hardware.simulated(16)) < 60
+
+
+def test_a_build_says_honestly_how_long_and_why_it_uses_fewer_cores(monkeypatch):
+    from tlav import runtime
+    old = hardware.simulated(3, cores=2, simd="")
+    monkeypatch.setattr(runtime, "build_jobs", lambda hw: 1)
+    note = runtime.build_note(old, "5-20 minutes")
+    assert "a couple of hours" in note and "using 1 of 4 cores" in note and "1.5 GB" in note
+    monkeypatch.setattr(runtime, "build_jobs", lambda hw: hw.logical_cores)
+    assert runtime.build_note(hardware.simulated(16, cores=8), "5-20 minutes") == "one time only (5-20 minutes)"
+
+
+def test_opening_the_browser_keeps_its_messages_out_of_the_terminal(monkeypatch):
+    """Chromium printed 'FATAL ... zygote ... Check failed' into Tlav's terminal when it opened the page."""
+    from tlav import server
+    calls = []
+    monkeypatch.setattr(server.sys, "platform", "linux")
+    monkeypatch.setattr(server.shutil, "which", lambda name: "/usr/bin/xdg-open")
+    monkeypatch.setattr(server.subprocess, "Popen", lambda cmd, **kw: calls.append((cmd, kw)))
+    server.open_browser("http://127.0.0.1:28765")
+    (cmd, kw), = calls
+    assert cmd == ["xdg-open", "http://127.0.0.1:28765"]
+    assert kw["stdout"] is server.subprocess.DEVNULL and kw["stderr"] is server.subprocess.DEVNULL

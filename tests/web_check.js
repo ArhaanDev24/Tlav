@@ -342,6 +342,14 @@ console.log("model menu and voice typing ok");
   assert(page.includes("Tlav's model menu isn't answering") && /e instanceof TypeError/.test(page), "the menu says plainly when its helper is gone");
   assert(/const openMenu = async \(\) => \{\n\s*await menuLoad\(\);/.test(page), "opening the menu asks the helper again");
 }
+{
+  // a slow computer: no decorative motion (the browser took the processor the model needed: 0.9 -> 0.2 tokens/s)
+  assert(/\(navigator\.hardwareConcurrency \|\| 8\) <= 2/.test(page) && /setCalm\(true\)/.test(page) && /\.calm \.pet \*/.test(page), "the web chat turns calm on slow computers");
+  assert(/if \(calm\(\)\) \{ draw\(4000\); return; \}/.test(page), "the background stops once calm");
+  assert(/\(navigator\.hardwareConcurrency \|\| 8\) <= 2/.test(studio) && /\.calm \*/.test(studio), "the picture page too");
+  // Esc stops an answer (Ctrl+C copies in a browser); the hint says so while it writes
+  assert(/e\.key !== "Escape" \|\| !busy/.test(page) && page.includes("<kbd>Esc</kbd> or <b>Stop</b> stops the answer"), "Esc stops the answer");
+}
 console.log("graphs ok");
 
 // Export: carry a chat to another model, shortened to fit; Markdown for any AI

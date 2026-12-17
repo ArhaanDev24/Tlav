@@ -190,7 +190,7 @@ def _build(hw: Hardware) -> None:
     for e in ENGINES.values():
         src = _source(e, folder())
         build = src / "build"
-        runtime._say(f"building {e.exe}, one time only (5-15 minutes)")
+        runtime._say(f"building {e.exe}, " + runtime.build_note(hw, "5-15 minutes"))
         try:
             runtime._run_build([cmake, "-S", str(src), "-B", str(build)] + flags, log, "preparing")
             runtime._run_build([cmake, "--build", str(build), "--config", "Release", "-j",
