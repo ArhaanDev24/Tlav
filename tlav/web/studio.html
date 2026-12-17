@@ -348,6 +348,8 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     const s = INFO.switch || {};
     let key = ""; try { key = localStorage.getItem("tlav.key") || ""; } catch (e) {}
     const BACK = "In a terminal, type  tlav chat  to go back to the chat.";
+    // over an SSH tunnel the page comes through, but the menu's own port only when the tunnel brings it too
+    const SSH = s.port ? `Over SSH? Add  -L ${s.port}:127.0.0.1:${s.port}  to your ssh command. ` : "";
     const cant = !s.port ? "Tlav's model menu didn't start with this page. " + BACK
       : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? "Switch models on the computer running Tlav. " + BACK
       : s.key && !key ? "Open the chat once with its link (tlav remote-key) to switch from here. " + BACK : "";
@@ -391,7 +393,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       for (let tries = 0; ; tries++) {          // a helper that is still starting: once more after a moment
         try { return { list: (await call("/models")).models || [], why: "" }; }
         catch (e) {
-          if (tries >= 1) return { list: [], why: e instanceof TypeError ? "Tlav's model menu isn't answering. " + BACK : (e.message + " " + BACK) };
+          if (tries >= 1) return { list: [], why: e instanceof TypeError ? "Tlav's model menu isn't answering. " + SSH + BACK : (e.message + " " + BACK) };
           await new Promise((ok) => setTimeout(ok, 1500));
         }
       }

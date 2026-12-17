@@ -345,9 +345,21 @@ NO_SCREEN = ("No screen here, so no browser opened. To use the chat from another
              "`tlav stop`, then `tlav run --host 0.0.0.0`. Tlav prints a link with the chat's key to open there.")
 
 
-def ssh_tunnel(port: int) -> Optional[str]:
+def _menu_port() -> Optional[int]:
+    """The model menu helper's port, when it runs on this computer only (the page calls it from the
+    browser, so a tunnel has to bring it along too)."""
+    try:
+        from . import switcher
+        i = switcher.info() or switcher.ensure()
+        return int(i["port"]) if i and not i.get("key") else None
+    except Exception:  # noqa: BLE001 - the tunnel works without the menu
+        return None
+
+
+def ssh_tunnel(port: int, menu: Optional[int] = None) -> Optional[str]:
     """Over SSH: the command that brings this computer's page to the one the person sits at, filled in
-    (its user and address), or None when not over SSH. Nothing is opened to the network this way."""
+    (its user and address), or None when not over SSH. Nothing is opened to the network this way.
+    `menu`: the model menu's port, forwarded too so models can be switched from the page."""
     conn = (os.environ.get("SSH_CONNECTION") or "").split()
     if len(conn) < 3:
         return None
@@ -359,13 +371,14 @@ def ssh_tunnel(port: int) -> Optional[str]:
     here = conn[2] if ":" not in conn[2] else f"[{conn[2]}]"
     # SSH_CONNECTION is "client-ip client-port server-ip server-port": a server on another port needs -p
     sshport = f" -p {conn[3]}" if len(conn) > 3 and conn[3].isdigit() and conn[3] != "22" else ""
-    return f"ssh{sshport} -L {port}:127.0.0.1:{port} {user}@{here}"
+    extra = f" -L {menu}:127.0.0.1:{menu}" if menu and menu != port else ""
+    return f"ssh{sshport} -L {port}:127.0.0.1:{port}{extra} {user}@{here}"
 
 
 def no_screen_help(port: int, chat: bool = True) -> str:
     """What to do on a computer with no screen: over SSH, a tunnel (works for every Tlav page);
     otherwise, for the chat, opening it to the home network with its key."""
-    tunnel = ssh_tunnel(port)
+    tunnel = ssh_tunnel(port, _menu_port() if os.environ.get("SSH_CONNECTION") else None)
     if tunnel:
         return (f"No screen here, so no browser opened. On the computer you're using, open a new terminal and run:\n"
                 f"      {tunnel}\n"

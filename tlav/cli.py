@@ -2106,22 +2106,42 @@ def _activate_file(f):
     return plan
 
 
+def _use_media_match(found, wanted: str) -> list:
+    """Picture, video, voice and music models by name or id (case and -/_/space don't matter)."""
+    norm = lambda t: t.lower().replace("_", "-").replace(" ", "-")
+    exact = [m for m in found if norm(wanted) in (norm(m.name), norm(m.id))]
+    return exact or [m for m in found if norm(wanted) in norm(m.name) or norm(wanted) in norm(m.id)]
+
+
+def _use_media(m) -> None:
+    """Open a downloaded picture/video/voice/music model, like `tlav make KIND` does with it."""
+    config.save_state(studio={"id": m.id, "kind": m.kind}, mode="studio")
+    _open_studio(m, config.default_port())
+
+
 def cmd_use(args):
-    """`tlav use`: switch to another downloaded model, or get a new one."""
-    from . import remove
+    """`tlav use`: switch to another downloaded model (chat, pictures, music...), or get a new one."""
+    from . import remove, switcher
     files = _chat_models()
+    found = switcher.media_models()        # the picture, video, voice and music models whose files are all here
     active, _ = remove._active_paths()
+    st = config.load_state()
+    studio = media.by_id((st.get("studio") or {}).get("id") or "") if st.get("mode") == "studio" else None
     if args.name:
+        if args.name.isdigit() and len(files) < int(args.name) <= len(files) + len(found):
+            return _use_media(found[int(args.name) - len(files) - 1])
         hit = remove.match(files, args.name)
+        mhit = [] if hit else _use_media_match(found, args.name)
+        if len(mhit) == 1:
+            return _use_media(mhit[0])
+        if len(hit) > 1 or len(mhit) > 1:
+            names = [f.name for f in hit] or [m.name for m in mhit]
+            sys.exit(f"'{args.name}' matches {len(names)} models ({', '.join(names)}). Use more of the name.")
         if not hit:
             sys.exit(f"No downloaded model matches '{args.name}'. `tlav use` lists them; `tlav models` shows every "
                      "model Tlav can get.")
-        if len(hit) > 1:
-            sys.exit(f"'{args.name}' matches {len(hit)} models ({', '.join(f.name for f in hit)}). Use more of the name.")
         return _use_file(hit[0])
     ui.heading("Choose your model")
-    st = config.load_state()
-    studio = media.by_id((st.get("studio") or {}).get("id") or "") if st.get("mode") == "studio" else None
     if studio:
         print(f"  Right now `tlav` opens {studio.name} ({media.KINDS[studio.kind].label.lower()}). "
               "Pick a chat model to chat instead.")
@@ -2129,17 +2149,24 @@ def cmd_use(args):
     for i, f in enumerate(files, 1):
         now = ("  (last chat model)" if studio else "  (in use)") if str(f.path) == active else ""
         print(f"  {ui.c(ui.BOLD, str(i)):>4}  {f.name:<52} {remove.gb(f.size):>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
-    new = len(files) + 1
+    for i, m in enumerate(found, len(files) + 1):
+        now = "  (in use)" if studio and studio.id == m.id else ""
+        what = f"{m.name} ({media.KINDS[m.kind].label.lower()})"
+        print(f"  {ui.c(ui.BOLD, str(i)):>4}  {what:<52} {'':>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
+    new = len(files) + len(found) + 1
     print(f"  {ui.c(ui.BOLD, str(new)):>4}  Get a new model (Tlav picks the best ones for this computer)")
     print()
     if not sys.stdin.isatty():
         print("  Switch with  tlav use NAME  (or its number), or get a new one with  tlav setup")
         return
-    k = _ask_number(new, new if not files else next((i for i, f in enumerate(files, 1) if str(f.path) == active), 1))
+    now = next((i for i, m in enumerate(found, len(files) + 1) if studio and studio.id == m.id), None)
+    k = _ask_number(new, now or (new if not files else next((i for i, f in enumerate(files, 1) if str(f.path) == active), 1)))
     if k == new:
         print()
         sub = build_parser().parse_args(["setup"])
         return sub.func(sub)
+    if k > len(files):
+        return _use_media(found[k - len(files) - 1])
     _use_file(files[k - 1])
 
 
@@ -2613,7 +2640,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--new", action="store_true", help="make a new key: links shared before stop working")
     s.set_defaults(func=cmd_remote_key)
 
-    s = sub.add_parser("use", aliases=["switch"], help="switch to another downloaded model, or get a new one")
+    s = sub.add_parser("use", aliases=["switch"], help="switch to another downloaded model (chat, pictures, music...), or get a new one")
     s.add_argument("name", nargs="?", help="part of the model's name, or its number from `tlav use`")
     s.set_defaults(func=cmd_use)
 

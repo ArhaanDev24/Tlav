@@ -3310,7 +3310,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     try { sw.list = modelRows((await swFetch("/models")).models); sw.ok = true; }
     catch (e) {
       sw.ok = false;
-      sw.why = e instanceof TypeError ? (sw.key ? `Couldn't reach Tlav's model menu on port ${cfg.switch.port} (a firewall on the computer running Tlav may block it).` : MENU_DOWN) : e.message;
+      sw.why = e instanceof TypeError ? (sw.key ? `Couldn't reach Tlav's model menu on port ${cfg.switch.port} (a firewall on the computer running Tlav may block it).`
+        : `${MENU_DOWN} Over SSH? Add  -L ${cfg.switch.port}:127.0.0.1:${cfg.switch.port}  to your ssh command, so the menu comes through too.`) : e.message;
     }
     mb.title = sw.ok ? "Choose another model" : sw.why;
   };
