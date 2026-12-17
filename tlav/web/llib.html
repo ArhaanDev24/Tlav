@@ -820,13 +820,16 @@ details[open] summary::before { content: "− "; }
   }
   // merging: one column of tensor blocks per model; blocks move into the new model's column
   function drawMerge(ctx, W, H, dpr, C, done, tm) {
-    const parts = [((job.plan || {}).family || "base")].concat(((job.plan || {}).picks || []).map((p) => p.skill)), n = parts.length;
+    const parts = ["base"].concat(((job.plan || {}).picks || []).map((p) => p.skill)), n = parts.length;
     const rows = 14, colW = 54 * dpr, bh = (H - 70 * dpr) / rows - 3 * dpr, top = 34 * dpr;
     const outX = W - colW - 24 * dpr, inX = (i) => 24 * dpr + i * (colW + 26 * dpr);
     ctx.font = `${11 * dpr}px ui-monospace, monospace`;
     const moved = Math.floor(done * rows);
     for (let i = 0; i < n; i++) {
-      ctx.fillStyle = C.muted; ctx.fillText(parts[i], inX(i), top - 12 * dpr);
+      // each label fits over its own column (a long family name used to run into the next one)
+      let lb = parts[i]; const room = colW + 20 * dpr;
+      while (lb.length > 1 && ctx.measureText(lb).width > room) lb = lb.slice(0, -2) + "…";
+      ctx.fillStyle = C.muted; ctx.fillText(lb, inX(i), top - 12 * dpr);
       for (let r = 0; r < rows; r++) { ctx.globalAlpha = r < moved ? .18 : .8; ctx.fillStyle = i === 0 ? C.ink : C.deep; ctx.fillRect(inX(i), top + r * (bh + 3 * dpr), colW, bh); }
     }
     ctx.globalAlpha = 1; ctx.fillStyle = C.ink; ctx.fillText("your model", outX, top - 12 * dpr);

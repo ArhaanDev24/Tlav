@@ -1,4 +1,7 @@
 [
+ {"version": "0.17.3", "date": "2026-12-17", "changes": [
+  {"type": "Fixed", "text": "In LLIB's app, the merge drawing no longer runs a long model name into the next label."}
+ ]},
  {"version": "0.17.2", "date": "2026-12-17", "changes": [
   {"type": "New", "text": "The web chat has an LLIB button at the top; click it to see how to build and train your own model."},
   {"type": "Improved", "text": "Tlav mentions Tlav LLIB once in the terminal, and never if you hid it with `tlav llib hide`."},
