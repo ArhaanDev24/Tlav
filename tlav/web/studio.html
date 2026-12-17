@@ -82,6 +82,32 @@ header { display: flex; align-items: center; gap: 12px; padding: 12px max(16px, 
 .hist-none { color: var(--muted); padding: 16px 8px; font-size: 14px; }
 .hist-note { margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
 @media (hover: none) { .hist-row .del { opacity: 1; } }
+/* memory: a ring in the header (like the chat's), a card with what fills it, Compact */
+.membox { position: relative; }
+.membtn { --p: 0; --c: #5fae74; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px 0 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: 500 12.5px var(--mono); cursor: pointer; transition: border-color .2s; }
+.membtn:hover { border-color: var(--ink); }
+.membtn .ring { width: 18px; height: 18px; transform: rotate(-90deg); }
+.membtn .ring circle { fill: none; stroke-width: 3; }
+.membtn .ring .bg { stroke: var(--line); }
+.membtn .ring .fg { stroke: var(--c); stroke-linecap: round; stroke-dasharray: 47.12; stroke-dashoffset: calc(47.12 * (1 - var(--p))); transition: stroke-dashoffset .6s cubic-bezier(.2, .7, .1, 1), stroke .4s; }
+.membtn.warn { --c: #d9a23b; } .membtn.full { --c: var(--pixel); }
+.mempop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 25; width: min(340px, calc(100vw - 24px)); padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .3); font-size: 13.5px; }
+.mempop[hidden] { display: none; }
+.mempop .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.mempop .hd b { font-size: 14px; }
+.mempop .hd span { font: 12px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mempop h5 { margin: 12px 0 0; font-size: 12.5px; }
+.mempop .num { margin: 6px 0 8px; font: 500 13px var(--mono); }
+.mempop .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--soft); }
+.mempop .bar i { height: 100%; }
+.mempop .legend { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.mempop .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; vertical-align: -1px; background: var(--k); }
+.mempop .legend b { font: 500 12px var(--mono); color: var(--ink); text-align: right; }
+.mempop .note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.mempop .acts { display: flex; gap: 8px; margin-top: 12px; }
+.mempop .acts button { flex: 1; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--soft); color: var(--ink); font: 500 13px var(--sans); cursor: pointer; }
+.mempop .acts button.main { background: var(--deep); border-color: var(--deep); color: var(--on-deep); }
+.mempop .acts button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 560px) { #histBtn .lbl { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hist { animation: none; } }
 .btn.icon { width: 36px; padding: 0; justify-content: center; }
@@ -209,6 +235,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 .hint { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); padding: 0 4px; }
 .hint kbd { font: 10.5px var(--mono); padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--ink); }
 .err { color: var(--danger); font-size: 14px; margin: 0; }
+.err.ok { color: var(--muted); }
 /* the music settings: every engine setting, explained */
 .setbtn { cursor: pointer; padding: 3px 12px; gap: 7px; position: relative; }
 .setbtn.on { border-color: var(--ink); color: var(--ink); }
@@ -265,6 +292,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   <div class="model" id="model"></div>
   <div class="tools">
     <div class="swbox" id="swBox" hidden><button class="btn" id="swBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="swMenu" title="Chat, or another model"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h8v4H3L1 7V5H0z"/></svg><span class="lbl">Models</span></button><div class="swmenu" id="swMenu" hidden></div></div>
+    <div class="membox"><button class="membtn" id="memBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="memPop" title="Memory: what's kept here, and Compact"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="7.5"/><circle class="fg" cx="10" cy="10" r="7.5"/></svg><span class="pct" id="memPct">0%</span></button><div class="mempop" id="memPop" role="dialog" aria-label="Memory" hidden></div></div>
     <button class="btn" id="histBtn" type="button" aria-expanded="false" aria-controls="hist" title="Everything you made here"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h8v1H0zM0 4h8v1H0zM0 7h8v1H0z"/></svg><span class="lbl">History</span></button>
     <button class="btn icon" id="theme" type="button" aria-label="Switch light or dark" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
   </div>
@@ -447,7 +475,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
 
   // ---------- composer
   const errBox = $("err");
-  const showErr = (m) => { errBox.textContent = m || ""; errBox.hidden = !m; };
+  const showErr = (m, ok) => { errBox.textContent = m || ""; errBox.hidden = !m; errBox.classList.toggle("ok", !!ok); };
   const grow = () => { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight, innerHeight * .34) + "px"; };
   const opt = (label, inner, cls) => { const p = html(`<label class="pill ${cls || ""}">${label}${inner}</label>`); $("opts").appendChild(p); return p; };
   let given = null;    // {name, dataUrl, file}
@@ -547,7 +575,108 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     const same = (a, b) => a.toDateString() === b.toDateString();
     return [same(d, now) ? "Today" : same(d, new Date(now - day)) ? "Yesterday" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" }),
       d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })]; };
+  // ---------- memory: a ring in the header, like the chat's. A picture or a song starts with a fresh model
+  // (nothing from the last one is carried over), so what fills up here is the history this browser keeps;
+  // a music model that reads long words (MiniMax: 5000 tokens) also shows how much of that room they fill.
+  let wordsRoom = null;          // set by a page whose model has a limit for the words: () => {used, room, name}
+  const MEM_TYPES = [["image", "Pictures", "#5fae74"], ["video", "Videos", "#6c8ebf"], ["audio", "Sound", "#d9a23b"], ["text", "Text", "#a07cc5"]];
+  const fmtB = (b) => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + " KB" : b < 1e9 ? (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + " MB" : (b / 1e9).toFixed(1) + " GB";
+  // what the kept history takes, by type (pure: checked by tests/web_check.js)
+  function memParts(list) {
+    const by = { image: 0, video: 0, audio: 0, text: 0 };
+    let png = 0, given = 0;
+    for (const e of list) {
+      for (const it of e.items || []) {
+        by[it.type] = (by[it.type] || 0) + (it.blob ? it.blob.size || 0 : (it.text || "").length * 2);
+        if (it.type === "image" && it.blob && it.blob.type === "image/png") png++;
+      }
+      if (e.given && e.given.image) { by.image += e.given.image.length; if (e.given.image.length > 2e5) given++; }
+    }
+    return { by, used: Object.values(by).reduce((a, b) => a + b, 0), png, given, count: list.length };
+  }
+  let memLast = { by: {}, used: 0, png: 0, given: 0, count: 0, quota: 0 };
+  async function memRefresh() {
+    let list = []; try { list = await DB.all(); } catch (e) {}
+    const m = memParts(list);
+    try { if (navigator.storage && navigator.storage.estimate) m.quota = (await navigator.storage.estimate()).quota || 0; } catch (e) { m.quota = 0; }
+    memLast = m; memRing();
+    if (!$("memPop").hidden) memCard();
+  }
+  function memRing() {
+    const w = wordsRoom && wordsRoom(), btn = $("memBtn");
+    const p = w ? w.used / w.room : memLast.quota ? memLast.used / memLast.quota : 0;
+    btn.style.setProperty("--p", Math.min(1, p).toFixed(3));
+    btn.classList.toggle("warn", p >= 0.7 && p < 0.9); btn.classList.toggle("full", p >= 0.9);
+    $("memPct").textContent = w ? Math.min(999, Math.round(p * 100)) + "%" : memLast.used ? fmtB(memLast.used) : "0%";
+  }
+  function memCard() {
+    const m = memLast, w = wordsRoom && wordsRoom(), pop = $("memPop");
+    const unit = INFO.unit || "each one";
+    let words = "";
+    if (w) {
+      const pct = Math.round(w.used / w.room * 100);
+      words = `<h5>The model's room for your words</h5><div class="num">about ${w.used.toLocaleString()} / ${w.room.toLocaleString()} tokens · ${pct}%</div>
+        <div class="bar"><i style="width:${Math.min(100, pct)}%;background:${pct >= 90 ? "var(--pixel)" : pct >= 70 ? "#d9a23b" : "#5fae74"}"></i></div>
+        <p class="note">${esc(w.name)} reads the style and the lyrics together, at most ${w.room.toLocaleString()} tokens. ${pct > 100 ? "<b>Too long:</b> shorten the lyrics or the style, or the engine refuses the song." : "Room left for longer lyrics."}</p>`;
+    }
+    const bar = m.used ? MEM_TYPES.filter(([k]) => m.by[k]).map(([k, , c]) => `<i style="width:${(m.by[k] / m.used * 100).toFixed(2)}%;background:${c}" title="${k}"></i>`).join("") : "";
+    const legend = MEM_TYPES.filter(([k]) => m.by[k]).map(([k, n, c]) => `<span style="--k:${c}">${n}</span><b>${fmtB(m.by[k])}</b>`).join("");
+    const shrink = m.png + m.given;
+    pop.innerHTML = `<div class="hd"><b>Memory</b><span>${esc(INFO.model || "this model")}</span></div>${words}
+      <h5>Kept in this browser</h5><div class="num">${m.used ? fmtB(m.used) : "Nothing yet"}${m.quota ? ` of ${fmtB(m.quota)} it allows` : ""} · ${m.count} kept</div>
+      <div class="bar">${bar}</div>${legend ? `<div class="legend">${legend}</div>` : ""}
+      <p class="note">The model starts fresh for ${esc(unit)}: nothing from earlier ones is carried into the next, so there's no conversation to compact. What grows is the history. <b>Compact</b> re-saves its pictures in a smaller format (WebP) that looks the same${shrink ? "" : "; there's nothing to shrink right now"}.</p>
+      <div class="acts"><button type="button" class="main" data-act="compact" ${shrink && !busy ? "" : "disabled"}>Compact</button><button type="button" data-act="clear" ${m.count && !busy ? "" : "disabled"}>Delete all</button></div>`;
+  }
+  // a picture in a smaller format: WebP when the browser can write it and it comes out smaller, else null
+  const smaller = (blob, maxSide) => new Promise((ok) => {
+    const u = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => {
+      const k = maxSide ? Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight)) : 1;
+      const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob((b) => ok(b && b.type === "image/webp" && b.size < blob.size ? b : null), "image/webp", 0.92);
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); ok(null); };
+    im.src = u;
+  });
+  async function memCompact() {
+    const m = memLast;
+    if (!confirm(`Compact re-saves ${m.png + m.given} picture${m.png + m.given === 1 ? "" : "s"} in the history as WebP: they look the same, take far less room, and are no longer exact PNG files. Go ahead?`)) return;
+    let list = []; try { list = await DB.all(); } catch (e) { return showErr("This browser's storage can't be read."); }
+    let before = 0, after = 0;
+    for (const e of list) {
+      let changed = false;
+      for (const it of e.items || []) {
+        if (it.type !== "image" || !it.blob || it.blob.type !== "image/png") continue;
+        const b = await smaller(it.blob);
+        if (!b) continue;
+        before += it.blob.size; after += b.size; it.blob = b; it.name = it.name.replace(/\.png$/i, "") + ".webp"; changed = true;
+      }
+      if (e.given && e.given.image && e.given.image.length > 2e5) {   // the picture you gave: a preview is enough
+        const b = await smaller(await (await fetch(e.given.image)).blob(), 512);
+        if (b) { const url = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
+          if (url.length < e.given.image.length) { before += e.given.image.length; after += url.length; e.given.image = url; changed = true; } }
+      }
+      if (changed) { try { await DB.put(e); } catch (err) {} }
+    }
+    showErr(before ? `Compacted: the history's pictures went from ${fmtB(before)} to ${fmtB(after)}.` : "Nothing got smaller: this browser can't write WebP pictures, or they were already small.", !!before);
+    renderHist();
+  }
+  async function memClear() {
+    if (!confirm(`Delete all ${memLast.count} things kept in this browser's history (pictures, videos, sound and text from every page)? This can't be undone.`)) return;
+    try { for (const e of await DB.all()) await DB.del(e.id); } catch (e) {}
+    newOne(); renderHist();
+  }
+  const memOpen = (on) => { const pop = $("memPop"); pop.hidden = !on; $("memBtn").setAttribute("aria-expanded", String(on)); if (on) { memCard(); memRefresh(); } };
+  $("memBtn").addEventListener("click", (e) => { e.stopPropagation(); memOpen($("memPop").hidden); });
+  document.addEventListener("click", (e) => { if (!$("memPop").hidden && !e.target.closest(".membox")) memOpen(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("memPop").hidden) memOpen(false); });
+  $("memPop").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; memOpen(false);
+    if (b.dataset.act === "compact") memCompact(); else memClear(); });
+  setTimeout(memRefresh, 300);     // measured once the page is up (and after every change to the history)
   async function renderHist() {
+    memRefresh();
     const box = $("histList");
     let list = [];
     try { list = (await DB.all()).filter((e) => e.kind === kind).sort((a, b) => b.time - a.time); }
@@ -1277,6 +1406,14 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       ["The file", FILE_SETTINGS()],
     ],
     mm: [
+      ["The song", [
+        { id: "bpm", label: "Tempo", help: "Beats per minute. About 70 is slow and calm, 120 is upbeat, 170 is fast. Automatic lets the model choose from your style.",
+          type: "number", min: 30, max: 300, def: "", ph: "Auto", send: [], cap: true },
+        { id: "keyscale", label: "Key", help: "The song's musical key. Major keys tend to sound bright and happy, minor keys darker or sadder.",
+          type: "select", def: "", options: [["", "Automatic"], ...KEYS.flatMap((k) => [[`${k} major`, `${k} major`], [`${k} minor`, `${k} minor`]])], send: [], cap: true },
+        { id: "voice", label: "Singer", help: "Who sings. Automatic picks what suits the style.",
+          type: "select", def: "", options: [["", "Automatic"], ["male", "A man"], ["female", "A woman"]], send: [], cap: true },
+      ]],
       ["How it's made", [
         { id: "lm_batch_size", label: "Versions", help: "Make several different takes of the same idea, then keep the one you like. They are made one after another, so 2 versions take twice as long.",
           type: "select", def: "1", options: [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]], send: [], num: true },
@@ -1294,6 +1431,35 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       ["The file", FILE_SETTINGS()],
     ],
   };
+  // MiniMax Music 3 learned from long "structured captions" (Global Metadata, Basic Attributes: bpm is 74. key
+  // is G, and scale is minor. ..., Vocal Details, Arrangement). A bare "pop song" is far from them: the model
+  // then mumbles and ends the song itself after a few seconds. So the style goes into that shape.
+  // (pure: checked by tests/web_check.js)
+  function mmCaption(style, o) {
+    style = (style || "").trim();
+    if (/^\s*global metadata\b/i.test(style)) return style;       // already in the model's own format
+    const what = (style || "Pop").replace(/[.\s]+$/, "");
+    const [key, scale] = (o.key || "").split(" ");
+    const basics = [o.bpm ? `bpm is ${o.bpm}.` : "", key && scale ? `key is ${key}, and scale is ${scale}.` : "", what + "."].filter(Boolean).join(" ");
+    const voice = o.instrumental ? "None: an instrumental track with no vocals; the instruments carry the melody."
+      : o.voice ? `A ${o.voice} lead vocalist with a clear, expressive voice that suits the style.` : "A lead vocalist with a clear, expressive voice that suits the style.";
+    return ["Global Metadata", `Basic Attributes: ${basics}`,
+      `Global Emotional Progression: The song follows its lyrics from the first verse to the end, building into each chorus${o.instrumental ? "" : " and resolving in the last one"}.`,
+      `Sonics & Production Profile: A polished, full studio production in the style of ${what.toLowerCase()}.`,
+      "Vocal Details", `Vocal Gender & Timbre: ${voice}`,
+      "Arrangement", `Instrument Lifecycle Description (Primary/Secondary Layering): The instruments of ${what.toLowerCase()}, entering and building with the song's sections.`].join("\n");
+  }
+  // without lyrics: section tags only (the official examples always have some; "[Instrumental]" alone isn't one)
+  const MM_NO_WORDS = "[intro]\n\n[instrumental]\n\n[instrumental solo]\n\n[instrumental break]\n\n[outro]";
+  // tokens, roughly, for the Qwen tokenizer MiniMax reads with: CJK about one a character, else about 3.6 characters
+  const tokGuess = (t) => { const cjk = (String(t).match(/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/g) || []).length; return Math.ceil(cjk + (String(t).length - cjk) / 3.6); };
+  // how long a song really is (the model can end it before the length asked for)
+  const audioSeconds = (blob) => new Promise((ok) => {
+    const a = new Audio(), u = URL.createObjectURL(blob);
+    let over = false; const done = (v) => { if (over) return; over = true; URL.revokeObjectURL(u); ok(v); };
+    a.preload = "metadata"; a.onloadedmetadata = () => done(isFinite(a.duration) ? a.duration : 0); a.onerror = () => done(0);
+    setTimeout(() => done(0), 5000); a.src = u;
+  });
   function FILE_SETTINGS() {
     return [
       { id: "output_format", label: "File type", help: "MP3 is small and plays everywhere. WAV is the full, uncompressed sound for editing (about ten times bigger).",
@@ -1378,7 +1544,16 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     };
 
     prompt.id = "prompt"; prompt.dataset.role = "lyrics";
-    prompt.placeholder = "Write the lyrics…  [Verse] … [Chorus] …  (leave empty for music without singing)";
+    prompt.placeholder = engine === "mm" ? "Write the lyrics…  [Verse] … [Chorus] …  (MiniMax sings best with lyrics; leave empty for music only)"
+      : "Write the lyrics…  [Verse] … [Chorus] …  (leave empty for music without singing)";
+    if (engine === "mm") {
+      wordsRoom = () => {
+        const style = $("tags").value, words = prompt.value;
+        return { used: tokGuess(mmCaption(style, { instrumental: !words.trim() })) + tokGuess(words || MM_NO_WORDS) + 12, room: 5000, name: INFO.model || "MiniMax Music 3" };
+      };
+      let soon = 0; const again = () => { clearTimeout(soon); soon = setTimeout(() => { memRing(); if (!$("memPop").hidden) memCard(); }, 150); };
+      prompt.addEventListener("input", again); $("tags").addEventListener("input", again); memRing();
+    }
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (busy) return;
@@ -1387,8 +1562,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       // lyrics pasted from a chat: **[Verse]**, # headings and the like would be sung, not read
       const style = $("tags").value.trim(), words = prompt.value.replace(/\*\*|__/g, "").replace(/^\s*#+\s*/gm, "").trim();
       if (!style && !words) return showErr("Describe the style, or write some lyrics.");
-      const caption = style || "pop song", lyrics = words || "[Instrumental]", seconds = +$("len").value;
-      const said = `${caption}${words ? "\n\n" + words : " · music only"}`;
+      const seconds = +$("len").value, capOf = (id) => { const s = all.find((x) => x.id === id); return s ? val(s) : ""; };
+      const caption = engine === "mm" ? mmCaption(style, { bpm: capOf("bpm"), key: capOf("keyscale"), voice: capOf("voice"), instrumental: !words }) : style || "pop song";
+      const lyrics = words || (engine === "mm" ? MM_NO_WORDS : "[Instrumental]");
+      const said = `${style || "pop song"}${words ? "\n\n" + words : " · music only"}`;   // their words, not the long caption
       const t = turn(said, null);
       t.step("Sending it to the engine…", 0, 0);
       const cancelled = { yes: false };
@@ -1416,9 +1593,12 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
           }
           if (!r) break;
           const [blob] = await songsOf(r);
+          const got = engine === "mm" ? await audioSeconds(blob) : 0;
           const name = `tlav-song-${stamp()}${versions > 1 ? "-" + (v + 1) : ""}.${/wav/.test(blob.type) ? "wav" : "mp3"}`;
           if (versions > 1) t.results().appendChild(el("p", "stage", `Version ${v + 1} of ${versions}`));
           t.results().appendChild(await soundCard(blob, name)); toBottom();
+          if (got && got < seconds * 0.6) t.results().appendChild(el("p", "stage", `The model ended this song after ${Math.round(got)} seconds of the ${seconds} asked for: it decides the ending itself. ` +
+            `Make it again for a new take${words ? "" : ", or add lyrics (it sings best with them)"}; a fuller style also helps.`));
           items.push({ type: "audio", blob, name });
         }
         if (cancelled.yes && !items.length) return stopped();

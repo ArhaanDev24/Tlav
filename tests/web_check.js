@@ -460,3 +460,30 @@ console.log("export ok");
   if (!/filter\(\(m\) => !m\.unanswered && !m\.compacted/.test(page) || !/SUM_HEAD \+ sum\.content/.test(page)) throw new Error("fit ignores compaction");
 }
 console.log("context meter ok");
+
+// MiniMax Music 3: its words go in the shape it learned from, and the picture and music pages have a memory ring
+{
+  const a0 = studio.indexOf("  function mmCaption("), a1 = studio.indexOf("  function FILE_SETTINGS()");
+  const M = new Function(studio.slice(a0, a1) + "; return { mmCaption, MM_NO_WORDS, tokGuess };")();
+  const c = M.mmCaption("dreamy synthwave, analog pads", { bpm: "84", key: "Eb major", voice: "female" });
+  assert(c.startsWith("Global Metadata\nBasic Attributes: bpm is 84. key is Eb, and scale is major. dreamy synthwave, analog pads."), c);
+  assert(/\nVocal Details\nVocal Gender & Timbre: A female lead vocalist/.test(c) && /\nArrangement\n/.test(c), "the structured caption's sections");
+  assert(/Basic Attributes: Pop\./.test(M.mmCaption("", {})), "an empty style still gives the model a caption");
+  assert(/instrumental track with no vocals/.test(M.mmCaption("lofi", { instrumental: true })), "no lyrics: the caption says instrumental");
+  const own = "Global Metadata\nBasic Attributes: bpm is 74.";
+  assert.strictEqual(M.mmCaption(own, { bpm: "120" }), own, "a caption already in the model's format is kept as it is");
+  assert(!/\[Instrumental\]$/.test(M.MM_NO_WORDS) && /^\[intro\]/.test(M.MM_NO_WORDS), "no lyrics: section tags, not a bare [Instrumental]");
+  assert(M.tokGuess("河上的月色") === 5 && M.tokGuess("a".repeat(36)) === 10, "token guess: CJK per character, else ~3.6 characters");
+  assert(/engine === "mm" \? mmCaption\(style/.test(studio) && /engine === "mm" \? MM_NO_WORDS/.test(studio), "the MiniMax request uses them");
+  assert(/got < seconds \* 0\.6/.test(studio), "a song the model ended early says so");
+  const m0 = studio.indexOf("  function memParts("), m1 = studio.indexOf("  let memLast");
+  const P = new Function(studio.slice(m0, m1) + "; return memParts;")();
+  const mp = P([{ items: [{ type: "image", blob: { size: 3000, type: "image/png" } }, { type: "text", text: "hi" }], given: { image: "x".repeat(300000) } },
+    { items: [{ type: "audio", blob: { size: 5000, type: "audio/mpeg" } }] }]);
+  assert(mp.by.image === 303000 && mp.by.audio === 5000 && mp.by.text === 4 && mp.png === 1 && mp.given === 1 && mp.count === 2 && mp.used === 308004, JSON.stringify(mp));
+  for (const want of ['id="memBtn"', 'id="memPop"', "function memCompact", "function memClear", 'data-act="compact"'])
+    assert(studio.includes(want), "studio memory piece missing: " + want);
+  // the old shapes the model mumbled at are gone
+  assert(!/lyrics = words \|\| "\[Instrumental\]", seconds/.test(studio), "the bare [Instrumental] fallback for MiniMax");
+}
+console.log("studio memory and MiniMax ok");

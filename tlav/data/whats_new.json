@@ -1,4 +1,10 @@
 [
+ {"version": "0.13.12", "date": "2026-12-17", "changes": [
+  {"type": "Fixed", "text": "MiniMax Music 3 gets its style in the shape it was trained on, so songs no longer come out as a few seconds of mumbling."},
+  {"type": "Fixed", "text": "MiniMax Music 3 on a graphics card no longer overflows into noise: Tlav turns on the engine's 16-bit clamp."},
+  {"type": "New", "text": "The picture and music pages have a memory ring with what's kept, and Compact to shrink saved pictures."},
+  {"type": "Improved", "text": "MiniMax Music 3 settings for tempo, key and singer, and a note when the model ends a song early."}
+ ]},
  {"version": "0.13.11", "date": "2026-12-17", "changes": [
   {"type": "Improved", "text": "On a slow computer the web chat and picture page stop their animations, so the model gets the whole processor."},
   {"type": "New", "text": "Esc stops an answer in the web chat, like the Stop button."},

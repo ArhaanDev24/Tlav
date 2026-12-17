@@ -842,6 +842,11 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
             args += ["--max-seq", str(m.max_seq)]     # the cache for the longest song the page offers
         if m.id in (config.load_state().get("studio_processor") or []) or (hw.uses_gpu and not on_card(m, hw)):
             args += ["--device", "CPU"]
+        elif m.engine == "mm" and hw.uses_gpu and hw.gpu in ("vulkan", "cuda"):
+            # graphics cards that add up in 16-bit (NVIDIA before the RTX 30s, and others) overflow in
+            # MiniMax's layers and the song turns to noise; the engine clamps to that range when asked.
+            # On a card that doesn't overflow, nothing reaches the limit, so it changes nothing there.
+            args.append("--clamp-fp16")
         return args + list(m.args)
     model = next(f for f in m.files if f.role == "model")
     args = ["-m", str(m.local(model)), "--host", host, "--port", str(port), "--path", str(page.parent),
