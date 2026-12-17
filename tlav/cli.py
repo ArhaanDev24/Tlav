@@ -1103,6 +1103,7 @@ def cmd_open(args):
     if not state.get("active"):
         sys.exit("No model set up yet. Type `tlav` (or `tlav setup`) and Tlav picks and installs one.")
     _tell_better_chat()
+    _tell_llib()
     _better_chat_model()
     url = _chat_url()
     if not url:
@@ -1591,6 +1592,7 @@ def cmd_chat(args):
             return config.load_state()["server_url"]
         return _open_chat(config.load_state()["server_url"], args.system, info, think, restart=restart_file)
     _tell_better_chat()
+    _tell_llib()
     _better_chat_model()
     if config.load_state().get("active"):
         config.save_state(mode="chat")          # chatting again: plain `tlav` opens the chat from now on
@@ -3110,6 +3112,15 @@ def _tell_better_chat() -> None:
     print(ui.c(ui.ORANGE, "  ✦ ") + f"A better model for this computer is out{where}: {ui.c(ui.BOLD, offer['name'])}, "
           f"quality {offer['quality']} vs {offer['was']}, about {offer['tps']:g} tokens/s here. "
           "Type `tlav setup` to switch; your chats are kept.")
+
+
+def _tell_llib() -> None:
+    """Tell people once that Tlav LLIB exists (not when they hid it, or already use it)."""
+    st = config.load_state()
+    if st.get("llib_hidden") or (config.home() / "llib").exists() or not _hint_once("llib", 1):
+        return
+    print(ui.c(ui.ORANGE, "  ✦ ") + f"New: {ui.c(ui.BOLD, 'Tlav LLIB')} builds your own model from others and teaches it "
+          "your documents. Type `tlav llib` to start  (`tlav llib hide` keeps it out of sight).")
 
 
 def cmd_llib(args):

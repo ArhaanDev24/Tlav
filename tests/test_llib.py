@@ -383,3 +383,27 @@ def test_hugging_face_asking_to_slow_down_is_waited_out(monkeypatch):
         raise urllib.error.HTTPError("u", 429, "busy", {}, None)
     monkeypatch.setattr(data, "rows", rows)
     assert len(data.from_hub("x/y", 1000)) == 100
+
+
+def test_tlav_says_once_that_llib_is_out(monkeypatch, tmp_path, capsys):
+    from tlav import cli, config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    cli._tell_llib()
+    assert "tlav llib" in capsys.readouterr().out          # the first time: one line
+    cli._tell_llib()
+    assert capsys.readouterr().out == ""                    # never again
+    # hidden, or already in use: not even once
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "b"))
+    config.save_state(llib_hidden=True)
+    cli._tell_llib()
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "c"))
+    (tmp_path / "c" / "llib").mkdir(parents=True)
+    cli._tell_llib()
+    assert capsys.readouterr().out == ""
+
+
+def test_the_web_chat_has_an_llib_button_that_says_how_to_start():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parent.parent / "tlav" / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'id="llibBtn"' in page and "<code>tlav llib</code>" in page
+    assert '$("llibBox").hidden = cfg.llib !== true' in page   # gone after `tlav llib hide`

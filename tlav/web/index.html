@@ -454,6 +454,22 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 .model.loading { color: var(--pixel); }
 .model.loading::after { display: none; }
 /* the model's memory: a ring in the header, a card with what fills it, Compact */
+.llibbox { position: relative; }
+.llibbox[hidden] { display: none; }
+.llibbtn { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px; border: 1px solid rgba(236, 234, 228, .14); border-radius: 8px; background: linear-gradient(180deg, #1a1c20, #0b0c0e 60%, #060708); color: #f2f0ea; font: 600 13px/1 inherit; letter-spacing: .02em; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); transition: transform .25s ease, box-shadow .25s; }
+.llibbtn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, .22) 50%, transparent 65%); background-size: 250% 100%; animation: llibSweep 3.6s ease-in-out infinite; }
+.llibbtn i { width: 6px; height: 6px; background: var(--pixel); animation: llibBlink 1.4s steps(1) infinite; }
+.llibbtn:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 6px 16px -6px rgba(0, 0, 0, .5); }
+@keyframes llibSweep { 0% { background-position: 120% 0; } 60%, 100% { background-position: -120% 0; } }
+@keyframes llibBlink { 50% { opacity: .25; } }
+.llibpop p { margin: 10px 0 0; color: var(--muted); line-height: 1.5; }
+.llibpop .hd span { font-size: 12px; color: var(--muted); }
+.llibpop ol { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
+.llibpop .cmdline { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
+.llibpop .cmdline button { border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+.llibpop .note { font-size: 12.5px; }
+.llibpop a { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .llibbtn::before, .llibbtn i { animation: none; } }
 .ctxbox { position: relative; }
 .ctxbtn { --p: 0; --c: #5fae74; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px 0 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: 500 12.5px var(--mono); cursor: pointer; transition: border-color .2s; }
 .ctxbtn:hover { border-color: var(--ink); }
@@ -554,6 +570,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   .modelbox { display: none; }
   .modelbox.can { display: flex; flex: 1 1 auto; }   /* with a model menu: keep the name, it opens the menu */
   .menu { position: fixed; left: 16px; right: 16px; top: 64px; min-width: 0; max-width: none; }
+  .llibpop { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; }
+  .llibbtn { height: 44px; padding: 0 9px; gap: 6px; font-size: 12px; }
   .mic { width: 40px; height: 40px; margin: 0 0 4px 0; }
   .me { max-width: 92%; }
   .hint .files-note { display: none; }
@@ -597,6 +615,14 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     <div class="ctxbox"><button class="ctxbtn" id="ctxBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctxPop" title="How full the model's memory is"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="7.5"/><circle class="fg" id="ctxRing" cx="10" cy="10" r="7.5"/></svg><span class="pct" id="ctxPct">0%</span></button><div class="ctxpop" id="ctxPop" role="dialog" aria-label="The model's memory" hidden></div></div>
     <label class="toggle" id="thinkWrap" hidden title="Think before answering: slower, better at hard questions"><input type="checkbox" id="think" role="switch"><span class="sw" aria-hidden="true"><i></i></span><span class="tl">Reasoning</span></label>
     <div class="exportbox"><button class="btn icon" id="exportBtn" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu" aria-label="Export this chat" title="Export this chat: continue it with another model, or copy it for any AI"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M0 2h3v1H1v4h4V5h1v3H0zM4 0h4v4H7V2H6v1H5v1H4v1H3V4h1V3h1V2h1V1H4z"/></svg></button><div class="menu xmenu" id="exportMenu" role="menu" aria-label="Export this chat" hidden></div></div>
+    <div class="llibbox" id="llibBox" hidden><button class="llibbtn" id="llibBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="llibPop" title="Tlav LLIB: build and train your own model"><i aria-hidden="true"></i>LLIB</button><div class="ctxpop llibpop" id="llibPop" role="dialog" aria-label="Tlav LLIB" hidden>
+      <div class="hd"><b>Tlav LLIB</b><span>build your own model</span></div>
+      <p>Combine models that are each good at one thing, then teach the result your own documents or open data from the web. All on this computer.</p>
+      <ol><li>Open a terminal on the computer that runs Tlav.</li>
+        <li>Type <span class="cmdline"><code>tlav llib</code><button type="button" id="llibCopy" title="Copy">Copy</button></span></li>
+        <li>LLIB opens in your browser. The first time, it sets up its own tools (about 1 GB, Python 3.10 or newer).</li></ol>
+      <p class="note">More at <b>tlav.online/llib</b>. Don't want it? <code>tlav llib hide</code> removes this button.</p>
+    </div></div>
     <button class="btn icon" id="themeBtn" type="button" aria-label="Switch to dark mode" title="Dark or white"><svg viewBox="0 0 8 8" aria-hidden="true"><path class="moon" fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/><path class="sun" fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg></button>
     <button class="btn" id="newChat" type="button" aria-label="New chat" title="New chat"><svg class="plus" viewBox="0 0 5 5" width="10" height="10" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M2 0h1v5H2zM0 2h5v1H0z"/></svg><span class="lbl">New chat</span></button>
   </div>
@@ -3543,10 +3569,18 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     pet.status(`Saved <b>${esc(name)}</b>.`, 4000);
   };
 
+  // Tlav LLIB: a button that is always there (unless `tlav llib hide`), and says how to start it
+  const llibOpen = (on) => { $("llibPop").hidden = !on; $("llibBtn").setAttribute("aria-expanded", String(on)); };
+  $("llibBtn").addEventListener("click", (e) => { e.stopPropagation(); llibOpen($("llibPop").hidden); });
+  document.addEventListener("click", (e) => { if (!$("llibPop").hidden && !e.target.closest(".llibbox")) llibOpen(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("llibPop").hidden) { llibOpen(false); $("llibBtn").focus(); } });
+  $("llibCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText("tlav llib"); $("llibCopy").textContent = "Copied"; } catch (e) { $("llibCopy").textContent = "Select it"; } setTimeout(() => { $("llibCopy").textContent = "Copy"; }, 1600); });
+
   // what the running model is: Tlav's tlav.json and the engine's /props (again after a switch)
   const loadInfo = async () => {
     caps.vision = caps.audio = false;
     try { const r = await fetch("tlav.json", { cache: "no-store" }); if (r.ok) cfg = Object.assign(cfg, { model: "", quant: "", reasons: false, health: false, health_note: "" }, await r.json()); } catch (e) { /* plain llama-server */ }
+    $("llibBox").hidden = cfg.llib !== true;
     try {
       const pr = await (await fetch("props")).json(), md = pr.modalities || {};
       caps.vision = !!md.vision; caps.audio = !!md.audio;

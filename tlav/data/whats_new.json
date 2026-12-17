@@ -1,4 +1,9 @@
 [
+ {"version": "0.17.2", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "The web chat has an LLIB button at the top; click it to see how to build and train your own model."},
+  {"type": "Improved", "text": "Tlav mentions Tlav LLIB once in the terminal, and never if you hid it with `tlav llib hide`."},
+  {"type": "Fixed", "text": "Uninstalling Tlav also removes LLIB's tools and downloads instead of leaving them behind."}
+ ]},
  {"version": "0.17.1", "date": "2026-12-17", "changes": [
   {"type": "Fixed", "text": "On Windows, LLIB's app accepts your own folders to train on (paths like C:\\Users\\you\\notes)."}
  ]},
