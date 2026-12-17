@@ -74,6 +74,10 @@ def test_only_known_settings_reach_the_command_line(tmp_path):
                     "--token", "word", "--fresh"]                                       # odd numbers are left out, not passed on
     assert app.argv_for("train", {"data": "hf:openai/gsm8k"})[:2] == ["--data", "hf:openai/gsm8k"]
     assert app.argv_for("train", {"data": "chats"}) == ["--data", "chats"]
+    # real folders may have any name, as on Windows (C:\Users\Ana\notes (old)); the command has no shell
+    odd = tmp_path / "notes (old) d'Ana"
+    odd.mkdir()
+    assert app.argv_for("train", {"data": str(odd)}) == ["--data", str(odd)]
 
 
 def test_one_run_at_a_time_and_every_event_reaches_the_page(server, monkeypatch):

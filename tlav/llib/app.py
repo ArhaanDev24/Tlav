@@ -98,11 +98,14 @@ def argv_for(action: str, a: dict) -> List[str]:
     """The command line for a request from the page: only known settings, plain values."""
     out: List[str] = []
 
-    def opt(flag, value):
+    def opt(flag, value, path=False):
         if value is None or value == "":
             return
         s = str(value)
-        if not SAFE.match(s) or s.startswith("-"):
+        # a real file or folder may have any name (C:\Users\..., "notes (old)"); the command runs
+        # without a shell, so it only must not look like an option or carry control characters
+        ok = (len(s) <= 1000 and not any(ord(c) < 32 for c in s)) if path else bool(SAFE.match(s))
+        if not ok or s.startswith("-"):
             raise ValueError(f"odd value for {flag}")
         out.extend([flag, s])
     if action == "build":
@@ -115,9 +118,10 @@ def argv_for(action: str, a: dict) -> List[str]:
     elif action == "train":
         opt("--model", a.get("model"))
         data = a.get("data") or ""
-        if data and not (data == "chats" or data.startswith(("hf:", "skill:")) or Path(data).exists()):
+        named = data == "chats" or data.startswith(("hf:", "skill:"))
+        if data and not (named or Path(data).exists()):
             raise ValueError("no such data")
-        opt("--data", data)
+        opt("--data", data, path=not named)
         opt("--skills", a.get("skills"))
         opt("--examples", _num(a.get("examples"), 5, 100000, int))
         opt("--steps", _num(a.get("steps"), 1, 100000, int))

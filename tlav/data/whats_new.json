@@ -1,4 +1,7 @@
 [
+ {"version": "0.17.1", "date": "2026-12-17", "changes": [
+  {"type": "Fixed", "text": "On Windows, LLIB's app accepts your own folders to train on (paths like C:\\Users\\you\\notes)."}
+ ]},
  {"version": "0.17.0", "date": "2026-12-17", "changes": [
   {"type": "New", "text": "`tlav llib` opens LLIB's own app in your browser: build, teach and test models, and watch training live."},
   {"type": "New", "text": "`tlav llib hide` keeps LLIB out of sight, and `tlav llib remove` deletes its tools; plain Tlav works as before."},
