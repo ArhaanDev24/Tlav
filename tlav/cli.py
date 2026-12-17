@@ -1607,6 +1607,13 @@ def cmd_chat(args):
 # ------------------------------------------------------------------ cluster
 
 def cmd_worker(args):
+    if getattr(args, "train", False):
+        from .llib import cluster_train
+        try:
+            return cluster_train.serve_helper(args.host, cluster_train.TRAIN_PORT if args.port == cluster.RPC_PORT else args.port,
+                                              args.token, args.discovery_port, args.remote)
+        except RuntimeError as e:
+            sys.exit(str(e))
     hw = hardware.detect() if not runtime.find("rpc-server") else None
     if hw and runtime.is_llamafile() and not runtime.old_mac_build_fits(hw):
         sys.exit("This computer uses the universal AI engine (llamafile), which can't share its memory with "
@@ -2582,6 +2589,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--steps", type=int, help="train: training steps (default: two passes over the examples, 20-300)")
     s.add_argument("--lr", type=float, help="train: learning rate (default 0.0002)")
     s.add_argument("--fresh", action="store_true", help="train: start over instead of continuing a stopped run")
+    s.add_argument("--cluster", action="store_true", help="train: use the computers running  tlav worker --train  too, if that's faster")
+    s.add_argument("--helpers", help="train: helper addresses, e.g. 192.168.1.20,192.168.1.21 (else they're found on the network)")
+    s.add_argument("--token", help="train: the shared word the helpers were started with")
     s.add_argument("--no-check", action="store_true", help="skip the before-and-after quiz")
     s.add_argument("--keep", action="store_true", help="keep the merged folder and 16-bit file")
     s.add_argument("--clean", action="store_true", help="delete the downloaded original models")
@@ -2618,6 +2628,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-cache", action="store_true", help="don't keep received weights on disk")
     s.add_argument("--threads", type=_number(1, 1024, int, "whole number"))
     s.add_argument("--mem", type=_number(64, 4194304, int, "whole number"), help="limit shared memory, in MB")
+    s.add_argument("--train", action="store_true", help="help another computer train a model (Tlav LLIB) instead")
     s.set_defaults(func=cmd_worker)
 
     s = sub.add_parser("pack", help="put Tlav, its AI engine and a model in one folder for a computer with no internet")

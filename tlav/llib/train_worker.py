@@ -7,6 +7,10 @@ it's done, the extra weights are merged into the model and it's saved as a norma
 - Conversations: the model learns the assistant's replies only (the questions are context).
 - Text: the model learns to continue it (facts and style of documents).
 - A checkpoint is saved every `save_every` steps and on Ctrl+C; run it again and it resumes there.
+- Across PCs (WORLD_SIZE > 1, set by Tlav): every PC works through its own share of the examples
+  and they add up only the small LoRA gradients each step (PyTorch's gloo, over TCP), so they take
+  the same step and stay identical. The main PC (rank 0) alone keeps checkpoints and the result; on a
+  resume it sends its weights and optimizer state to the others first. A stop anywhere stops all.
 
 Progress lines Tlav reads:  [train] 12/200 loss 1.234
 """
@@ -20,6 +24,7 @@ import time
 from pathlib import Path
 
 import torch
+import torch.distributed as dist
 from peft import LoraConfig, PeftModel, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -68,9 +73,29 @@ def lora_targets(model) -> list:
     return sorted(names) or ["q_proj", "k_proj", "v_proj", "o_proj"]
 
 
+def start_group(rank: int, world: int, minutes: int):
+    """Join the other PCs. Each says which of its addresses to use (TLAV_TRAIN_IP): otherwise gloo
+    takes the computer's name, which on many Linux PCs means 127.0.1.1 and nobody else can reach it."""
+    from datetime import timedelta
+    kw = {}
+    ip = os.environ.get("TLAV_TRAIN_IP")
+    if ip:
+        try:
+            opts = dist.ProcessGroupGloo._Options()
+            opts._devices = [dist.ProcessGroupGloo.create_device(hostname=ip)]
+            kw["pg_options"] = opts
+        except (AttributeError, TypeError, RuntimeError):
+            pass
+    dist.init_process_group("gloo", rank=rank, world_size=world, timeout=timedelta(minutes=minutes), **kw)
+
+
 def run(job: dict) -> dict:
     torch.manual_seed(job.get("seed", 0))
     random.seed(job.get("seed", 0))
+    world, rank = int(os.environ.get("WORLD_SIZE", "1")), int(os.environ.get("RANK", "0"))
+    lead = rank == 0
+    if world > 1:
+        start_group(rank, world, int(job.get("wait_minutes", 15)))
     work = Path(job["work"])
     ckpt = work / "checkpoint"
     work.mkdir(parents=True, exist_ok=True)
@@ -88,7 +113,7 @@ def run(job: dict) -> dict:
         raise SystemExit("[train] none of the examples could be used")
     steps, accum = int(job["steps"]), int(job.get("accum", 4))
     state = None
-    if (ckpt / "state.pt").exists():
+    if lead and (ckpt / "state.pt").exists():
         model = PeftModel.from_pretrained(model, str(ckpt / "adapter"), is_trainable=True)
         state = torch.load(ckpt / "state.pt", weights_only=False)
     else:
@@ -99,16 +124,41 @@ def run(job: dict) -> dict:
     opt = torch.optim.AdamW(params, lr=float(job.get("lr", 2e-4)), weight_decay=0.0)
     warm = max(1, steps // 20)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / steps))))
+    seed = int(job.get("seed", 0))
     order, pos, step, losses = list(range(len(data))), 0, 0, []
-    random.shuffle(order)
+    random.Random(seed).shuffle(order)
     if state:
         opt.load_state_dict(state["opt"])
         sched.load_state_dict(state["sched"])
         order, pos, step, losses = state["order"], state["pos"], state["step"], state.get("losses", [])
         torch.set_rng_state(state["rng"])
         print(f"[train] resuming at step {step}", flush=True)
+    if world > 1:
+        # everyone starts from the main PC's weights, optimizer state and place in the examples
+        for p_ in params:
+            dist.broadcast(p_.data, 0)
+        meta = torch.tensor([step, pos, 1 if state else 0], dtype=torch.long)
+        dist.broadcast(meta, 0)
+        step, pos, had = int(meta[0]), int(meta[1]), bool(meta[2])
+        order_t = torch.tensor(order, dtype=torch.long)
+        dist.broadcast(order_t, 0)
+        order = order_t.tolist()
+        if had:
+            for p_ in params:
+                st = opt.state[p_]
+                if not st:
+                    st.update(step=torch.tensor(0.0), exp_avg=torch.zeros_like(p_), exp_avg_sq=torch.zeros_like(p_))
+                for k in ("step", "exp_avg", "exp_avg_sq"):
+                    dist.broadcast(st[k], 0)
+            if not lead:
+                for _ in range(step):
+                    sched.step()
+        print(f"[train] {world} computers working together (this one is number {rank + 1})", flush=True)
+    share = max(1, math.ceil(accum / world))         # examples per step on each PC
 
     def save_ckpt():
+        if not lead:
+            return
         tmp = work / "checkpoint.tmp"
         model.save_pretrained(str(tmp / "adapter"))
         torch.save({"opt": opt.state_dict(), "sched": sched.state_dict(), "order": order, "pos": pos, "step": step,
@@ -124,31 +174,53 @@ def run(job: dict) -> dict:
         signal.signal(signal.SIGTERM, lambda *a: stop.update(now=True))
     model.train()
     began = time.time()
+    every = int(job.get("save_every", 25 if world == 1 else 10))
     while step < steps:
         opt.zero_grad()
         total = 0.0
-        for _ in range(accum):
-            if pos >= len(order):
-                random.shuffle(order)
+        for _ in range(share):
+            if pos >= len(order):                    # a new pass: the same new order on every PC
+                random.Random(seed * 100003 + step).shuffle(order)
                 pos = 0
-            ids, labels = data[order[pos]]
-            pos += 1
+            ids, labels = data[order[(pos + rank) % len(order)]]
+            pos += world
             out = model(input_ids=torch.tensor([ids]), labels=torch.tensor([labels]))
-            (out.loss / accum).backward()
-            total += out.loss.item() / accum
+            (out.loss / share).backward()
+            total += out.loss.item() / share
+        halt = 1.0 if stop["now"] else 0.0
+        if world > 1:
+            # one exchange a step: every PC's gradients, its loss and whether it was asked to stop
+            grads = [p_.grad if p_.grad is not None else torch.zeros_like(p_) for p_ in params]
+            flat = torch.cat([g.reshape(-1) for g in grads] + [torch.tensor([total, halt])])
+            dist.all_reduce(flat)
+            flat /= world
+            at = 0
+            for p_, g in zip(params, grads):
+                n = g.numel()
+                p_.grad = flat[at:at + n].view_as(p_).clone()
+                at += n
+            total, halt = float(flat[at]), float(flat[at + 1])
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
         sched.step()
         step += 1
         losses.append(total)
         avg = sum(losses[-20:]) / len(losses[-20:])
-        print(f"[train] {step}/{steps} loss {avg:.3f}", flush=True)
-        if stop["now"]:
+        if lead:
+            print(f"[train] {step}/{steps} loss {avg:.3f}", flush=True)
+        if halt > 0:
             save_ckpt()
-            print(f"[train] stopped at step {step}; run the same command again to continue", flush=True)
+            if lead:
+                print(f"[train] stopped at step {step}; run the same command again to continue", flush=True)
+            if world > 1:
+                dist.destroy_process_group()
             sys.exit(130)
-        if step % int(job.get("save_every", 25)) == 0 and step < steps:
+        if step % every == 0 and step < steps:
             save_ckpt()
+    if not lead:
+        dist.destroy_process_group()
+        print("[train] done (the main computer keeps the result)", flush=True)
+        return {}
     out_dir = Path(job["out"])
     merged = model.merge_and_unload()
     merged = merged.to(torch.bfloat16)
@@ -158,6 +230,8 @@ def run(job: dict) -> dict:
               "last_loss": round(sum(losses[-20:]) / max(1, len(losses[-20:])), 3), "seconds": round(time.time() - began)}
     (work / "report.json").write_text(json.dumps(report))
     print("[train] done " + json.dumps(report), flush=True)
+    if world > 1:
+        dist.destroy_process_group()
     return report
 
 

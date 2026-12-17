@@ -1,4 +1,9 @@
 [
+ {"version": "0.16.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib train --cluster` trains across your PCs: run `tlav worker --train` on each helper."},
+  {"type": "New", "text": "Before a cluster run, LLIB measures every PC and the network and says which finishes sooner, alone or together."},
+  {"type": "Improved", "text": "Cluster training exchanges only the small LoRA gradients each step, and a stopped run continues alone or together."}
+ ]},
  {"version": "0.15.0", "date": "2026-12-17", "changes": [
   {"type": "New", "text": "`tlav llib train` teaches a model your documents, Q&A files, saved chats or an open dataset, and quizzes it before and after."},
   {"type": "New", "text": "Training saves its progress every 25 steps and on Ctrl+C; the same command continues where it stopped."},

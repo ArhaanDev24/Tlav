@@ -322,7 +322,7 @@ def train_memory_gb(params_b: float) -> float:
     return params_b * per * 1.35 + 1.5
 
 
-def _run_training(py: Path, job: Path, log: Path, steps: int) -> int:
+def _run_training(py: Path, job: Path, log: Path, steps: int, extra_env: Optional[dict] = None, helpers=None, token=None) -> int:
     """Run the training script with a progress line. Ctrl+C asks it to save where it is (it can take a
     moment) instead of throwing the work away."""
     import subprocess
@@ -332,7 +332,7 @@ def _run_training(py: Path, job: Path, log: Path, steps: int) -> int:
     with step, open(log, "a", encoding="utf-8", errors="replace") as lf:
         p = subprocess.Popen([str(py), str(Path(__file__).parent / "train_worker.py"), str(job)],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-                             env=dict(os.environ, PYTHONUNBUFFERED="1"))
+                             env=dict(os.environ, PYTHONUNBUFFERED="1", **(extra_env or {})))
         try:
             for ln in p.stdout:
                 lf.write(ln)
@@ -352,6 +352,9 @@ def _run_training(py: Path, job: Path, log: Path, steps: int) -> int:
             p.wait()
         except KeyboardInterrupt:
             step.status("saving where it is, so it can continue later…")
+            if helpers:
+                from . import cluster_train
+                cluster_train.stop_all(helpers, token)
             try:
                 p.wait(timeout=300)
             except (subprocess.TimeoutExpired, KeyboardInterrupt):
@@ -361,6 +364,11 @@ def _run_training(py: Path, job: Path, log: Path, steps: int) -> int:
         if p.returncode:
             step.fail(f"failed (details in {log})")
             tail = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-4:]
+            if helpers:
+                from . import cluster_train
+                cluster_train.stop_all(helpers, token)
+                tail += ["The helpers said: " + "; ".join(cluster_train.statuses(helpers, token))]
+                tail += ["The last checkpoint is kept: run the same command again (with or without --cluster) to continue."]
             raise RuntimeError("Training didn't work. Details: " + str(log) + "\n  " + "\n  ".join(tail))
         step.done(f"{steps} steps in {compress.time_left(time.time() - began)}")
     return p.returncode
@@ -422,7 +430,15 @@ def train(args) -> None:
     py = env.ensure(say=lambda t: print("  " + t))
     log = env.folder() / "train.log"
     log.write_text("")
-    _run_training(py, old, log, steps)
+    extra, helpers, server = None, None, None
+    token = getattr(args, "token", None)
+    if getattr(args, "cluster", False) or getattr(args, "helpers", None):
+        extra, helpers, server = plan_cluster(args, m, examples, job, tdir, accum, steps, token)
+    try:
+        _run_training(py, old, log, steps, extra, helpers, token)
+    finally:
+        if server:
+            server.close()
     report = json.loads((tdir / "report.json").read_text()) if (tdir / "report.json").exists() else {}
     threads = max(1, hw.physical_cores or 1)
     f16 = convert(py, built_dir(name), tdir / f"{name}-f16.gguf", log)
@@ -469,6 +485,63 @@ def train(args) -> None:
     f = next((x for x in _chat_models() if x.path == out), None)
     if f and interactive and ui.ask("Chat with it now?"):
         _use_file(f)
+
+
+def _when(seconds: float) -> str:
+    from .. import compress
+    return compress.time_left(seconds)
+
+
+def plan_cluster(args, m: dict, examples: List[dict], job: dict, tdir: Path, accum: int, steps: int, token):
+    """Measure the helpers and the network, say which finishes sooner, and start the helpers if the
+    cluster does. Returns (extra environment for this PC's part, helpers, file server) or Nones."""
+    from . import cluster_train as ct
+    given = [h.strip() for h in (getattr(args, "helpers", None) or "").split(",") if h.strip()]
+    with ui.Step("Looking for computers running  tlav worker --train") as st:
+        found = ct.find_helpers(token, given or None)
+        st.done(f"{len(found)} found")
+    if not found:
+        print("  None answered, so this PC trains alone. On each helper run:  tlav worker --train"
+              + ("  --token YOUR-WORD" if token else "") + "   (same network)")
+        return None, None, None
+    mine = env.folder() / "venv" / ".tlav-ready"
+    tag = mine.read_text().strip() if mine.exists() else ""
+    measured = []
+    with ui.Step("Measuring each computer and the network") as st:
+        local = ct.bench()
+        for h in found:
+            st.status(h["hostname"])
+            try:
+                r = ct.measure(h, token)
+            except Exception as e:  # noqa: BLE001 - one helper that doesn't answer doesn't stop the others
+                print(f"  {h['hostname']} didn't answer ({str(e)[:80]}); leaving it out.")
+                continue
+            if r.get("tools") and tag and r["tools"] != tag:
+                print(f"  {r['hostname']} has other LLIB tools ({r['tools']}, this PC {tag}): run  tlav update  there; leaving it out.")
+                continue
+            if r.get("state") in ("fetching", "training"):
+                print(f"  {r['hostname']} is busy with another run; leaving it out.")
+                continue
+            measured.append(r)
+        st.done(f"this PC {local:.0f} GFLOPS" + "".join(f" · {r['hostname']} {r['gflops']:.0f} GFLOPS, {r['mb_s']:.0f} MB/s"
+                                                       for r in measured))
+    if not measured:
+        return None, None, None
+    cfg = json.loads((Path(m["folder"]) / "config.json").read_text())
+    model_gb = sum(f.stat().st_size for f in Path(m["folder"]).glob("*.safetensors")) / 1024 ** 3
+    est = ct.estimate(m["params_b"], ct.avg_tokens(examples), accum, steps, local, measured,
+                      ct.lora_params(cfg, int(job.get("rank", 16))), model_gb)
+    print(f"  This PC alone: {_when(est['alone'])}. These {1 + len(measured)} computers together: "
+          f"{_when(est['together'])} (of which {_when(est['exchange'] * steps)} is the network).")
+    if not est["faster"] and not os.environ.get("TLAV_FORCE_CLUSTER"):     # (the variable: for Tlav's own tests)
+        print("  The cluster wouldn't be faster here (the network or the slowest computer holds it back), so this PC trains alone."
+              + (" A wired connection helps most." if min(r["mb_s"] for r in measured) < 40 else ""))
+        return None, None, None
+    host = ct.lan_host()
+    with ui.Step("Starting the helpers") as st:
+        started = ct.launch(measured, token, job, Path(m["folder"]), tdir / "examples.jsonl", host)
+        st.done(", ".join(r["hostname"] for r in measured) + " getting the model and the examples")
+    return started["env"], measured, started["server"]
 
 
 def broken(before: dict, after: dict) -> bool:

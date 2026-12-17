@@ -241,3 +241,84 @@ def test_the_cli_has_llib_train():
     from tlav import cli
     a = cli.build_parser().parse_args(["llib", "train", "--model", "x", "--data", "hf:openai/gsm8k", "--steps", "40", "--fresh"])
     assert a.action == "train" and a.data == "hf:openai/gsm8k" and a.steps == 40 and a.fresh
+
+
+# ---------------------------------------------------------------- training across PCs
+
+def test_lora_size_and_the_cluster_estimate():
+    from tlav.llib import cluster_train as ct
+    qwen05 = {"hidden_size": 896, "intermediate_size": 4864, "num_hidden_layers": 24, "num_attention_heads": 14,
+              "num_key_value_heads": 2}
+    n = ct.lora_params(qwen05)
+    assert 8e6 < n < 9.5e6                                    # 16 x (7 projections' sizes) x 24 layers
+    fast = [{"gflops": 380, "mb_s": 110, "ms": 1}]            # an equal PC on wired gigabit
+    e = ct.estimate(0.5, 200, 4, 100, 380, fast, n, 0.9)
+    assert e["faster"] and e["together"] < e["alone"] * 0.75
+    wifi = [{"gflops": 380, "mb_s": 3, "ms": 30}]             # slow Wi-Fi: the exchange eats the gain
+    assert not ct.estimate(0.5, 200, 4, 100, 380, wifi, n, 0.9)["faster"]
+    slow = [{"gflops": 40, "mb_s": 110, "ms": 1}]             # an old helper holds the fast one back
+    assert not ct.estimate(0.5, 200, 4, 100, 380, slow, n, 0.9)["faster"]
+
+
+def test_helpers_named_or_found_and_never_on_the_internet(monkeypatch):
+    from tlav.llib import cluster_train as ct
+    assert ct.find_helpers(None, ["192.168.1.20", "192.168.1.21:6000"]) == [
+        {"endpoint": "192.168.1.20:50054", "hostname": "192.168.1.20"}, {"endpoint": "192.168.1.21:6000", "hostname": "192.168.1.21"}]
+    with pytest.raises(RuntimeError, match="internet address"):
+        ct.find_helpers(None, ["8.8.8.8"])
+    monkeypatch.setattr(ct.cluster, "scan", lambda **kw: [
+        {"endpoint": "192.168.1.5:50052", "hostname": "pc5", "train_port": 50054},
+        {"endpoint": "192.168.1.6:50052", "hostname": "pc6"},                       # a plain cluster worker
+        {"endpoint": "192.168.1.7:50052", "hostname": "odd", "train_port": "x"}])   # an odd reply
+    assert ct.find_helpers(None) == [{"endpoint": "192.168.1.5:50054", "hostname": "pc5"}]
+
+
+def test_the_file_server_serves_only_the_helpers_with_the_word(tmp_path):
+    import urllib.error
+    import urllib.request
+    from tlav.llib import cluster_train as ct
+    f = tmp_path / "examples.jsonl"
+    f.write_text("{}\n")
+    srv = ct.FileServer("127.0.0.1", {"examples.jsonl": f}, "word", ["127.0.0.1"])
+    try:
+        get = lambda name, tok: urllib.request.urlopen(urllib.request.Request(
+            f"http://127.0.0.1:{srv.port}/f/{name}", headers={"X-Tlav-Token": tok}), timeout=5).read()
+        assert get("examples.jsonl", "word") == b"{}\n"
+        for name, tok in (("examples.jsonl", "nope"), ("../etc/passwd", "word"), ("job.json", "word")):
+            with pytest.raises(urllib.error.HTTPError):
+                get(name, tok)
+        srv.allowed = {"10.0.0.9"}                           # a computer that wasn't asked to help
+        with pytest.raises(urllib.error.HTTPError):
+            get("examples.jsonl", "word")
+    finally:
+        srv.close()
+
+
+def test_the_helper_service_checks_the_word_and_refuses_odd_file_names(monkeypatch, tmp_path):
+    import urllib.error
+    import urllib.request
+    import http.server
+    import threading
+    from tlav.llib import cluster_train as ct
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    h = ct._Helper("127.0.0.1", "word")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ct._handler(h))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ep = f"127.0.0.1:{srv.server_address[1]}"
+    try:
+        assert ct._call(ep, "/status", "word") == {"state": "idle", "line": ""}
+        with pytest.raises(urllib.error.HTTPError):
+            ct._call(ep, "/status", "wrong")
+        assert len(ct._call(ep, "/blob", "word")) == ct.BLOB_MB << 20
+        h._run({"files_port": 1, "model_files": ["../../x"], "job": {}, "rank": 1, "world": 2, "master_port": 1}, "127.0.0.1")
+        assert h.state == "failed" and "bad file name" in h.line
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_the_cli_has_cluster_training():
+    from tlav import cli
+    a = cli.build_parser().parse_args(["llib", "train", "--cluster", "--helpers", "10.0.0.2", "--token", "w"])
+    assert a.cluster and a.helpers == "10.0.0.2" and a.token == "w"
+    assert cli.build_parser().parse_args(["worker", "--train"]).train
