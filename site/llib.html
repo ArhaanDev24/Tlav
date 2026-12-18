@@ -391,11 +391,13 @@ footer a { color: var(--muted); }
 .itabs button:hover::before { background: rgba(143, 166, 240, .6); }
 .itabs button[aria-selected="true"]::before { background: var(--blue); box-shadow: 6px 0 0 var(--pixel); margin-right: 6px; }
 /* command boxes: no outline, just a pixel-cut slab */
-.icmd, .icmd:hover { border: 0; background: rgba(8, 13, 30, .9); }
-.icmd.flash { border: 0; background: #14245a; }
+.icmd, .icmd:hover { border: 0; background: #1c2959; color: #fff; box-shadow: inset 0 3px 0 rgba(255, 255, 255, .1), inset 0 -4px 0 rgba(3, 6, 16, .55); transition: background-color .2s steps(2); }
+.icmd:hover { background: #22326b; }
+.icmd.flash { border: 0; background: var(--blue); }
 .icmd button, .icmd button:hover { border: 0; }
-.icmd button { background: rgba(143, 166, 240, .14); }
-.icmd button:hover { background: var(--blue); }
+.icmd button { background: #0b1124; color: #c9d2f2; }
+.icmd button:hover { background: var(--blue); color: #fff; }
+.icmd.flash button { background: #0b1124; color: #fff; }
 /* a small pixel stair under the heading, in the three step colours */
 .ihead::after { content: ""; display: block; width: 6px; height: 6px; margin-top: 26px; background: var(--blue); box-shadow: 6px -6px 0 var(--teal), 12px -12px 0 var(--pixel); }
 @media (prefers-reduced-motion: reduce) { .inode, .istep::after { transition: none; } }
