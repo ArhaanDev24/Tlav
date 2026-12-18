@@ -1,4 +1,7 @@
 [
+ {"version": "0.17.4", "date": "2026-12-18", "changes": [
+  {"type": "Improved", "text": "LLIB's app is calmer: the coloured bars behind each page are gone."}
+ ]},
  {"version": "0.17.3", "date": "2026-12-17", "changes": [
   {"type": "Fixed", "text": "In LLIB's app, the merge drawing no longer runs a long model name into the next label."}
  ]},
