@@ -1,4 +1,100 @@
 [
+ {"version": "0.17.3", "date": "2026-12-17", "changes": [
+  {"type": "Fixed", "text": "In LLIB's app, the merge drawing no longer runs a long model name into the next label."}
+ ]},
+ {"version": "0.17.2", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "The web chat has an LLIB button at the top; click it to see how to build and train your own model."},
+  {"type": "Improved", "text": "Tlav mentions Tlav LLIB once in the terminal, and never if you hid it with `tlav llib hide`."},
+  {"type": "Fixed", "text": "Uninstalling Tlav also removes LLIB's tools and downloads instead of leaving them behind."}
+ ]},
+ {"version": "0.17.1", "date": "2026-12-17", "changes": [
+  {"type": "Fixed", "text": "On Windows, LLIB's app accepts your own folders to train on (paths like C:\\Users\\you\\notes)."}
+ ]},
+ {"version": "0.17.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib` opens LLIB's own app in your browser: build, teach and test models, and watch training live."},
+  {"type": "New", "text": "`tlav llib hide` keeps LLIB out of sight, and `tlav llib remove` deletes its tools; plain Tlav works as before."},
+  {"type": "Improved", "text": "LLIB waits out Hugging Face rate limits when it reads a dataset, and keeps what it already has."},
+  {"type": "Fixed", "text": "`tlav llib --clean` cleans up again instead of opening the app."}
+ ]},
+ {"version": "0.16.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib train --cluster` trains across your PCs: run `tlav worker --train` on each helper."},
+  {"type": "New", "text": "Before a cluster run, LLIB measures every PC and the network and says which finishes sooner, alone or together."},
+  {"type": "Improved", "text": "Cluster training exchanges only the small LoRA gradients each step, and a stopped run continues alone or together."}
+ ]},
+ {"version": "0.15.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib train` teaches a model your documents, Q&A files, saved chats or an open dataset, and quizzes it before and after."},
+  {"type": "New", "text": "Training saves its progress every 25 steps and on Ctrl+C; the same command continues where it stopped."},
+  {"type": "Improved", "text": "LLIB finds openly licensed datasets for a skill on Hugging Face and reads them without extra downloads."},
+  {"type": "Improved", "text": "The LLIB page at tlav.online/llib has a new look: a machine-room drawing and a console that types a real run."}
+ ]},
+ {"version": "0.14.0", "date": "2026-12-17", "changes": [
+  {"type": "New", "text": "`tlav llib` builds your own model by merging models good at different skills, then checks it with a quiz."},
+  {"type": "New", "text": "LLIB measures how far each model moved from its base first, and leaves out ones that can't be combined."},
+  {"type": "Improved", "text": "The web chat's model menu points to `tlav llib`, and tlav.online/llib explains it."}
+ ]},
+ {"version": "0.13.13", "date": "2026-12-17", "changes": [
+  {"type": "Fixed", "text": "`tlav use` lists your picture, video, voice and music models too, and opens the one you pick."},
+  {"type": "Fixed", "text": "Over SSH, the tunnel command Tlav prints brings the model menu along, so you can switch models from the web page."}
+ ]},
+ {"version": "0.13.12", "date": "2026-12-17", "changes": [
+  {"type": "Fixed", "text": "MiniMax Music 3 gets its style in the shape it was trained on, so songs no longer come out as a few seconds of mumbling."},
+  {"type": "Fixed", "text": "MiniMax Music 3 on a graphics card no longer overflows into noise: Tlav turns on the engine's 16-bit clamp."},
+  {"type": "New", "text": "The picture and music pages have a memory ring with what's kept, and Compact to shrink saved pictures."},
+  {"type": "Improved", "text": "MiniMax Music 3 settings for tempo, key and singer, and a note when the model ends a song early."}
+ ]},
+ {"version": "0.13.11", "date": "2026-12-17", "changes": [
+  {"type": "Improved", "text": "On a slow computer the web chat and picture page stop their animations, so the model gets the whole processor."},
+  {"type": "New", "text": "Esc stops an answer in the web chat, like the Stop button."},
+  {"type": "Fixed", "text": "Setup no longer promises a picture in a minute on processors from before 2011, and says why a build uses fewer cores."},
+  {"type": "Fixed", "text": "On Linux, the browser's own messages no longer show up in Tlav's terminal when it opens a page."}
+ ]},
+ {"version": "0.13.10", "date": "2026-12-17", "changes": [
+  {"type": "Improved", "text": "Setup no longer suggests --custom for models under 2B: for them a ready-made file answers as well or better."}
+ ]},
+ {"version": "0.13.9", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "After the speed test, a no to the faster pick keeps the model you just built, instead of asking the same question forever."},
+  {"type": "Improved", "text": "`tlav setup --custom` shows each step of the build with how far it is and the time left. Ctrl+C keeps the finished steps."},
+  {"type": "Fixed", "text": "The install commands on the website wrap instead of hiding under the Copy button."}
+ ]},
+ {"version": "0.13.8", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "The picture page always has its Models button back to your chat models, also while a big picture model loads."},
+  {"type": "Improved", "text": "When the picture page can't switch models itself, its menu says how to get back to the chat."}
+ ]},
+ {"version": "0.13.7", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Windows: the web chat's model menu lists all your models again. Its helper no longer stops itself after 5 seconds."},
+  {"type": "Improved", "text": "When the model menu can't reach its helper, it says what to do instead of showing the browser's error."}
+ ]},
+ {"version": "0.13.6", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Charts can't carry hidden page code in a unit any more, and zooming deep into a graph no longer freezes the page."},
+  {"type": "Fixed", "text": "Picking a picture model from the menu works while the chat is open to your network, and the chat comes back there."},
+  {"type": "Fixed", "text": "`tlav compress` never touches a model you downloaded, and two cluster helpers with the same name never get mixed up."},
+  {"type": "Fixed", "text": "Windows: the start-at-logon task keeps running past 3 days and on battery, and updates replace a running engine."},
+  {"type": "Improved", "text": "Charts read units like metres and calories, times as labels, and numbers written the way small models write them."}
+ ]},
+ {"version": "0.13.5", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Numbers on bar charts never run into each other: they are shortened (12.1k), sized to the bar, or stand upright."}
+ ]},
+ {"version": "0.13.4", "date": "2026-12-16", "changes": [
+  {"type": "Fixed", "text": "Graphs and charts use the full width of the chat, even after a short answer, so their labels fit."}
+ ]},
+ {"version": "0.13.3", "date": "2026-12-16", "changes": [
+  {"type": "New", "text": "Ask for a bar, line or pie chart and the web chat draws it from the numbers in the answer, ready to save."},
+  {"type": "Improved", "text": "Graphs and charts only come when you ask for one. The model isn't told about them otherwise."}
+ ]},
+ {"version": "0.13.2", "date": "2026-12-16", "changes": [
+  {"type": "New", "text": "The web chat draws graphs: any model can add one when it helps. Drag, zoom and save it; roots and crossings are marked."},
+  {"type": "Improved", "text": "Answers can use all of the model's free memory, so long maths workings and medical explanations aren't cut short."}
+ ]},
+ {"version": "0.13.1", "date": "2026-12-15", "changes": [
+  {"type": "Improved", "text": "The model menu shows each model by its real name, such as MedGemma 4B · Q6_K_L, as the chat's header does."}
+ ]},
+ {"version": "0.13.0", "date": "2026-12-15", "changes": [
+  {"type": "New", "text": "Setup has two new choices: maths (DeepSeek R1 Distill and more) and health questions (Google's MedGemma)."},
+  {"type": "New", "text": "The model name in the web chat opens a menu of every model you have: chat, pictures, voice, music. It works from your phone too."},
+  {"type": "Improved", "text": "Health models say plainly that answers can be wrong and aren't medical advice. Boxed maths answers show as the answer."},
+  {"type": "Fixed", "text": "Models saved at levels such as Q6_K_L keep their real name and settings after `tlav use` or a switch from the menu."},
+  {"type": "Fixed", "text": "Two models whose picture part has the same file name no longer share it, so each one sees pictures with its own."}
+ ]},
  {"version": "0.12.31", "date": "2026-12-15", "changes": [
   {"type": "Improved", "text": "Small models answer faster: the built-in speed boost now runs only on models of about 7B and up, where it helps."},
   {"type": "Improved", "text": "The setup speed test also finds the number of threads that writes fastest on your computer, and uses it."}

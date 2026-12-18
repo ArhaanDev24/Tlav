@@ -168,6 +168,8 @@ First Tlav asks what you'd like to do. Then it shows the three strongest models 
 | **Fast answers** | At least 6 tokens/s; reasoning off in the chat |
 | **Deep thinking** | Models that reason step by step; reasoning on in the chat |
 | **Coding** | The best coding scores |
+| **Maths** | Models trained to solve maths step by step, such as DeepSeek R1 Distill; reasoning on. Ask for a graph or a chart and the web chat draws it |
+| **Health questions** | Models with medical knowledge, such as Google's MedGemma. Not a doctor: Tlav says so in the chat |
 
 Everyday picks on a 2013 iMac:
 
@@ -180,7 +182,7 @@ Everyday picks on a 2013 iMac:
 
 <sub>Processor only, no graphics card. Tlav offers to use a graphics card with its own memory (NVIDIA, AMD or Intel Arc) and always uses an Apple chip's graphics, which is usually much faster. Want speed over smarts? <code>tlav setup --for fast</code> (10.6 tok/s measured on a 4-core PC).</sub>
 
-<sub>Try yours: <code>tlav recommend</code>, or <code>tlav recommend --for thinking</code> (fast, code)</sub>
+<sub>Try yours: <code>tlav recommend</code>, or <code>tlav recommend --for thinking</code> (fast, code, math, health)</sub>
 
 When setup asks which model to download, each choice is one line: the download size, the speed and the quality on **your** computer. `tlav recommend` shows the full details, such as compression, context and where the model runs.
 
@@ -202,6 +204,12 @@ When setup asks which model to download, each choice is one line: the download s
 
 The card's layers don't take up RAM, and a model that's only a little better but much slower never wins the pick. Models that ship their own prediction layers (Qwen3.5, Qwen3.6) get them switched on too: up to ~1.4× faster, same quality.
 
+## Build your own model (Tlav LLIB)
+
+`tlav llib` opens LLIB's app in your browser (on this computer only), where you build, teach and test models and watch training as it happens; the same steps work in the terminal with `tlav llib build` and `tlav llib train`. LLIB builds a model from the strengths of others. Name the skills (medicine, maths, code, law, writing, languages, or anything you type), and LLIB finds models on Hugging Face that are good at each and were built on the same base model, since only those can be combined. Before downloading, it reads a few weights of each one to measure how far it moved from its base, and leaves out models retrained so far that merging them would give nonsense. Then it merges them on your computer, turns the result into a compressed GGUF and quizzes it next to the base model, so you see what got better and what got worse.
+
+Measured on 4 processor cores: Qwen2.5 0.5B + a maths fine-tune + a code fine-tune became one 0.4 GB model in under two minutes after the downloads. On the quiz, maths went from 2/6 to 6/6 while code (4/5) and general knowledge (4/4) held. The first run sets up LLIB's own tools (PyTorch, about 1 GB) in Tlav's folder only; it needs Python 3.10 or newer. **Teach it your own examples:** `tlav llib train` trains a model (one LLIB built, or a family's original) on a folder of your documents (.txt, .md), a Q&A file (.jsonl, .csv), your saved terminal chats, or an openly licensed Hugging Face dataset LLIB finds for a skill (`--data skill:medicine`). It trains small LoRA weights next to the model's own, so it fits an ordinary computer's memory, merges them in at the end, and quizzes it before and after. It saves its progress every 25 steps and on Ctrl+C; run the same command again to continue. On a processor it is slow (measured: a 0.5B model takes about 13 seconds a step on 4 cores, so 60 steps in about 7 minutes); the time left shows as it goes. **Across your PCs:** run `tlav worker --train` on each helper (same network, or Tailscale), then `tlav llib train --cluster`. LLIB measures every computer and the network first and says plainly which finishes sooner, this PC alone or all of them; each step they exchange only the small LoRA gradients (about 35 MB for a 0.5B model), so a wired network helps most. [More on tlav.online/llib](https://www.tlav.online/llib)
+
 ## Cluster
 
 Setup asks whether to combine other computers with this one. Say yes and pick how they're connected: **Tlav's own cluster** (same Wi-Fi or router, nothing else to install) or **Tailscale** (computers in different places; Tlav shows how to get it and waits until it's on). Any time later: type `tlav worker` on each spare computer, then `tlav cluster` on your main one. It finds them by itself, shows them as they join, and offers to set up a bigger, smarter model their memory can hold together.
@@ -222,9 +230,10 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 |---|---|
 | `tlav help` | Every command, in plain words |
 | `tlav` | Set up, or start chatting |
-| `tlav setup --for thinking` | Pick again for everyday, fast, thinking or code (`--use-gpu` / `--no-gpu` answer the card question) |
+| `tlav setup --for thinking` | Pick again for everyday, fast, thinking, code, math or health (`--use-gpu` / `--no-gpu` answer the card question) |
 | `tlav recommend` | What this PC can run (`--for fast` and so on) |
 | `tlav chat` | Terminal chat |
+| `tlav llib` | Open LLIB's app; in the terminal: build from several models (`tlav llib build --skills medicine,maths`), teach one your examples (`tlav llib train`), `tlav llib list`, `tlav llib hide` / `show`, `tlav llib remove` |
 | `tlav make pictures` | Pictures, `video`, `voice` (read aloud), `listen` (write down speech) or `music`, in your browser |
 | `tlav run` | Web chat + OpenAI-compatible API |
 | `tlav worker` | Lend this PC to a cluster |

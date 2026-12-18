@@ -17,3 +17,11 @@ def _everyday_purpose():
     planner.use_purpose("everyday")
     yield
     planner.use_purpose("everyday")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_menu_helper(monkeypatch):
+    """Tests never start the model menu's real helper program (web.prepare would, with a model file
+    present). Tests of the helper itself run its handler in-process."""
+    from tlav import switcher
+    monkeypatch.setattr(switcher, "ensure", lambda chat_host=None: None)

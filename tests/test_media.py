@@ -208,3 +208,18 @@ def test_deepseek_r1_is_in_the_running_for_reasoning():
     from tlav import catalog
     m = catalog.get("deepseek-r1-0528-qwen3-8b")
     assert "reasoning" in m.tags and m.repo.startswith("bartowski/")
+
+
+def test_minimax_on_a_graphics_card_clamps_to_16_bit_range(tmp_path, monkeypatch):
+    # cards that add up in 16 bits overflow in MiniMax's layers and the song turns to noise
+    from tlav import config
+    monkeypatch.setattr(config, "load_state", lambda: {})
+    m = media.by_id("minimax-music3")
+    card = media.engine_args(m, _hw(32, gpu="vulkan", gpu_offload=True, gpu_vram_gb=24.0), tmp_path, "127.0.0.1", 8080)
+    assert "--clamp-fp16" in card and "CPU" not in card
+    cpu = media.engine_args(m, _hw(32), tmp_path, "127.0.0.1", 8080)
+    assert "--clamp-fp16" not in cpu
+    small = media.engine_args(m, _hw(32, gpu="vulkan", gpu_offload=True, gpu_vram_gb=4.0), tmp_path, "127.0.0.1", 8080)
+    assert "CPU" in small and "--clamp-fp16" not in small      # too small a card: the processor, no clamp
+    ace = media.engine_args(media.by_id("ace-step-xl"), _hw(32, gpu="vulkan", gpu_offload=True, gpu_vram_gb=24.0), tmp_path, "127.0.0.1", 8080)
+    assert "--clamp-fp16" not in ace                            # ACE-Step's engine has no such switch

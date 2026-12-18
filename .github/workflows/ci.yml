@@ -55,7 +55,8 @@ jobs:
           tlav compress --file "$TLAV_HOME/models/Qwen2.5-0.5B-Instruct-f16.gguf" --to Q4_K_M --kv-check
       - name: Serve on one PC, then across a 3-machine cluster, and compare answers
         run: |
-          M=$(ls "$TLAV_HOME"/models/Qwen2.5-0.5B-Instruct-Q4_K_M*.gguf | head -1)   # -imat when that measured closer
+          M=$(ls "$TLAV_HOME"/models/Qwen2.5-0.5B-Instruct-tlav-Q4_K_M*.gguf | head -1)   # -imat when that measured closer
+          test -n "$M" || { echo "no compressed model found"; ls "$TLAV_HOME/models"; exit 1; }
           ask() { curl -s "http://127.0.0.1:$1/v1/chat/completions" -H "Content-Type: application/json" \
             -d '{"messages":[{"role":"user","content":"Name three planets."}],"max_tokens":40,"temperature":0}' \
             | python -c "import json,sys; print(json.load(sys.stdin)['choices'][0]['message']['content'].strip())"; }

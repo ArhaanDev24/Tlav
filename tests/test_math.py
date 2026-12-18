@@ -31,3 +31,9 @@ def test_streamed_math_is_the_same_whatever_the_pieces():
         out = "".join(s.feed(ans[i:i + n]) for i in range(0, len(ans), n)) + s.flush()
         assert out == whole, n
     assert "\\" not in whole and "$5 and $10" in whole and "½" in whole
+
+
+def test_a_boxed_final_answer_reads_as_the_answer():
+    # maths models (DeepSeek R1, Qwen Math) end with \boxed{...}
+    assert texmath.render(r"\[ \boxed{391} \]") == "391"
+    assert texmath.render(r"so $\boxed{\frac{1}{2}}$") == "so ½"

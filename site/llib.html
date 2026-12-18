@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tlav LLIB</title>
+<meta name="description" content="Tlav LLIB builds your own AI model from the strengths of others: it merges models that are each good at one thing, teaches it your examples and checks the result with numbers, on your own computer.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://www.tlav.online/llib">
+<meta name="theme-color" content="#0a0b0d">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.tlav.online/llib">
+<meta property="og:title" content="Tlav LLIB: many minds, one model">
+<meta property="og:description" content="Merge models that are each good at one thing, teach it your examples, check it with numbers. On your own computer.">
+<meta property="og:image" content="https://www.tlav.online/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  if (/(^|\.)tlav\.online$|\.vercel\.app$/.test(location.hostname)) {
+    const va = document.createElement("script"); va.defer = true; va.src = "/_vercel/insights/script.js"; document.head.appendChild(va);
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Tlav LLIB. A machine room after hours: near-black, line drawings like an engineering manual,
+   slabs of deep blue and teal, a plain terminal. Tlav's orange is a single
+   pixel of brand, nothing more. */
+:root {
+  --bg: #0a0b0d; --bg2: #0e1014; --ink: #eceae4; --muted: #8a8d93; --dim: #55595f; --line: rgba(236, 234, 228, .1);
+  --wire: rgba(236, 234, 228, .78); --blue: #2a4fc9; --navy: #12204a; --teal: #1d6d6b; 
+  --pixel: #ff6d3a;
+  --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gl: max(22px, env(safe-area-inset-left, 0px)); --gr: max(22px, env(safe-area-inset-right, 0px));
+  --ease: cubic-bezier(.2, .7, .1, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+::selection { background: var(--blue); color: #fff; }
+html { scroll-behavior: smooth; background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15.5px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: .05; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>"); }
+a { color: inherit; }
+h1, h2 { font-family: var(--sans); font-weight: 600; letter-spacing: -0.03em; line-height: .98; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.wrap { max-width: 1200px; margin-inline: auto; padding-left: var(--gl); padding-right: var(--gr); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.px { shape-rendering: crispEdges; }
+.label { font: 500 12px/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+
+/* nav */
+.nav { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 10; }
+.nav .wrap { display: flex; align-items: center; height: 76px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 19px var(--sans); letter-spacing: -0.02em; }
+.brand svg { width: 15px; height: 15px; }
+.brand .tag { font: 500 11px var(--mono); letter-spacing: .18em; color: var(--muted); padding-left: 10px; border-left: 1px solid var(--line); }
+.nav .back { margin-left: auto; font: 400 13px var(--mono); color: var(--muted); text-decoration: none; letter-spacing: .04em; }
+.nav .back:hover { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 2px; background: var(--ink); color: var(--bg); text-decoration: none; font: 500 15px var(--sans); transition: background-color .2s, color .2s, box-shadow .2s; }
+.btn:hover { background: #fff; box-shadow: 0 0 0 4px rgba(236, 234, 228, .08); }
+.btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(236, 234, 228, .3); }
+.btn.ghost:hover { box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* hero: the 1956 film, drained of colour */
+.hero { position: relative; min-height: min(100svh, 940px); display: flex; align-items: flex-end; background: #000; overflow: hidden; }
+.film { position: absolute; inset: 0; }
+.film video, .film img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.25) brightness(.5); }
+.film::after { content: ""; position: absolute; inset: 0; background:
+  radial-gradient(120% 90% at 70% 40%, transparent 0%, rgba(10, 11, 13, .55) 60%, rgba(10, 11, 13, .94) 100%),
+  linear-gradient(180deg, rgba(10, 11, 13, .6) 0%, rgba(10, 11, 13, .1) 30%, rgba(10, 11, 13, .7) 72%, var(--bg) 100%),
+  repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px); }
+.flicker { position: absolute; inset: 0; background: #000; opacity: 0; animation: flicker 7s steps(1) infinite; pointer-events: none; }
+@keyframes flicker { 0%, 100% { opacity: 0; } 41% { opacity: .08; } 42% { opacity: 0; } 77% { opacity: .05; } 78% { opacity: 0; } }
+.hero .wrap { position: relative; z-index: 2; width: 100%; max-width: none; padding-top: 130px; padding-bottom: clamp(64px, 10vh, 110px); padding-left: max(var(--gl), 4vw); }
+.nav .wrap { max-width: none; padding-left: max(var(--gl), 4vw); padding-right: max(var(--gr), 4vw); }
+.hero h1 { margin-top: 18px; font-size: clamp(36px, 5.4vw, 74px); font-weight: 600; letter-spacing: -0.04em; line-height: .95; max-width: 11ch; }
+.hero h1 i { font-style: normal; display: inline-block; width: .13em; height: .13em; background: var(--pixel); margin-left: .04em; }
+.hero .lede { margin-top: 20px; max-width: 38ch; font-size: clamp(15px, 1.2vw, 17px); color: #c4c3be; }
+.hero .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+
+section { position: relative; padding-block: clamp(90px, 12vw, 170px); }
+
+/* the drawing: models as blocks on a machine-room floor, wired into one */
+.scene { overflow: hidden; }
+.scene .grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(30px, 5vw, 70px); align-items: center; }
+.scene h2 { font-size: clamp(34px, 4.6vw, 64px); font-weight: 600; letter-spacing: -0.045em; line-height: .92; }
+.scene h2 > span { display: block; }
+.scene h2 > span:last-child { color: var(--muted); } .scene h2 .word { color: inherit; display: inline-block; }
+.scene .note { margin-top: 26px; color: var(--muted); max-width: 40ch; }
+.art { position: relative; aspect-ratio: 1 / 1.02; }
+.slab { position: absolute; height: 17%; opacity: 0; transform: translateX(-12%); transition: transform 1.8s var(--ease), opacity 1.6s var(--ease); transition-delay: var(--d); }
+.slab.s1 { top: 0; left: 26%; right: -30%; background: linear-gradient(90deg, transparent, var(--navy) 40%, var(--blue)); }
+.slab.s2 { top: 20%; left: 41%; width: 42%; height: 18%; background: linear-gradient(90deg, var(--teal), #2a5ba0 60%, var(--blue)); }
+.slab.s3 { top: 58%; left: -6%; width: 22%; height: 19%; background: linear-gradient(90deg, var(--teal), transparent); }
+.slab.s4 { bottom: 0; left: 58%; right: -30%; height: 18%; background: linear-gradient(90deg, var(--teal), var(--blue) 45%, var(--navy) 80%, transparent); }
+.scene.on .slab { opacity: .9; transform: none; }
+.art svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.art .face-t { fill: #141518; } .art .face-l { fill: #0f1012; } .art .face-r { fill: #0c0d0f; }
+.art .edge { fill: none; stroke: var(--wire); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.art .dash { fill: none; stroke: rgba(236, 234, 228, .6); stroke-width: 1; stroke-dasharray: 5 6; vector-effect: non-scaling-stroke; }
+.scene.on .art .dash { animation: march 2.4s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -22; } }
+.art .node { fill: var(--ink); } .art .node.o { fill: var(--bg); stroke: var(--wire); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.art .node.g { fill: var(--pixel); }
+.scene.on .art .node.g { animation: pulse 2.8s ease-in-out infinite; }
+@keyframes pulse { 50% { fill: #ffb08f; } }
+.art .hole { fill: url(#holeg); }
+.art .blk { opacity: 0; transform: translateY(-18px); transition: opacity 1s var(--ease), transform 1.2s var(--ease); transition-delay: var(--d); }
+.scene.on .art .blk { opacity: 1; transform: none; }
+
+/* the console: a plain terminal window that types the real run */
+.console { background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%); }
+.console h2 { font-size: clamp(28px, 3.2vw, 44px); max-width: 16ch; }
+.console .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px; }
+.console .head p { color: var(--muted); max-width: 38ch; }
+.term { margin-top: clamp(40px, 6vw, 70px); border: 1px solid rgba(236, 234, 228, .12); border-radius: 8px; background: #0d0e11; overflow: hidden; }
+.term .bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgba(236, 234, 228, .08); background: #121317; }
+.term .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2a2c31; }
+.term .bar span { margin-left: 10px; font: 400 12px var(--mono); color: var(--dim); }
+.screen { padding: clamp(18px, 3vw, 30px); min-height: 380px; font: 400 clamp(11.5px, 1.2vw, 14.5px)/1.8 var(--mono); color: #c9c7c1; }
+.screen pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.screen .dim { color: var(--dim); }
+.screen .hi { color: #fff; }
+.cursor { display: inline-block; width: .55em; height: 1.1em; vertical-align: -.2em; background: #c9c7c1; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* three lines, no boxes */
+.how { border-top: 1px solid var(--line); }
+.how ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(28px, 4vw, 56px); }
+.how li { border-top: 1px solid rgba(236, 234, 228, .25); padding-top: 22px; }
+.how .n { font: 500 12px var(--mono); letter-spacing: .16em; color: var(--muted); }
+.how h3 { margin: 14px 0 10px; font: 600 20px/1.2 var(--sans); letter-spacing: -0.015em; }
+.how p { color: var(--muted); font-size: 16px; }
+.how .soon { margin-top: 44px; font: 500 11px var(--mono); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
+
+/* get it */
+.get { overflow: hidden; }
+.get h2 { font-size: clamp(30px, 4.2vw, 58px); letter-spacing: -0.04em; }
+.get .row { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.cmd { display: inline-flex; align-items: center; gap: 14px; padding: 11px 11px 11px 16px; border-radius: 6px; background: #0d0e11; color: #e6e4de; font: 500 15px var(--mono); border: 1px solid rgba(236, 234, 228, .14); }
+.cmd button { border: 1px solid rgba(236, 234, 228, .18); background: transparent; color: var(--muted); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+.cmd button:hover { color: var(--ink); border-color: var(--ink); }
+.getgrid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
+.getp { margin-top: 18px; color: var(--muted); max-width: 40ch; }
+.win { margin: 0; border: 1px solid rgba(236, 234, 228, .12); border-radius: 8px; background: #0d0e11; overflow: hidden; box-shadow: 0 40px 80px -40px rgba(0, 0, 0, .9); transform: perspective(1400px) rotateY(-4deg); transition: transform 1s var(--ease); }
+.win:hover { transform: none; }
+.win .bar { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid rgba(236, 234, 228, .08); background: #121317; }
+.win .bar i { width: 9px; height: 9px; border-radius: 50%; background: #2a2c31; }
+.win .bar span { margin-left: 8px; font: 400 11.5px var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #0a0b0d; }
+.win figcaption { padding: 9px 14px; font: 400 11px var(--mono); color: var(--dim); border-top: 1px solid rgba(236, 234, 228, .06); }
+.get .glow { position: absolute; right: -10%; bottom: -30%; width: 60%; height: 80%; background: radial-gradient(closest-side, rgba(42, 79, 201, .28), transparent); pointer-events: none; }
+footer { padding-block: 30px 46px; color: var(--dim); font: 400 12px/1.6 var(--mono); border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 28px; justify-content: space-between; }
+footer a { color: var(--muted); }
+
+/* motion: words rise, sections arrive as you scroll, buttons catch the light, the film drifts */
+.word { display: inline-block; opacity: 0; transform: translateY(45%) rotate(2deg); filter: blur(6px); transition: opacity .9s var(--ease), transform 1s var(--ease), filter .9s var(--ease); transition-delay: calc(var(--w) * 60ms + 150ms); }
+.ready .word, .in .word { opacity: 1; transform: none; filter: none; }
+.fade { opacity: 0; transform: translateY(22px); transition: opacity 1s var(--ease), transform 1s var(--ease); transition-delay: calc(var(--k, 0) * 90ms); }
+.in .fade, .ready .fade { opacity: 1; transform: none; }
+.btn { position: relative; overflow: hidden; }
+.btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%); transform: translateX(-120%); transition: transform .9s var(--ease); }
+.btn:hover::after { transform: translateX(120%); }
+.film video, .film img { transform: scale(calc(1.06 + var(--scroll, 0) * .08)) translateY(calc(var(--scroll, 0) * 30px)); transition: transform .2s linear; }
+.how li { transition: border-color .4s; }
+.how li:hover { border-top-color: var(--ink); }
+.get .glow { transition: transform 1.2s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .word, .fade { opacity: 1; transform: none; filter: none; transition: none; } .film video, .film img { transform: none; } }
+
+@media (max-width: 900px) {
+  .getgrid { grid-template-columns: 1fr; } .win { transform: none; }
+  .scene .grid { grid-template-columns: 1fr; }
+  .art { max-width: 560px; }
+  .how ol { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .hero .wrap { padding-bottom: 84px; }
+  .screen { min-height: 470px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flicker, .cursor, .scene.on .art .dash, .scene.on .art .node.g { animation: none; }
+  .slab, .art .blk { transition: none; opacity: 1; transform: none; }
+  .slab { opacity: .9; }
+  html { scroll-behavior: auto; }
+}
+</style>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Tlav home"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eceae4"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav <span class="tag">LLIB</span></a>
+    <a class="back" href="/">&larr; tlav.online</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="h1">
+    <div class="film" aria-hidden="true">
+      <img src="/media/llib-hero.jpg" alt="" id="poster">
+      <video id="reel" muted loop playsinline preload="none" poster="/media/llib-hero.jpg" hidden>
+        <source src="/media/llib-hero.webm" type="video/webm">
+        <source src="/media/llib-hero.mp4" type="video/mp4">
+      </video>
+      <div class="flicker"></div>
+    </div>
+    <div class="wrap">
+      <p class="label fade">Tlav LLIB</p>
+      <h1 id="h1" class="split">Build your own model<i aria-hidden="true"></i></h1>
+      <p class="lede fade" style="--k:3">From the strengths of others. On your own computer.</p>
+      <div class="ctas fade" style="--k:4">
+        <a class="btn" href="#run">Watch it run</a>
+        <a class="btn ghost" href="/#install">Get Tlav</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="scene" aria-labelledby="scene-h">
+    <div class="wrap grid">
+      <div>
+        <p class="label">Why LLIB</p>
+        <h2 id="scene-h" class="split" style="margin-top:20px"><span>Many minds.</span><span>One model.</span></h2>
+        <p class="note fade" style="--k:3">Each model is good at something. LLIB wires the good parts into one, and only joins models built from the same base.</p>
+      </div>
+      <div class="art" aria-hidden="true">
+        <div class="slab s1" style="--d:.1s"></div>
+        <div class="slab s2" style="--d:.35s"></div>
+        <div class="slab s3" style="--d:.6s"></div>
+        <div class="slab s4" style="--d:.8s"></div>
+        <svg id="iso" viewBox="0 0 600 612"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="console" id="run" aria-labelledby="run-h">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="run-h" class="split">Measured, not promised.</h2>
+        <p>A real run on a 4-core computer. Every number below came out of it.</p>
+      </div>
+      <div class="term fade" style="--k:2">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>tlav llib</span></div>
+        <div class="screen" role="img" aria-label="A real LLIB run: models measured, merged and quizzed (maths 2/6 to 6/6), then a model taught 800 maths problems (maths 2/6 to 3/6).">
+          <pre id="tty"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" aria-label="How it works">
+    <div class="wrap">
+      <ol>
+        <li class="fade" style="--k:1"><p class="n">01</p><h3>Name the skills</h3><p>Medicine, maths, code, law, anything you type.</p></li>
+        <li class="fade" style="--k:2"><p class="n">02</p><h3>Measured, then merged</h3><p>Models that drifted too far from their base are skipped, with the reason.</p></li>
+        <li class="fade" style="--k:3"><p class="n">03</p><h3>Taught, then quizzed</h3><p>Your documents, chats or an open dataset. Before and after, in numbers.</p></li>
+      </ol>
+      <p class="soon">Across your PCs too · tlav worker --train on each, then tlav llib train --cluster</p>
+    </div>
+  </section>
+
+  <section class="get" aria-labelledby="get-h">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="getgrid">
+        <div>
+          <h2 id="get-h" class="split">Yours, in one command.</h2>
+          <p class="getp fade" style="--k:1">It opens LLIB in your browser: pick the skills, watch it merge, see the quiz.</p>
+          <div class="row fade" style="--k:2">
+            <span class="cmd"><span>$ tlav llib</span><button type="button" id="copy">Copy</button></span>
+            <a class="btn ghost" href="/#install">Install Tlav</a>
+          </div>
+        </div>
+        <figure class="win fade" style="--k:3">
+          <div class="bar"><i></i><i></i><i></i><span>Tlav LLIB · merging two models into one</span></div>
+          <video id="appreel" muted loop playsinline preload="none" poster="/media/llib-app.jpg" aria-label="The LLIB app merging a maths model and a code model into one"><source src="/media/llib-app.webm" type="video/webm"><source src="/media/llib-app.mp4" type="video/mp4"></video>
+          <figcaption>Recorded in the app, on 4 processor cores.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <span>© Tlav · MIT License · <a href="/">tlav.online</a></span>
+    <span>Film: <a href="https://archive.org/details/OnGuard1956" rel="noopener">On Guard! The Story of SAGE</a>, IBM Military Products Division, 1956. Public domain, Prelinger Archives / Internet Archive.</span>
+  </div>
+</footer>
+<script>
+(() => {
+  "use strict";
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.connection && navigator.connection.saveData);
+
+  // ---- the film
+  const v = document.getElementById("reel"), poster = document.getElementById("poster");
+  if (!still && v) {
+    v.hidden = false; v.preload = "auto";
+    v.addEventListener("playing", () => { poster.hidden = true; }, { once: true });
+    v.play().catch(() => { v.hidden = true; });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) v.pause(); else v.play().catch(() => {}); });
+  }
+  // the app loop near the end: plays only while it's on screen
+  const ar = document.getElementById("appreel");
+  if (ar && !still && "IntersectionObserver" in window) {
+    new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { ar.preload = "auto"; ar.play().catch(() => {}); } else ar.pause(); }), { threshold: .25 }).observe(ar);
+  }
+  const seen = (el, fn, t = .3) => {
+    if (!("IntersectionObserver" in window)) return fn();
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { fn(); io.disconnect(); } }, { threshold: t });
+    io.observe(el);
+  };
+
+  // ---- motion: split headlines into words, reveal sections as they arrive, drift the film
+  document.querySelectorAll(".split").forEach((h) => {
+    let w = 0;
+    const walk = (node) => [...node.childNodes].forEach((c) => {
+      if (c.nodeType === 3) { const f = document.createDocumentFragment();
+        c.textContent.split(/(\s+)/).forEach((t) => { if (!t) return; if (/^\s+$/.test(t)) f.append(t); else { const sp = document.createElement("span"); sp.className = "word"; sp.style.setProperty("--w", w++); sp.textContent = t; f.append(sp); } });
+        c.replaceWith(f); }
+      else if (c.nodeType === 1 && !/^(BR|I)$/.test(c.tagName)) walk(c);
+    });
+    walk(h);
+  });
+  requestAnimationFrame(() => document.querySelector(".hero").classList.add("ready"));
+  const secs = document.querySelectorAll("main section:not(.hero)");
+  if ("IntersectionObserver" in window && !still) {
+    const so = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); so.unobserve(e.target); } }), { threshold: .18 });
+    secs.forEach((s) => so.observe(s));
+  } else secs.forEach((s) => s.classList.add("in"));
+  if (!still) {
+    const hero = document.querySelector(".hero");
+    addEventListener("scroll", () => { const r = Math.min(1, scrollY / hero.offsetHeight); hero.style.setProperty("--scroll", r.toFixed(3)); }, { passive: true });
+    const glow = document.querySelector(".get .glow"), get = document.querySelector(".get");
+    get.addEventListener("pointermove", (e) => { const b = get.getBoundingClientRect(); glow.style.transform = `translate(${(e.clientX - b.right + b.width * .3) * .25}px, ${(e.clientY - b.bottom + b.height * .4) * .25}px)`; });
+  }
+
+  // ---- the isometric drawing: blocks (x, y, z, width, depth, height) in grid units, drawn back to front
+  const S = 62, O = [340, 330];
+  const P = (x, y, z) => [O[0] + (x - y) * S * .866, O[1] + (x + y) * S * .5 - z * S];
+  const pts = (a) => a.map((p) => p.join(",")).join(" ");
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("iso");
+  const mk = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const defs = mk("defs", {});
+  const g0 = mk("linearGradient", { id: "holeg", x1: "0", x2: "1" }, defs);
+  mk("stop", { offset: "0", "stop-color": "#ff6d3a" }, g0); mk("stop", { offset: "1", "stop-color": "#0a0b0d" }, g0);
+  const blocks = [
+    { x: -2.6, y: -1.4, z: 0, w: 4.6, d: 4.6, h: .7, d0: 0 },       // the floor: the one model it all becomes
+    { x: -2.6, y: -1.4, z: .7, w: 1.4, d: 1.4, h: 1.6, d0: .25 },   // three models on it
+    { x: -.6, y: -.2, z: .7, w: 1.2, d: 1.2, h: .6, d0: .45 },
+    { x: 1, y: -1.4, z: .7, w: 1, d: 1.1, h: 2.6, d0: .65 },
+  ];
+  blocks.sort((a, b) => (a.x + a.y + a.z) - (b.x + b.y + b.z));
+  for (const b of blocks) {
+    const g = mk("g", { class: "blk", style: `--d:${b.d0 + .2}s` });
+    const { x, y, z, w, d, h } = b;
+    const top = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)];
+    const left = [P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x, y + d, z + h)];
+    const right = [P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)];
+    mk("polygon", { points: pts(left), class: "face-l" }, g);
+    mk("polygon", { points: pts(right), class: "face-r" }, g);
+    mk("polygon", { points: pts(top), class: "face-t" }, g);
+    for (const f of [left, right, top]) mk("polygon", { points: pts(f), class: "edge" }, g);
+    const panels = Math.round(h / .8);                               // cabinet-door seams on the tall ones
+    for (let k = 1; k < panels; k++) { const zz = z + (h * k) / panels;
+      mk("polyline", { points: pts([P(x, y + d, zz), P(x + w, y + d, zz), P(x + w, y, zz)]), class: "edge", opacity: .45 }, g); }
+  }
+  const c = P(-1.7, 2.2, .7);                                        // where a new skill goes in
+  mk("ellipse", { cx: c[0], cy: c[1], rx: 30, ry: 15, class: "hole" });
+  mk("ellipse", { cx: c[0], cy: c[1], rx: 30, ry: 15, class: "edge" });
+  const wire = (a, b, q) => mk("path", { d: q ? `M${a} Q${q} ${b}` : `M${a} L${b}`, class: "dash" });
+  const A = P(-1.2, -1.4, 2.3), B = P(1, -1.4, 3.3), C = P(0, -.2, 1.3), D = P(2, 1.4, .7);
+  wire(A.join(","), B.join(","));
+  wire(C.join(","), B.join(","));
+  wire(P(-2.6, -1.4, .7).join(","), P(2, 3.2, .35).join(","), P(-3.6, 4.4, .2).join(","));
+  wire(P(2, 3.2, .7).join(","), P(2, 3.2, 0).join(","));
+  const nodes = [[A, "n"], [B, "g"], [C, "o"], [D, "g"], [P(-2.6, -1.4, 2.3), "o"], [P(-1.2, 0, 2.3), "g"], [P(.6, 1, .7), "n"],
+    [P(2, -.3, 3.3), "n"], [P(2, -.3, .7), "o"], [P(-.6, 1, 1.3), "n"], [P(2, 3.2, .7), "g"], [P(-2.6, 3.2, .7), "n"]];
+  for (const [p, k] of nodes) mk("circle", { cx: p[0], cy: p[1], r: 5.5, class: "node" + (k === "g" ? " g" : k === "o" ? " o" : "") });
+  const scene = document.getElementById("scene");
+  if (still) scene.classList.add("on"); else seen(scene, () => scene.classList.add("on"), .25);
+
+  // ---- the terminal types the real run (every number is from a real run on 4 processor cores)
+  const LINES = [
+    ["$ ", "hi", "tlav llib --skills maths,code --family \"qwen2.5 0.5b\""],
+    ["  measuring  Qwen2.5-Coder-0.5B ........ ", "", "0.71 apart   skipped: retrained too far"],
+    ["  measuring  mathphd-plus-plus-0.5b .... ", "", "0.057 apart  ok"],
+    ["  measuring  Andromeda-Code-0.5B ....... ", "", "0.001 apart  ok"],
+    ["  merging    290 tensors ............... ", "", "done"],
+    ["  quiz       skill     base    yours", "dim", ""],
+    ["             maths     2/6     ", "hi", "6/6"],
+    ["             code      4/5     4/5", "", ""],
+    ["             general   4/4     4/4", "", ""],
+    ["  ready      Qwen2.5-0.5B-maths-code · 0.4 GB", "", ""],
+    ["", "", ""],
+    ["$ ", "hi", "tlav llib train --data hf:openai/gsm8k --examples 800"],
+    ["  teaching   800 maths problems · 200 steps · loss 0.79 to 0.52", "", ""],
+    ["  quiz       maths     2/6     ", "hi", "3/6"],
+    ["             general   4/4     4/4", "", ""],
+  ];
+  if (innerWidth < 600) for (const l of LINES) if (/\.{3,}/.test(l[0])) { l[0] = l[0].replace(/ \.{3,} /, " · ").replace(/^  (\w+)\s+/, "  $1 "); l[2] = l[2].replace(/\s{2,}/g, "  "); }
+  const tty = document.getElementById("tty");
+  const render = (n, partial) => {
+    tty.textContent = "";
+    LINES.slice(0, n).forEach(([a, cls, b], i) => {
+      const last = i === n - 1 && partial != null;
+      const full = a + b, shown = last ? full.slice(0, partial) : full;
+      tty.appendChild(document.createTextNode(shown.slice(0, a.length)));
+      const tail = shown.slice(a.length);
+      if (tail) { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = tail; tty.appendChild(s); }
+      tty.appendChild(document.createTextNode("\n"));
+    });
+    const cur = document.createElement("span"); cur.className = "cursor"; tty.appendChild(cur);
+  };
+  if (still) render(LINES.length);
+  else seen(document.getElementById("run"), () => {
+    let line = 1, ch = 0;
+    const tick = () => {
+      const [a, , b] = LINES[line - 1], len = (a + b).length;
+      ch = Math.min(len, ch + (a.startsWith("$") ? 2 : 6));
+      render(line, ch);
+      if (ch >= len) { line++; ch = 0; if (line > LINES.length) return render(LINES.length); setTimeout(tick, a.startsWith("$") ? 420 : 160); }
+      else setTimeout(tick, 18);
+    };
+    tick();
+  }, .35);
+
+  const copy = document.getElementById("copy");
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText("tlav llib"); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Select it"; }
+    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+  });
+})();
+</script>
+</body>
+</html>

@@ -108,3 +108,10 @@ def test_tlav_chat_switches_plain_tlav_back_to_the_chat(clean_env, tmp_path):
     clean_env.setattr(cli, "_open_chat", lambda *a, **k: None)
     cli.cmd_chat(SimpleNamespace(think=None, url=None, model=None, system=None, port=28765))
     assert config.load_state()["mode"] == "chat"
+
+
+def test_engines_listening_on_every_address_are_reached_on_this_computer():
+    from tlav import server
+    assert server.reach_host("0.0.0.0") == "127.0.0.1" and server.reach_host("") == "127.0.0.1"
+    assert server.reach_host("::") == "::1" and server.url_host("::") == "[::1]"
+    assert server.url_host("192.168.1.5") == "192.168.1.5" and server.url_host("fe80::1") == "[fe80::1]"

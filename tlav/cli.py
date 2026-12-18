@@ -186,12 +186,25 @@ def _apply_purpose(args, ask: bool = False) -> planner.Purpose:
     return u
 
 
+# other words people use for a purpose (`--for maths`, `--for medical`)
+PURPOSE_WORDS = {"maths": "math", "mathematics": "math", "medical": "health", "medicine": "health",
+                 "doctor": "health", "coding": "code", "think": "thinking", "picture": "pictures",
+                 "images": "pictures", "image": "pictures", "songs": "music", "speech": "voice"}
+
+
+def _purpose_word(v: str) -> str:
+    v = (v or "").strip().lower()
+    return PURPOSE_WORDS.get(v, v)
+
+
 # The first question, as people read it: what they want to do, in plain professional words.
 MENU = {
     "everyday": ("Everyday assistant", "Questions, writing and advice"),
     "fast": ("Quick answers", "A lighter model that replies fast"),
     "thinking": ("Deep reasoning", "Works hard problems through step by step"),
     "code": ("Coding", "Writes, fixes and explains code"),
+    "math": ("Maths", "Solves maths problems step by step"),
+    "health": ("Health questions", "Medical knowledge; not a doctor"),
     "pictures": ("Images", "Pictures from a description, or edit your own"),
     "video": ("Video", "Short clips from a description"),
     "voice": ("Text to speech", "Natural voices, saved as audio files"),
@@ -437,7 +450,7 @@ def cmd_recommend(args):
         card = (f"graphics card {hw.gpu_name or hw.gpu}" if hw.uses_gpu or hw.gpu == "metal" else "no graphics card used")
         _say(f"Machine: {who}, {hw.simd.upper()}, {card}; model budget {total:.1f} GB, "
              f"~{nodes[0].gbps:.1f} GB/s usable bandwidth, context cache {args.kv}")
-        _say(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking or code")
+        _say(f"For: {u.label.lower()} ({u.hint}); `--for` everyday, fast, thinking, code, math or health")
     plans = _choose(args, nodes, max(5, args.top)) if not args.json else planner.candidates(
         nodes[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps, min_quant=_min_quant(args),
         kv=args.kv, workers=nodes[1:])
@@ -497,6 +510,10 @@ def cmd_install_runtime(args):
             return                     # already the right build: nothing to say
         else:
             print("  This version uses a newer AI engine build; updating it so your computers keep working together.")
+        if os.name == "nt" and server.status()["running"]:
+            # Windows keeps a running program's files locked: replacing them would leave half an engine
+            print("  Stopping the running model to replace its engine. Type `tlav` to start it again.")
+            server.stop()
     hw = hardware.detect()
     note = runtime.platform_note(hw)
     if note:
@@ -556,17 +573,64 @@ def _resolve_plan(args, nodes):
     return plans[0], None
 
 
+CUSTOM_STEPS = ["Original weights", "Weight importance", "Compressing", "Original answers", "Same answers?"]
+# Below this an exact-fit build isn't worth it: small models lose more from being compressed, and a tester on a
+# 2008 laptop found his exact-fit Qwen3 0.6B answered worse than the ready-made file
+CUSTOM_MIN_PARAMS_B = 2.0
+
+
+def _custom_go_ahead(plan, hw, yes: bool) -> bool:
+    """Say what an exact-fit build involves before it starts (it can take hours on an old computer),
+    and on a processor without AVX2, where it is very slow, ask first."""
+    ui.detail(f"Building {plan.model.name} sized exactly for this computer, in {len(CUSTOM_STEPS)} steps: download the "
+              "original, measure the weights that matter, compress, then check it against the original.")
+    ui.detail("Each step shows how far it is. On an older computer this can take an hour or more. Ctrl+C stops "
+              "it safely: the finished steps are kept, and `tlav setup --custom` carries on from there.")
+    if getattr(plan.model, "params_b", 99) < CUSTOM_MIN_PARAMS_B and not yes:
+        ui.detail(f"For a model as small as {plan.model.name}, a ready-made file usually answers as well or better: "
+                  "small models lose more from being compressed, and the build can take a long time.")
+        return ui.ask("Build it here anyway?", default="n")
+    flags = set(getattr(hw, "cpu_flags", None) or [])
+    if "avx2" in flags or "neon" in flags or getattr(hw, "arch", "") == "arm64" or yes:
+        return True
+    ui.detail("This processor has no AVX2, so building here is very slow (hours). A ready-made file is almost "
+              "as good and only needs a download.")
+    return ui.ask("Build it here anyway?", default="y")
+
+
+def _build_custom(plan, hw, min_tps: float = 0.0, yes: bool = False) -> Optional[Path]:
+    """`setup --custom`: build the model sized exactly for this computer, each step on screen with how
+    far it is (it can take hours on an old computer). None when it can't or the person chose a ready-made
+    file. Runs outside setup's quiet "Downloading" step: inside it, every step's progress was hidden and
+    the screen showed only "Downloading" and a clock for the whole build."""
+    fit = planner.fit_target(plan.model, plan.nodes[0], plan.kv, min_tps=min_tps)
+    if not fit:
+        ui.detail("no room for an exact-fit build here: using a ready-made file")
+        return None
+    if not _custom_go_ahead(plan, hw, yes):
+        ui.detail("using a ready-made file instead")
+        return None
+    with compress.numbered(CUSTOM_STEPS):
+        with ui.Step(compress._label("Original weights")) as st:
+            hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+            try:
+                src = compress.fetch_source(plan.model, say=False)
+            finally:
+                hub.PROGRESS = None
+            st.status("")
+            st.done(f"{src.name} · {src.stat().st_size / 1024 ** 3:.2f} GB")
+        res = compress.compress_to_size(src, fit[0], hw.physical_cores)
+    plan.quant = catalog.quant_from_file(int(res["size_gb"] * 1024 ** 3), plan.model.params_b, "FIT")
+    plan.ctx = fit[1]
+    return Path(res["path"])
+
+
 def _obtain_model(plan, hw, local_compress: bool, files: Optional[dict] = None, custom: bool = False,
-                  min_tps: float = 0.0) -> Path:
+                  min_tps: float = 0.0, yes: bool = False) -> Path:
     if custom and not plan.is_cluster:
-        fit = planner.fit_target(plan.model, plan.nodes[0], plan.kv, min_tps=min_tps)
-        if fit:
-            src = compress.fetch_source(plan.model)
-            res = compress.compress_to_size(src, fit[0], hw.physical_cores)
-            plan.quant = catalog.quant_from_file(int(res["size_gb"] * 1024 ** 3), plan.model.params_b, "FIT")
-            plan.ctx = fit[1]
-            return Path(res["path"])
-        print("  (no room for an exact-fit build; using a ready-made file)")
+        built = _build_custom(plan, hw, min_tps, yes)
+        if built:
+            return built
     local = _local_model_file(plan, files)
     if local and not local_compress:
         return local                     # already here: works offline, no network call
@@ -587,8 +651,8 @@ def _obtain_model(plan, hw, local_compress: bool, files: Optional[dict] = None, 
 
 def _custom_tip(plan, args):
     """Tell the user when an exact-fit build would use clearly more of their RAM."""
-    if getattr(args, "custom", False) or plan.is_cluster:
-        return
+    if getattr(args, "custom", False) or plan.is_cluster or plan.model.params_b < CUSTOM_MIN_PARAMS_B:
+        return                         # (a small model: a ready-made file answers as well or better)
     fit = planner.fit_target(plan.model, plan.nodes[0], plan.kv, min_tps=args.min_tps)
     weights = plan.model.weights_gb(plan.quant)
     if fit and fit[0] > weights * 1.12:
@@ -711,6 +775,9 @@ def cmd_setup(args):
     if getattr(args, "media", None):
         return _setup_media(args, hw, show)
     config.save_state(purpose=u.key, mode="chat")
+    if u.key == "health" and not getattr(args, "_health_said", False):
+        args._health_said = True
+        ui.detail(planner.HEALTH_NOTE)
     asked_cluster = False
     if (interactive and not again and not args.cluster and not getattr(args, "ram", None) and not args.model
             and not args.hf):
@@ -819,12 +886,14 @@ def cmd_setup(args):
                  + (" (" + "; ".join(runtime.WHY_NOT) + ")" if runtime.WHY_NOT else "") + ".\n  "
                  + runtime.no_cluster_help(hw) + "\n  Or run a model on this computer alone: `tlav setup`.")
 
-    label = "Model" if have else "Downloading"
+    # an exact-fit build first, in the open: its steps show how far along they are
+    custom_path = _build_custom(plan, hw, args.min_tps, args.yes) if (args.custom and not plan.is_cluster) else None
+    label = "Model" if (have or custom_path) else "Downloading"
     with ui.Step(label) as st:
         hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
         try:
             with ui.quiet(show):
-                path = _obtain_model(plan, hw, args.local_compress, files, custom=args.custom, min_tps=args.min_tps)
+                path = custom_path or _obtain_model(plan, hw, args.local_compress, files, min_tps=args.min_tps)
                 draft = _obtain_draft(plan)
         finally:
             hub.PROGRESS = None
@@ -852,7 +921,12 @@ def cmd_setup(args):
                 args._rechecked = True
                 args.skip_bench = True
                 print()
-                return cmd_setup(args)
+                if cmd_setup(args) is not _DECLINED:
+                    return
+                # a "no" to the faster pick: the model already here (maybe built for hours) is set up after all
+                args._rechecked = False
+                print()
+                ui.detail(f"Keeping {plan.model.name}: it's set up as it is, just slower than this computer would like")
 
     if not (args.model or args.hf):
         hint = _fast_hint(plan, measured or plan.est_tps, nodes, args)
@@ -912,8 +986,9 @@ def _obtain_vision(plan, hw, show: bool) -> Optional[Path]:
     name = hub.find_mmproj(names)
     if not name:
         return None
-    have = (config.models_dir() / name).exists()
-    size = (config.models_dir() / name).stat().st_size if have else hub.file_size(plan.model.repo, name)
+    local = hub.mmproj_local_name(plan.model.repo, name)
+    have = (config.models_dir() / local).exists()
+    size = (config.models_dir() / local).stat().st_size if have else hub.file_size(plan.model.repo, name)
     spare = planner.system_ram_budget_gb(hw) - plan.memory_gb
     if not size or size / 1024 ** 3 + 0.3 > spare:
         return None
@@ -922,7 +997,7 @@ def _obtain_vision(plan, hw, show: bool) -> Optional[Path]:
         hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
         try:
             with ui.quiet(show):
-                path = hub.download(plan.model.repo, name)
+                path = hub.download(plan.model.repo, name, save_as=local)
         except Exception:  # noqa: BLE001
             st.fail("skipped (couldn't download it; chat works without it)")
             return None
@@ -1028,6 +1103,7 @@ def cmd_open(args):
     if not state.get("active"):
         sys.exit("No model set up yet. Type `tlav` (or `tlav setup`) and Tlav picks and installs one.")
     _tell_better_chat()
+    _tell_llib()
     _better_chat_model()
     url = _chat_url()
     if not url:
@@ -1190,12 +1266,14 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         active = config.load_state().get("active") or {}
         same = active.get("path") and Path(active["path"]) == Path(model_path)
         info = chat.model_info(active) if same else chat.file_info(str(model_path), ctx=s.get("ctx"))
+        if same and config.load_state().get("purpose") == "health":
+            info["health"] = True       # set up for health questions: the web chat shows the note too, as the terminal does
     # one model in memory at a time: whatever Tlav started before (a chat model, a picture or video
     # engine) stops first, or both would share the memory and the computer could run out of it
     server.stop()
-    config.save_state(studio_running=None)
+    config.save_state(studio_running=None, chat_host=host)     # where the chat was opened (it comes back there)
     runtime.refresh_launcher()
-    webdir = web.prepare(info)
+    webdir = web.prepare(info, host)
     if "moe" not in s:
         s = dict(s, moe=_is_moe(model_path))         # settings saved before this was kept
     if "mtp" not in s:
@@ -1514,6 +1592,7 @@ def cmd_chat(args):
             return config.load_state()["server_url"]
         return _open_chat(config.load_state()["server_url"], args.system, info, think, restart=restart_file)
     _tell_better_chat()
+    _tell_llib()
     _better_chat_model()
     if config.load_state().get("active"):
         config.save_state(mode="chat")          # chatting again: plain `tlav` opens the chat from now on
@@ -1530,6 +1609,13 @@ def cmd_chat(args):
 # ------------------------------------------------------------------ cluster
 
 def cmd_worker(args):
+    if getattr(args, "train", False):
+        from .llib import cluster_train
+        try:
+            return cluster_train.serve_helper(args.host, cluster_train.TRAIN_PORT if args.port == cluster.RPC_PORT else args.port,
+                                              args.token, args.discovery_port, args.remote)
+        except RuntimeError as e:
+            sys.exit(str(e))
     hw = hardware.detect() if not runtime.find("rpc-server") else None
     if hw and runtime.is_llamafile() and not runtime.old_mac_build_fits(hw):
         sys.exit("This computer uses the universal AI engine (llamafile), which can't share its memory with "
@@ -1973,17 +2059,22 @@ def _chat_models():
             and not f.path.name.lower().startswith("mmproj")]
 
 
-def _catalog_model_for(filename: str):
-    """(catalog model, quant) when a downloaded file is one of Tlav's catalog models, else None."""
+def _catalog_model_for(filename: str, size_bytes: Optional[int] = None):
+    """(catalog model, quant) when a downloaded file is one of Tlav's catalog models, else None.
+    Any compression level works (Q6_K_L, Q4_K_L, IQ4_XS... as setup downloads them), not only the
+    basic ones: with the file's size, its real bits per weight."""
     m = re.search(r"[-.](I?Q\d[A-Z0-9_]*|BF16|F16)\.gguf$", filename, re.I)
-    q = catalog.QUANT_BY_NAME.get(m.group(1).upper()) if m else None
-    if not q:
+    if not m:
         return None
+    name = m.group(1).upper()
     for model in catalog.load():
         base = (model.repo or "").split("/")[-1]
         base = base[:-5] if base.lower().endswith("-gguf") else base
         if base and filename.lower().startswith(base.lower() + "-"):
-            return model, q
+            q = catalog.QUANT_BY_NAME.get(name)
+            if not q and size_bytes and catalog.retention_for(name) is not None:
+                q = catalog.quant_from_file(size_bytes, model.params_b, name)
+            return (model, q) if q else None
     return None
 
 
@@ -2006,7 +2097,7 @@ def _activate_file(f):
     hw = _local_hw()
     node = planner.Node(hw, benchmark.cached_or_run()["effective_gbps"])
     plan = None
-    known = _catalog_model_for(f.path.name)       # one Tlav knows: its real name, scores and quality
+    known = _catalog_model_for(f.path.name, f.size)   # one Tlav knows: its real name, scores and quality
     if known:
         plan = planner.evaluate_nodes(known[0], known[1], [node], kv=planner.DEFAULT_KV)
     plan = plan or _plan_for_file(f.path, [node], planner.DEFAULT_KV)
@@ -2024,22 +2115,42 @@ def _activate_file(f):
     return plan
 
 
+def _use_media_match(found, wanted: str) -> list:
+    """Picture, video, voice and music models by name or id (case and -/_/space don't matter)."""
+    norm = lambda t: t.lower().replace("_", "-").replace(" ", "-")
+    exact = [m for m in found if norm(wanted) in (norm(m.name), norm(m.id))]
+    return exact or [m for m in found if norm(wanted) in norm(m.name) or norm(wanted) in norm(m.id)]
+
+
+def _use_media(m) -> None:
+    """Open a downloaded picture/video/voice/music model, like `tlav make KIND` does with it."""
+    config.save_state(studio={"id": m.id, "kind": m.kind}, mode="studio")
+    _open_studio(m, config.default_port())
+
+
 def cmd_use(args):
-    """`tlav use`: switch to another downloaded model, or get a new one."""
-    from . import remove
+    """`tlav use`: switch to another downloaded model (chat, pictures, music...), or get a new one."""
+    from . import remove, switcher
     files = _chat_models()
+    found = switcher.media_models()        # the picture, video, voice and music models whose files are all here
     active, _ = remove._active_paths()
+    st = config.load_state()
+    studio = media.by_id((st.get("studio") or {}).get("id") or "") if st.get("mode") == "studio" else None
     if args.name:
+        if args.name.isdigit() and len(files) < int(args.name) <= len(files) + len(found):
+            return _use_media(found[int(args.name) - len(files) - 1])
         hit = remove.match(files, args.name)
+        mhit = [] if hit else _use_media_match(found, args.name)
+        if len(mhit) == 1:
+            return _use_media(mhit[0])
+        if len(hit) > 1 or len(mhit) > 1:
+            names = [f.name for f in hit] or [m.name for m in mhit]
+            sys.exit(f"'{args.name}' matches {len(names)} models ({', '.join(names)}). Use more of the name.")
         if not hit:
             sys.exit(f"No downloaded model matches '{args.name}'. `tlav use` lists them; `tlav models` shows every "
                      "model Tlav can get.")
-        if len(hit) > 1:
-            sys.exit(f"'{args.name}' matches {len(hit)} models ({', '.join(f.name for f in hit)}). Use more of the name.")
         return _use_file(hit[0])
     ui.heading("Choose your model")
-    st = config.load_state()
-    studio = media.by_id((st.get("studio") or {}).get("id") or "") if st.get("mode") == "studio" else None
     if studio:
         print(f"  Right now `tlav` opens {studio.name} ({media.KINDS[studio.kind].label.lower()}). "
               "Pick a chat model to chat instead.")
@@ -2047,17 +2158,24 @@ def cmd_use(args):
     for i, f in enumerate(files, 1):
         now = ("  (last chat model)" if studio else "  (in use)") if str(f.path) == active else ""
         print(f"  {ui.c(ui.BOLD, str(i)):>4}  {f.name:<52} {remove.gb(f.size):>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
-    new = len(files) + 1
+    for i, m in enumerate(found, len(files) + 1):
+        now = "  (in use)" if studio and studio.id == m.id else ""
+        what = f"{m.name} ({media.KINDS[m.kind].label.lower()})"
+        print(f"  {ui.c(ui.BOLD, str(i)):>4}  {what:<52} {'':>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
+    new = len(files) + len(found) + 1
     print(f"  {ui.c(ui.BOLD, str(new)):>4}  Get a new model (Tlav picks the best ones for this computer)")
     print()
     if not sys.stdin.isatty():
         print("  Switch with  tlav use NAME  (or its number), or get a new one with  tlav setup")
         return
-    k = _ask_number(new, new if not files else next((i for i, f in enumerate(files, 1) if str(f.path) == active), 1))
+    now = next((i for i, m in enumerate(found, len(files) + 1) if studio and studio.id == m.id), None)
+    k = _ask_number(new, now or (new if not files else next((i for i, f in enumerate(files, 1) if str(f.path) == active), 1)))
     if k == new:
         print()
         sub = build_parser().parse_args(["setup"])
         return sub.func(sub)
+    if k > len(files):
+        return _use_media(found[k - len(files) - 1])
     _use_file(files[k - 1])
 
 
@@ -2320,8 +2438,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_help)
 
     def plan_opts(s, simulate=False):
-        s.add_argument("--for", dest="purpose", choices=list(planner.PURPOSES) + list(media.KINDS),
-                       help="what the AI is for: everyday, fast, thinking, code, or pictures, video, voice, "
+        s.add_argument("--for", dest="purpose", type=_purpose_word, choices=list(planner.PURPOSES) + list(media.KINDS),
+                       help="what the AI is for: everyday, fast, thinking, code, math, health, or pictures, video, voice, "
                             "listen, music (setup asks when not given)")
         s.add_argument("--task", choices=["chat", "code"], default="chat")
         s.add_argument("--min-tps", type=_number(0, 1000), default=None,
@@ -2391,7 +2509,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("web-helper", help=argparse.SUPPRESS)       # the web chat's model menu (switcher.py)
     s.add_argument("--port", type=_number(1, 65535, int, "port"), default=8970)
-    s.set_defaults(func=lambda a: __import__("tlav.switcher").switcher.serve(a.port))
+    s.add_argument("--host", default="127.0.0.1")
+    s.set_defaults(func=lambda a: __import__("tlav.switcher").switcher.serve(a.port, a.host))
 
     s = sub.add_parser("update", aliases=["updates", "upgrade"], help="get the newest Tlav (it also tells you when one is out)")
     s.add_argument("-y", "--yes", action="store_true", help="don't ask before updating")
@@ -2459,6 +2578,32 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("welcome", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_welcome)
 
+    s = sub.add_parser("llib", help="build your own model from the strengths of others (Tlav LLIB)")
+    s.add_argument("action", nargs="?", choices=["app", "build", "train", "list", "hide", "show", "remove"],
+                   help="app (the default: opens the LLIB app in your browser), build (merge models, in the terminal), "
+                        "train (teach a model your examples), list, hide or show LLIB in Tlav, or remove what LLIB installed")
+    s.add_argument("--port", type=_port, help="app: the port for the LLIB app (default 8977)")
+    s.add_argument("--models", action="store_true", help="remove: also delete the models LLIB built")
+    s.add_argument("--skills", help="what it should be good at, e.g. medicine,maths (asked when left out)")
+    s.add_argument("--family", help="the base model family, e.g. \"Qwen2.5 0.5B\" (LLIB suggests one when left out)")
+    s.add_argument("--picks", help="build: the exact models, skill=owner/model pairs (with --family)")
+    s.add_argument("--method", choices=["ties", "dare", "linear"], help="how to combine the models (default linear: averages what each model learned)")
+    s.add_argument("--density", type=float, help="ties/dare: the share of each model's changes kept, 0.05-1 (default 0.5)")
+    s.add_argument("--model", help="train: the model to teach (one LLIB built, a family name or a Hugging Face id)")
+    s.add_argument("--data", help="train: what it learns from: a file or folder, chats, hf:owner/name or skill:medicine")
+    s.add_argument("--examples", type=int, help="train: how many examples to read from a Hugging Face dataset (default 1000)")
+    s.add_argument("--steps", type=int, help="train: training steps (default: two passes over the examples, 20-300)")
+    s.add_argument("--lr", type=float, help="train: learning rate (default 0.0002)")
+    s.add_argument("--fresh", action="store_true", help="train: start over instead of continuing a stopped run")
+    s.add_argument("--cluster", action="store_true", help="train: use the computers running  tlav worker --train  too, if that's faster")
+    s.add_argument("--helpers", help="train: helper addresses, e.g. 192.168.1.20,192.168.1.21 (else they're found on the network)")
+    s.add_argument("--token", help="train: the shared word the helpers were started with")
+    s.add_argument("--no-check", action="store_true", help="skip the before-and-after quiz")
+    s.add_argument("--keep", action="store_true", help="keep the merged folder and 16-bit file")
+    s.add_argument("--clean", action="store_true", help="delete the downloaded original models")
+    s.add_argument("-y", "--yes", action="store_true", help="don't ask, take the best options")
+    s.set_defaults(func=cmd_llib)
+
     s = sub.add_parser("make", help="make pictures, videos, speech or music (opens in your browser)")
     s.add_argument("kind", choices=list(media.KINDS), help="pictures, video, voice, listen or music")
     s.add_argument("--again", action="store_true", help="pick and download a model again even if one is here")
@@ -2489,6 +2634,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-cache", action="store_true", help="don't keep received weights on disk")
     s.add_argument("--threads", type=_number(1, 1024, int, "whole number"))
     s.add_argument("--mem", type=_number(64, 4194304, int, "whole number"), help="limit shared memory, in MB")
+    s.add_argument("--train", action="store_true", help="help another computer train a model (Tlav LLIB) instead")
     s.set_defaults(func=cmd_worker)
 
     s = sub.add_parser("pack", help="put Tlav, its AI engine and a model in one folder for a computer with no internet")
@@ -2530,7 +2676,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--new", action="store_true", help="make a new key: links shared before stop working")
     s.set_defaults(func=cmd_remote_key)
 
-    s = sub.add_parser("use", aliases=["switch"], help="switch to another downloaded model, or get a new one")
+    s = sub.add_parser("use", aliases=["switch"], help="switch to another downloaded model (chat, pictures, music...), or get a new one")
     s.add_argument("name", nargs="?", help="part of the model's name, or its number from `tlav use`")
     s.set_defaults(func=cmd_use)
 
@@ -2631,9 +2777,16 @@ def _recommend_media(kind: str, hw, as_json: bool = False) -> None:
     _say(f"Best pick: {options[0].name}  ->  `tlav make {kind}`")
 
 
+_DECLINED = object()      # a "no" to the faster pick offered after the speed test
+
+
 def _back_to_menu(args):
     """A "no" at the install question: back to "What would you like to do?" (when that was asked;
-    with --model or --for the person chose already, so it just stops)."""
+    with --model or --for the person chose already, so it just stops). After "pick again using the
+    measured speed", a "no" keeps the model already here: starting setup again from there asked the
+    same question forever (it can't ask anything else in that round)."""
+    if getattr(args, "_rechecked", False):
+        return _DECLINED
     if not getattr(args, "_asked", False):
         print(ui.c(ui.DIM, "  Nothing installed. Run `tlav` again any time."))
         return
@@ -2756,7 +2909,7 @@ def _start_studio(m, port: Optional[int] = None, host: str = "127.0.0.1", hw=Non
     if not m.present():
         sys.exit(f"{m.name}'s files are missing. Run `tlav make {m.kind}` to download them again.")
     server.stop()
-    page = web.prepare_studio(media.page_info(m, hw))
+    page = web.prepare_studio(dict(media.page_info(m, hw), switch=web.studio_switch()))
     exe = (media.find_sd() if m.engine == "sd" else engines.find(m.engine) if m.engine in engines.ENGINES
            else runtime.find("llama-server"))
     if not exe and m.engine in engines.ENGINES:
@@ -2857,7 +3010,7 @@ def _open_studio(m, port: Optional[int] = None, hw=None) -> None:
     with ui.Step("Starting") as step:
         step.status("loading the model (the first time can take a minute)")
         if running:
-            web.prepare_studio(media.page_info(m, hw))      # the page itself may be newer
+            web.prepare_studio(dict(media.page_info(m, hw), switch=web.studio_switch()))   # the page may be newer
         url = st["url"] if running else _start_studio(m, port, hw=hw, say=step.status)
         step.done(f"{m.name} is running on this computer, offline")
     _tell_better_media(m, hw)
@@ -2959,6 +3112,54 @@ def _tell_better_chat() -> None:
     print(ui.c(ui.ORANGE, "  ✦ ") + f"A better model for this computer is out{where}: {ui.c(ui.BOLD, offer['name'])}, "
           f"quality {offer['quality']} vs {offer['was']}, about {offer['tps']:g} tokens/s here. "
           "Type `tlav setup` to switch; your chats are kept.")
+
+
+def _tell_llib() -> None:
+    """Tell people once that Tlav LLIB exists (not when they hid it, or already use it)."""
+    st = config.load_state()
+    if st.get("llib_hidden") or (config.home() / "llib").exists() or not _hint_once("llib", 1):
+        return
+    print(ui.c(ui.ORANGE, "  ✦ ") + f"New: {ui.c(ui.BOLD, 'Tlav LLIB')} builds your own model from others and teaches it "
+          "your documents. Type `tlav llib` to start  (`tlav llib hide` keeps it out of sight).")
+
+
+def cmd_llib(args):
+    """`tlav llib`: build your own model from the strengths of others."""
+    from .llib import flow
+    if args.action is None and args.clean:
+        return flow.clean()
+    if args.action is None:
+        # options that say what to build: the terminal build, as before; otherwise the app
+        args.action = "build" if (args.skills or args.picks or args.family or args.yes) else "app"
+    if args.action == "app":
+        from .llib import app
+        try:
+            return app.run(args.port or app.PORT)
+        except RuntimeError as e:
+            sys.exit(str(e))
+    if args.action in ("hide", "show"):
+        config.save_state(llib_hidden=args.action == "hide")
+        return print("  LLIB is hidden: Tlav won't mention it anywhere. `tlav llib show` brings it back."
+                     if args.action == "hide" else "  LLIB shows again (a line in the web chat's model menu).")
+    if args.action == "remove":
+        return flow.remove(models=args.models, ask=sys.stdin.isatty() and not args.yes)
+    if args.clean:
+        return flow.clean()
+    if args.action == "list":
+        return flow.list_made()
+    if args.action == "train":
+        if args.steps is not None and not 1 <= args.steps <= 100000:
+            sys.exit("--steps is the number of training steps: 1 or more.")
+        try:
+            return flow.train(args)
+        except RuntimeError as e:
+            sys.exit(str(e))
+    if args.density is not None and not 0.05 <= args.density <= 1:
+        sys.exit("--density is the share of each model's changes kept: between 0.05 and 1.")
+    try:
+        flow.run(args)
+    except RuntimeError as e:
+        sys.exit(str(e))
 
 
 def cmd_make(args):

@@ -30,7 +30,7 @@ def render(page: str, releases: list) -> str:
             items.append(f"<li><b>{html.escape(r['version'])}</b> · {text}</li>")
             seen += 1
     news = "<ul>" + "".join(items) + "</ul>"
-    return re.sub(r"<!--news-->.*?<!--/news-->", f"<!--news-->{news}<!--/news-->", page, flags=re.S)
+    return re.sub(r"<!--news-->.*?<!--/news-->", lambda _m: f"<!--news-->{news}<!--/news-->", page, flags=re.S)
 
 
 def main() -> int:

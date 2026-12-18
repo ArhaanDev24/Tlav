@@ -494,7 +494,9 @@ def speed_factor(hw: Hardware) -> float:
     The work is mostly arithmetic, so it follows the cores and their vector units."""
     cores = max(1, hw.physical_cores or 1)
     name = (hw.simd or "").lower()
-    simd = next((v for k, v in (("avx512", 1.0), ("avx2", 1.3), ("avx", 2.6), ("neon", 1.2)) if name.startswith(k)), 3.5)
+    # a processor from before AVX (2011), like a Core 2 Duo, has none of the wide vector units this work runs on:
+    # a tester's Core 2 Duo T7300 took 13 minutes for one SD-Turbo picture (setup had said "about a minute")
+    simd = next((v for k, v in (("avx512", 1.0), ("avx2", 1.3), ("avx", 2.6), ("neon", 1.2)) if name.startswith(k)), 35.0)
     f = 4 / cores * simd
     if hw.gpu == "metal":          # Apple chips: the engines use the graphics part of the chip
         f *= 0.3
@@ -728,8 +730,8 @@ def _reason(e: Exception) -> str:
 
 
 def _has_compiler() -> bool:
-    names = ("cl",) if os.name == "nt" else ("c++", "g++", "clang++")
-    return any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
+    from . import runtime
+    return runtime.has_compiler()          # one answer everywhere (Visual Studio Build Tools count on Windows)
 
 
 def _build_sd(hw: Hardware) -> Path:
@@ -768,7 +770,7 @@ def _build_sd(hw: Hardware) -> Path:
         flags.append("-DSD_CUDA=ON")
     runtime._say("preparing to build the picture engine for this processor")
     runtime._run_build([cmake, "-S", str(src), "-B", str(build)] + flags, log, "preparing")
-    runtime._say("building the picture engine, one time only (5-20 minutes)")
+    runtime._say("building the picture engine, " + runtime.build_note(hw, "5-20 minutes"))
     try:
         runtime._run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(runtime.build_jobs(hw)),
                             "--target", "sd-server"], log, "building")
@@ -840,6 +842,11 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
             args += ["--max-seq", str(m.max_seq)]     # the cache for the longest song the page offers
         if m.id in (config.load_state().get("studio_processor") or []) or (hw.uses_gpu and not on_card(m, hw)):
             args += ["--device", "CPU"]
+        elif m.engine == "mm" and hw.uses_gpu and hw.gpu in ("vulkan", "cuda"):
+            # graphics cards that add up in 16-bit (NVIDIA before the RTX 30s, and others) overflow in
+            # MiniMax's layers and the song turns to noise; the engine clamps to that range when asked.
+            # On a card that doesn't overflow, nothing reaches the limit, so it changes nothing there.
+            args.append("--clamp-fp16")
         return args + list(m.args)
     model = next(f for f in m.files if f.role == "model")
     args = ["-m", str(m.local(model)), "--host", host, "--port", str(port), "--path", str(page.parent),

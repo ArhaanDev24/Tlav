@@ -12,8 +12,10 @@ Q5_K_M around 1%, Q4_K_M around 2-3%.
 import os
 import re
 import subprocess
+import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Dict, List, Optional
 
 from . import catalog, config, hub, runtime
 
@@ -101,17 +103,51 @@ def _layers(src: Path) -> int:
         return 0
 
 
-def _chunk_step(label: str, what: str):
-    """A step whose note follows 'chunk i of N' progress from llama-perplexity/imatrix."""
+# "Weight importance (2 of 5)": the steps of a longer job are numbered while it runs (see numbered())
+_NUMBERED: Dict[str, str] = {}
+
+
+@contextmanager
+def numbered(names: List[str]):
+    """Number these steps ("2 of 5") for the job that runs inside, so people see how far along it is."""
+    _NUMBERED.update({n: f"{i} of {len(names)}" for i, n in enumerate(names, 1)})
+    try:
+        yield
+    finally:
+        _NUMBERED.clear()
+
+
+def _label(name: str) -> str:
+    return f"{name} ({_NUMBERED[name]})" if name in _NUMBERED else name
+
+
+def time_left(seconds: float) -> str:
+    """'about 40 s', 'about 6 min', 'about 1 h 20 min'."""
+    s = max(0, int(seconds))
+    if s < 90:
+        return f"about {max(5, round(s / 5) * 5)} s"
+    if s < 90 * 60:
+        return f"about {round(s / 60)} min"
+    return f"about {s // 3600} h {round(s % 3600 / 60)} min"
+
+
+def _chunk_step(label: str, what: str, now=time.time):
+    """A step whose note follows 'chunk i of N' progress from llama-perplexity/imatrix, with the time
+    left once the first part is done (from the average time per part so far)."""
     from . import ui
-    step = ui.Step(label)
-    seen = [""]
+    step = ui.Step(_label(label))
+    seen, began = [""], [None]
 
     def on_text(t: str) -> None:
         seen[0] = (seen[0] + t)[-4000:]
         done, total = parse_chunks(seen[0])
         if total:
-            step.status(f"{what} · part {min(done + 1, total)} of {total}")
+            if began[0] is None:
+                began[0] = now()          # the model is loaded and the first part starts
+            note = f"{what} · part {min(done + 1, total)} of {total}"
+            if 0 < done < total:
+                note += f" · {time_left((now() - began[0]) / done * (total - done))} left"
+            step.status(note)
     return step, on_text
 
 
@@ -147,7 +183,10 @@ def quantize(src: Path, quant: str, threads: int, out: Optional[Path] = None,
              imatrix: Optional[Path] = None) -> Path:
     q = runtime.require("llama-quantize")
     base = re.sub(r"[-.](f16|bf16|f32|q8_0)$", "", src.stem, flags=re.I)
-    out = out or src.parent / f"{base}-{quant}{'-imat' if imatrix else ''}.gguf"
+    # "-tlav-" in the name: never the same name as a file downloaded ready-made ({model}-{quant}.gguf is
+    # how unsloth and bartowski name theirs), which this would otherwise hand back as its own and then
+    # delete as the worse variant: the model in use, gone
+    out = out or src.parent / f"{base}-tlav-{quant}{'-imat' if imatrix else ''}.gguf"
     if out.exists():
         return out
     cmd = [q]
@@ -166,14 +205,15 @@ def _squeeze(cmd: list, src: Path, tmp: Path, out: Path, log: Path, label: str) 
     """Run llama-quantize under the compression animation; the file only appears when complete."""
     from . import anim
     size = src.stat().st_size if src.exists() else 0
-    sq = anim.Squeeze("Compressing", size, _layers(src))
+    sq = anim.Squeeze(_label("Compressing"), size, _layers(src))
 
     def line(ln: str) -> None:
         r = parse_quant_line(ln)
         if r:
             sq.progress(*r)
         elif "computing tensor quantization mix" in ln:
-            sq.set_phase("choosing the right number of bits for every tensor")
+            sq.set_phase("choosing the right number of bits for every tensor (this part shows no progress; "
+                         "on an older computer it can take a while)")
     try:
         with sq:
             res = _stream(cmd, log, _lines(line))
@@ -372,11 +412,12 @@ def compress(source: Path, quant: str, threads: int, verify: bool = True,
     return result
 
 
-def fetch_source(model: catalog.Model) -> Path:
+def fetch_source(model: catalog.Model, say: bool = True) -> Path:
     files = hub.list_files(model.repo)
     src = hub.find_source_file(files)
     if not src:
         raise RuntimeError(f"No F16/BF16/Q8_0 file in {model.repo} to compress from.")
     have = (config.models_dir() / src[0]).exists()
-    print(f"{'Using' if have else 'Downloading'} the original weights {src[0]} ({src[1]}) ...")
+    if say:
+        print(f"{'Using' if have else 'Downloading'} the original weights {src[0]} ({src[1]}) ...")
     return hub.download(model.repo, src[0], config.models_dir())

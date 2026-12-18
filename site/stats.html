@@ -214,7 +214,9 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
     const pl = (n, one, many) => fmt(n) + " " + (n === 1 ? one : many);
     const tipFor = (day) => {
       const parts = [short(day)];
-      const i = I[day]; parts.push(day < since ? "installs not counted yet" : pl(i.sh + i.ps1, "install", "installs") + " (" + split(i.sh, i.ps1) + ")");
+      const i = I[day];         // no install counts for the day (the counter store isn't connected): left out, not a crash
+      if (day < since) parts.push("installs not counted yet");
+      else if (i) parts.push(pl(i.sh + i.ps1, "install", "installs") + " (" + split(i.sh, i.ps1) + ")");
       if (S[day]) parts.push(pl(S[day].n, "new star", "new stars"));
       if (V[day]) parts.push(day < vw.since ? "visits not recorded" : day > vw.until ? "visits not reported by GitHub yet" : pl(V[day].n, "page view", "page views") + " by " + pl(V[day].u, "person", "people"));
       if (C[day]) parts.push(day < cl.since ? "clones not recorded" : day > cl.until ? "clones not reported by GitHub yet" : pl(C[day].n, "clone", "clones"));

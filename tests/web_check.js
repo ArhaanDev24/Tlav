@@ -17,6 +17,13 @@ assert(english.length > packed.length * 1.5, "plain English keeps more character
 // the studio page (pictures, video, speech, music) parses
 const studio = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "studio.html"), "utf8");
 new Function(studio.split("<script>")[1].split("</script>")[0]);
+{
+  // the picture page always has its way back to chat: the Models button is never left out
+  const sm = studio.slice(studio.indexOf("// ---------- the model menu"), studio.indexOf("btn.addEventListener(\"click\", async () => {"));
+  assert(!/\)\) return;/.test(sm) && !/if \(s\.key && !key\) return;/.test(sm), "no early return before the Models button shows");
+  assert(/box\.hidden = false;/.test(sm) && sm.includes("tlav chat  to go back to the chat"), "it says how to get back when it can't switch");
+  assert(studio.includes("Tlav's model menu isn't answering. ") && /why \|\| \(chats\.length/.test(studio), "a failed call isn't read as 'no chat model'");
+}
 
 // a long file with one fact buried in the middle: compressed, and the fact survives
 let doc = "";
@@ -77,6 +84,8 @@ console.log("web chat checks passed");
   const shown = maths.md(String.raw`The value of $\sin 30^\circ$ is $\frac{1}{2}$, $$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$ costs $5 and $10 <img src=x>`);
   assert(shown.includes('<span class="frac"><span><span class="up">1</span></span><span><span class="up">2</span></span></span>') && shown.includes("°")
     && shown.includes('class="sqrt"') && shown.includes("$5 and $10") && !shown.includes("<img") && !/\\(sin|frac|circ)/.test(shown), shown);
+  const boxed = maths.md(String.raw`\[ \boxed{391} \]`);
+  assert(boxed.includes('<span class="boxed">') && boxed.includes("391") && !boxed.includes("boxed{"), boxed);
   console.log("real-world file checks passed");
 })().catch((e) => { console.error(e); process.exit(1); });
 
@@ -196,13 +205,26 @@ console.log("code icons and progress ok");
 // Model menu and voice typing
 {
   const a0 = page.indexOf("  // ---------- model menu (pure"), a1 = page.indexOf("  // ---------- end of model menu");
-  const M = new Function(page.slice(a0, a1) + "; return { modelRows, switchNote };")();
+  const M = new Function(page.slice(a0, a1) + "; return { modelRows, switchNote, menuGroups };")();
   const rows = M.modelRows([{ path: "/m/a.gguf", name: "A", size: "1.2 GB", active: true, sees: true },
     { path: "/m/b.gguf", name: "B", size: "9 GB", slow: true }, { name: "no path" }, null]);
   assert(rows.length === 2, "only real models are listed");
   assert(rows[0].note === "1.2 GB · in use · sees pictures" && rows[0].active, rows[0].note);
   assert(rows[1].note === "9 GB" && rows[1].slow && !rows[1].active);
   assert(M.modelRows(undefined).length === 0, "no list: no rows");
+  const all = M.modelRows([{ kind: "chat", path: "/m/a.gguf", name: "A", size: "1 GB", active: true },
+    { kind: "pictures", id: "sd-turbo", name: "SD-Turbo", size: "2 GB" }, { kind: "music", id: "ace", name: "ACE" },
+    { kind: "pictures", id: "flux", name: "FLUX" }, { kind: "pictures", name: "no id" }]);
+  assert(all.length === 4 && all[1].kind === "pictures" && all[1].id === "sd-turbo", "picture models are listed by id");
+  assert(all[1].note === "2 GB · opens its own page", all[1].note);
+  const far = M.modelRows([{ kind: "pictures", id: "sd-turbo", name: "SD-Turbo", size: "2 GB", here_only: true }]);
+  assert(far[0].hereOnly && far[0].note === "2 GB · opens on the computer running Tlav", far[0].note);
+  const groups = M.menuGroups(all);
+  assert(groups.map((g) => g.head).join() === "Chat,Pictures,Music", groups.map((g) => g.head).join());
+  assert(groups[1].rows.length === 2, "both picture models in one group");
+  assert(page.includes("{ media: m.id }"), "picking a picture model asks the helper for it by id");
+  assert(page.includes("location.href = st.url"), "and the page moves to the picture page");
+  assert(/Authorization: "Bearer " \+ CHAT_KEY/.test(page), "from another device the menu sends the chat's key");
   assert(M.switchNote(null) === "" && M.switchNote({ state: "idle" }) === "");
   assert(M.switchNote({ state: "loading", message: "Loading B…" }) === "Loading B…");
   assert(M.switchNote({ state: "ready", message: "Now chatting with B." }) === "Now chatting with B.");
@@ -214,6 +236,121 @@ console.log("code icons and progress ok");
   assert(page.includes("send your voice to Google or Microsoft"), "voice typing says plainly where the voice goes");
 }
 console.log("model menu and voice typing ok");
+
+// Graphs: a ```plot block is drawn by Tlav's own formula reader (never run as code)
+{
+  const g0 = page.indexOf("  // ---------- graphs (pure"), g1 = page.indexOf("  // ---------- end of graphs");
+  assert(g0 > 0 && g1 > g0, "the graph section is marked");
+  const G = new Function(page.slice(g0, g1) + "; return { plotExpr, parsePlot, plotFromText, plotAsked, plotRoots, plotView, plotPath, PLOT_HINT };")();
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  const q = G.plotExpr("x^2 - 3x + 2");
+  const r = G.plotRoots(q, -10, 10);
+  assert(r.length === 2 && near(r[0], 1) && near(r[1], 2), "x^2-3x+2 crosses at 1 and 2: " + r);
+  assert(near(G.plotExpr("2x")(3), 6) && near(G.plotExpr("3sin x")(Math.PI / 2), 3) && near(G.plotExpr("(x+1)(x-1)")(3), 8), "implicit multiplication");
+  assert(near(G.plotExpr("\\frac{1}{x}")(4), 0.25) && near(G.plotExpr("x²")(3), 9) && near(G.plotExpr("|x|")(-2), 2), "LaTeX and typed symbols");
+  assert(near(G.plotExpr("-x^2")(3), -9) && near(G.plotExpr("sin 2x")(Math.PI / 4), 1), "minus and function arguments");
+  for (const bad of ["alert(1)", "constructor", "x=2", "this", "", "fetch(x)"]) assert(G.plotExpr(bad) === null, "refused: " + bad);
+  const t = G.plotRoots(G.plotExpr("tan x"), 0, 3);
+  assert(t.length === 1 && near(t[0], 0), "tan's jump at pi/2 is not a root: " + t);
+  const tp = G.plotPath(G.plotExpr("tan x"), { x0: -3, x1: 3, y0: -5, y1: 5 }, 600, 360);
+  assert((tp.match(/M/g) || []).length >= 3, "the tan curve breaks at its jumps");
+  const p = G.parsePlot("y = x^2 - 3x + 2\nf(x) = 2x - 1\nx: -2..5");
+  assert(p.curves.length === 2 && p.range[0] === -2 && p.range[1] === 5 && p.curves[1].label === "f(x) = 2x - 1", JSON.stringify(p.range));
+  assert(G.parsePlot("print('hi')") === null, "a block with no formula stays a code box");
+  const v = G.plotView(G.parsePlot("y = x^2 - 3x + 2").curves, null);
+  assert(v.x0 < 1 && v.x1 > 2 && v.y0 < 0 && v.y1 > 2, "the first view shows the roots: " + JSON.stringify(v));
+  assert(G.plotFromText("So $f(x) = x^2 - 4$ and y = 2x + 1.") === "f(x) = x^2 - 4\ny = 2x + 1", G.plotFromText("So $f(x) = x^2 - 4$ and y = 2x + 1."));
+  const worked = "To plot y = x^2 - 3x + 2: at x = 0, y = (0)^2 - 3(0) + 2 = 2, so y = 2. Factored: y = (x-1)(x-2). The axis is y = 0.";
+  assert(G.plotFromText(worked) === "y = x^2 - 3x + 2", "worked steps and the same function again are left out: " + G.plotFromText(worked));
+  assert(G.plotRoots(G.plotExpr("0x"), -5, 5).length === 0, "a flat zero line has no roots");
+  assert(G.plotRoots(G.plotExpr("x"), -5, 5).length === 1, "y = x has one root");
+  assert(G.plotAsked("Plot y = x^2 - 3x + 2") && G.plotAsked("graph sin x and cos x") && !G.plotAsked("Draw me a cat") && !G.plotAsked("What is 2+2?"), "graph questions");
+  assert(/```plot/.test(G.PLOT_HINT), "the hint asks for a plot block");
+  // in the answer: a closed block becomes a graph, one still being written says so, others stay code
+  const ms = page.indexOf("  const TEX_SYM"), me = page.indexOf("  const el = ");
+  const R = new Function("const esc = (t) => String(t).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);"
+    + page.slice(ms, me) + "; return { md };")();
+  assert(/<figure class="plot" data-src="y = x\^2"><\/figure>/.test(R.md("Here:\n```plot\ny = x^2\n```")), R.md("Here:\n```plot\ny = x^2\n```"));
+  assert(R.md("```plot\ny = x^2").includes("Drawing the graph"), "a block still being written");
+  assert(R.md("```plot\nnot a formula\n```").includes('class="code'), "unreadable: shown as code");
+  assert(page.includes("hinted(prompt)") && page.includes("plotFromText(answer)") && page.includes("m.graph"), "asked graphs get the hint, the fallback and are kept");
+  assert(/max_tokens: room/.test(page) && /cfg\.ctx - tokens\(hinted\(prompt\)\)/.test(page), "the answer may use all the memory left");
+}
+{
+  const c0 = page.indexOf("  // ---------- charts (pure"), c1 = page.indexOf("  // ---------- end of charts");
+  assert(c0 > 0 && c1 > c0, "the chart section is marked");
+  const C = new Function(page.slice(c0, c1) + "; return { parseChart, chartFromText, chartAsked, chartNum, CHART_HINT, chartTypeFor, typedChart };")();
+  // as the models really wrote them: units in words, "Chart type:", a bold type line, no type at all
+  const fruit = C.parseChart("Title: Calories in Fruits\nSeries:\n  Apple (Medium): 95 calories\n  Banana (Medium): 105 calories\n  Orange (Medium): 62 calories");
+  assert(fruit && fruit.unit === "calories" && fruit.series[0].values.join() === "95,105,62", JSON.stringify(fruit));
+  assert(C.parseChart("Chart type: Pie\nA: 50%\nB: 25%").type === "pie" && C.parseChart("**Pie chart**\nA: 1\nB: 2").type === "pie", "type spellings");
+  assert(C.chartNum("1.2 million") === 1200000 && C.chartNum("x=3") === null, "scale words");
+  assert(C.chartTypeFor("Make a pie chart of my plate") === "pie" && C.chartTypeFor("a line chart of my weight") === "line" && C.chartTypeFor("chart these") === "", "the type asked for");
+  assert(C.parseChart(C.typedChart("A: 1\nB: 2", "pie")).type === "pie" && C.typedChart("type: bar\nA: 1", "pie").startsWith("type: bar"), "the asked type fills in only a missing one");
+  const pie = C.parseChart("type: pie\ntitle: A balanced plate\nVegetables: 50%\nProtein: 25%\nGrains: 25%");
+  assert(pie.type === "pie" && pie.title === "A balanced plate" && pie.labels.join() === "Vegetables,Protein,Grains" && pie.series[0].values.join() === "50,25,25", JSON.stringify(pie));
+  const line = C.parseChart("type: line\nmonth, 2024, 2025\nJan, 10, 12\nFeb, 14, 1,200\nMar, 9, 15");
+  assert(line.type === "line" && line.labels.join() === "Jan,Feb,Mar" && line.series.map((x) => x.name).join() === "2024,2025" && line.series[1].values[1] === 1200, JSON.stringify(line));
+  const tbl = C.parseChart("| Fruit | Calories |\n|---|---|\n| Apple | 95 |\n| Banana | 105 |\n| Orange | 62 |");
+  assert(tbl.type === "bar" && tbl.series[0].name === "Calories" && tbl.series[0].values.join() === "95,105,62", JSON.stringify(tbl));
+  assert(C.parseChart("hello\nworld") === null && C.parseChart("Only: 1") === null, "too little to chart");
+  assert(C.parseChart("type: pie\nA: 5\nB: -3").type === "bar", "negative numbers can't be a pie");
+  assert([C.chartNum("12%"), C.chartNum("$1,200"), C.chartNum("3.5 kg"), C.chartNum("abc")].join() === "12,1200,3.5,", "numbers with units and money");
+  assert(/type: line/.test(C.chartFromText("Numbers:\n\n| Year | Cases |\n|---|---|\n| 2020 | 1,200 |\n| 2021 | 1,450 |\n| 2022 | 1,610 |", "a line chart of cases")), "a table in the answer, for a chart that was asked for");
+  assert(/type: pie/.test(C.chartFromText("- **Rent**: $1,200\n- **Food**: $450\n- **Travel**: $150\n", "pie chart of my budget")), "a list of numbers");
+  assert(C.chartAsked("Make a bar chart of these sales") && C.chartAsked("plot the survey results") && !C.chartAsked("plot y = x^2") && !C.chartAsked("what is a pie made of") && !C.chartAsked("Hello"), "chart questions");
+  const ms = page.indexOf("  const TEX_SYM"), me = page.indexOf("  const el = ");
+  const R = new Function("const esc = (t) => String(t).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);"
+    + page.slice(ms, me) + "; return { md };")();
+  assert(R.md("```chart\ntype: bar\nA: 1\nB: 2\n```").includes('<figure class="chart"'), "a chart block becomes a chart");
+  const CS = new Function(page.slice(page.indexOf("  const plotNum = "), page.indexOf("  // the curve as SVG path pieces")) + page.slice(page.indexOf("  // a short form for the number on a bar"), page.indexOf("  const chartFmt = ")) + "; return chartShort;")();
+  assert([CS(12100, true), CS(1520, true), CS(950, true), CS(1520, false), CS(3400000, false), CS(-8200, true)].join() === "12.1k,1.52k,950,1520,3.4M,−8.2k", "bar numbers: short, one style per chart");
+  assert(/upright/.test(page) && /tagSize/.test(page), "numbers on thin bars stand upright instead of overlapping");
+  assert(/\.ai\.wide \{ justify-self: stretch; \}/.test(page) && (page.match(/box\.classList\.add\("wide"\)/g) || []).length === 2, "a short answer with a graph or chart takes the full width");
+  assert(R.md("```chart\ntype: bar\nA: 1").includes("Drawing the chart"), "a chart block still being written");
+  // only when asked: the hint goes with graph and chart questions, nothing is added to others
+  assert(/const hint = \(plotAsked\(text\) \? PLOT_HINT : ""\) \+ \(chartAsked\(text\) \? CHART_HINT : ""\)/.test(page) && /!hint \? ms/.test(page), "the hint only when asked");
+}
+{
+  // sixth bug hunt: what the reviewers found in the graphs and charts
+  const G = new Function(page.slice(page.indexOf("  // ---------- graphs (pure"), page.indexOf("  // ---------- end of charts"))
+    + "; return { parseChart, parsePlot, chartNum, chartShort, plotNum };")();
+  assert(G.chartNum("8,849 m") === 8849 && G.chartNum("1.2M") === 1200000 && G.chartNum("3k") === 3000 && G.chartNum("4 million") === 4000000, "metres stay metres; 1.2M is a million");
+  const peaks = G.parseChart("Everest: 8,849 m\nK2: 8,611 m");
+  assert(peaks.unit === "m" && peaks.series[0].values.join() === "8849,8611", JSON.stringify(peaks));
+  assert(G.chartShort(999999, true) === "1M" && G.chartShort(999999999, false) === "1B" && G.chartShort(1234, true) === "1.23k", "no 1000k");
+  assert(G.plotNum(0.0002) === "0.0002" && G.plotNum(12.3456) === "12.346" && G.plotNum(0) === "0", "small numbers keep their digits");
+  for (const [r, lo, hi] of [["x: -pi..pi", -Math.PI, Math.PI], ["x: 0..2π", 0, 2 * Math.PI], ["x: -π..π", -Math.PI, Math.PI]]) {
+    const v = G.parsePlot("y = sin x\n" + r).range;
+    assert(v && Math.abs(v[0] - lo) < 1e-9 && Math.abs(v[1] - hi) < 1e-9, r);
+  }
+  assert(G.parseChart("type: line\n9:00: 12\n10:00: 15\n11:00: 9").labels.join() === "9:00,10:00,11:00", "times as labels");
+  assert(G.parseChart("chart\npie\nVegetables\n50%\nProtein\n25%\nGrains\n25%").series[0].values.join() === "50,25,25", "a name and its number on two lines (small models)");
+  // the unit and labels never become markup in the drawing; esc covers ' too
+  assert(/const fh = \(v\) => esc\(f\(v\)\)/.test(page) && !/<title>[^`]*\$\{f\(v\)\}/.test(page), "chart titles escape the model's unit");
+  assert(/"'": "&#39;"/.test(page), "esc escapes single quotes");
+  assert(/k < 60/.test(page) && /span < 1e-6/.test(page), "deep zoom can't freeze the page");
+  assert(/m\.graph = v\.graph/.test(page), "each answer version keeps its own figure");
+  const C2 = new Function(page.slice(page.indexOf("  // ---------- graphs (pure"), page.indexOf("  // ---------- end of charts")) + "; return { chartFromText };")();
+  const code = "```python\nimport matplotlib.pyplot as plt\n```";
+  assert(C2.chartFromText(code, "Make a pie chart of a healthy plate: vegetables 50%, protein 25%, grains 25%.") === "type: pie\nVegetables: 50%\nProtein: 25%\nGrains: 25%", "no numbers in the answer: the question's own");
+  assert(/Rent: \$1,200/.test(C2.chartFromText(code, "bar chart of my spending: rent $1,200, food $450 and travel $150")), "a thousands comma isn't a list comma");
+  assert(C2.chartFromText(code, "a bar chart of the calories in an apple, a banana and an orange") === "", "no numbers anywhere: no chart");
+}
+{
+  // a helper that doesn't answer: a plain message and what to do, never the browser's "NetworkError"
+  assert(page.includes("Tlav's model menu isn't answering") && /e instanceof TypeError/.test(page), "the menu says plainly when its helper is gone");
+  assert(/const openMenu = async \(\) => \{\n\s*await menuLoad\(\);/.test(page), "opening the menu asks the helper again");
+}
+{
+  // a slow computer: no decorative motion (the browser took the processor the model needed: 0.9 -> 0.2 tokens/s)
+  assert(/\(navigator\.hardwareConcurrency \|\| 8\) <= 2/.test(page) && /setCalm\(true\)/.test(page) && /\.calm \.pet \*/.test(page), "the web chat turns calm on slow computers");
+  assert(/if \(calm\(\)\) \{ draw\(4000\); return; \}/.test(page), "the background stops once calm");
+  assert(/\(navigator\.hardwareConcurrency \|\| 8\) <= 2/.test(studio) && /\.calm \*/.test(studio), "the picture page too");
+  // Esc stops an answer (Ctrl+C copies in a browser); the hint says so while it writes
+  assert(/e\.key !== "Escape" \|\| !busy/.test(page) && page.includes("<kbd>Esc</kbd> or <b>Stop</b> stops the answer"), "Esc stops the answer");
+}
+console.log("graphs ok");
 
 // Export: carry a chat to another model, shortened to fit; Markdown for any AI
 {
@@ -323,3 +460,30 @@ console.log("export ok");
   if (!/filter\(\(m\) => !m\.unanswered && !m\.compacted/.test(page) || !/SUM_HEAD \+ sum\.content/.test(page)) throw new Error("fit ignores compaction");
 }
 console.log("context meter ok");
+
+// MiniMax Music 3: its words go in the shape it learned from, and the picture and music pages have a memory ring
+{
+  const a0 = studio.indexOf("  function mmCaption("), a1 = studio.indexOf("  function FILE_SETTINGS()");
+  const M = new Function(studio.slice(a0, a1) + "; return { mmCaption, MM_NO_WORDS, tokGuess };")();
+  const c = M.mmCaption("dreamy synthwave, analog pads", { bpm: "84", key: "Eb major", voice: "female" });
+  assert(c.startsWith("Global Metadata\nBasic Attributes: bpm is 84. key is Eb, and scale is major. dreamy synthwave, analog pads."), c);
+  assert(/\nVocal Details\nVocal Gender & Timbre: A female lead vocalist/.test(c) && /\nArrangement\n/.test(c), "the structured caption's sections");
+  assert(/Basic Attributes: Pop\./.test(M.mmCaption("", {})), "an empty style still gives the model a caption");
+  assert(/instrumental track with no vocals/.test(M.mmCaption("lofi", { instrumental: true })), "no lyrics: the caption says instrumental");
+  const own = "Global Metadata\nBasic Attributes: bpm is 74.";
+  assert.strictEqual(M.mmCaption(own, { bpm: "120" }), own, "a caption already in the model's format is kept as it is");
+  assert(!/\[Instrumental\]$/.test(M.MM_NO_WORDS) && /^\[intro\]/.test(M.MM_NO_WORDS), "no lyrics: section tags, not a bare [Instrumental]");
+  assert(M.tokGuess("河上的月色") === 5 && M.tokGuess("a".repeat(36)) === 10, "token guess: CJK per character, else ~3.6 characters");
+  assert(/engine === "mm" \? mmCaption\(style/.test(studio) && /engine === "mm" \? MM_NO_WORDS/.test(studio), "the MiniMax request uses them");
+  assert(/got < seconds \* 0\.6/.test(studio), "a song the model ended early says so");
+  const m0 = studio.indexOf("  function memParts("), m1 = studio.indexOf("  let memLast");
+  const P = new Function(studio.slice(m0, m1) + "; return memParts;")();
+  const mp = P([{ items: [{ type: "image", blob: { size: 3000, type: "image/png" } }, { type: "text", text: "hi" }], given: { image: "x".repeat(300000) } },
+    { items: [{ type: "audio", blob: { size: 5000, type: "audio/mpeg" } }] }]);
+  assert(mp.by.image === 303000 && mp.by.audio === 5000 && mp.by.text === 4 && mp.png === 1 && mp.given === 1 && mp.count === 2 && mp.used === 308004, JSON.stringify(mp));
+  for (const want of ['id="memBtn"', 'id="memPop"', "function memCompact", "function memClear", 'data-act="compact"'])
+    assert(studio.includes(want), "studio memory piece missing: " + want);
+  // the old shapes the model mumbled at are gone
+  assert(!/lyrics = words \|\| "\[Instrumental\]", seconds/.test(studio), "the bare [Instrumental] fallback for MiniMax");
+}
+console.log("studio memory and MiniMax ok");

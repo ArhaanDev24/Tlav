@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -15,19 +16,37 @@ from typing import List, Optional
 from . import config, keeper, runtime
 
 
+def reach_host(host: str) -> str:
+    """The address to talk to an engine listening on `host`: one listening on every address
+    (0.0.0.0, or :: for IPv6) answers on this computer's own."""
+    host = (host or "").strip()
+    if host in ("", "0.0.0.0"):
+        return "127.0.0.1"
+    if host in ("::", "[::]"):
+        return "::1"
+    return host.strip("[]")
+
+
+def url_host(host: str) -> str:
+    """For an address in a link: IPv6 goes in brackets (http://[::1]:8080)."""
+    h = reach_host(host)
+    return f"[{h}]" if ":" in h else h
+
+
 def port_free(host: str, port: int, strict: bool = False) -> bool:
     """Can a server listen here? (Binding is the honest test: another program may be listening.)
     strict: test the way the picture engine binds (without SO_REUSEADDR), so a port still resting
     after another engine stopped a moment ago counts as busy: that engine would fail to start there."""
     import socket
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    host = (host or "").strip("[]")
+    s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
     try:
         if os.name == "nt":
             # On Windows SO_REUSEADDR lets two programs share a port; ask for it exclusively instead.
             s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
         elif not strict:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind(("0.0.0.0" if host == "0.0.0.0" else host, port))
+        s.bind((host or "127.0.0.1", port))
         return True
     except OSError:
         return False
@@ -36,6 +55,13 @@ def port_free(host: str, port: int, strict: bool = False) -> bool:
 
 
 def pick_port(host: str, port: int, tries: int = 20, strict: bool = False) -> int:
+    if ":" in (host or ""):
+        import socket
+        try:
+            socket.socket(socket.AF_INET6, socket.SOCK_STREAM).close()
+        except OSError:
+            raise RuntimeError(f"This computer can't use IPv6 addresses ({host}). For every address "
+                               "on your network use --host 0.0.0.0 instead.") from None
     for p in range(port, port + tries):
         if port_free(host, p, strict):
             return p
@@ -132,9 +158,12 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             raise
         log.close()                          # the engine has its own copy of the file
         port = args[args.index(port_opt) + 1] if port_opt in args else str(config.default_port())
-        url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
+        url = f"http://{url_host(host)}:{port}"
+        # server_starting: an engine (or the keeper starting one) that is still loading counts as running, so
+        # the model menu's helper doesn't leave while a big picture model loads for a minute or more
         config.save_state(server_url=url, server_pid=None if keep else proc.pid, keeper_pid=None, server_keyed=keyed,
-                          server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1")
+                          server_host=args[args.index(host_opt) + 1] if host_opt in args else "127.0.0.1",
+                          server_starting=proc.pid)
         if not wait:
             return proc
         t0 = time.time()
@@ -157,18 +186,20 @@ def start(args: List[str], wait: bool = True, timeout: int = 900, detach: bool =
             if proc.poll() is not None:
                 if _port_taken(time.time() - t_start) and port_opt in args and attempt < 5:
                     break                    # the port is still resting after an engine stopped: next one
+                config.save_state(server_starting=None)
                 raise EngineStopped(why_failed(config.home() / "server.log", _engine_code(proc, keep)))
             if healthy(url) and proc.poll() is None:
                 if keep:
                     # the keeper takes it on from here: from now on it starts the engine again if it dies
                     config.save_state(server_pid=_kept_pid(), keeper_pid=proc.pid)
+                config.save_state(server_starting=None)
                 return proc
             time.sleep(0.5 if time.time() - t0 < 10 else 1)
         else:
             _end(proc.pid)                   # don't leave it loading in the background, holding memory
             if keep and _kept_pid():
                 _end(_kept_pid())            # (Windows ends the keeper at once, without its engine)
-            config.save_state(server_pid=None)
+            config.save_state(server_pid=None, server_starting=None)
             raise SlowLoad(f"The AI engine did not become ready in time. Details: {config.home() / 'server.log'}")
         i = args.index(port_opt) + 1
         args[i] = str(pick_port(host, int(args[i]) + 1, strict=True))
@@ -314,9 +345,21 @@ NO_SCREEN = ("No screen here, so no browser opened. To use the chat from another
              "`tlav stop`, then `tlav run --host 0.0.0.0`. Tlav prints a link with the chat's key to open there.")
 
 
-def ssh_tunnel(port: int) -> Optional[str]:
+def _menu_port() -> Optional[int]:
+    """The model menu helper's port, when it runs on this computer only (the page calls it from the
+    browser, so a tunnel has to bring it along too)."""
+    try:
+        from . import switcher
+        i = switcher.info() or switcher.ensure()
+        return int(i["port"]) if i and not i.get("key") else None
+    except Exception:  # noqa: BLE001 - the tunnel works without the menu
+        return None
+
+
+def ssh_tunnel(port: int, menu: Optional[int] = None) -> Optional[str]:
     """Over SSH: the command that brings this computer's page to the one the person sits at, filled in
-    (its user and address), or None when not over SSH. Nothing is opened to the network this way."""
+    (its user and address), or None when not over SSH. Nothing is opened to the network this way.
+    `menu`: the model menu's port, forwarded too so models can be switched from the page."""
     conn = (os.environ.get("SSH_CONNECTION") or "").split()
     if len(conn) < 3:
         return None
@@ -326,13 +369,16 @@ def ssh_tunnel(port: int) -> Optional[str]:
     except Exception:  # noqa: BLE001
         user = os.environ.get("USER") or "you"
     here = conn[2] if ":" not in conn[2] else f"[{conn[2]}]"
-    return f"ssh -L {port}:127.0.0.1:{port} {user}@{here}"
+    # SSH_CONNECTION is "client-ip client-port server-ip server-port": a server on another port needs -p
+    sshport = f" -p {conn[3]}" if len(conn) > 3 and conn[3].isdigit() and conn[3] != "22" else ""
+    extra = f" -L {menu}:127.0.0.1:{menu}" if menu and menu != port else ""
+    return f"ssh{sshport} -L {port}:127.0.0.1:{port}{extra} {user}@{here}"
 
 
 def no_screen_help(port: int, chat: bool = True) -> str:
     """What to do on a computer with no screen: over SSH, a tunnel (works for every Tlav page);
     otherwise, for the chat, opening it to the home network with its key."""
-    tunnel = ssh_tunnel(port)
+    tunnel = ssh_tunnel(port, _menu_port() if os.environ.get("SSH_CONNECTION") else None)
     if tunnel:
         return (f"No screen here, so no browser opened. On the computer you're using, open a new terminal and run:\n"
                 f"      {tunnel}\n"
@@ -345,7 +391,13 @@ def no_screen_help(port: int, chat: bool = True) -> str:
 
 
 def open_browser(url: str) -> None:
+    """Open the page in the person's browser. On Linux the browser's own messages are kept out of Tlav's
+    terminal: Chromium prints log lines there ("Check failed: ... zygote"), which look like Tlav's errors."""
     try:
+        if sys.platform.startswith("linux") and shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            return
         webbrowser.open(url)
     except Exception:
         pass
@@ -532,7 +584,7 @@ def _is_keeper(pid: int) -> bool:
 def _listening(host: str, port: int) -> bool:
     import socket
     try:
-        with socket.create_connection(("127.0.0.1" if host == "0.0.0.0" else host, port), timeout=1):
+        with socket.create_connection((reach_host(host), port), timeout=1):
             return True
     except OSError:
         return False
@@ -599,7 +651,9 @@ def _strays(skip: Optional[int] = None) -> List[int]:
 
 def _end(pid: int) -> None:
     if os.name == "nt":
-        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+        # /T: the whole tree. Python in a virtual environment is a small launcher with the real Python as
+        # its child: ending only the launcher would leave the program running
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
         for _ in range(100):                 # until it has really gone and given its memory back
             if not pid_alive(pid):
                 return
@@ -636,6 +690,6 @@ def stop() -> bool:
     strays = _strays(pid if mine else None)
     for other in strays:
         _end(other)
-    if pid:
-        config.save_state(server_pid=None)   # gone now (or the number belongs to another program)
+    if pid or st.get("server_starting"):
+        config.save_state(server_pid=None, server_starting=None)   # gone now (or the number belongs to another program)
     return bool(kept or mine or strays)

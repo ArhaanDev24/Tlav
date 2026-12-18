@@ -367,7 +367,7 @@ def _linux_gpus() -> List[tuple]:
         label = name[5] if len(name) > 5 else {"0x1002": "AMD graphics", "0x10de": "NVIDIA graphics",
                                                  "0x8086": "Intel graphics"}.get(vendor, "graphics")
         if vendor == "0x10de":
-            if shutil.which("nvidia-smi"):
+            if _nvidia_cards():
                 continue                  # NVIDIA: nvidia-smi knows its memory
             vram = 0.0                    # no NVIDIA driver tools: the card is there, its memory unknown
         if vendor == "0x8086" and "arc" not in label.lower():
@@ -376,17 +376,30 @@ def _linux_gpus() -> List[tuple]:
     return found
 
 
+_NVIDIA = None
+
+
+def _nvidia_cards() -> list:
+    """[(name, GB)] from nvidia-smi. A driver that doesn't answer prints a sentence instead ("NVIDIA-SMI has
+    failed because it couldn't communicate with the NVIDIA driver"): that is no card, and the card found
+    on the bus is kept instead."""
+    global _NVIDIA
+    if _NVIDIA is None:
+        _NVIDIA = []
+        if shutil.which("nvidia-smi"):
+            out = _run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
+            for line in out.splitlines():
+                name, _, mem = line.partition(",")
+                try:
+                    _NVIDIA.append((name.strip(), float(mem) / 1024))
+                except ValueError:
+                    continue
+    return _NVIDIA
+
+
 def _gpu(system: str, arch: str) -> tuple:
     """(kind, name, VRAM GB, discrete/integrated) for the best graphics card in this computer."""
-    cards = []
-    if shutil.which("nvidia-smi"):
-        out = _run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
-        for line in out.splitlines():
-            name, _, mem = line.partition(",")
-            try:
-                cards.append((name.strip(), float(mem) / 1024))
-            except ValueError:
-                cards.append((name.strip(), 0.0))
+    cards = list(_nvidia_cards())
     if system == "Windows":
         cards += [c for c in _windows_gpus() if c[0] not in {n for n, _ in cards}]
     elif system == "Linux":

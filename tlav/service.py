@@ -91,7 +91,7 @@ def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] =
     if system == "Darwin":
         path = _paths(role)["Darwin"]
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(launchd_plist(role, cmd, config.home()))
+        _write_private(path, launchd_plist(role, cmd, config.home()))
         subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
         try:
             subprocess.run(["launchctl", "load", "-w", str(path)], check=True, capture_output=True)
@@ -102,7 +102,7 @@ def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] =
     if system == "Linux":
         path = _paths(role)["Linux"]
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(systemd_unit(role, cmd))
+        _write_private(path, systemd_unit(role, cmd))     # it can hold HF_TOKEN: this user only
         try:
             for step in (["daemon-reload"], ["enable", "--now", path.name]):
                 subprocess.run(["systemctl", "--user"] + step, check=True, capture_output=True, text=True, errors="replace")
@@ -117,14 +117,60 @@ def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] =
     if system == "Windows":
         task = f"Tlav-{role}"
         quoted = " ".join(f'"{c}"' if " " in c else c for c in cmd)
+        # From a task description: a plain /SC ONLOGON task gets Windows' defaults, which stop it after
+        # 3 days and never start it on battery (and stop it when the charger is pulled): no always-on box
+        import tempfile
+        xml = Path(tempfile.gettempdir()) / f"tlav-{role}-task.xml"
         try:
-            subprocess.run(["schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", task, "/TR", quoted], check=True,
-                           capture_output=True)
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            raise RuntimeError("Windows refused to create the startup task (try a terminal opened with "
-                               "'Run as administrator').") from None
+            xml.write_text(windows_task_xml(cmd), encoding="utf-16")
+            subprocess.run(["schtasks", "/Create", "/F", "/TN", task, "/XML", str(xml)], check=True, capture_output=True)
+        except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+            try:            # an older Windows that won't take the description: the plain task, as before
+                subprocess.run(["schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", task, "/TR", quoted], check=True,
+                               capture_output=True)
+            except (subprocess.CalledProcessError, FileNotFoundError):
+                raise RuntimeError("Windows refused to create the startup task (try a terminal opened with "
+                                   "'Run as administrator').") from None
+        finally:
+            try:
+                xml.unlink()
+            except OSError:
+                pass
         return f"Installed scheduled task {task} (starts at logon)"
     raise RuntimeError(f"Unsupported OS: {system}")
+
+
+def _write_private(path: Path, text: str) -> None:
+    """Write a file only this user can read (it can hold the Hugging Face token), whatever the umask."""
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    try:
+        os.chmod(str(path), 0o600)         # an existing file keeps its old mode otherwise
+    except OSError:
+        pass
+
+
+def windows_task_xml(cmd: List[str]) -> str:
+    """A Task Scheduler description for 'start at logon': no time limit, runs on battery too."""
+    from xml.sax.saxutils import escape
+    user = "\\".join(x for x in (os.environ.get("USERDOMAIN"), os.environ.get("USERNAME")) if x)
+    args = " ".join(f'"{c}"' if " " in c else c for c in cmd[1:])
+    who = f"<UserId>{escape(user)}</UserId>" if user else ""
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers><LogonTrigger><Enabled>true</Enabled>{who}</LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{escape(cmd[0])}</Command><Arguments>{escape(args)}</Arguments></Exec></Actions>
+</Task>
+"""
 
 
 def uninstall(role: str = "server") -> str:

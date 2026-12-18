@@ -548,6 +548,17 @@ def build_jobs(hw: Hardware) -> int:
     return max(1, min(hw.logical_cores or 1, by_memory))
 
 
+def build_note(hw: Hardware, usual: str) -> str:
+    """How long a build takes, said honestly: on an old processor it is hours, not minutes, and with little
+    free memory it uses fewer cores than the computer has (each compile job needs ~1.5 GB)."""
+    old = hw.simd == "baseline" or (hw.physical_cores or 1) <= 2
+    note = f"one time only ({usual}" + ("; on an older computer like this one it can take a couple of hours)" if old else ")")
+    jobs, cores = build_jobs(hw), hw.logical_cores or 1
+    if jobs < cores:
+        note += f" · using {jobs} of {cores} cores: each needs about 1.5 GB of free memory"
+    return note
+
+
 def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
     rt = config.runtime_dir()
     _say("getting the AI engine's source code")
@@ -571,7 +582,7 @@ def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
         try:
             _say("preparing to build it for this processor")
             _run_build([cmake, "-S", str(src), "-B", str(build)] + cmake_flags(hw) + extra, log, "preparing")
-            _say("building it for this processor, one time only (5-15 minutes)")
+            _say("building it for this processor, " + build_note(hw, "5-15 minutes"))
             _run_build([cmake, "--build", str(build), "--config", "Release", "-j", str(jobs), "--target"] + targets,
                        log, "building it for this processor")
             break
@@ -755,7 +766,24 @@ SIXTY_FOUR = ("x86_64", "arm64")
 
 def has_compiler() -> bool:
     names = ("cl",) if os.name == "nt" else ("c++", "g++", "clang++")
-    return any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
+    return (any(shutil.which(n) for n in names) or (os.name == "nt" and bool(shutil.which("g++")))
+            or (os.name == "nt" and _vs_build_tools()))
+
+
+def _vs_build_tools() -> bool:
+    """Visual Studio (or its Build Tools) with the C++ tools installed. `cl` is only on PATH inside a
+    Developer Command Prompt, but CMake finds the installed tools by itself, so a normal window can build."""
+    root = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles") or r"C:\Program Files (x86)"
+    vswhere = Path(root) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    if not vswhere.exists():
+        return False
+    try:
+        out = subprocess.run([str(vswhere), "-latest", "-products", "*", "-requires",
+                              "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                             capture_output=True, text=True, timeout=20, errors="replace").stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return bool(out.strip())
 
 
 def llamafile_runs_here(hw: Hardware) -> bool:

@@ -494,17 +494,22 @@ def add_worker(address: str, token: Optional[str] = None, port: int = DISCOVERY_
 def relocate(workers: List[dict], timeout: float = 2.5, port: Optional[int] = None) -> Dict[str, str]:
     """Find saved workers whose address changed (routers reassign them) by their computer name.
     Returns {old endpoint: new endpoint} and updates the saved list."""
-    found = scan(timeout=timeout, port=port or config.load_state().get("discovery_port") or DISCOVERY_PORT)
-    by_name = {}
-    for w in found:
-        if reachable(w) is not None:
-            by_name.setdefault(w.get("hostname"), w)
+    found = [w for w in scan(timeout=timeout, port=port or config.load_state().get("discovery_port") or DISCOVERY_PORT)
+             if reachable(w) is not None]
     moved = {}
     saved = saved_workers()
+    # Two helpers can share a computer name (two Raspberry Pis are both "raspberrypi", or two helpers on
+    # one PC): a helper never moves onto an address another saved helper already has, a name with
+    # several free matches keeps the one on the same engine port, and if that's still unclear it stays put.
+    taken = {w["endpoint"] for w in list(workers) + list(saved)}
+    port_of = lambda ep: ep.rsplit(":", 1)[-1]
     for w in workers:
-        new = by_name.get(w.get("hostname"))
-        if new and new["endpoint"] != w["endpoint"]:
-            moved[w["endpoint"]] = new["endpoint"]
+        cands = [n for n in found if n.get("hostname") == w.get("hostname") and n["endpoint"] != w["endpoint"]
+                 and n["endpoint"] not in taken and n["endpoint"] not in moved.values()]
+        if len(cands) > 1:
+            cands = [n for n in cands if port_of(n["endpoint"]) == port_of(w["endpoint"])]
+        if len(cands) == 1:
+            moved[w["endpoint"]] = cands[0]["endpoint"]
     if moved:
         for w in saved:
             if w["endpoint"] in moved:

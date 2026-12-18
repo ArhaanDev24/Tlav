@@ -1,5 +1,5 @@
 {
- "_note": "quality is an approximate 0-100 capability score (blend of public benchmarks) used only for ranking. layers/kv_heads/head_dim size the KV cache. active_params_b < params_b means mixture-of-experts: only the active part is read per token, so it is much faster than its size suggests.",
+ "_note": "quality is an approximate 0-100 capability score (blend of public benchmarks) used only for ranking. layers/kv_heads/head_dim size the KV cache. active_params_b < params_b means mixture-of-experts: only the active part is read per token, so it is much faster than its size suggests. math and health: the model's chat score plus its published gain over the general model it was built from (math: half the MATH/MATH-500/AIME gain, DeepSeek and Qwen model cards; health: the MedQA gain, MedGemma model cards; capped at 92). Models made only for maths keep a low chat score: they are not meant for everyday chat. Models without a published result use their chat score.",
  "models": [
   {
    "id": "qwen3.5-0.8b",
@@ -568,7 +568,8 @@
    "max_ctx": 131072,
    "quality": {
     "chat": 76,
-    "code": 73
+    "code": 73,
+    "math": 79
    },
    "tags": [
     "chat",
@@ -911,6 +912,144 @@
    "base": "mistralai/Mistral-7B-Instruct-v0.3",
    "released": "2024-05",
    "stream_params_b": 7.1138
+  },
+  {
+   "id": "deepseek-r1-distill-qwen-1.5b",
+   "name": "DeepSeek R1 Distill Qwen 1.5B",
+   "repo": "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF",
+   "params_b": 1.78,
+   "layers": 28,
+   "kv_heads": 2,
+   "head_dim": 128,
+   "max_ctx": 131072,
+   "quality": {
+    "chat": 45,
+    "code": 42,
+    "math": 71
+   },
+   "tags": [
+    "math",
+    "reasoning",
+    "tiny"
+   ],
+   "base": "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
+   "released": "2025-01",
+   "stream_params_b": 1.544
+  },
+  {
+   "id": "deepseek-r1-distill-qwen-7b",
+   "name": "DeepSeek R1 Distill Qwen 7B",
+   "repo": "bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF",
+   "params_b": 7.62,
+   "layers": 28,
+   "kv_heads": 4,
+   "head_dim": 128,
+   "max_ctx": 131072,
+   "quality": {
+    "chat": 62,
+    "code": 58,
+    "math": 81
+   },
+   "tags": [
+    "math",
+    "reasoning"
+   ],
+   "base": "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B",
+   "released": "2025-01",
+   "stream_params_b": 7.071
+  },
+  {
+   "id": "qwen2.5-math-7b",
+   "name": "Qwen2.5 Math 7B",
+   "repo": "bartowski/Qwen2.5-Math-7B-Instruct-GGUF",
+   "params_b": 7.62,
+   "layers": 28,
+   "kv_heads": 4,
+   "head_dim": 128,
+   "max_ctx": 4096,
+   "quality": {
+    "chat": 60,
+    "code": 50,
+    "math": 76
+   },
+   "tags": [
+    "math"
+   ],
+   "base": "Qwen/Qwen2.5-Math-7B-Instruct",
+   "released": "2024-09",
+   "stream_params_b": 7.071
+  },
+  {
+   "id": "medgemma-4b",
+   "name": "MedGemma 4B",
+   "repo": "bartowski/google_medgemma-4b-it-GGUF",
+   "params_b": 3.88,
+   "layers": 34,
+   "kv_heads": 4,
+   "head_dim": 256,
+   "max_ctx": 131072,
+   "quality": {
+    "chat": 63,
+    "code": 50,
+    "health": 77
+   },
+   "tags": [
+    "chat",
+    "health"
+   ],
+   "base": "google/medgemma-4b-it",
+   "released": "2025-05",
+   "stream_params_b": 3.88,
+   "kv_groups": [
+    [
+     5,
+     4,
+     256,
+     0
+    ],
+    [
+     29,
+     4,
+     256,
+     1024
+    ]
+   ]
+  },
+  {
+   "id": "medgemma-27b-text",
+   "name": "MedGemma 27B",
+   "repo": "unsloth/medgemma-27b-text-it-GGUF",
+   "params_b": 27.01,
+   "layers": 62,
+   "kv_heads": 16,
+   "head_dim": 128,
+   "max_ctx": 131072,
+   "quality": {
+    "chat": 83,
+    "code": 70,
+    "health": 92
+   },
+   "tags": [
+    "chat",
+    "health"
+   ],
+   "base": "google/medgemma-27b-text-it",
+   "released": "2025-05",
+   "stream_params_b": 27.01,
+   "kv_groups": [
+    [
+     10,
+     16,
+     128,
+     0
+    ],
+    [
+     52,
+     16,
+     128,
+     1024
+    ]
+   ]
   }
  ]
 }

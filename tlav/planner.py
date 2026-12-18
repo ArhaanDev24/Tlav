@@ -355,6 +355,8 @@ def candidates(hw: Hardware, effective_gbps: float, task: str = "chat", min_tps:
     for model in models if models is not None else catalog.load():
         if task == "code" and "code" not in model.tags and model.score("code") < 60:
             continue
+        if task == "math" and not ({"math", "reasoning"} & set(model.tags) or "math" in model.quality):
+            continue           # step-by-step solving needs a model that reasons or was trained on maths
         plan = plan_for_model(model, nodes, task, min_tps, min_quant, kv)
         if plan:
             plans.append(plan)
@@ -414,7 +416,14 @@ PURPOSES = {
                         min_tps=2.0, comfortable=4.0, enough=8.0, speed_weight=2.5, slow_weight=5.0,
                         thinking_bonus=6.0, think=True),
     "code": Purpose("code", "Coding", "writes, fixes and explains code", task="code"),
+    "math": Purpose("math", "Maths", "solves maths problems step by step; slower",
+                    task="math", min_tps=2.0, comfortable=4.0, enough=8.0, speed_weight=2.5, slow_weight=5.0,
+                    thinking_bonus=6.0, think=True),
+    "health": Purpose("health", "Health questions", "medical knowledge; it is not a doctor", task="health"),
 }
+
+HEALTH_NOTE = ("Health answers can be wrong. They are not medical advice: "
+               "see a doctor for anything that matters.")
 _purpose = PURPOSES["everyday"]
 
 

@@ -60,7 +60,8 @@ async function script(file, fetchImpl) {
 async function handler(req, res, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
   const url = new URL(req.url, "http://x");
-  const os = FILES[url.searchParams.get("os")] ? url.searchParams.get("os") : "sh";
+  const want = url.searchParams.get("os");
+  const os = want && Object.prototype.hasOwnProperty.call(FILES, want) ? want : "sh";   // never "constructor" and the like
   const ua = String((req.headers && req.headers["user-agent"]) || "");
   const counting = INSTALLER.test(ua) && req.method !== "HEAD" ? count(os, deps.now || Date.now(), fetchImpl) : null;
   const [body] = await Promise.all([script(FILES[os], fetchImpl), counting]);
