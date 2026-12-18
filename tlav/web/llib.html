@@ -113,12 +113,6 @@ main { padding: 34px 48px 140px 24px; max-width: 980px; width: 100%; }
 .label::before { content: ""; width: 7px; height: 7px; background: var(--pixel); }
 .label + .h, .label + .big { margin-top: 14px; }
 main { position: relative; }
-.accent { position: absolute; top: 90px; right: -48px; width: min(46%, 460px); height: 110px; pointer-events: none; z-index: -1; opacity: .5; }
-.accent i { position: absolute; display: block; height: 30px; animation: slabIn 1.4s var(--ease) both; }
-.accent i:nth-child(1) { top: 0; left: 18%; right: 0; background: linear-gradient(90deg, transparent, var(--navy) 50%, var(--blue)); }
-.accent i:nth-child(2) { top: 38px; left: 46%; right: 12%; background: linear-gradient(90deg, var(--teal), var(--blue)); animation-delay: .15s; }
-.accent i:nth-child(3) { top: 76px; left: 0; width: 30%; background: linear-gradient(90deg, var(--teal), transparent); animation-delay: .3s; }
-@keyframes slabIn { from { opacity: 0; transform: translateX(-14%); } }
 .h { font-size: clamp(24px, 2.6vw, 32px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 650; margin-top: 40px; }
 .q { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; margin-top: 46px; }
 .q small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: 4px; }
@@ -288,7 +282,7 @@ details[open] summary::before { content: "− "; }
 @keyframes viewIn { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
 
 @media (max-width: 860px) {
-  .homegrid { grid-template-columns: 1fr; } .mosaic { justify-self: start; max-width: 220px; } .accent { display: none; }
+  .homegrid { grid-template-columns: 1fr; } .mosaic { justify-self: start; max-width: 220px; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .specs > div:nth-child(3) { padding-left: 0; border-left: 0; } .cols { grid-template-columns: 1fr; gap: 32px; }
   .app { grid-template-columns: 1fr; }
   .side { z-index: 3; height: auto; padding: 14px 18px 10px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 16px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); }
@@ -323,7 +317,6 @@ details[open] summary::before { content: "− "; }
     <div class="foot"><a id="chatLink" href="#" target="_blank" rel="noopener" hidden>Open the chat →</a><span id="ver"></span></div>
   </nav>
   <main>
-    <div class="accent" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="top"><div class="status" id="status"></div>
       <button class="themebtn" id="theme" type="button" aria-label="Dark or light" title="Dark or light"><svg class="sun" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM2 2h4v4H2zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6z"/></svg><svg class="moon" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/></svg></button></div>
     <div class="view" id="view"></div>
@@ -415,7 +408,6 @@ details[open] summary::before { content: "− "; }
   let current = "home", prefill = {};
   const go = (v, opts) => {
     current = v; prefill = opts || {};
-    document.querySelector(".accent").hidden = v === "home";
     document.querySelectorAll(".nav[data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === v));
     const on = document.querySelector(`.nav[data-go="${v}"]`);
     if (on) $("ind").style.top = (on.offsetTop + on.offsetHeight / 2 - 3.5) + "px";
