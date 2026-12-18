@@ -80,17 +80,6 @@ p { margin: 0; }
 .hero .lede { margin-top: 20px; max-width: 38ch; font-size: clamp(15px, 1.2vw, 17px); color: #c4c3be; }
 .hero .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
 
-/* more of the 1956 film, on three small screens beside the headline */
-.screens { position: absolute; z-index: 2; right: max(var(--gr), 4vw); bottom: clamp(64px, 10vh, 110px); display: grid; gap: 12px; width: clamp(180px, 17vw, 240px); }
-.scr { margin: 0; position: relative; border: 1px solid rgba(236, 234, 228, .22); border-radius: 6px; background: #000; overflow: hidden; opacity: 0; transform: translateX(24px); transition: opacity 1s var(--ease), transform 1.2s var(--ease), border-color .3s; transition-delay: calc(var(--k) * 140ms + 500ms), calc(var(--k) * 140ms + 500ms), 0s; }
-.ready .scr { opacity: 1; transform: none; }
-.scr video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; filter: contrast(1.2) brightness(.75); }
-.scr::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px), radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0, 0, 0, .55)); }
-.scr figcaption { position: absolute; left: 8px; top: 6px; z-index: 1; font: 500 10px var(--mono); letter-spacing: .16em; color: rgba(236, 234, 228, .7); }
-.scr:hover { border-color: rgba(236, 234, 228, .5); }
-@media (max-width: 900px) { .screens { display: none; } }
-@media (prefers-reduced-motion: reduce) { .scr { opacity: 1; transform: none; transition: none; } }
-
 section { position: relative; padding-block: clamp(90px, 12vw, 170px); }
 
 /* the drawing: models as blocks on a machine-room floor, wired into one */
@@ -287,19 +276,20 @@ footer a { color: var(--muted); }
 .coffee:hover .crt, .coffee:focus-within .crt { transform: translateY(-3px); }
 .coffee:hover .crt .idle, .coffee:focus-within .crt .idle { opacity: 0; animation: none; }
 .coffee:hover .crt .cup, .coffee:focus-within .crt .cup { opacity: 1; animation: none; }
-/* Tlav's buttons in silver: brushed metal that catches a light sweep, and presses down onto its edge with a soft click */
-.btn.silver { --edge: #5b5f66; border-radius: 4px; color: #15171b; font-weight: 600; text-shadow: 0 1px 0 rgba(255, 255, 255, .55);
+/* Tlav's buttons in silver: brushed metal on a deep key edge; a press sinks it all the way down and it springs back up */
+.btn.silver { --edge: #4f535a; border-radius: 4px; color: #15171b; font-weight: 600; text-shadow: 0 1px 0 rgba(255, 255, 255, .55);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, .1)),
     repeating-linear-gradient(90deg, rgba(255, 255, 255, .08) 0 1px, rgba(0, 0, 0, .05) 1px 2px, transparent 2px 4px),
     linear-gradient(180deg, #eceef1 0%, #c6cad0 47%, #aeb3ba 53%, #d6d9de 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 4px 0 var(--edge), 0 7px 16px rgba(0, 0, 0, .55);
-  transform: translateY(-2px); transition: transform .11s var(--ease), box-shadow .11s var(--ease), filter .3s; }
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 7px 0 var(--edge), 0 8px 0 #2b2e33, 0 12px 20px rgba(0, 0, 0, .6);
+  transform: translateY(-5px); transition: transform .45s cubic-bezier(.3, 1.9, .5, 1), box-shadow .45s cubic-bezier(.3, 1.9, .5, 1), filter .3s; }
 .btn.silver:hover { filter: brightness(1.07) contrast(1.03); }
 .btn.silver::after { background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .85) 50%, transparent 70%); }
-.btn.silver:active, .btn.silver.down { transform: translateY(2px); filter: brightness(.97);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -1px 0 rgba(0, 0, 0, .3), inset 0 2px 6px rgba(0, 0, 0, .18), 0 0 0 var(--edge), 0 2px 5px rgba(0, 0, 0, .5); }
+.btn.silver:active, .btn.silver.down { transform: translateY(3px); filter: brightness(.94); transition: transform .06s ease-out, box-shadow .06s ease-out, filter .06s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(0, 0, 0, .3), inset 0 3px 8px rgba(0, 0, 0, .25), 0 0 0 var(--edge), 0 0 0 #2b2e33, 0 1px 3px rgba(0, 0, 0, .55); }
 .btn.silver:focus-visible { outline-color: #eceef1; }
+.hero .ctas, .get .row { padding-top: 5px; }
 @media (prefers-reduced-motion: reduce) { .btn.silver { transition: none; } .btn.silver::after { display: none; } }
 @media (prefers-reduced-motion: reduce) { .word, .fade { opacity: 1; transform: none; filter: none; transition: none; } .film video, .film img { transform: none; } }
 
@@ -343,11 +333,6 @@ footer a { color: var(--muted); }
         <source src="/media/llib-hero.mp4" type="video/mp4">
       </video>
       <div class="flicker"></div>
-    </div>
-    <div class="screens" aria-hidden="true">
-      <figure class="scr" style="--k:1"><video muted loop playsinline preload="none" poster="/media/llib-screen-1.jpg"><source src="/media/llib-screen-1.webm" type="video/webm"><source src="/media/llib-screen-1.mp4" type="video/mp4"></video><figcaption>SCREEN 01</figcaption></figure>
-      <figure class="scr" style="--k:2"><video muted loop playsinline preload="none" poster="/media/llib-screen-2.jpg"><source src="/media/llib-screen-2.webm" type="video/webm"><source src="/media/llib-screen-2.mp4" type="video/mp4"></video><figcaption>SCREEN 02</figcaption></figure>
-      <figure class="scr" style="--k:3"><video muted loop playsinline preload="none" poster="/media/llib-screen-3.jpg"><source src="/media/llib-screen-3.webm" type="video/webm"><source src="/media/llib-screen-3.mp4" type="video/mp4"></video><figcaption>SCREEN 03</figcaption></figure>
     </div>
     <div class="wrap">
       <p class="label fade">Tlav LLIB</p>
@@ -510,14 +495,6 @@ footer a { color: var(--muted); }
     v.addEventListener("playing", () => { poster.hidden = true; }, { once: true });
     v.play().catch(() => { v.hidden = true; });
     document.addEventListener("visibilitychange", () => { if (document.hidden) v.pause(); else v.play().catch(() => {}); });
-  }
-  // three small screens beside the headline: more of the same film, only on wide screens and only while the hero is in view
-  const scrs = [...document.querySelectorAll(".scr video")];
-  if (!still && scrs.length && innerWidth > 900) {
-    scrs.forEach((s) => { s.preload = "auto"; });
-    const play = (on) => scrs.forEach((s, i) => { if (on) setTimeout(() => s.play().catch(() => {}), 600 + i * 700); else s.pause(); });
-    if ("IntersectionObserver" in window) new IntersectionObserver((es) => play(es[0].isIntersecting), { threshold: .1 }).observe(document.querySelector(".hero"));
-    else play(true);
   }
   // the app loop near the end: plays only while it's on screen
   const ar = document.getElementById("appreel");
@@ -777,6 +754,11 @@ footer a { color: var(--muted); }
     b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", () => b.classList.remove("down"));
     b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") down(); });
     b.addEventListener("keyup", up);
+    b.addEventListener("click", (e) => {                                  // let the key sink and spring back before the page changes
+      if (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); b.classList.add("down");
+      setTimeout(() => { b.classList.remove("down"); setTimeout(() => { location.href = b.href; }, 140); }, 130);
+    });
   });
   const copy = document.getElementById("copy");
   copy.addEventListener("click", async () => {
