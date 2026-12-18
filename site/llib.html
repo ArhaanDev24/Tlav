@@ -110,18 +110,14 @@ section { position: relative; padding-block: clamp(90px, 12vw, 170px); }
 .art .blk { opacity: 0; transform: translateY(-18px); transition: opacity 1s var(--ease), transform 1.2s var(--ease); transition-delay: var(--d); }
 .scene.on .art .blk { opacity: 1; transform: none; }
 
-/* pixel corners: each section is marked like a drawing sheet, three pixels a corner, one of them Tlav's orange */
-.corners { position: absolute; inset: 18px; pointer-events: none; z-index: 1; }
-.corners i { position: absolute; width: 12px; height: 12px; opacity: 0; transform: scale(var(--sx), var(--sy)) translate(-8px, -8px);
-  transition: opacity .9s var(--ease), transform .9s var(--ease); transition-delay: calc(var(--c) * 110ms + 150ms);
-  background: linear-gradient(var(--p0, rgba(236, 234, 228, .55)) 0 0) 0 0 / 4px 4px no-repeat,
-    linear-gradient(rgba(236, 234, 228, .55) 0 0) 4px 0 / 4px 4px no-repeat,
-    linear-gradient(rgba(236, 234, 228, .55) 0 0) 0 4px / 4px 4px no-repeat; }
-.corners .tl { top: 0; left: 0; --sx: 1; --sy: 1; --c: 0; --p0: var(--pixel); }
-.corners .tr { top: 0; right: 0; --sx: -1; --sy: 1; --c: 1; }
-.corners .br { bottom: 0; right: 0; --sx: -1; --sy: -1; --c: 2; }
-.corners .bl { bottom: 0; left: 0; --sx: 1; --sy: -1; --c: 3; }
-.in > .corners i { opacity: 1; transform: scale(var(--sx), var(--sy)); }
+/* corner pixels, as on tlav.online: a small field of square dots in one corner of a section, swelling in a slow wave */
+.has-px { position: relative; overflow: hidden; }
+.has-px > .wrap { position: relative; z-index: 1; }
+.cpx-field { position: absolute; width: min(480px, 50vw); height: 360px; pointer-events: none; z-index: 0; }
+.cpx-field.tr { top: 0; right: 0; }
+.cpx-field.bl { bottom: 0; left: 0; }
+.cpx-field.br { bottom: 0; right: 0; }
+@media (max-width: 720px) { .cpx-field { width: 70vw; height: 240px; } }
 
 /* the console: a plain terminal window that types the real run */
 .console { background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%); }
@@ -294,14 +290,13 @@ footer a { color: var(--muted); }
 @media (max-width: 520px) {
   .hero .wrap { padding-bottom: 84px; }
   .screen { min-height: 470px; }
-  .corners { inset: 10px; }
   .coffee { gap: 16px; } .coffee .crt { width: 96px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .flicker, .cursor, .scene.on .art .dash, .scene.on .art .node.g { animation: none; }
   .slab, .art .blk { transition: none; opacity: 1; transform: none; }
   .slab { opacity: .9; }
-  .corners i, .nn .ga, .nn .gb, .nn .gm, .how li::before, .how li::after, .how .n, .how h3, .how li > p:last-child, .needs .band i, .spec::after, .crt .cup, .crt .idle, .coffee .crt { transition: none; }
+  .nn .ga, .nn .gb, .nn .gm, .how li::before, .how li::after, .how .n, .how h3, .how li > p:last-child, .needs .band i, .spec::after, .crt .cup, .crt .idle, .coffee .crt { transition: none; }
   .needs .band i { opacity: .85; transform: none; } .spec::after { transform: none; animation: none !important; }
   html { scroll-behavior: auto; }
 }
@@ -510,8 +505,46 @@ footer a { color: var(--muted); }
   });
   requestAnimationFrame(() => document.querySelector(".hero").classList.add("ready"));
   const secs = document.querySelectorAll("main section:not(.hero)");
-  secs.forEach((sec) => { const c = document.createElement("div"); c.className = "corners"; c.setAttribute("aria-hidden", "true");
-    c.innerHTML = '<i class="tl"></i><i class="tr"></i><i class="br"></i><i class="bl"></i>'; sec.prepend(c); });
+
+  // corner pixels, the same field as tlav.online's: square dots swelling in a slow wave, in one corner of each section
+  const mixHex = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16); const ch = (s) => Math.round(((pa >> s) & 255) * (1 - k) + ((pb >> s) & 255) * k); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
+  const PAL = Array.from({ length: 17 }, (_, i) => mixHex("#2a4fc9", "#ff6d3a", Math.pow(i / 16, 1.6)));   // LLIB's blue to Tlav's orange
+  [["scene", "bl"], ["run", "tr"], ["how", "br"], ["net", "bl"], ["needs", "br"], ["get", "tr"]].forEach(([cls, corner]) => {
+    const sec = document.querySelector("section." + cls + ", section#" + cls); if (!sec) return;
+    sec.classList.add("has-px");
+    const cv = document.createElement("canvas"); cv.className = "cpx-field " + corner; cv.setAttribute("aria-hidden", "true");
+    sec.prepend(cv);
+    const g = cv.getContext("2d"), GAPC = 18;
+    let w = 0, h = 0, dots = [], on = false, lastT = 0;
+    const size = () => {
+      const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+      w = r.width; h = r.height; cv.width = w * dpr; cv.height = h * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dots = [];
+      const ox = corner.endsWith("r") ? w : 0, oy = corner.startsWith("t") ? 0 : h, reach = Math.hypot(w, h) * .78;
+      for (let y = GAPC / 2; y < h; y += GAPC) for (let x = GAPC / 2; x < w; x += GAPC) {
+        const near = 1 - Math.hypot(x - ox, y - oy) / reach;              // strongest in the corner, fading out
+        if (near > 0) dots.push({ x, y, near: Math.pow(near, 1.1) });
+      }
+    };
+    const draw = (t) => {
+      const T = t / 1000;
+      g.clearRect(0, 0, w, h);
+      for (const d of dots) {
+        const wave = .5 + .3 * Math.sin(d.x * .013 + T * .55) + .2 * Math.sin(d.y * .019 - T * .4);
+        const v = Math.max(0, Math.min(1, wave * (.3 + d.near * 1.15)));
+        const sz = 1.6 + v * v * 9;
+        g.globalAlpha = (.28 + .65 * v) * Math.min(1, d.near * 3);
+        g.fillStyle = PAL[Math.round(v * 16)];
+        g.fillRect(Math.round(d.x - sz / 2), Math.round(d.y - sz / 2), Math.round(sz), Math.round(sz));
+      }
+      g.globalAlpha = 1;
+    };
+    const loop = (t) => { if (!on) return; if (t - lastT > 40) { lastT = t; draw(t); } requestAnimationFrame(loop); };
+    size(); draw(still ? 3000 : performance.now());
+    addEventListener("resize", () => { size(); draw(still ? 3000 : performance.now()); });
+    if (!still && "IntersectionObserver" in window)
+      new IntersectionObserver((e) => { on = e[0].isIntersecting; if (on) requestAnimationFrame(loop); }).observe(cv);
+  });
   if ("IntersectionObserver" in window && !still) {
     const so = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); so.unobserve(e.target); } }), { threshold: .18 });
     secs.forEach((s) => so.observe(s));
