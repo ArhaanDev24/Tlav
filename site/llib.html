@@ -80,6 +80,17 @@ p { margin: 0; }
 .hero .lede { margin-top: 20px; max-width: 38ch; font-size: clamp(15px, 1.2vw, 17px); color: #c4c3be; }
 .hero .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
 
+/* more of the 1956 film, on three small screens beside the headline */
+.screens { position: absolute; z-index: 2; right: max(var(--gr), 4vw); bottom: clamp(64px, 10vh, 110px); display: grid; gap: 12px; width: clamp(180px, 17vw, 240px); }
+.scr { margin: 0; position: relative; border: 1px solid rgba(236, 234, 228, .22); border-radius: 6px; background: #000; overflow: hidden; opacity: 0; transform: translateX(24px); transition: opacity 1s var(--ease), transform 1.2s var(--ease), border-color .3s; transition-delay: calc(var(--k) * 140ms + 500ms), calc(var(--k) * 140ms + 500ms), 0s; }
+.ready .scr { opacity: 1; transform: none; }
+.scr video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; filter: contrast(1.2) brightness(.75); }
+.scr::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px), radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0, 0, 0, .55)); }
+.scr figcaption { position: absolute; left: 8px; top: 6px; z-index: 1; font: 500 10px var(--mono); letter-spacing: .16em; color: rgba(236, 234, 228, .7); }
+.scr:hover { border-color: rgba(236, 234, 228, .5); }
+@media (max-width: 900px) { .screens { display: none; } }
+@media (prefers-reduced-motion: reduce) { .scr { opacity: 1; transform: none; transition: none; } }
+
 section { position: relative; padding-block: clamp(90px, 12vw, 170px); }
 
 /* the drawing: models as blocks on a machine-room floor, wired into one */
@@ -319,6 +330,11 @@ footer a { color: var(--muted); }
       </video>
       <div class="flicker"></div>
     </div>
+    <div class="screens" aria-hidden="true">
+      <figure class="scr" style="--k:1"><video muted loop playsinline preload="none" poster="/media/llib-screen-1.jpg"><source src="/media/llib-screen-1.webm" type="video/webm"><source src="/media/llib-screen-1.mp4" type="video/mp4"></video><figcaption>SCREEN 01</figcaption></figure>
+      <figure class="scr" style="--k:2"><video muted loop playsinline preload="none" poster="/media/llib-screen-2.jpg"><source src="/media/llib-screen-2.webm" type="video/webm"><source src="/media/llib-screen-2.mp4" type="video/mp4"></video><figcaption>SCREEN 02</figcaption></figure>
+      <figure class="scr" style="--k:3"><video muted loop playsinline preload="none" poster="/media/llib-screen-3.jpg"><source src="/media/llib-screen-3.webm" type="video/webm"><source src="/media/llib-screen-3.mp4" type="video/mp4"></video><figcaption>SCREEN 03</figcaption></figure>
+    </div>
     <div class="wrap">
       <p class="label fade">Tlav LLIB</p>
       <h1 id="h1" class="split">Build your own model<i aria-hidden="true"></i></h1>
@@ -480,6 +496,14 @@ footer a { color: var(--muted); }
     v.addEventListener("playing", () => { poster.hidden = true; }, { once: true });
     v.play().catch(() => { v.hidden = true; });
     document.addEventListener("visibilitychange", () => { if (document.hidden) v.pause(); else v.play().catch(() => {}); });
+  }
+  // three small screens beside the headline: more of the same film, only on wide screens and only while the hero is in view
+  const scrs = [...document.querySelectorAll(".scr video")];
+  if (!still && scrs.length && innerWidth > 900) {
+    scrs.forEach((s) => { s.preload = "auto"; });
+    const play = (on) => scrs.forEach((s, i) => { if (on) setTimeout(() => s.play().catch(() => {}), 600 + i * 700); else s.pause(); });
+    if ("IntersectionObserver" in window) new IntersectionObserver((es) => play(es[0].isIntersecting), { threshold: .1 }).observe(document.querySelector(".hero"));
+    else play(true);
   }
   // the app loop near the end: plays only while it's on screen
   const ar = document.getElementById("appreel");
