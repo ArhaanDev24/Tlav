@@ -287,6 +287,20 @@ footer a { color: var(--muted); }
 .coffee:hover .crt, .coffee:focus-within .crt { transform: translateY(-3px); }
 .coffee:hover .crt .idle, .coffee:focus-within .crt .idle { opacity: 0; animation: none; }
 .coffee:hover .crt .cup, .coffee:focus-within .crt .cup { opacity: 1; animation: none; }
+/* Tlav's buttons in silver: brushed metal that catches a light sweep, and presses down onto its edge with a soft click */
+.btn.silver { --edge: #5b5f66; border-radius: 4px; color: #15171b; font-weight: 600; text-shadow: 0 1px 0 rgba(255, 255, 255, .55);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, .1)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .08) 0 1px, rgba(0, 0, 0, .05) 1px 2px, transparent 2px 4px),
+    linear-gradient(180deg, #eceef1 0%, #c6cad0 47%, #aeb3ba 53%, #d6d9de 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 4px 0 var(--edge), 0 7px 16px rgba(0, 0, 0, .55);
+  transform: translateY(-2px); transition: transform .11s var(--ease), box-shadow .11s var(--ease), filter .3s; }
+.btn.silver:hover { filter: brightness(1.07) contrast(1.03); }
+.btn.silver::after { background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .85) 50%, transparent 70%); }
+.btn.silver:active, .btn.silver.down { transform: translateY(2px); filter: brightness(.97);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -1px 0 rgba(0, 0, 0, .3), inset 0 2px 6px rgba(0, 0, 0, .18), 0 0 0 var(--edge), 0 2px 5px rgba(0, 0, 0, .5); }
+.btn.silver:focus-visible { outline-color: #eceef1; }
+@media (prefers-reduced-motion: reduce) { .btn.silver { transition: none; } .btn.silver::after { display: none; } }
 @media (prefers-reduced-motion: reduce) { .word, .fade { opacity: 1; transform: none; filter: none; transition: none; } .film video, .film img { transform: none; } }
 
 @media (max-width: 900px) {
@@ -341,7 +355,7 @@ footer a { color: var(--muted); }
       <p class="lede fade" style="--k:3">From the strengths of others. On your own computer.</p>
       <div class="ctas fade" style="--k:4">
         <a class="btn" href="#run">Watch it run</a>
-        <a class="btn ghost" href="/#install">Get Tlav</a>
+        <a class="btn silver" href="/#install">Get Tlav</a>
       </div>
     </div>
   </section>
@@ -424,7 +438,7 @@ footer a { color: var(--muted); }
           <p class="getp fade" style="--k:1">It opens LLIB in your browser: pick the skills, watch it merge, see the quiz.</p>
           <div class="row fade" style="--k:2">
             <span class="cmd"><span>$ tlav llib</span><button type="button" id="copy">Copy</button></span>
-            <a class="btn ghost" href="/#install">Install Tlav</a>
+            <a class="btn silver" href="/#install">Install Tlav</a>
           </div>
           <div class="coffee fade" style="--k:3" id="coffee">
             <svg class="crt" viewBox="0 0 120 108" aria-hidden="true">
@@ -745,6 +759,25 @@ footer a { color: var(--muted); }
     }), .3);
     new IntersectionObserver((es) => es.forEach((e) => needs.classList.toggle("live", e.isIntersecting)), { threshold: .2 }).observe(needs);
   }
+  // the silver buttons: a tiny click as the key goes down and a softer one as it comes back up (made on the spot, no sound file)
+  let ac = null;
+  const click = (hz, vol) => {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const n = Math.round(ac.sampleRate * .028), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 7);
+      const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = buf; bp.type = "bandpass"; bp.frequency.value = hz; bp.Q.value = 1.6; g.gain.value = vol;
+      src.connect(bp).connect(g).connect(ac.destination); src.start();
+    } catch (e) {}
+  };
+  document.querySelectorAll(".btn.silver").forEach((b) => {
+    const down = () => { if (b.classList.contains("down")) return; b.classList.add("down"); click(3400, .16); if (navigator.vibrate) navigator.vibrate(6); };
+    const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); click(2300, .08); };
+    b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", () => b.classList.remove("down"));
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") down(); });
+    b.addEventListener("keyup", up);
+  });
   const copy = document.getElementById("copy");
   copy.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText("tlav llib"); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Select it"; }
