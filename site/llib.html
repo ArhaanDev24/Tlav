@@ -370,6 +370,39 @@ footer a { color: var(--muted); }
 .cmd button, .icmd button { border-radius: 0; clip-path: var(--steps3); background: #121a33; border-color: rgba(143, 166, 240, .3); color: #c9d2f2; transition: background-color .15s steps(2), color .15s; }
 .cmd button:hover, .icmd button:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
 @media (prefers-reduced-motion: reduce) { .icmd:hover code::before { animation: none; } }
+
+/* install, calm: no panels, no wire, no outlines; pixels do the decorating */
+.inst { border-top: 0; }
+.istep > div, .istep:hover > div, .istep.end > div, .istep.end:hover > div { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; }
+.isteps::before, .isteps::after { display: none; }
+.istep { gap: 20px; padding-bottom: clamp(34px, 4.4vw, 52px); }
+.istep h3 { margin: 0 0 8px; line-height: 28px; }
+.inode { margin-top: 0; width: 28px; height: 28px; border: 0; background: rgba(143, 166, 240, .14); color: #c9d2f2; clip-path: var(--steps3); box-shadow: none; font: 600 12px var(--mono); transition: background-color .3s steps(3), color .3s steps(3), transform .3s steps(3); transition-delay: calc(var(--k, 0) * 380ms + 300ms), calc(var(--k, 0) * 380ms + 300ms), 0s; }
+.inst.in .inode, .inst.in .istep:nth-child(3) .inode, .inst.in .istep.end .inode { box-shadow: none; border: 0; }
+.inst.in .inode { background: var(--blue); color: #fff; }
+.inst.in .istep:nth-child(3) .inode { background: var(--teal); }
+.inst.in .istep.end .inode { background: var(--pixel); color: #13170f; }
+.istep:hover .inode { transform: translateY(-2px); }
+/* three pixel dots step down to the next stop, where the wire used to be */
+.istep:not(:last-child)::after { content: ""; position: absolute; left: 12px; top: 40px; width: 4px; height: 4px; background: rgba(143, 166, 240, .45); box-shadow: 0 10px 0 rgba(143, 166, 240, .3), 0 20px 0 rgba(143, 166, 240, .16); opacity: 0; transition: opacity .3s steps(3); transition-delay: calc(var(--k, 0) * 380ms + 500ms); }
+.inst.in .istep:not(:last-child)::after { opacity: 1; }
+.istep:nth-child(3)::after { background: rgba(255, 109, 58, .5); box-shadow: 0 10px 0 rgba(255, 109, 58, .32), 0 20px 0 rgba(255, 109, 58, .16); }
+/* tabs: no rule underneath; the picked one gets a pixel */
+.itabs { border-bottom: 0; gap: 4px 22px; margin-bottom: 6px; }
+.itabs button { padding: 6px 0; display: inline-flex; align-items: center; gap: 8px; }
+.itabs button::after { display: none; }
+.itabs button::before { content: ""; width: 6px; height: 6px; background: rgba(143, 166, 240, .25); transition: background-color .2s steps(2); }
+.itabs button:hover::before { background: rgba(143, 166, 240, .6); }
+.itabs button[aria-selected="true"]::before { background: var(--blue); box-shadow: 6px 0 0 var(--pixel); margin-right: 6px; }
+/* command boxes: no outline, just a pixel-cut slab */
+.icmd, .icmd:hover { border: 0; background: rgba(8, 13, 30, .9); }
+.icmd.flash { border: 0; background: #14245a; }
+.icmd button, .icmd button:hover { border: 0; }
+.icmd button { background: rgba(143, 166, 240, .14); }
+.icmd button:hover { background: var(--blue); }
+/* a small pixel stair under the heading, in the three step colours */
+.ihead::after { content: ""; display: block; width: 6px; height: 6px; margin-top: 26px; background: var(--blue); box-shadow: 6px -6px 0 var(--teal), 12px -12px 0 var(--pixel); }
+@media (prefers-reduced-motion: reduce) { .inode, .istep::after { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .word, .fade { opacity: 1; transform: none; filter: none; transition: none; } .film video, .film img { transform: none; } }
 
 @media (max-width: 900px) {
