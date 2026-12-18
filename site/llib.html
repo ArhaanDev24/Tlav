@@ -165,9 +165,45 @@ footer a { color: var(--muted); }
 .btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%); transform: translateX(-120%); transition: transform .9s var(--ease); }
 .btn:hover::after { transform: translateX(120%); }
 .film video, .film img { transform: scale(calc(1.06 + var(--scroll, 0) * .08)) translateY(calc(var(--scroll, 0) * 30px)); transition: transform .2s linear; }
-.how li { transition: border-color .4s; }
-.how li:hover { border-top-color: var(--ink); }
+.how li { position: relative; transition: opacity 1s var(--ease), transform 1s var(--ease), border-color .4s; transition-delay: calc(var(--k, 0) * 90ms), calc(var(--k, 0) * 90ms), 0s; }
+.how li:hover { border-top-color: rgba(236, 234, 228, .4); }
+.how li::before { content: ""; position: absolute; top: -1px; left: 0; width: 100%; height: 2px; background: linear-gradient(90deg, var(--blue), var(--teal)); transform: scaleX(0); transform-origin: left; transition: transform .7s var(--ease); }
+.how li::after { content: ""; position: absolute; top: -4px; left: 0; width: 7px; height: 7px; background: var(--ink); opacity: 0; transform: translateX(0); transition: transform .9s var(--ease), opacity .3s; }
+.how li:hover::before { transform: none; }
+.how li:hover::after { opacity: 1; transform: translateX(calc(var(--lw, 300px) - 7px)); }
+.how .n, .how h3, .how li > p:last-child { transition: color .35s, transform .6s var(--ease), letter-spacing .6s var(--ease); }
+.how .n { display: inline-block; }
+.how li:hover .n { color: var(--ink); transform: translateX(4px); letter-spacing: .32em; }
+.how li:hover h3 { transform: translateX(8px); transition-delay: .05s; }
+.how li:hover > p:last-child { color: #c4c3be; transform: translateX(8px); transition-delay: .1s; }
 .get .glow { transition: transform 1.2s var(--ease); }
+/* inside the merge: two networks of the same shape slide into one, and signals run through it */
+.net { border-top: 1px solid var(--line); overflow: hidden; padding-block: clamp(70px, 9vw, 120px); }
+.net .grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(30px, 5vw, 70px); align-items: center; }
+.net h2 { margin-top: 16px; font-size: clamp(24px, 2.6vw, 36px); letter-spacing: -0.035em; line-height: 1.02; }
+.net h2 > span { display: block; }
+.net h2 > span:last-child { color: var(--muted); }
+.net .note { margin-top: 18px; color: var(--muted); font-size: 15px; max-width: 34ch; }
+.net .key { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px 18px; font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.net .key i { display: inline-block; width: 9px; height: 9px; margin-right: 8px; vertical-align: -1px; background: var(--c); }
+.nn { display: block; width: 100%; height: auto; overflow: visible; }
+.nn line { stroke-width: 1; vector-effect: non-scaling-stroke; }
+.nn .ga line { stroke: var(--blue); } .nn .gb line { stroke: #2b9a97; }
+.nn .ga circle { fill: var(--bg); stroke: var(--blue); } .nn .gb circle { fill: var(--bg); stroke: #2b9a97; }
+.nn circle { vector-effect: non-scaling-stroke; }
+.nn .ga, .nn .gb { opacity: .9; transition: transform 1.6s var(--ease), opacity 1.2s var(--ease); }
+.nn .ga { transform: translate(-30px, -18px); } .nn .gb { transform: translate(30px, 18px); }
+.net.on .nn .ga, .net.on .nn .gb { transform: none; opacity: .34; transition-delay: .2s, 1.3s; }
+.nn .gm { opacity: 0; transition: opacity 1s var(--ease) 1.4s; }
+.net.on .nn .gm { opacity: 1; }
+.nn .gm line { stroke: rgba(236, 234, 228, .26); transition: stroke .25s; }
+.nn .gm line.hot { stroke: var(--ink); }
+.nn .gm circle { fill: var(--bg); stroke: var(--wire); stroke-width: 1; cursor: crosshair; transition: fill .25s; }
+.nn .gm circle.hot, .nn .gm circle:hover { fill: var(--ink); }
+.nn .gm circle.out { fill: var(--pixel); stroke: none; }
+.net.on .nn .gm circle.out { animation: pulse 2.8s ease-in-out infinite; }
+.nn .p { fill: #fff; pointer-events: none; }
+
 /* before you start: the plain facts, as big numbers on slabs of blue and teal */
 .needs { overflow: hidden; background: linear-gradient(180deg, var(--bg) 0%, #0b0f1c 38%, #0b0f1c 72%, var(--bg) 100%); border-top: 1px solid var(--line); }
 .needs .band { position: absolute; inset: 0; pointer-events: none; }
@@ -239,6 +275,7 @@ footer a { color: var(--muted); }
   .art { max-width: 560px; }
   .how ol { grid-template-columns: 1fr; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .net .grid { grid-template-columns: 1fr; }
   .needs .band i { opacity: 0; } .needs.in .band i { opacity: .5; }
 }
 @media (max-width: 520px) {
@@ -250,7 +287,7 @@ footer a { color: var(--muted); }
   .flicker, .cursor, .scene.on .art .dash, .scene.on .art .node.g { animation: none; }
   .slab, .art .blk { transition: none; opacity: 1; transform: none; }
   .slab { opacity: .9; }
-  .needs .band i, .spec::after, .crt .cup, .crt .idle, .coffee .crt { transition: none; }
+  .nn .ga, .nn .gb, .nn .gm, .how li::before, .how li::after, .how .n, .how h3, .how li > p:last-child, .needs .band i, .spec::after, .crt .cup, .crt .idle, .coffee .crt { transition: none; }
   .needs .band i { opacity: .85; transform: none; } .spec::after { transform: none; animation: none !important; }
   html { scroll-behavior: auto; }
 }
@@ -324,6 +361,18 @@ footer a { color: var(--muted); }
         <li class="fade" style="--k:3"><p class="n">03</p><h3>Taught, then quizzed</h3><p>Your documents, chats or an open dataset. Before and after, in numbers.</p></li>
       </ol>
       <p class="soon">Across your PCs too · tlav worker --train on each, then tlav llib train --cluster</p>
+    </div>
+  </section>
+
+  <section class="net" aria-labelledby="net-h">
+    <div class="wrap grid">
+      <div>
+        <p class="label">Inside the merge</p>
+        <h2 id="net-h" class="split"><span>Same shape.</span><span>Joined weight by weight.</span></h2>
+        <p class="note fade" style="--k:2">Models from the same base are built alike, so LLIB can join them layer by layer. The run above joined 290 tensors.</p>
+        <p class="key fade" style="--k:3"><span><i style="--c:var(--blue)"></i>Maths model</span><span><i style="--c:#2b9a97"></i>Code model</span><span><i style="--c:var(--ink)"></i>Yours</span></p>
+      </div>
+      <svg class="nn" id="nn" viewBox="0 0 600 380" role="img" aria-label="Two neural networks of the same shape, a maths model and a code model, sliding together into one network"></svg>
     </div>
   </section>
 
@@ -548,6 +597,57 @@ footer a { color: var(--muted); }
     };
     tick();
   }, .35);
+
+  // the neural network: two copies of one shape slide together, then signals run through the joined one
+  const nn = document.getElementById("nn"), net = document.querySelector(".net");
+  if (nn) {
+    const L = [4, 6, 6, 3], X = [60, 220, 380, 540];
+    const pos = L.map((n, l) => Array.from({ length: n }, (_, i) => [X[l], 190 + (i - (n - 1) / 2) * 56]));
+    const draw = (cls, interactive) => {
+      const g = mk("g", { class: cls }, nn);
+      L.slice(0, -1).forEach((n, l) => pos[l].forEach((a, i) => pos[l + 1].forEach((b, j) =>
+        mk("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], "data-a": l + "-" + i, "data-b": (l + 1) + "-" + j }, g))));
+      pos.forEach((col, l) => col.forEach((c, i) => {
+        const out = interactive && l === L.length - 1 && i === 1;
+        const n = mk("circle", { cx: c[0], cy: c[1], r: out ? 7 : 6.5, "data-n": l + "-" + i, class: out ? "out" : "" }, g);
+        if (interactive) {
+          const hot = (on) => { n.classList.toggle("hot", on);
+            g.querySelectorAll(`[data-a="${l}-${i}"],[data-b="${l}-${i}"]`).forEach((e) => e.classList.toggle("hot", on)); };
+          n.addEventListener("pointerenter", () => hot(true)); n.addEventListener("pointerleave", () => hot(false));
+        }
+      }));
+      return g;
+    };
+    draw("ga"); draw("gb"); const gm = draw("gm", true);
+    if (still) net.classList.add("on");
+    else {
+      seen(net, () => net.classList.add("on"), .3);
+      const dots = Array.from({ length: 7 }, (_, k) => ({ el: mk("circle", { r: 2.6, class: "p", opacity: 0 }, gm), t: -k * .45, path: null }));
+      const pick = () => pos.map((col) => col[Math.floor(Math.random() * col.length)]);
+      let raf = 0, last = 0, live = false, vis = false, first = true;
+      const frame = (now) => {
+        const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+        for (const d of dots) {
+          d.t += dt / .7;                                             // 0.7 s a layer
+          if (d.t < 0) continue;
+          if (!d.path || d.t >= L.length - 1) { d.path = pick(); d.t = d.t >= L.length - 1 ? 0 : d.t; }
+          const s = Math.floor(d.t), f = d.t - s, a = d.path[s], b = d.path[s + 1];
+          d.el.setAttribute("cx", a[0] + (b[0] - a[0]) * f); d.el.setAttribute("cy", a[1] + (b[1] - a[1]) * f);
+          d.el.setAttribute("opacity", Math.min(1, d.t * 3, (L.length - 1 - d.t) * 3).toFixed(2));
+        }
+        if (live) raf = requestAnimationFrame(frame);
+      };
+      const start = () => { if (!vis || live) return; live = true; last = 0; raf = requestAnimationFrame(frame); };
+      new IntersectionObserver((es) => es.forEach((e) => {
+        vis = e.isIntersecting;
+        if (vis) { setTimeout(start, first ? 2400 : 0); first = false; }          // first time: after the two nets have met
+        else { live = false; cancelAnimationFrame(raf); }
+      }), { threshold: .2 }).observe(net);
+    }
+  }
+  // the three steps: the hover dot runs the full width of each step
+  const sizeSteps = () => document.querySelectorAll(".how li").forEach((li) => li.style.setProperty("--lw", li.offsetWidth + "px"));
+  sizeSteps(); addEventListener("resize", sizeSteps, { passive: true });
 
   // the coffee computer: boots once when it comes into view, and only animates while it's on screen
   const cf = document.getElementById("coffee");
