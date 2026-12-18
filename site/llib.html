@@ -375,7 +375,7 @@ footer a { color: var(--muted); }
 .inst { border-top: 0; }
 .istep > div, .istep:hover > div, .istep.end > div, .istep.end:hover > div { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; }
 .isteps::before, .isteps::after { display: none; }
-.istep { gap: 20px; padding-bottom: clamp(34px, 4.4vw, 52px); }
+.istep { display: block; padding-bottom: clamp(34px, 4.4vw, 52px); }
 .istep h3 { margin: 0 0 8px; line-height: 28px; }
 .inode { margin-top: 0; width: 28px; height: 28px; border: 0; background: rgba(143, 166, 240, .14); color: #c9d2f2; clip-path: var(--steps3); box-shadow: none; font: 600 12px var(--mono); transition: background-color .3s steps(3), color .3s steps(3), transform .3s steps(3); transition-delay: calc(var(--k, 0) * 380ms + 300ms), calc(var(--k, 0) * 380ms + 300ms), 0s; }
 .inst.in .inode, .inst.in .istep:nth-child(3) .inode, .inst.in .istep.end .inode { box-shadow: none; border: 0; }
@@ -383,10 +383,6 @@ footer a { color: var(--muted); }
 .inst.in .istep:nth-child(3) .inode { background: var(--teal); }
 .inst.in .istep.end .inode { background: var(--pixel); color: #13170f; }
 .istep:hover .inode { transform: translateY(-2px); }
-/* three pixel dots step down to the next stop, where the wire used to be */
-.istep:not(:last-child)::after { content: ""; position: absolute; left: 12px; top: 40px; width: 4px; height: 4px; background: rgba(143, 166, 240, .45); box-shadow: 0 10px 0 rgba(143, 166, 240, .3), 0 20px 0 rgba(143, 166, 240, .16); opacity: 0; transition: opacity .3s steps(3); transition-delay: calc(var(--k, 0) * 380ms + 500ms); }
-.inst.in .istep:not(:last-child)::after { opacity: 1; }
-.istep:nth-child(3)::after { background: rgba(255, 109, 58, .5); box-shadow: 0 10px 0 rgba(255, 109, 58, .32), 0 20px 0 rgba(255, 109, 58, .16); }
 /* tabs: no rule underneath; the picked one gets a pixel */
 .itabs { border-bottom: 0; gap: 4px 22px; margin-bottom: 6px; }
 .itabs button { padding: 6px 0; display: inline-flex; align-items: center; gap: 8px; }
@@ -597,7 +593,7 @@ footer a { color: var(--muted); }
         <p class="note fade" style="--k:2">Free and open source, on Windows, macOS and Linux.</p>
       </div>
       <ol class="isteps">
-        <li class="istep fade" style="--k:1"><span class="inode" aria-hidden="true">1</span><div><h3>Install</h3>
+        <li class="istep fade" style="--k:1"><div><h3>Install</h3>
           <div class="itabs" role="tablist" aria-label="Your computer">
             <button type="button" role="tab" id="ios-unix" aria-controls="icmd-unix" aria-selected="true">macOS / Linux</button>
             <button type="button" role="tab" id="ios-win" aria-controls="icmd-win" aria-selected="false" tabindex="-1">Windows</button>
@@ -609,10 +605,10 @@ footer a { color: var(--muted); }
             <div class="icmd ps"><code>irm https://www.tlav.online/install.ps1 | iex</code><button type="button">Copy</button></div></div>
           <div id="icmd-npm" role="tabpanel" aria-labelledby="ios-npm" hidden><p>Have Node.js? This sets up the same thing on any computer. Needs Python 3.8 or newer.</p>
             <div class="icmd"><code>npx tlav-ai</code><button type="button">Copy</button></div></div></div></li>
-        <li class="istep fade" style="--k:2"><span class="inode" aria-hidden="true">2</span><div><h3>Start</h3><p>Measures your machine, asks what you need, picks the best model for it and compresses it to fit.</p>
+        <li class="istep fade" style="--k:2"><div><h3>Start</h3><p>Measures your machine, asks what you need, picks the best model for it and compresses it to fit.</p>
           <div class="icmd"><code>tlav</code><button type="button">Copy</button></div></div></li>
-        <li class="istep fade" style="--k:3"><span class="inode" aria-hidden="true">3</span><div><h3>Chat</h3><p>In your terminal or your browser, your choice each time. Nothing leaves your computer. Next time, just type <code>tlav</code>: it keeps itself up to date.</p></div></li>
-        <li class="istep end fade" style="--k:4"><span class="inode" aria-hidden="true">4</span><div><h3>Build your own model</h3><p>LLIB opens in your browser.</p>
+        <li class="istep fade" style="--k:3"><div><h3>Chat</h3><p>In your terminal or your browser, your choice each time. Nothing leaves your computer. Next time, just type <code>tlav</code>: it keeps itself up to date.</p></div></li>
+        <li class="istep end fade" style="--k:4"><div><h3>Build your own model</h3><p>LLIB opens in your browser.</p>
           <div class="icmd"><code>tlav llib</code><button type="button">Copy</button></div></div></li>
       </ol>
     </div>
