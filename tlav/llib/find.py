@@ -9,6 +9,7 @@ against the family's own config.json, so tags are never trusted on their own.
 """
 import json
 import re
+import threading
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -117,13 +118,19 @@ def _get(url: str):
         return json.load(r)
 
 
-def fine_tunes(root: str, word: str = "", limit: int = 40) -> List[dict]:
-    """Fine-tunes of `root` on Hugging Face, most downloaded first (`word`: in the name)."""
+def hub_fine_tunes(root: str, word: str = "", limit: int = 40) -> List[dict]:
+    """Fine-tunes of `root` on Hugging Face, most downloaded first (`word`: in the name). Raises when
+    the hub can't be reached."""
     q = {"filter": f"base_model:finetune:{root}", "sort": "downloads", "limit": str(limit), "full": "true"}
     if word:
         q["search"] = word
+    return _get(f"{HF}/api/models?" + urllib.parse.urlencode(q))
+
+
+def fine_tunes(root: str, word: str = "", limit: int = 40) -> List[dict]:
+    """The same, with nothing for a root the hub didn't answer about."""
     try:
-        return _get(f"{HF}/api/models?" + urllib.parse.urlencode(q))
+        return hub_fine_tunes(root, word, limit)
     except Exception:  # noqa: BLE001 - offline or a busy hub: that root shows nothing
         return []
 
@@ -168,6 +175,27 @@ def options(skills: List[str], ram_gb: float, families: Optional[List[Family]] =
         found = list(ex.map(one, fams))
     found = [x for x in found if x["covered"]]
     return sorted(found, key=lambda x: (-x["covered"], -x["family"].params_b))
+
+
+def search(skills: List[str], ram_gb: float, families: Optional[List[Family]] = None, get=hub_fine_tunes):
+    """options(), and whether Hugging Face answered none of the searches: then "nothing found" means
+    "couldn't look", and saying "try other words" would send people the wrong way."""
+    lock, n = threading.Lock(), {"asked": 0, "failed": 0}
+
+    def ask(root, word=""):
+        try:
+            out, bad = get(root, word), 0
+        except Exception:  # noqa: BLE001 - offline, a proxy, a busy hub
+            out, bad = [], 1
+        with lock:
+            n["asked"] += 1
+            n["failed"] += bad
+        return out
+    opts = options(skills, ram_gb, families, get=ask)
+    return opts, bool(n["asked"]) and n["failed"] == n["asked"]
+
+
+OFFLINE = "Couldn't reach Hugging Face to look for models. Check the internet connection, then try again."
 
 
 # ---------------------------------------------------------------- compatibility, from the real configs

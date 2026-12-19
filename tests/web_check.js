@@ -14,6 +14,9 @@ const prose = Array.from({ length: 600 }, (_, i) => `Section ${i}. The committee
 const english = lib.packFiles([{ name: "plan.pdf", text: prose, cpt: 4.2 }], "budget", 3000).files[0].text;
 assert(english.length > packed.length * 1.5, "plain English keeps more characters for the same token budget");
 
+// the LLIB app's page parses
+new Function(fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "llib.html"), "utf8").split("<script>")[1].split("</script>")[0]);
+
 // the studio page (pictures, video, speech, music) parses
 const studio = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "studio.html"), "utf8");
 new Function(studio.split("<script>")[1].split("</script>")[0]);

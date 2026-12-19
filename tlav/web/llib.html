@@ -18,6 +18,7 @@
   --deep: #24402c; --on-deep: #f3f6ee; --pixel: #f26b3a; --danger: #b3412b; --good: #2f7d4a;
   --liq-a: #2f8f86; --liq-b: #f26b3a; --liq-c: #2a4fc9;
   --blue: #2a4fc9; --navy: #12204a; --teal: #1d6d6b;
+  --wide: 1560px;   /* the whole app, sidebar and page, sits centred in a window wider than this */
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: light;
@@ -44,7 +45,7 @@ p { margin: 0; }
 /* a fine dot grid behind everything, like tlav.online, and Tlav's pixels lighting up on it */
 #pix { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 body { background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.3px); background-size: 22px 22px; background-attachment: fixed; }
-.app { position: relative; z-index: 1; display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
+.app { position: relative; z-index: 1; display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; max-width: var(--wide); margin: 0 auto; }
 
 /* navigation: words, an orange pixel for where you are */
 .side { position: sticky; top: 0; height: 100vh; padding: 28px 0 24px 30px; display: flex; flex-direction: column; }
@@ -68,7 +69,7 @@ body { background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, trans
 .side .foot a:hover, .side .foot button:hover { color: var(--ink); }
 
 /* content */
-main { padding: 34px 48px 140px 24px; max-width: 980px; width: 100%; }
+main { padding: 34px clamp(24px, 4vw, 64px) 140px clamp(24px, 2.6vw, 44px); min-width: 0; width: 100%; }
 .status { display: flex; gap: 18px; flex-wrap: wrap; font: 12.5px var(--mono); color: var(--muted); }
 .status b { color: var(--ink); font-weight: 500; }
 .status .runpill { color: var(--ink); cursor: pointer; border: 0; background: none; padding: 0; font: inherit; }
@@ -86,7 +87,7 @@ main { padding: 34px 48px 140px 24px; max-width: 980px; width: 100%; }
 .idea { border: 0; background: none; padding: 2px 0; font: 12.5px var(--mono); color: var(--muted); transition: color .2s; }
 .idea::before { content: "↳ "; color: var(--faint); }
 .idea:hover { color: var(--ink); }
-.mosaic { margin: 0; justify-self: end; width: 100%; max-width: 300px; }
+.mosaic { margin: 0; justify-self: end; width: 100%; max-width: clamp(240px, 22vw, 340px); }
 .mosaic canvas { display: block; width: 100%; aspect-ratio: 1 / 1; }
 .mosaic figcaption { display: flex; justify-content: space-between; font: 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin-top: 10px; }
 .specs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 44px; border-top: 1px solid var(--line); }
@@ -227,7 +228,7 @@ details[open] summary::before { content: "− "; }
 .mrow .acts { display: grid; gap: 12px; justify-items: end; }
 
 /* the pet (the same Tlav as in the web chat) */
-.pet { position: fixed; right: 30px; bottom: 26px; z-index: 5; width: 60px; height: 60px; }
+.pet { position: fixed; right: max(30px, calc((100vw - var(--wide)) / 2 + 30px)); bottom: 26px; z-index: 5; width: 60px; height: 60px; }
 .pet .body { position: absolute; inset: 0; border: 0; padding: 0; background: none; }
 .pet svg { display: block; width: 100%; height: 100%; overflow: visible; shape-rendering: crispEdges; }
 .pet .ink { fill: var(--ink); } .pet .q { fill: var(--pixel); }
@@ -281,6 +282,7 @@ details[open] summary::before { content: "− "; }
 .view { animation: viewIn .55s var(--ease); }
 @keyframes viewIn { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
 
+@media (max-width: 1040px) { .run { grid-template-columns: 1fr; gap: 26px; } .stages { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
 @media (max-width: 860px) {
   .homegrid { grid-template-columns: 1fr; } .mosaic { justify-self: start; max-width: 220px; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .specs > div:nth-child(3) { padding-left: 0; border-left: 0; } .cols { grid-template-columns: 1fr; gap: 32px; }
@@ -294,7 +296,7 @@ details[open] summary::before { content: "− "; }
   .pickline { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .item .more { padding-left: 0; }
   .item h3 { overflow-wrap: anywhere; }
-  .mrow { grid-template-columns: 1fr; } .mrow .acts { justify-items: start; grid-auto-flow: column; justify-content: start; gap: 22px; }
+  .mrow { grid-template-columns: 1fr; } .mrow .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
   .pet { right: 16px; bottom: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -368,7 +370,8 @@ details[open] summary::before { content: "− "; }
     let busy = false;
     const N = 70, px = Array.from({ length: N }, () => ({ x: Math.random(), y: Math.random(), p: Math.random() * 7, s: .25 + Math.random() * .5, c: Math.random() < .35 ? 1 : 0 }));
     const frame = () => {
-      const dpr = devicePixelRatio || 1, W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr, t = performance.now() / 1000;
+      const dpr = devicePixelRatio || 1, W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr), t = performance.now() / 1000;
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } else ctx.clearRect(0, 0, W, H);
       const cols = [css("--liq-a"), css("--pixel")], size = 5 * dpr;
       for (const q of px) {
         const a = Math.max(0, Math.sin(t * q.s * (busy ? 2.2 : 1) + q.p)) ** 4;
@@ -406,11 +409,12 @@ details[open] summary::before { content: "− "; }
   const job = { running: false, action: "", after: -1, steps: [], loss: [], dl: null, prog: null, quiz: null, ready: null, plan: null, cluster: null, t0: 0, tEnd: 0, end: null, logs: [] };
   const view = $("view");
   let current = "home", prefill = {};
+  const place = () => { const on = document.querySelector(`.nav[data-go="${current}"]`); if (on) $("ind").style.top = (on.offsetTop + on.offsetHeight / 2 - 3.5) + "px"; };
+  addEventListener("resize", place); if (document.fonts) document.fonts.ready.then(place);
   const go = (v, opts) => {
     current = v; prefill = opts || {};
     document.querySelectorAll(".nav[data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === v));
-    const on = document.querySelector(`.nav[data-go="${v}"]`);
-    if (on) $("ind").style.top = (on.offsetTop + on.offsetHeight / 2 - 3.5) + "px";
+    place();
     view.style.animation = "none"; void view.offsetWidth; view.style.animation = "";
     ({ home, build, train, run: runView, cluster: clusterView, models, settings })[v]();
     polish();
@@ -437,10 +441,13 @@ details[open] summary::before { content: "− "; }
     view.querySelectorAll("[data-count]").forEach((el) => { const n = +el.dataset.count, t0 = performance.now();
       const tick = (t) => { const u = Math.min(1, (t - t0) / 900); el.textContent = Math.round(n * (1 - Math.pow(1 - u, 3))); if (u < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   }
+  let statusWas = "";
   const status = () => {
     const hw = S.hw;
-    $("status").innerHTML = `<span><b>${esc(hw.ram_gb)} GB</b> memory</span><span><b>${esc(hw.cores)}</b> cores</span><span>${hw.gpu ? esc(hw.gpu) : "processor only"}</span>` +
+    const html = `<span><b>${esc(hw.ram_gb)} GB</b> memory</span><span><b>${esc(hw.cores)}</b> cores</span><span>${hw.gpu ? esc(hw.gpu) : "processor only"}</span>` +
       (job.running ? `<button class="runpill" id="runPill"><i></i>${esc(stage() || "running")}</button>` : "");
+    if (html === statusWas) return;
+    statusWas = html; $("status").innerHTML = html;
     if ($("runPill")) $("runPill").addEventListener("click", () => go("run"));
   };
   const load = async () => {
@@ -544,8 +551,11 @@ details[open] summary::before { content: "− "; }
     $("fams").innerHTML = `<p class="q">Families<small>Searching Hugging Face…</small></p><div class="list">${"<div class=shimmer></div>".repeat(4)}</div>`;
     pet.mood("think"); pet.speak(`Looking for <b>${chosen.map(esc).join(", ")}</b> models that are relatives…`, 5000);
     showAll = false;
-    try { found = (await api("/api/find?skills=" + encodeURIComponent(chosen.join(",")))).options; }
+    let r;
+    try { r = await api("/api/find?skills=" + encodeURIComponent(chosen.join(","))); }
     catch (e) { $("fams").innerHTML = `<p class="err" style="margin-top:20px">${esc(e.message)}</p>`; pet.mood("sad", 1500); return; }
+    if (r.offline) { found = null; $("fams").innerHTML = `<p class="q">Couldn't look<small>Couldn't reach Hugging Face to look for models. Check the internet connection, then try again.</small></p>`; pet.mood("sad", 1500); return; }
+    found = r.options;
     pet.mood(found.length ? "happy" : "sad", 1500);
     pet.speak(found.length ? `${found.length} famil${found.length === 1 ? "y fits" : "ies fit"} this computer. The first covers the most skills; smaller ones build faster.` : "Nothing that fits this computer has models for these skills. Try other words.", 7000);
     drawFams();
@@ -707,8 +717,22 @@ details[open] summary::before { content: "− "; }
     view.innerHTML = `<div class="row" style="justify-content:space-between;margin-top:40px"><h1 class="h" id="rTitle" style="margin:0"></h1><div class="row"><span class="mono note" id="rTime"></span><button class="link danger" id="rStop">Stop</button></div></div>
       <div class="run"><div class="stages" id="rSteps"></div><div class="tank" id="tank"></div></div>
       <details><summary>Details</summary><div class="log" id="rLog"></div></details>`;
-    $("rStop").addEventListener("click", async () => { await post("/api/stop"); pet.speak("Stopping: it saves where it is first…", 5000); });
+    $("rStop").addEventListener("click", async () => { try { await post("/api/stop"); pet.speak("Stopping: it saves where it is first…", 5000); } catch (e) { toast(e.message); } });
     mode = ""; drawRun();
+  }
+  // stage rows: a new row rises in, a finished one changes its mark, a note changes its words; the rest
+  // are left alone (redrawing every row on each poll replayed their rise and restarted the turning mark)
+  function stagesInto(box) {
+    if (!job.steps.length) { if (!box.querySelector(".note")) box.innerHTML = `<p class="note">Starting…</p>`; return; }
+    if (box.querySelector(".note") || box.children.length > job.steps.length) box.innerHTML = "";
+    job.steps.forEach((s, k) => {
+      let row = box.children[k];
+      if (!row) { row = document.createElement("div"); row.innerHTML = `<i></i><div><b></b><span></span></div>`; box.appendChild(row); }
+      const cls = "sg " + s.state; if (row.className !== cls) row.className = cls;
+      const b = row.querySelector("b"), sp = row.querySelector("span");
+      if (b.textContent !== s.label) b.textContent = s.label;
+      if (sp.textContent !== (s.note || "")) sp.textContent = s.note || "";
+    });
   }
   function drawRun() {
     if (!$("rSteps")) return;
@@ -716,8 +740,9 @@ details[open] summary::before { content: "− "; }
     const secs = ((job.running ? Date.now() : job.tEnd || Date.now()) - job.t0) / 1000;
     $("rTime").textContent = job.running ? fmtT(secs) : job.ready ? "finished in " + fmtT(secs) : job.end === 130 ? "stopped" : job.end ? "didn't finish" : "";
     $("rStop").hidden = !job.running;
-    $("rSteps").innerHTML = job.steps.length ? job.steps.map((s) => `<div class="sg ${s.state}"><i></i><div><b>${esc(s.label)}</b><span>${esc(s.note || "")}</span></div></div>`).join("") : `<p class="note">Starting…</p>`;
-    $("rLog").textContent = job.logs.join("\n");
+    stagesInto($("rSteps"));
+    const log = $("rLog"), text = job.logs.join("\n");
+    if (log.textContent !== text) { const end = log.scrollHeight - log.scrollTop - log.clientHeight < 24; log.textContent = text; if (end) log.scrollTop = log.scrollHeight; }
     const s = stage();
     const m = job.ready ? "ready" : job.quiz && !job.running ? "quiz" : /Merging/.test(s) ? "merge" : /Teaching/.test(s) ? "train" : /Checking/.test(s) ? (job.quiz ? "quiz" : "check")
       : job.dl && job.running && job.dl.done < job.dl.total ? "download" : job.loss.length && job.running ? "train" : "wait";
@@ -739,7 +764,8 @@ details[open] summary::before { content: "− "; }
     let seen = job.loss.length, drawn = 0, mergeShown = 0;
     const frame = () => {
       if (!cv.isConnected) return;
-      if (cv.width !== cv.clientWidth * dpr || cv.height !== cv.clientHeight * dpr) { cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr; }
+      const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
+      if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
       const W = cv.width, H = cv.height, tm = performance.now() / 1000;
       ctx.clearRect(0, 0, W, H);
       const C = { ink: css("--ink"), muted: css("--muted"), faint: css("--faint"), line: css("--line"), pixel: css("--pixel"), deep: css("--deep"), good: css("--good") };
@@ -909,7 +935,7 @@ details[open] summary::before { content: "− "; }
       <p class="note" style="margin-top:12px;max-width:62ch">To take away everything LLIB installed (about 1 GB of tools, downloads and work folders), type <span class="mono">tlav llib remove</span> in a terminal. Your built models stay unless you add <span class="mono">--models</span>.</p>
       <p class="q">This computer</p><p class="mono note" style="margin-top:8px">${esc(S.hw.cpu)} · ${esc(S.hw.cores)} cores / ${esc(S.hw.threads)} threads · ${esc(S.hw.ram_gb)} GB · ${esc(S.hw.gpu || "no graphics card")} · ${esc(S.hw.os)}</p>`;
     $("hfSave").addEventListener("click", async () => { try { await post("/api/hf_token", { token: $("hf").value.trim() }); $("hf").value = ""; await load(); toast("Saved."); pet.mood("happy", 1200); } catch (e) { toast(e.message); } });
-    $("hide").addEventListener("change", async (e) => { await post("/api/hidden", { hidden: e.target.checked }); toast(e.target.checked ? "LLIB is hidden from the rest of Tlav." : "LLIB shows again."); });
+    $("hide").addEventListener("change", async (e) => { try { await post("/api/hidden", { hidden: e.target.checked }); toast(e.target.checked ? "LLIB is hidden from the rest of Tlav." : "LLIB shows again."); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); } });
   }
 
   // ---------------------------------------------------------------- start

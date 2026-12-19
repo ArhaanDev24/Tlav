@@ -151,8 +151,10 @@ def run(args) -> None:
                  "picks": {s: [find.Pick(r, s) for sk, r in chosen if sk == s] for s in skills}}]
     else:
         with ui.Step("Looking for models that can be combined") as st:  # (each pick is measured after)
-            opts = find.options(skills, ram, families=fams)
+            opts, offline = find.search(skills, ram, families=fams)
             st.done(f"{len(opts)} famil{'y' if len(opts) == 1 else 'ies'}")
+        if not opts and offline:
+            sys.exit(find.OFFLINE)
     if not opts:
         sys.exit("No models for these skills fit this computer. Try other words for the skills, or fewer of them.")
     print()

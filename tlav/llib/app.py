@@ -163,14 +163,15 @@ def state() -> dict:
             "chat_url": st.get("server_url") or "", "hidden": bool(st.get("llib_hidden"))}
 
 
-def families_for(skills: List[str]) -> List[dict]:
+def families_for(skills: List[str]) -> dict:
+    """The page's search: the families that fit and their picks, or why nothing could be looked up."""
     from ..cli import _local_hw
-    opts = find.options(skills, _local_hw().ram_total_gb)
-    return [{"family": {"id": o["family"].id, "name": o["family"].name, "params_b": o["family"].params_b,
+    opts, offline = find.search(skills, _local_hw().ram_total_gb)
+    return {"offline": offline and not opts, "options": [{"family": {"id": o["family"].id, "name": o["family"].name, "params_b": o["family"].params_b,
                         "gated": o["family"].gated},
              "covered": o["covered"],
              "picks": {s: [{"id": p.id, "downloads": p.downloads, "gated": p.gated, "known": p.known} for p in ps[:5]]
-                       for s, ps in o["picks"].items()}} for o in opts]
+                       for s, ps in o["picks"].items()}} for o in opts]}
 
 
 class App:
@@ -230,7 +231,7 @@ class App:
                         return self._send(200, {"events": evs, "running": app.job.running(), "action": app.job.action})
                     if u.path == "/api/find":
                         skills = [s for s in (q.get("skills") or [""])[0].split(",") if s.strip()][:6]
-                        return self._send(200, {"options": families_for([s.strip().lower() for s in skills])})
+                        return self._send(200, families_for([s.strip().lower() for s in skills]))
                     if u.path == "/api/datasets":
                         from . import data
                         return self._send(200, {"datasets": data.find_datasets((q.get("skill") or [""])[0].strip().lower())})

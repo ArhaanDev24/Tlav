@@ -1,4 +1,9 @@
 [
+ {"version": "0.18.2", "date": "2026-12-19", "changes": [
+  {"type": "Fixed", "text": "The LLIB app fills and centres the window at every size, from a laptop to an ultrawide screen."},
+  {"type": "Fixed", "text": "The LLIB app's run page no longer replays its stage rows every second, and the details log keeps its place."},
+  {"type": "Fixed", "text": "When Hugging Face can't be reached, LLIB says so instead of suggesting other words for the skills."}
+ ]},
  {"version": "0.18.1", "date": "2026-12-19", "changes": [
   {"type": "Fixed", "text": "After a yes to the graphics card, pictures and videos use it: Tlav gets the picture engine made for the card."},
   {"type": "Fixed", "text": "Picture, voice and music models count what the graphics card holds, so they no longer ask for RAM the card covers."}
