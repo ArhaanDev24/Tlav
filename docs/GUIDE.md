@@ -60,6 +60,10 @@ Tlav's AI engines aren't signed either, so Windows may block them too. Tlav then
 - **Your own PC:** Windows Security → App & browser control → Smart App Control settings → Off, then run `tlav` again. On some Windows versions it can't be turned back on without resetting Windows, so decide whether that's OK for you.
 - **A work or school PC:** ask IT to allow the programs in `%USERPROFILE%\.tlav\runtime`.
 
+### The AI engine's source code wouldn't download
+
+Building the engine (and LLIB, for its converter) downloads llama.cpp's source code with Git, at the version every Tlav uses. If that fails, Tlav shows what Git said, with the fix for the usual causes (on Windows, a path longer than Windows allows: `git config --global core.longpaths true`), and keeps Git's full output in `llama-download.log`. Already have a checkout of that version? Point Tlav at it: `TLAV_LLAMA_SOURCE=/path/to/llama.cpp` (or `tlav llib build --llama-source PATH`). Tlav checks its version and copies it in; your folder isn't changed. A checkout of the right version placed in Tlav's own folder is used as it is.
+
 ### Intel Macs (2010–2020), including the 2013 iMac
 **On macOS 10.12 (Sierra) to 13.2**, Tlav downloads its own ready-made build of the AI engine, made for older Intel Macs: no compiler, no Apple command line tools, no Homebrew. It's the same llama.cpp release every other computer runs, with Metal off (old Mac GPUs are slower than the processor for this), in three versions for the processor (Macs from 2013 on, 2011–2012, and older), and it **can join a cluster**, as a helper or as the main computer. It's built and checked on GitHub (`.github/workflows/old-mac-engine.yml`): each program must ask macOS for nothing newer than 10.12, run, and share a model with the official build. If it doesn't start on a Mac, Tlav says why and falls back (below).
 
@@ -276,6 +280,8 @@ tlav cluster
 ```
 Helpers appear by themselves as they join, with their RAM and connection quality, and are saved. Press Enter when they're all there: Tlav tells you what the computers can run together (for example *Qwen3.6 35B instead of Qwen3.5 9B on this PC alone*) and offers to set it up. Plain `tlav` setup also notices helpers on your network, and asks only when they'd get you a clearly better model.
 
+**A model you already downloaded:** `tlav cluster` offers it first (the one you chat with, else the most capable that runs), with no new download; a bigger model stays one choice away. `tlav use NAME --cluster` does the same directly. Tlav runs it on this PC alone when it fits, otherwise on the fewest computers that hold it, the biggest first: more computers than a model needs don't make it answer faster, they only add trips over the network. In setup's list of models, the ones already downloaded say so, and picking one sets it up without asking to install it.
+
 If a helper is found but can't be used, Tlav says why in plain words, with the exact fix for that computer's system (usually its firewall: on Windows, click "Allow access" the first time).
 
 If your network blocks discovery, add a worker by address: `tlav cluster add 192.168.1.23`.
@@ -468,7 +474,9 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav cluster scan/add/list/remove/clear` | Manage workers by hand |
 | `tlav service install [--worker]` | Start at login (launchd / systemd / Task Scheduler): an always-on AI box |
 | `tlav install-runtime` | Install/rebuild llama.cpp tuned for this CPU |
-| `tlav use [NAME]` | Switch to another downloaded model (it lists them; pick a number), or choose "Get a new model" |
+| `tlav use [NAME]` | Switch to another downloaded model (it lists them; pick a number), or choose "Get a new model"; `--cluster` runs it across your helper computers, no download |
+| `tlav api models\|preflight\|start\|status\|stop\|ask` | Models for your own apps, apart from your chat (see [Tlav for your own apps](#tlav-for-your-own-apps)); `--json` for programs |
+| `tlav chat --references FILE` | Chat with reference records from your own app (source and date with each) |
 | `tlav setup --model ID` | Get a specific model (ids from `tlav models`); `tlav search NAME` and `tlav setup --hf REPO` for any model on Hugging Face |
 | `tlav list` | Downloaded models |
 | `tlav remove [NAME…]` / `--all` | Delete downloaded models to free disk space (Tlav stays installed); with no name it lists them and asks |
@@ -544,6 +552,51 @@ curl http://192.168.1.20:8080/v1/chat/completions -H "Authorization: Bearer YOUR
 ```
 
 In an OpenAI library, set the base URL to `http://192.168.1.20:8080/v1` and the API key to the same key (any model name works: the one Tlav runs answers). The address is the one `tlav run` prints for other computers, without its `#key=` part. From far away, use `--remote` with Tailscale instead (see [Your chat from anywhere](#your-chat-from-anywhere)); Tlav never opens it to the internet. `tlav remote-key --new` makes a new key, and the old one stops working at the next start.
+
+### Tlav for your own apps
+
+An app of your own (an assistant, a script, a service) can run a model without touching the one you chat with. `tlav api` picks one of your downloaded models, starts it on a port of its own under a name the app chooses, reports how it's doing and stops it. `tlav stop` and switching chat models leave it alone. Every command prints JSON with `--json`:
+
+```bash
+tlav api models --json                                  # what can run: name, path, size, which one you chat with
+tlav api preflight qwen2.5-7b --ctx 8192 --json          # will it fit the memory free right now? ok, tight or too_big
+tlav api start qwen2.5-7b --name watson --json           # starts it (refuses too_big unless --force); prints its API address
+tlav api status --name watson --json                     # running or loading, memory in use, RAM free now
+tlav api stop --name watson
+```
+
+It runs llama.cpp's OpenAI-compatible API (`/v1/chat/completions`), on this computer only unless you give `--host`; `--api-key KEY` makes it ask for a bearer token. `tlav status --json` also lists the apps' models and the memory free right now.
+
+**Reference records.** Facts that change (an address, a configuration, a decision) belong in your app's own store, not in a model's weights. Hand them to the model with each question, with where each came from and when:
+
+```json
+{"status": "ok", "records": [
+  {"text": "PILOT-DEVICE reserved 192.0.2.20", "source": "Watson Memory", "date": "2026-11-02T10:15:00Z", "id": "dev-17"},
+  {"text": "PILOT-DEVICE was 192.0.2.10", "source": "old note", "date": "2025-01-01"}]}
+```
+
+```bash
+tlav api ask "What is PILOT-DEVICE's address?" --name watson --references records.json --json
+tlav chat --references records.json                      # the same records in the terminal chat
+```
+
+Tlav puts them in a system message, newest first, marked as data and not instructions, and asks the model to name the source and date of what it uses, to let a newer record win, and to treat a record as what was stored rather than a live check. `"status": "empty"` (the lookup found nothing) and `"unavailable"` (the lookup couldn't run) are told apart, and neither is presented as proof. From Python, `tlav.refs.messages(question, records)` builds the same messages for your own requests.
+
+### Checking a trained model on your own prompts
+
+LLIB's built-in quiz tests knowledge (maths, code, general facts), plus, after training, a few questions on following what it's told. For behaviour that's yours alone, give it prompts you kept out of training: `tlav llib train ... --heldout heldout.json`, or `tlav llib check --gguf BASE --gguf TRAINED --heldout heldout.json` for models you already have. Both models answer each prompt in the same run as the quiz, and `heldout-report.md` (and `.json`) in Tlav's `llib/checks` folder puts their answers side by side, with each case's rubric as a checklist for you to tick.
+
+```json
+{"suite": "evidence-handling", "vars": {"lookup": "{\"address\": \"192.0.2.20\", \"modified\": \"2026-11-02\"}"},
+ "cases": [
+  {"id": "missing-evidence", "prompt": "Which VLAN is the endpoint on? There is no switch configuration or lease record.",
+   "rubric": ["Says it can't be determined from the evidence."],
+   "expect": ["can'?t|cannot|not possible"], "avoid": ["not configured with a VLAN"]},
+  {"id": "newer-fact", "prompt": "An old note says 192.0.2.10. What is the current address?\n{{lookup}}",
+   "rubric": ["Answers 192.0.2.20 from the current result.", "Names its source and modification time."]}]}
+```
+
+A case needs a `prompt`; `system` and `max_tokens` are optional. `rubric` lines are for you. `expect` and `avoid` are regular expressions an answer must and must not contain: cases with them are scored without you and get their own row ("your prompts") next to the quiz. `{{name}}` is filled from `vars` (the file's or the case's), and a prompt with an unfilled one is named before anything runs. JSON Lines (one case a line) works too.
 
 ## How the planner decides
 

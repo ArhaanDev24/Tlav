@@ -1,4 +1,12 @@
 [
+ {"version": "0.18.0", "date": "2026-12-19", "changes": [
+  {"type": "New", "text": "`tlav api` runs a model for your own app on a port of its own (start, status, stop, JSON output), without touching your chat model."},
+  {"type": "New", "text": "Reference records with source and date go to the model with `tlav api ask --references` or `tlav chat --references`."},
+  {"type": "New", "text": "LLIB checks models on your own prompts with `--heldout FILE`, both answers side by side; `tlav llib check` compares models you have."},
+  {"type": "Improved", "text": "`tlav cluster` and `tlav use --cluster` use the model you already downloaded, on the fewest computers that hold it."},
+  {"type": "Improved", "text": "Picking a downloaded model in setup no longer asks to install it; training warns when it needs more memory than is free."},
+  {"type": "Fixed", "text": "When the AI engine's source won't download, Tlav shows Git's own error and can use a llama.cpp checkout you have (TLAV_LLAMA_SOURCE)."}
+ ]},
  {"version": "0.17.4", "date": "2026-12-18", "changes": [
   {"type": "Improved", "text": "LLIB's app is calmer: the coloured bars behind each page are gone."}
  ]},
