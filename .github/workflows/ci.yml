@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
-      - run: pytest -q
+      - run: pytest -q --durations=25
       - name: Web chat checks
         if: matrix.os == 'ubuntu-latest'
         run: node tests/web_check.js
