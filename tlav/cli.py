@@ -825,12 +825,16 @@ def cmd_setup(args):
         else:
             st.done(f"{ui.c(ui.BOLD, plan.model.name)} · {plan.quant.name} · uses {plan.memory_gb:.1f} GB of memory · "
                     f"~{plan.est_tps:.1f} tokens/s {where}".rstrip())
+    picked = False
     if choices:
         tags = _tags([p.est_tps for p in choices], True, "fastest")
         smart = _tags([p.quality for p in choices], True, "most capable")
         tags = [t or m for t, m in zip(tags, smart)]
+        here = [_model_file_present(p, files) for p in choices]
+        tags = [" · ".join(x for x in (t, "downloaded" if h else "") if x) for t, h in zip(tags, here)]
         k = _pick_one("Which model?", [_choice_row(p, t) for p, t in zip(choices, tags)])
         print()
+        picked = True
         if k:
             plan = choices[k]
             if not args.no_draft and not files:
@@ -864,10 +868,14 @@ def cmd_setup(args):
 
     size = plan.model.weights_gb(plan.quant)
     have = _model_file_present(plan, files)
-    question = f"Install {plan.model.name}?" + ("" if have else f" (about {size:.1f} GB to download)")
-    if not args.yes and not ui.ask(question):
-        return _back_to_menu(args)
-    print()
+    # a model picked from the list that is already downloaded needs no second yes: it was just chosen,
+    # and there is nothing to install (asking "Install it?" then finding it "already here" read as a loop)
+    if not (have and picked):
+        question = (f"Use {plan.model.name}? (already downloaded)" if have else
+                    f"Install {plan.model.name}? (about {size:.1f} GB to download)")
+        if not args.yes and not ui.ask(question):
+            return _back_to_menu(args)
+        print()
 
     if (not runtime.find("llama-server") or (plan.is_cluster and not runtime.can_lead_cluster())
             or runtime.needs_gpu_engine(hw)):
@@ -1848,7 +1856,57 @@ def _quick_helpers(timeout: float = 1.5) -> List[dict]:
     return out
 
 
+def _downloaded_for(workers: List[dict]):
+    """(file, plan): the downloaded chat model to run on these computers without a new download (the one in
+    use when it runs here, else the most capable that does), or None when none runs well enough."""
+    from . import remove
+    active, _ = remove._active_paths()
+    best = None
+    for f in _chat_models():
+        try:
+            plan = _plan_across(f, workers)
+        except Exception:  # noqa: BLE001 - one unreadable file must not stop the offer
+            plan = None
+        if not plan or plan.est_tps < 0.5:          # slower than that is no way to chat
+            continue
+        rank = (str(f.path) == active, plan.quality, plan.est_tps)
+        if best is None or rank > best[0]:
+            best = (rank, f, plan)
+    return (best[1], best[2]) if best else None
+
+
 def _offer_cluster_setup(workers: List[dict]) -> None:
+    have = _downloaded_for(workers)
+    from . import remove
+    if have and str(have[0].path) == remove._active_paths()[0] and not have[1].is_cluster:
+        have = None                    # the model in use already runs best on this PC alone: nothing to change
+    if have:
+        f, plan = have
+        n = len(workers) + 1
+        used = len(plan.nodes)
+        how = (f"on {used} of these {n} computers" if plan.is_cluster and used < n else
+               f"across {used} computers" if plan.is_cluster else "on this PC alone (it fits, and that's fastest)")
+        print()
+        print(f"  {ui.c(ui.BOLD, f.path.stem)} is already downloaded: it runs {how}, ~{plan.est_tps:.1f} tokens/s.")
+        if plan.is_cluster and used < n:
+            print(ui.c(ui.DIM, "  More computers than a model needs only add trips over the network, so the others "
+                               "stay free (one model doesn't get faster on more computers)."))
+        if not sys.stdin.isatty():
+            print(ui.c(ui.DIM, f"  To use it:  tlav use {f.path.stem} --cluster    For a bigger model:  tlav setup --cluster"))
+            return
+        together, _ = _together_vs_alone(workers)
+        bigger = together and together.model.name.lower() not in f.path.stem.lower().replace("-", " ") \
+            and together.quality >= plan.quality + 4
+        rows = [(f"Use {f.path.stem}", f"no download · ~{plan.est_tps:.1f} tokens/s", "recommended")]
+        rows.append(("Look for another model", (f"e.g. {together.model.name}, ~{together.est_tps:.1f} tokens/s, "
+                                                f"a new download" if bigger else "Tlav ranks every model for these computers"), ""))
+        print()
+        if _pick_one("What should these computers run?", rows) == 0:
+            print()
+            return _use_file(f, workers)
+        print()
+        sub = build_parser().parse_args(["setup", "--cluster"])
+        return sub.func(sub)
     together, alone = _together_vs_alone(workers)
     n = len(workers) + 1
     ram = sum((w.get("hardware") or {}).get("ram_total_gb", 0) for w in workers) + hardware.detect().ram_total_gb
@@ -2151,27 +2209,64 @@ def _catalog_model_for(filename: str, size_bytes: Optional[int] = None):
     return None
 
 
-def _use_file(f) -> None:
-    """Make this downloaded model the one `tlav` chats with (fitted to this computer), then start it."""
-    plan = _activate_file(f)
+def _use_file(f, workers: Optional[List[dict]] = None) -> None:
+    """Make this downloaded model the one `tlav` chats with (fitted to this computer, or across these helper
+    computers), then start it."""
+    plan = _activate_file(f, workers) if workers else _activate_file(f)
     if not plan:
-        print(f"  {f.name} doesn't fit this computer's memory comfortably; it may be slow or not start.")
-    print(f"  {ui.c(ui.GREEN, '■')} Now using {ui.c(ui.BOLD, f.name)}"
+        print(f"  {f.name} doesn't fit {'these computers' if workers else 'this computer'}'s memory comfortably; "
+              "it may be slow or not start.")
+    where = (f" across {len(plan.nodes)} computers" if plan and plan.is_cluster else
+             " on this computer alone (it fits here, which is faster than splitting it)" if workers and plan else "")
+    print(f"  {ui.c(ui.GREEN, '■')} Now using {ui.c(ui.BOLD, f.name)}{where}"
           + (f" · ~{plan.est_tps:.1f} tokens/s" if plan else ""))
     print(chat.dim("  Starting it (the first start can take a minute on old disks)..."))
     url = _start_active()
     _open_where(url, _ask_where())
 
 
-def _activate_file(f):
+def _file_model(f):
+    """(model, quant) for a downloaded file: Tlav's own record when it knows the model (real name, scores),
+    else from the file's header. None when the file can't be read."""
+    known = _catalog_model_for(f.path.name, f.size)
+    if known:
+        return known
+    try:
+        info = gguf.read(str(f.path))
+    except (ValueError, OSError, EOFError, struct.error):
+        return None
+    model = info.to_model(f.path.stem)
+    return model, catalog.quant_from_file(f.size, model.params_b)
+
+
+def _plan_across(f, workers: List[dict]) -> Optional[planner.Plan]:
+    """The fastest way to run this downloaded file on this PC and these helpers: this PC alone when it fits,
+    else the fewest computers that hold it (the biggest helpers first). More computers than the model needs
+    only add network hops: they don't make one model answer faster."""
+    mq = _file_model(f)
+    if not mq:
+        return None
+    hw = _local_hw()
+    here = planner.Node(hw, benchmark.cached_or_run()["effective_gbps"])
+    helpers = sorted(cluster.to_nodes(workers, refresh_latency=False), key=lambda n: -n.hw.ram_total_gb)
+    best = None
+    for n in range(len(helpers) + 1):
+        plan = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers[:n], kv=planner.DEFAULT_KV)
+        if plan and (best is None or plan.est_tps > best.est_tps * 1.05):
+            best = plan
+    return best
+
+
+def _activate_file(f, workers: Optional[List[dict]] = None):
     """Make this downloaded model the set-up one, with settings fitted to this computer (no printing,
     no starting: `tlav use` and the web chat's model menu both use it). Returns its plan, or None
-    when it doesn't fit this computer's memory comfortably."""
+    when it doesn't fit this computer's memory comfortably. workers: the helper computers it may use
+    too (a cluster), when it doesn't fit, or runs faster, with them."""
     hw = _local_hw()
     node = planner.Node(hw, benchmark.cached_or_run()["effective_gbps"])
-    plan = None
+    plan = _plan_across(f, workers) if workers else None
     known = _catalog_model_for(f.path.name, f.size)   # one Tlav knows: its real name, scores and quality
-    if known:
+    if known and not plan:
         plan = planner.evaluate_nodes(known[0], known[1], [node], kv=planner.DEFAULT_KV)
     plan = plan or _plan_for_file(f.path, [node], planner.DEFAULT_KV)
     if plan:
@@ -2182,8 +2277,8 @@ def _activate_file(f):
              "mlock": False, "gpu_layers": 0, "kv": planner.DEFAULT_KV, "rpc": [], "tensor_split": []}
         p = {"model": f.path.stem, "quant": "", "memory_gb": round(f.size / 1024 ** 3, 2), "est_tps": 0}
     proj = next((e for e in f.extras if e.name.lower().startswith("mmproj")), None)
-    if proj:
-        s["mmproj"] = str(proj)                    # it keeps its picture part
+    if proj and not s.get("rpc"):
+        s["mmproj"] = str(proj)                    # it keeps its picture part (not across a cluster: setup doesn't either)
     config.save_state(mode="chat", active={"path": str(f.path), "draft_path": None, "plan": p, "settings": s})
     return plan
 
@@ -2205,6 +2300,13 @@ def cmd_use(args):
     """`tlav use`: switch to another downloaded model (chat, pictures, music...), or get a new one."""
     from . import remove, switcher
     files = _chat_models()
+    workers = None
+    if getattr(args, "cluster", False):
+        workers = [w for w in cluster.saved_workers() if cluster.ping(w["endpoint"], tries=1) is not None]
+        if not workers:
+            sys.exit("No helper computer answers. Start `tlav worker` on each, then `tlav cluster` (or leave out --cluster).")
+        if not args.name and not files:
+            sys.exit("No chat model is downloaded yet: `tlav setup --cluster` picks one for these computers.")
     found = switcher.media_models()        # the picture, video, voice and music models whose files are all here
     active, _ = remove._active_paths()
     st = config.load_state()
@@ -2222,7 +2324,7 @@ def cmd_use(args):
         if not hit:
             sys.exit(f"No downloaded model matches '{args.name}'. `tlav use` lists them; `tlav models` shows every "
                      "model Tlav can get.")
-        return _use_file(hit[0])
+        return _use_file(hit[0], workers) if workers else _use_file(hit[0])
     ui.heading("Choose your model")
     if studio:
         print(f"  Right now `tlav` opens {studio.name} ({media.KINDS[studio.kind].label.lower()}). "
@@ -2245,11 +2347,11 @@ def cmd_use(args):
     k = _ask_number(new, now or (new if not files else next((i for i, f in enumerate(files, 1) if str(f.path) == active), 1)))
     if k == new:
         print()
-        sub = build_parser().parse_args(["setup"])
+        sub = build_parser().parse_args(["setup"] + (["--cluster"] if workers else []))
         return sub.func(sub)
     if k > len(files):
         return _use_media(found[k - len(files) - 1])
-    _use_file(files[k - 1])
+    _use_file(files[k - 1], workers) if workers else _use_file(files[k - 1])
 
 
 def cmd_list(args):
@@ -2785,6 +2887,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("use", aliases=["switch"], help="switch to another downloaded model (chat, pictures, music...), or get a new one")
     s.add_argument("name", nargs="?", help="part of the model's name, or its number from `tlav use`")
+    s.add_argument("--cluster", action="store_true",
+                   help="run it across your helper computers too (tlav worker), with no new download")
     s.set_defaults(func=cmd_use)
 
     s = sub.add_parser("list", help="list downloaded models")

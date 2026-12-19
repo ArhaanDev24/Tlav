@@ -19,7 +19,8 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "discovered.json", "media_models.json", "catalog.json", "server.log", "compress.log", "switcher.log", ".updating",
                "worker_cache", "chat_key", "service-server.log", "service-worker.log",
                "engine.pid", "engine.exit", "keeper.log",     # the keeper's files
-               "llib")                                         # Tlav LLIB: its tools, downloads and work
+               "llib",                                         # Tlav LLIB: its tools, downloads and work
+               "apps", "apps.json")                            # models your own apps run (tlav api)
 
 
 def _home() -> Path:

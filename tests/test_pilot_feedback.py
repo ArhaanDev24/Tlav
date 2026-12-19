@@ -421,3 +421,119 @@ def test_api_commands_print_json_for_programs(home_with_a_model, capsys):
     assert json.loads(capsys.readouterr().out) == []
     cli.main(["api", "stop", "--name", "watson", "--json"])
     assert json.loads(capsys.readouterr().out) == {"name": "watson", "stopped": False}
+
+
+# ------------------------------------------------------------------ 8-9. a cluster uses the model already here
+
+from tlav import cluster, hardware, planner  # noqa: E402
+
+
+class _Tty:
+    def isatty(self):
+        return True
+
+
+def _cluster_nodes():
+    here = planner.Node(hardware.simulated(32, os_name="Linux", disk_gb=900), 20.0)
+    helpers = [planner.Node(hardware.simulated(32, os_name="Linux"), 20.0, endpoint=f"10.0.0.{i}:50052",
+                            latency_ms=0.4, name=f"pc{i}") for i in (2, 3, 4)]
+    return [here] + helpers
+
+
+def test_picking_a_downloaded_model_from_the_list_asks_nothing_more(monkeypatch, tmp_path):
+    nodes = _cluster_nodes()
+    plans = planner.candidates(nodes[0].hw, nodes[0].gbps, workers=nodes[1:])[:3]
+    assert len(plans) == 3
+    model_file = tmp_path / "downloaded.gguf"
+    model_file.write_bytes(b"GGUF" + b"\0" * 64)
+    asked, rows = [], []
+    monkeypatch.setattr(cli.sys, "stdin", _Tty())
+    monkeypatch.setattr(cli.hardware, "detect", lambda: nodes[0].hw)
+    monkeypatch.setattr(cli, "_decide_gpu", lambda hw, args: None)
+    monkeypatch.setattr(cli, "_apply_purpose", lambda args, ask=False: planner.purpose())
+    monkeypatch.setattr(cli, "_nodes", lambda args: nodes)
+
+    def resolve(args, ns):
+        args._ranked = plans
+        return plans[0], None
+    monkeypatch.setattr(cli, "_resolve_plan", resolve)
+    monkeypatch.setattr(cli, "_model_file_present", lambda p, files: p is plans[1])
+    monkeypatch.setattr(cli, "_pick_one", lambda title, r: rows.extend(r) or 1)
+    monkeypatch.setattr(cli.ui, "ask", lambda q, default="y": asked.append(q) or True)
+    monkeypatch.setattr(cli.runtime, "find", lambda name: "/bin/" + name)
+    monkeypatch.setattr(cli.runtime, "can_lead_cluster", lambda: True)
+    monkeypatch.setattr(cli.runtime, "needs_gpu_engine", lambda hw: False)
+    monkeypatch.setattr(cli, "_obtain_model", lambda *a, **k: model_file)
+    monkeypatch.setattr(cli, "_obtain_draft", lambda plan: None)
+    monkeypatch.setattr(cli, "_fast_hint", lambda *a: None)
+    args = cli.build_parser().parse_args(["setup", "--cluster", "--no-run", "--skip-bench"])
+    cli.cmd_setup(args)
+    assert "downloaded" in rows[1][2] and "downloaded" not in rows[0][2]     # the list shows which is here
+    assert not any(q.startswith(("Install", "Use ")) for q in asked)          # no "Install it?" after the pick
+    assert config.load_state()["active"]["path"] == str(model_file)
+
+
+def test_a_model_not_picked_from_a_list_is_still_asked_about_with_the_right_words():
+    import inspect
+    src = inspect.getsource(cli.cmd_setup)
+    assert '"Use {plan.model.name}? (already downloaded)"' in src.replace("f\"", "\"")
+    assert "if not (have and picked):" in src
+
+
+def _file(tmp_path, monkeypatch, gb=20.0):
+    from tlav import remove
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "home"))
+    p = config.models_dir() / "Qwen-Big-35B-Q4_K_M.gguf"
+    p.write_bytes(b"GGUF")
+    f = remove.ModelFile(p)
+    big = planner.catalog.Model(id="big", name="Qwen Big 35B", repo="x/big", params_b=gb / 0.6, layers=48, kv_heads=8,
+                                head_dim=128, max_ctx=32768, quality={"chat": 70, "code": 67}, tags=["chat"])
+    q = planner.catalog.QUANT_BY_NAME["Q4_K_M"]
+    monkeypatch.setattr(cli, "_file_model", lambda f: (big, q))
+    monkeypatch.setattr(cli, "_local_hw", lambda: hardware.simulated(24, os_name="Linux", disk_gb=900))
+    monkeypatch.setattr(cli.benchmark, "cached_or_run", lambda: {"effective_gbps": 20.0})
+    return f
+
+
+def _workers(n):
+    return [{"endpoint": f"10.0.0.{i}:50052", "hostname": f"pc{i}", "latency_ms": 0.4, "gbps": 20.0,
+             "hardware": hardware.simulated(32, os_name="Linux").to_dict()} for i in range(2, 2 + n)]
+
+
+def test_a_downloaded_model_runs_on_the_fewest_computers_that_hold_it(tmp_path, monkeypatch):
+    f = _file(tmp_path, monkeypatch)
+    two = cli._plan_across(f, _workers(1))
+    four = cli._plan_across(f, _workers(3))
+    assert two and two.is_cluster and four
+    # more helpers than the model needs: the same computers (or fewer), never slower than with one helper
+    assert len(four.nodes) <= len(two.nodes) + 1 and four.est_tps >= two.est_tps * 0.95
+    assert four.model.name == "Qwen Big 35B"                                  # the file already here, no new model
+
+
+def test_tlav_use_cluster_sets_up_the_downloaded_file_across_the_helpers(tmp_path, monkeypatch):
+    f = _file(tmp_path, monkeypatch)
+    monkeypatch.setattr(cli, "_with_tuned_threads", lambda s, path: s)
+    plan = cli._activate_file(f, _workers(3))
+    act = config.load_state()["active"]
+    assert plan.is_cluster and act["path"] == str(f.path)
+    assert act["settings"]["rpc"] and set(act["settings"]["rpc"]) <= {w["endpoint"] for w in _workers(3)}
+
+
+def test_tlav_cluster_offers_the_downloaded_model_before_a_bigger_download(tmp_path, monkeypatch):
+    f = _file(tmp_path, monkeypatch)
+    monkeypatch.setattr(cli.sys, "stdin", _Tty())
+    monkeypatch.setattr(cli, "_chat_models", lambda: [f])
+    seen, used = [], []
+    monkeypatch.setattr(cli, "_pick_one", lambda title, rows: seen.extend(rows) or 0)
+    monkeypatch.setattr(cli, "_use_file", lambda file, workers=None: used.append((file.path.name, len(workers))))
+    monkeypatch.setattr(cli, "_together_vs_alone", lambda w: (None, None))
+    cli._offer_cluster_setup(_workers(3))
+    assert seen[0][0] == "Use Qwen-Big-35B-Q4_K_M" and "no download" in seen[0][1]
+    assert used == [("Qwen-Big-35B-Q4_K_M.gguf", 3)]
+
+
+def test_tlav_use_cluster_needs_a_helper_that_answers(monkeypatch):
+    monkeypatch.setattr(cluster, "saved_workers", lambda: _workers(1))
+    monkeypatch.setattr(cluster, "ping", lambda ep, tries=1: None)
+    with pytest.raises(SystemExit, match="No helper computer answers"):
+        cli.cmd_use(cli.build_parser().parse_args(["use", "big", "--cluster"]))
