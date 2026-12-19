@@ -581,7 +581,14 @@ def _use_seed(seed: Path, src: Path, tag: str) -> None:
     tmp = src.with_name(src.name + ".copying")
     if tmp.exists():
         _rmtree(tmp)
-    shutil.copytree(seed, tmp, ignore=shutil.ignore_patterns(".git", "build", "build-*", "*.gguf"))
+    top = str(seed)
+
+    def skip(folder, names):
+        # Git's own folder anywhere; build folders and model files only at the top (the source needs the rest)
+        return [n for n in names if n == ".git" or (folder == top and (n == "build" or n.startswith("build-")
+                                                                       and os.path.isdir(os.path.join(folder, n))
+                                                                       or n.endswith(".gguf")))]
+    shutil.copytree(top, tmp, ignore=skip)
     tmp.rename(src)
 
 
