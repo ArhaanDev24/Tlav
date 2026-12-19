@@ -466,6 +466,7 @@ def test_picking_a_downloaded_model_from_the_list_asks_nothing_more(monkeypatch,
     monkeypatch.setattr(cli.runtime, "needs_gpu_engine", lambda hw: False)
     monkeypatch.setattr(cli, "_obtain_model", lambda *a, **k: model_file)
     monkeypatch.setattr(cli, "_obtain_draft", lambda plan: None)
+    monkeypatch.setattr(cli, "_obtain_vision", lambda plan, hw, show: None)     # never the network in a test
     monkeypatch.setattr(cli, "_fast_hint", lambda *a: None)
     args = cli.build_parser().parse_args(["setup", "--cluster", "--no-run", "--skip-bench"])
     cli.cmd_setup(args)
