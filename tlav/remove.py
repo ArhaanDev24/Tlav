@@ -290,6 +290,12 @@ def uninstall(keep_models: bool = False) -> List[str]:
         switcher.stop()
     except Exception:  # noqa: BLE001 - never let it stop the uninstall
         pass
+    try:
+        from . import apps
+        if apps.stop_all():
+            notes.append("Stopped the models your apps were running (tlav api).")
+    except Exception:  # noqa: BLE001
+        pass
     if server.status().get("running"):
         server.stop()
         notes.append("Stopped the running model.")

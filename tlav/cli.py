@@ -1482,6 +1482,9 @@ def cmd_run(args):
 def cmd_status(args):
     st = server.status()
     if args.json:                          # only JSON, so other programs can read it
+        from . import apps
+        st["ram_total_gb"], st["ram_available_gb"] = apps.free_ram_gb()     # memory free right now, for apps
+        st["apps"] = apps.status()         # models your own apps run (tlav api)
         print(json.dumps(st, indent=2, default=str))
         return
     if not st["running"]:
@@ -1517,6 +1520,67 @@ def cmd_status(args):
         print(f"Set up to {media.KINDS[studio.kind].label.lower()}: {studio.name}"
               + ("  (plain `tlav` opens it)" if config.load_state().get("mode") == "studio" else
                  f"  (`tlav make {studio.kind}` opens it)"))
+
+
+def cmd_api(args):
+    """`tlav api`: models for your own apps, apart from the chat. JSON with --json, for programs."""
+    from . import apps
+    out = lambda data: print(json.dumps(data, indent=2, default=str))     # noqa: E731
+    name = args.name or "app"
+    try:
+        if args.action == "models":
+            ms = apps.models()
+            if args.json:
+                return out(ms)
+            if not ms:
+                return print("No models downloaded yet. `tlav setup` gets one.")
+            for m in ms:
+                print(f"  {m['name']:<56} {m['size_gb']:>6.2f} GB" + ("  (your chat model)" if m["chat_model"] else ""))
+            return print("\nStart one for an app:  tlav api start NAME --name myapp")
+        if args.action == "preflight":
+            if not args.target:
+                sys.exit("Which model?  tlav api preflight MODEL")
+            r = apps.preflight(apps.find_model(args.target), args.ctx)
+            return out(r) if args.json else print(("OK: " if r["ok"] else "Careful: ") + r["message"])
+        if args.action == "start":
+            if not args.target:
+                sys.exit("Which model?  tlav api start MODEL --name myapp   (`tlav api models` lists them)")
+            if not args.json:
+                print(f"  Starting {args.target} for '{name}' (your chat model stays as it is)...")
+            r = apps.start(args.target, name, args.port, args.ctx, args.threads, args.host, args.gpu_layers,
+                           args.api_key, args.force)
+            if args.json:
+                return out(r)
+            pf = r.get("preflight") or {}
+            if pf.get("level") == "tight":
+                print("  Careful: " + pf["message"])
+            return print(f"  {'Already running' if r.get('already') else 'Running'}: {r['model']} at {r['api']} "
+                         f"(OpenAI-compatible). Stop it:  tlav api stop --name {name}")
+        if args.action == "status":
+            rows = apps.status(args.name)
+            if args.json:
+                return out(rows[0] if args.name else rows)
+            if not rows:
+                return print("No app models. Start one:  tlav api start MODEL --name myapp")
+            for r in rows:
+                state = "running" if r["running"] else "loading" if r.get("loading") else "not running"
+                mem = (r.get("memory_gb") or {}).get("used")
+                print(f"  {r['name']}: {state}" + (f" · {r['model']} at {r['api']}" if r.get("pid") else "")
+                      + (f" · {mem:.2f} GB in use" if mem else ""))
+            return print(f"  Free memory now: {rows[0]['ram_available_gb']:.1f} GB")
+        if args.action == "stop":
+            ran = apps.stop(name)
+            return out({"name": name, "stopped": ran}) if args.json else \
+                print("Stopped." if ran else f"'{name}' wasn't running.")
+        if args.action == "ask":
+            if not args.target:
+                sys.exit("What's the question?  tlav api ask \"QUESTION\" --name myapp [--references FILE]")
+            from . import refs
+            records = refs.load(args.references) if args.references else None
+            r = apps.ask(name, args.target, records, args.system, args.max_tokens, api_key=args.api_key)
+            return out(r) if args.json else print(r["answer"])
+    except ValueError as e:
+        sys.exit(str(e))
 
 
 def cmd_stop(args):
@@ -1568,6 +1632,15 @@ def _open_chat(url: str, system=None, info=None, think=None, restart="active"):
 
 def cmd_chat(args):
     think = {"on": True, "off": False}.get(args.think) if args.think else None
+    if getattr(args, "references", None):
+        from . import refs
+        try:
+            records = refs.load(args.references)
+        except RuntimeError as e:
+            sys.exit(str(e))
+        args.system = "\n\n".join(x for x in (args.system, refs.block(records)) if x)
+        print(chat.dim(f"  {len(records['records'])} reference record{'s' if len(records['records']) != 1 else ''} "
+                       f"from {Path(args.references).name} go with this chat ({records['status']})."))
     if args.url:
         if not server.healthy(args.url):
             sys.exit(f"No model answers at {args.url}.")
@@ -2575,6 +2648,29 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("stop", help="stop a background server")
     s.set_defaults(func=cmd_stop)
 
+    s = sub.add_parser("api", help="run models for your own apps, apart from your chat (JSON with --json)",
+                       description="Models for your own apps: each runs on a port of its own (OpenAI-compatible API) "
+                                   "under a name you choose, and leaves your chat model and its settings as they are. "
+                                   "Details: docs/GUIDE.md, 'Tlav for your own apps'.")
+    s.add_argument("action", choices=["models", "preflight", "start", "status", "stop", "ask"],
+                   help="models (what can run), preflight MODEL (will it fit the free memory?), start MODEL, "
+                        "status, stop, ask QUESTION")
+    s.add_argument("target", nargs="?", help="start/preflight: a model (name from `tlav api models`, or a .gguf path); "
+                                             "ask: the question")
+    s.add_argument("--name", help="the app's name for its model (default: app; status: every app when left out)")
+    s.add_argument("--port", type=_port, help="start: the port (default: the first free one from 28800)")
+    s.add_argument("--ctx", type=int, default=4096, help="start/preflight: context length in tokens (default 4096)")
+    s.add_argument("--threads", type=int, help="start: processor threads (default: this computer's cores)")
+    s.add_argument("--gpu-layers", type=int, help="start: layers on the graphics card (default: the engine decides)")
+    s.add_argument("--host", default="127.0.0.1", help="start: the address to listen on (default: this computer only)")
+    s.add_argument("--api-key", help="start: a key apps must send (Authorization: Bearer KEY); ask: the key to send")
+    s.add_argument("--force", action="store_true", help="start: even when preflight says it won't fit")
+    s.add_argument("--references", metavar="FILE", help="ask: reference records (JSON) to answer from, with source and date")
+    s.add_argument("--system", help="ask: a system prompt")
+    s.add_argument("--max-tokens", type=int, default=512, help="ask: longest answer (default 512)")
+    s.add_argument("--json", action="store_true", help="only JSON, for programs")
+    s.set_defaults(func=cmd_api)
+
     s = sub.add_parser("welcome", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_welcome)
 
@@ -2629,6 +2725,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--url", help="chat with a model server somewhere else")
     s.add_argument("--model", help="chat with a specific .gguf file")
     s.add_argument("--system", help="system prompt")
+    s.add_argument("--references", metavar="FILE",
+                   help="reference records (JSON) from your own app, with source and date, for the model to answer from")
     s.add_argument("--think", choices=["on", "off"], help="model reasoning (default: on if this PC is fast)")
     s.add_argument("--port", type=_port, default=config.default_port(), help="the port for the chat page (remembered; see tlav port)")
     s.set_defaults(func=cmd_chat)

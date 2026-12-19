@@ -435,6 +435,13 @@ def train(args) -> None:
     if need > have * 0.85:
         sys.exit(f"Training a {m['params_b']:g}B model needs about {need:.0f} GB of memory; this computer has {have:.0f} GB. "
                  "Pick a smaller model (Qwen2.5 0.5B or 1.5B train on 8 GB).")
+    from ..apps import free_ram_gb
+    free_now = free_ram_gb()[1]            # the memory free right now, not when setup looked
+    if free_now and need > free_now * 0.9:
+        print(ui.c(ui.ORANGE, "  Careful: ") + f"training needs about {need:.0f} GB and {free_now:.1f} GB is free right now. "
+              "Other programs (a running chat model too: tlav stop) would be pushed out, and training gets much slower "
+              "if the computer starts swapping. Close what you can first.")
+        ui.event("preflight", level="tight", need_gb=round(need, 1), free_gb=free_now)
     accum = 4
     steps = int(getattr(args, "steps", None) or default_steps(len(examples), accum))
     name = slug(m["name"] + "-trained")

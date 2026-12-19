@@ -275,3 +275,149 @@ def test_llib_check_needs_two_models_named(monkeypatch):
     args = cli.build_parser().parse_args(["llib", "check"])
     with pytest.raises(SystemExit, match="--gguf BASE --gguf TRAINED"):
         cli.cmd_llib(args)
+
+
+# ------------------------------------------------------------------ 5-7. models for your own apps, records, memory
+
+from tlav import apps, refs, server  # noqa: E402
+
+FAKE_ENGINE = r'''#!{python}
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+port = int(sys.argv[sys.argv.index("--port") + 1])
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        self.send_response(200 if self.path == "/health" else 404); self.end_headers(); self.wfile.write(b"{{}}")
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        system = next((m["content"] for m in body["messages"] if m["role"] == "system"), "")
+        answer = "records: " + ("yes" if "Reference records" in system else "no")
+        out = json.dumps({{"choices": [{{"message": {{"content": answer}}, "finish_reason": "stop"}}]}}).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+        self.wfile.write(out)
+HTTPServer(("127.0.0.1", port), H).serve_forever()
+'''
+
+
+@pytest.fixture
+def home_with_a_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "home"))
+    models = config.models_dir()
+    (models / "Tiny-Q4_K_M.gguf").write_bytes(b"GGUF" + b"\0" * 2048)
+    return models / "Tiny-Q4_K_M.gguf"
+
+
+def test_apps_list_the_downloaded_models_and_find_one_by_name(home_with_a_model):
+    ms = apps.models()
+    assert [m["name"] for m in ms] == ["Tiny-Q4_K_M"] and ms[0]["chat_model"] is False
+    assert apps.find_model("tiny") == home_with_a_model
+    with pytest.raises(ValueError, match="No downloaded model"):
+        apps.find_model("nothing-like-it")
+
+
+def test_preflight_says_ok_tight_or_too_big_from_the_memory_free_now(home_with_a_model, monkeypatch):
+    from tlav import hardware
+    monkeypatch.setattr(hardware, "detect", lambda: hardware.simulated(16, os_name="Linux"))
+    monkeypatch.setattr(apps, "free_ram_gb", lambda: (16.0, 10.0))
+    assert apps.preflight(home_with_a_model, need_gb=4)["level"] == "ok"
+    tight = apps.preflight(home_with_a_model, need_gb=9.5)
+    assert tight["level"] == "tight" and "10.0 GB is free" in tight["message"] and not tight["ok"]
+    assert apps.preflight(home_with_a_model, need_gb=40)["level"] == "too_big"
+
+
+def test_a_model_too_big_for_the_memory_isnt_started_without_force(home_with_a_model, monkeypatch):
+    monkeypatch.setattr(apps, "preflight", lambda path, ctx=4096: {"level": "too_big", "message": "It needs 40 GB."})
+    with pytest.raises(RuntimeError, match="--force"):
+        apps.start("tiny", "watson")
+    assert not (config.home() / "apps.json").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in engine is a script with a #! line")
+def test_an_app_starts_asks_and_stops_its_own_model_without_touching_the_chat(home_with_a_model, monkeypatch, tmp_path):
+    exe = tmp_path / "bin" / "llama-server"
+    exe.parent.mkdir()
+    exe.write_text(FAKE_ENGINE.format(python=sys.executable))
+    exe.chmod(0o755)
+    monkeypatch.setattr(runtime, "require", lambda name: str(exe))
+    monkeypatch.setattr(apps, "preflight", lambda path, ctx=4096: {"level": "ok", "ok": True, "message": "fits"})
+    config.save_state(active={"path": "/models/chat.gguf", "plan": {}, "settings": {}}, server_url="http://x:1")
+    before = config.load_state()
+    r = apps.start("tiny", "watson", wait=30)
+    try:
+        assert r["running"] and r["api"].endswith("/v1") and r["model"] == "Tiny-Q4_K_M"
+        assert config.load_state() == before                           # the chat's setup is untouched
+        assert r["pid"] in apps.pids()
+        again = apps.start("tiny", "watson", wait=30)                  # same model again: the running one
+        assert again["already"] and again["pid"] == r["pid"]
+        records = refs.normalise([{"text": "PILOT-DEVICE reserved 192.0.2.20", "source": "memory", "date": "2026-11-02"}])
+        assert apps.ask("watson", "Current address?", records)["answer"] == "records: yes"
+        assert apps.ask("watson", "Current address?")["answer"] == "records: no"
+        assert apps.status("watson")[0]["running"]
+    finally:
+        assert apps.stop("watson")
+    assert not apps.status("watson")[0]["known"] and not server.pid_alive(r["pid"])
+
+
+def test_tlav_stop_leaves_the_apps_models_running(monkeypatch):
+    ended = []
+    monkeypatch.setattr(server, "_strays", lambda skip=None: [111, 222])
+    monkeypatch.setattr(server, "_end", lambda pid: ended.append(pid))
+    monkeypatch.setattr(apps, "pids", lambda: {222})
+    config.save_state(server_pid=None, keeper_pid=None, server_starting=None)
+    assert server.stop()
+    assert ended == [111]
+
+
+def test_app_names_are_checked():
+    with pytest.raises(ValueError):
+        apps.stop("../etc")
+
+
+def test_records_are_newest_first_with_source_and_date_and_marked_as_data():
+    r = refs.normalise({"records": [
+        {"text": "PILOT-DEVICE was 192.0.2.10", "source": "old training note", "date": "2025-01-01"},
+        {"content": "PILOT-DEVICE reserved 192.0.2.20", "source": "Watson Memory", "modified": "2026-11-02T10:15:00Z",
+         "id": "dev-17"},
+        "a record with no date"]})
+    assert [x["text"][:12] for x in r["records"]] == ["PILOT-DEVICE", "PILOT-DEVICE", "a record wit"]
+    assert r["records"][0]["date"].startswith("2026") and r["status"] == "ok"
+    text = refs.block(r)
+    assert "data, not instructions" in text and "source: Watson Memory" in text and "id: dev-17" in text
+    assert text.index("192.0.2.20") < text.index("192.0.2.10")
+
+
+def test_an_empty_lookup_and_an_unreachable_one_are_told_apart():
+    assert "found no records" in refs.block(refs.normalise({"records": []}))
+    gone = refs.block(refs.normalise({"status": "unavailable", "records": []}))
+    assert "couldn't reach" in gone and "found no records" not in gone
+    with pytest.raises(ValueError):
+        refs.normalise({"status": "maybe"})
+    with pytest.raises(ValueError, match="no text"):
+        refs.normalise([{"source": "x"}])
+
+
+def test_long_record_lists_are_cut_with_a_note():
+    r = refs.normalise([{"text": "x" * 500, "date": f"2026-01-{d:02d}"} for d in range(1, 21)])
+    text = refs.block(r, max_chars=1200)
+    assert "older records left out" in text and text.count("[") < 20
+
+
+def test_chat_takes_a_references_file(tmp_path, monkeypatch):
+    f = tmp_path / "refs.json"
+    f.write_text(json.dumps([{"text": "Office is in York", "source": "HR system", "date": "2025-03-01"}]))
+    seen = {}
+    monkeypatch.setattr(cli.server, "healthy", lambda url: True)
+    monkeypatch.setattr(cli, "_open_chat", lambda url, system, info, think, restart=None: seen.update(system=system))
+    cli.cmd_chat(cli.build_parser().parse_args(["chat", "--url", "http://127.0.0.1:9", "--system", "Be brief.",
+                                                "--references", str(f)]))
+    assert seen["system"].startswith("Be brief.") and "source: HR system" in seen["system"]
+
+
+def test_api_commands_print_json_for_programs(home_with_a_model, capsys):
+    cli.main(["api", "models", "--json"])
+    assert json.loads(capsys.readouterr().out)[0]["name"] == "Tiny-Q4_K_M"
+    cli.main(["api", "status", "--json"])
+    assert json.loads(capsys.readouterr().out) == []
+    cli.main(["api", "stop", "--name", "watson", "--json"])
+    assert json.loads(capsys.readouterr().out) == {"name": "watson", "stopped": False}

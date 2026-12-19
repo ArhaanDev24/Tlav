@@ -688,6 +688,12 @@ def stop() -> bool:
     if mine:
         _end(pid)
     strays = _strays(pid if mine else None)
+    try:
+        from . import apps
+        for_apps = apps.pids()              # models your own apps started (tlav api): theirs to stop
+    except Exception:  # noqa: BLE001 - an unreadable record must not stop `tlav stop`
+        for_apps = set()
+    strays = [p for p in strays if p not in for_apps]
     for other in strays:
         _end(other)
     if pid or st.get("server_starting"):
