@@ -260,7 +260,7 @@ def _ask_purpose(default: str = "everyday") -> str:
         label, hint = MENU[k]
         note = ""
         if k in media.KINDS and budget is not None:
-            need = media.too_small(k)
+            need = media.too_small(k, hw)
             if need > budget:
                 note = f"  (needs {need:.0f} GB of memory, this PC has {budget:.0f} GB for it)"
             elif k in ("video", "music") and hw is not None and not (hw.uses_gpu or hw.gpu == "metal"):
@@ -3024,7 +3024,8 @@ def _setup_media(args, hw, show: bool) -> None:
         choices = []
         if not options:
             st.fail(f"nothing fits: the smallest model to {kind.label.lower()} needs "
-                    f"{media.too_small(kind.key):.1f} GB of memory, Tlav may use {budget:.1f} GB here")
+                    f"{media.too_small(kind.key, hw):.1f} GB of RAM, Tlav may use {budget:.1f} GB here"
+                    + (" (beside what the graphics card holds)" if hw.uses_gpu else ""))
         else:
             m = options[0]
             secs = media.estimate_seconds(m, hw)
@@ -3083,13 +3084,13 @@ def _setup_media(args, hw, show: bool) -> None:
         try:
             with ui.quiet(show):
                 if m.engine == "sd":
-                    if not media.find_sd() or config.load_state().get("sd_tag") != media.SD_TAG:
-                        server.stop()       # building needs the memory the running model holds
+                    if not media.sd_ready(hw):
+                        server.stop()       # building needs the memory the running model holds (and its file)
                     media.install_sd(hw)
                 elif m.engine in engines.ENGINES:
                     engines.install(hw)
-                elif not runtime.find("llama-server"):
-                    runtime.install(hw)
+                elif not runtime.find("llama-server") or runtime.needs_gpu_engine(hw):
+                    runtime.install(hw)     # (also when the card was turned on after a processor-only engine)
         finally:
             runtime.STATUS = None
         st.done("ready")
@@ -3120,6 +3121,16 @@ def _start_studio(m, port: Optional[int] = None, host: str = "127.0.0.1", hw=Non
     if not m.present():
         sys.exit(f"{m.name}'s files are missing. Run `tlav make {m.kind}` to download them again.")
     server.stop()
+    if m.engine == "sd" and not media.sd_ready(hw):
+        # the graphics card was turned on after the engine was installed for the processor alone
+        (say or print)("getting the picture engine that can use your graphics card")
+        try:
+            with ui.quiet():
+                media.install_sd(hw)
+        except (RuntimeError, ConnectionError, OSError) as e:
+            if not media.find_sd():
+                sys.exit(str(e))
+            (say or print)("couldn't get it (" + str(e).splitlines()[0][:80] + "): using the processor")
     page = web.prepare_studio(dict(media.page_info(m, hw), switch=web.studio_switch()))
     exe = (media.find_sd() if m.engine == "sd" else engines.find(m.engine) if m.engine in engines.ENGINES
            else runtime.find("llama-server"))
@@ -3245,7 +3256,7 @@ def _free_memory_note(m, hw) -> Optional[str]:
         total, free = hardware._ram()
     except Exception:  # noqa: BLE001 - only a hint
         return None
-    need = m.ram_gb if not hw.uses_gpu else max(1.5, m.ram_gb - (hw.gpu_vram_gb or 0) * 0.75)
+    need = media.ram_need(m, hw)          # the graphics card, when in use, holds part of it
     if free + 0.5 >= need:
         return None
     return (f"Only {free:.1f} GB of this computer's {total:.0f} GB of memory is free: other programs use the rest.\n"

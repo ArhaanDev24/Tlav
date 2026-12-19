@@ -422,7 +422,7 @@ def resolve(m: MediaModel, hw: Hardware, budget_gb: float, lister=None, search=N
         try:
             got = _resolve_in(m, repo, hw, budget_gb, lister)
         except Exception:  # noqa: BLE001 - Hugging Face unreachable: the tested files
-            return m if m.ram_gb <= budget_gb else None
+            return m if ram_need(m, hw) <= budget_gb else None
         if got:
             return got
     return None
@@ -467,17 +467,21 @@ def _resolve_in(m: MediaModel, repo: str, hw: Hardware, budget_gb: float, lister
         opts = options[k][2]
         return next((j for j in range(pick[k] + 1, len(opts)) if opts[j][1] < opts[pick[k]][1] - 0.01), None)
 
+    def here():                      # the RAM it needs here: the graphics card holds part of it
+        share = card_share(m, hw, sum(sizes()))
+        return ram() if not share else max(1.5, ram() - share)
+
     budget_gb += 0.25                # sizes on the hub differ a little from the catalog's
-    while ram() > budget_gb or card_too_small():
+    while here() > budget_gb or card_too_small():
         # compress a step more: first the parts still least compressed (two halves of a model stay
         # alike), and among those the one that saves the most
         steps = [(pick[k], -(sizes()[k] - options[k][2][smaller(k)][1]), k) for k in range(len(options))
                  if smaller(k) is not None]
-        if card_too_small() and ram() <= budget_gb:
+        if card_too_small() and here() <= budget_gb:
             big = max(range(len(options)), key=lambda k: sizes()[k])
             steps = [s for s in steps if s[2] == big]
         if not steps:
-            if ram() > budget_gb:
+            if here() > budget_gb:
                 return None
             break                    # the card can't hold even the smallest: the engine shares it with RAM
         k = min(steps)[2]
@@ -513,6 +517,25 @@ def on_card(m: MediaModel, hw: Hardware) -> bool:
     return not (m.min_card_gb and hw.gpu_vram_gb and hw.gpu_vram_gb < m.min_card_gb)
 
 
+def card_share(m: MediaModel, hw: Hardware, weights_gb: Optional[float] = None) -> float:
+    """How much of the model's memory the graphics card holds instead of the RAM (GB). The picture engine
+    keeps the weights in RAM when they don't fit the card (--offload-to-cpu), so then none."""
+    if not (on_card(m, hw) and hw.gpu in ("cuda", "vulkan") and hw.gpu_vram_gb):
+        return 0.0
+    room = hw.gpu_vram_gb * 0.75
+    weights = m.download_gb if weights_gb is None else weights_gb
+    if m.engine == "sd" and weights > room:
+        return 0.0
+    return min(weights, room)
+
+
+def ram_need(m: MediaModel, hw: Hardware, ram_gb: Optional[float] = None) -> float:
+    """The RAM this model needs on this computer: its memory, less what the graphics card holds."""
+    total = m.ram_gb if ram_gb is None else ram_gb
+    share = card_share(m, hw, m.download_gb * total / m.ram_gb if ram_gb is not None and m.ram_gb else None)
+    return total if not share else max(1.5, total - share)
+
+
 def estimate_seconds(m: MediaModel, hw: Hardware) -> float:
     if hw.uses_gpu and not on_card(m, hw):
         return m.ref_seconds * speed_factor(dataclasses.replace(hw, gpu_offload=False))
@@ -523,7 +546,8 @@ def ranked(kind: str, hw: Hardware, budget_gb: float) -> List[MediaModel]:
     """The models of this kind that fit in memory, best first: the best quality that still finishes
     in a time people wait for; when none does, the quickest."""
     k = KINDS[kind]
-    fits = [m for m in all_models() if m.kind == kind and (m.min_ram_gb or m.ram_gb) <= budget_gb]
+    # budget_gb is the RAM Tlav may use; with the graphics card in use, the part it holds doesn't need RAM
+    fits = [m for m in all_models() if m.kind == kind and ram_need(m, hw, m.min_ram_gb or m.ram_gb) <= budget_gb]
     card = hw.uses_gpu or hw.gpu == "metal"
     wait = k.patience if card or not k.patience_cpu else k.patience_cpu
     quick = sorted([m for m in fits if estimate_seconds(m, hw) <= wait], key=lambda m: -m.quality)
@@ -539,9 +563,10 @@ def better_than(m: MediaModel, hw: Hardware, budget_gb: float) -> Optional[Media
     return best if best and best.id != m.id and best.quality > m.quality and m in options[1:] else None
 
 
-def too_small(kind: str) -> float:
-    """The least memory any model of this kind needs."""
-    return min(m.min_ram_gb or m.ram_gb for m in all_models() if m.kind == kind)
+def too_small(kind: str, hw: Optional[Hardware] = None) -> float:
+    """The least RAM any model of this kind needs (on this computer's graphics card too, when given)."""
+    return min((ram_need(m, hw, m.min_ram_gb or m.ram_gb) if hw else m.min_ram_gb or m.ram_gb)
+               for m in all_models() if m.kind == kind)
 
 
 def say_time(seconds: float) -> str:
@@ -683,8 +708,12 @@ def _sd_candidates(hw: Hardware) -> List[tuple]:
     return out
 
 
+LAST_SD_BUILD: List[str] = []       # the kind of engine the last install got: "gpu" or "cpu"
+
+
 def _install_sd_prebuilt(hw: Hardware, why: List[str]) -> Optional[Path]:
-    """Download and check a ready-made engine. Reasons for anything that didn't work go in `why`."""
+    """Download and check a ready-made engine. Reasons for anything that didn't work go in `why`; the kind
+    of build that worked ("gpu" or "cpu") goes in LAST_SD_BUILD."""
     try:
         candidates = _sd_candidates(hw)
     except Exception as e:  # noqa: BLE001 - GitHub's API unreachable, rate-limited...
@@ -716,6 +745,7 @@ def _install_sd_prebuilt(hw: Hardware, why: List[str]) -> Optional[Path]:
                 if p.is_file():
                     p.chmod(p.stat().st_mode | 0o111)
         if _runs(exe):
+            LAST_SD_BUILD[:] = ["gpu" if any(k in name.lower() for k in ("vulkan", "cuda", "rocm")) else "cpu"]
             return exe
         why.append(f"{name}: downloaded, but it doesn't start on this computer")
     return None
@@ -788,12 +818,44 @@ def _build_sd(hw: Hardware) -> Path:
     return out / SD_EXE
 
 
+def _wants_gpu_build(hw: Hardware) -> bool:
+    return hw.uses_gpu and hw.gpu in ("vulkan", "cuda")
+
+
+def sd_ready(hw: Hardware) -> bool:
+    """The picture engine is here, at Tlav's version, and can use the graphics card when that was chosen.
+    (A processor-only engine installed before the card was turned on was kept: pictures never used the
+    card.) A card build that wouldn't start here is tried once per engine version, not every time."""
+    st = config.load_state()
+    if not find_sd() or st.get("sd_tag") != SD_TAG:
+        return False
+    return not (_wants_gpu_build(hw) and st.get("sd_build") != "gpu" and st.get("sd_gpu_tried") != SD_TAG)
+
+
 def install_sd(hw: Hardware, prefer: str = "auto") -> str:
-    """Make sure the picture/video engine is here. Returns its path."""
-    have = find_sd()
-    if have and config.load_state().get("sd_tag") == SD_TAG:
-        return have
+    """Make sure the picture/video engine is here. Returns its path. When one is here already (a
+    processor-only one, being replaced by one for the graphics card), it is put back if that fails."""
+    if sd_ready(hw):
+        return find_sd()
+    have, keep = sd_dir() / "bin", sd_dir() / "bin.keep"
+    kept = bool(find_sd()) and have.is_dir()
+    if kept:
+        shutil.rmtree(keep, ignore_errors=True)
+        shutil.copytree(have, keep)
+    try:
+        return _install_sd(hw, prefer)
+    except BaseException:
+        if kept:
+            shutil.rmtree(have, ignore_errors=True)
+            keep.rename(have)
+        raise
+    finally:
+        shutil.rmtree(keep, ignore_errors=True)
+
+
+def _install_sd(hw: Hardware, prefer: str = "auto") -> str:
     exe, why = None, []
+    LAST_SD_BUILD[:] = []
     if prefer != "source":
         exe = _install_sd_prebuilt(hw, why)
     if not exe:
@@ -812,7 +874,10 @@ def install_sd(hw: Hardware, prefer: str = "auto") -> str:
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(f"Couldn't build the picture engine here: {str(e)[:200]}"
                                + (f"\n  (the ready-made one: {'; '.join(why)})" if why else "")) from None
-    config.save_state(sd_bin=str(Path(exe).parent), sd_tag=SD_TAG)
+        LAST_SD_BUILD[:] = ["gpu" if _wants_gpu_build(hw) else "cpu"]
+    build = LAST_SD_BUILD[-1] if LAST_SD_BUILD else "cpu"
+    config.save_state(sd_bin=str(Path(exe).parent), sd_tag=SD_TAG, sd_build=build,
+                      **({"sd_gpu_tried": SD_TAG} if _wants_gpu_build(hw) else {}))
     return str(exe)
 
 

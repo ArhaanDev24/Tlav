@@ -1,4 +1,8 @@
 [
+ {"version": "0.18.1", "date": "2026-12-19", "changes": [
+  {"type": "Fixed", "text": "After a yes to the graphics card, pictures and videos use it: Tlav gets the picture engine made for the card."},
+  {"type": "Fixed", "text": "Picture, voice and music models count what the graphics card holds, so they no longer ask for RAM the card covers."}
+ ]},
  {"version": "0.18.0", "date": "2026-12-19", "changes": [
   {"type": "New", "text": "`tlav api` runs a model for your own app on a port of its own (start, status, stop, JSON output), without touching your chat model."},
   {"type": "New", "text": "Reference records with source and date go to the model with `tlav api ask --references` or `tlav chat --references`."},
