@@ -282,8 +282,8 @@ def test_llib_check_needs_two_models_named(monkeypatch):
 from tlav import apps, refs, server  # noqa: E402
 
 FAKE_ENGINE = r'''#!{python}
-import json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import json, socketserver, sys
+from http.server import BaseHTTPRequestHandler
 port = int(sys.argv[sys.argv.index("--port") + 1])
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -296,7 +296,8 @@ class H(BaseHTTPRequestHandler):
         out = json.dumps({{"choices": [{{"message": {{"content": answer}}, "finish_reason": "stop"}}]}}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
         self.wfile.write(out)
-HTTPServer(("127.0.0.1", port), H).serve_forever()
+# (TCPServer, not HTTPServer: HTTPServer looks up the host's full name first, which can take 30 s on macOS)
+socketserver.TCPServer(("127.0.0.1", port), H).serve_forever()
 '''
 
 
