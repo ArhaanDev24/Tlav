@@ -371,6 +371,11 @@ footer a { color: var(--muted); }
 .cmd button:hover, .icmd button:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
 @media (prefers-reduced-motion: reduce) { .icmd:hover code::before { animation: none; } }
 
+/* hero: a small pixel-cut beta tag beside the name */
+.hero .label { display: flex; align-items: center; gap: 12px; }
+.beta { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px 5px 8px; background: rgba(255, 109, 58, .16); color: #ff9a72; font: 600 10px/1 var(--mono); letter-spacing: .18em; clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px)); }
+.beta::before { content: ""; width: 5px; height: 5px; background: var(--pixel); animation: blink 1.6s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .beta::before { animation: none; } }
 /* install, calm: no panels, no wire, no outlines; pixels do the decorating */
 .inst { border-top: 0; }
 .istep > div, .istep:hover > div, .istep.end > div, .istep.end:hover > div { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; }
@@ -452,7 +457,7 @@ footer a { color: var(--muted); }
       <div class="flicker"></div>
     </div>
     <div class="wrap">
-      <p class="label fade">Tlav LLIB</p>
+      <p class="label fade">Tlav LLIB <span class="beta">Beta</span></p>
       <h1 id="h1" class="split">Build your own model<i aria-hidden="true"></i></h1>
       <p class="lede fade" style="--k:3">From the strengths of others. On your own computer.</p>
       <div class="ctas fade" style="--k:4">
