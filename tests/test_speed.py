@@ -127,13 +127,16 @@ def test_no_internet_while_getting_the_engine_is_a_plain_message(tmp_path, monke
     import subprocess
     from tlav import runtime
     monkeypatch.setattr(runtime.shutil, "which", lambda name: "/usr/bin/git")
-    def fail(*a, **k):
-        raise subprocess.CalledProcessError(128, a[0])
-    monkeypatch.setattr(runtime.subprocess, "check_call", fail)
+    said = "fatal: unable to access 'https://github.com/ggml-org/llama.cpp/': Could not resolve host: github.com"
+    def fail(cmd, *a, **k):
+        return subprocess.CompletedProcess(cmd, 128, "", said)
+    monkeypatch.setattr(runtime.subprocess, "run", fail)
     try:
         runtime._fetch_source(tmp_path)
     except ConnectionError as e:
-        assert "no internet" in str(e) and "Traceback" not in cli.friendly_error(e)
+        # plain words, and Git's own error with them (it used to say only "no internet?")
+        assert "no internet" in str(e) and "Could not resolve host" in str(e)
+        assert "Traceback" not in cli.friendly_error(e)
     else:
         raise AssertionError("expected a ConnectionError")
     assert not (tmp_path / "llama.cpp").exists()

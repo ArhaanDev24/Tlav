@@ -93,10 +93,12 @@ def test_source_checkout_of_another_version_is_replaced(tmp_path, monkeypatch):
     (old / ".tlav-tag").write_text("b99")
     cloned = []
     def fake_clone(cmd, **kw):
+        import subprocess
         cloned.append(cmd)
         (tmp_path / "llama.cpp").mkdir()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
     monkeypatch.setattr(runtime.shutil, "which", lambda n: "/usr/bin/git")
-    monkeypatch.setattr(runtime.subprocess, "check_call", fake_clone)
+    monkeypatch.setattr(runtime.subprocess, "run", fake_clone)
     src = runtime._fetch_source(tmp_path)
     assert cloned and "--branch" in cloned[0] and "b100" in cloned[0]
     assert (src / ".tlav-tag").read_text() == "b100"

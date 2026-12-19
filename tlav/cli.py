@@ -2601,6 +2601,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-check", action="store_true", help="skip the before-and-after quiz")
     s.add_argument("--keep", action="store_true", help="keep the merged folder and 16-bit file")
     s.add_argument("--clean", action="store_true", help="delete the downloaded original models")
+    s.add_argument("--llama-source", metavar="PATH",
+                   help="use a llama.cpp checkout you already have (the pinned version) instead of downloading it "
+                        "(same as setting TLAV_LLAMA_SOURCE)")
     s.add_argument("-y", "--yes", action="store_true", help="don't ask, take the best options")
     s.set_defaults(func=cmd_llib)
 
@@ -3126,6 +3129,11 @@ def _tell_llib() -> None:
 def cmd_llib(args):
     """`tlav llib`: build your own model from the strengths of others."""
     from .llib import flow
+    if getattr(args, "llama_source", None):
+        seed = Path(args.llama_source).expanduser()
+        if not seed.is_dir():
+            sys.exit(f"--llama-source: no folder at {seed}.")
+        os.environ["TLAV_LLAMA_SOURCE"] = str(seed.resolve())   # the app and every step it starts see it too
     if args.action is None and args.clean:
         return flow.clean()
     if args.action is None:

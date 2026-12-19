@@ -487,6 +487,104 @@ def _ensure_cmake() -> str:
     return str(Path(sys.executable).parent / "cmake")
 
 
+def _rmtree(path: Path) -> None:
+    """Delete a folder. On Windows Git marks its own files read-only, and shutil.rmtree gives up on those
+    (with ignore_errors it gives up quietly and leaves a half-deleted folder behind, which a new
+    download into the same place then trips over)."""
+    import stat
+
+    def again(func, p, _exc):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=again)
+    else:
+        shutil.rmtree(path, onerror=again)
+
+
+# Git's words when it couldn't reach the server (not a problem with the folder or the version)
+_NET_WORDS = re.compile(r"could not resolve|unable to access|failed to connect|connection (timed out|refused|reset)|"
+                        r"timed out|ssl|certificate|proxy|network is unreachable|early eof|rpc failed|"
+                        r"the remote end hung up|could not read from remote", re.I)
+
+SEED_HELP = ("Already have llama.cpp {tag}? Point Tlav at that checkout and run the same command again:\n"
+             "    {setter}\n"
+             "  (`tlav llib build --llama-source PATH` does the same for one run.)")
+
+
+def _seed_help(tag: str) -> str:
+    setter = ("set TLAV_LLAMA_SOURCE=C:\\path\\to\\llama.cpp" if os.name == "nt"
+              else "export TLAV_LLAMA_SOURCE=/path/to/llama.cpp")
+    return SEED_HELP.format(tag=tag, setter=setter)
+
+
+def git_failure(stderr: str, code: int, tag: str, log: Optional[Path] = None) -> Exception:
+    """Git's own words, in a message that says what to do: before, every failure read "no internet?",
+    whatever Git had really said (a Windows path limit, a folder in the way, a missing version...)."""
+    lines = [ln.strip() for ln in (stderr or "").splitlines() if ln.strip()]
+    said = ("\n  Git said: " + "\n            ".join(lines[-4:])) if lines else f"\n  Git stopped without saying why (exit code {code})."
+    where = f"\n  Full details: {log}" if log else ""
+    low = (stderr or "").lower()
+    if "filename too long" in low or "file name too long" in low:
+        why = ("Git couldn't write the AI engine's source code: a file path is longer than Windows allows. "
+               "Turn on long paths for Git with  git config --global core.longpaths true  and run the same command again.")
+        return RuntimeError(why + said + where)
+    if "already exists and is not an empty directory" in low:
+        why = ("Git couldn't download the AI engine's source code: an old copy is in the way and couldn't be "
+               "deleted (a program may have one of its files open).")
+        return RuntimeError(why + said + where + "\n  " + _seed_help(tag))
+    if "remote branch" in low and "not found" in low:
+        why = (f"llama.cpp has no version called {tag}. Unset TLAV_LLAMA_TAG (Tlav uses {PINNED_TAG}) and run the "
+               "same command again.")
+        return RuntimeError(why + said + where)
+    if _NET_WORDS.search(low):
+        why = ("Couldn't download the AI engine's source code: Git couldn't reach GitHub (no internet, or a proxy "
+               "or firewall in the way). Tlav needs the internet once to get it; check the connection and run the "
+               "same command again.")
+        return ConnectionError(why + said + where + "\n  " + _seed_help(tag))
+    why = f"Git couldn't download the AI engine's source code (llama.cpp {tag})."
+    return RuntimeError(why + said + where + "\n  " + _seed_help(tag))
+
+
+def seed_source() -> Optional[Path]:
+    """The llama.cpp checkout someone already has (TLAV_LLAMA_SOURCE), when they set one."""
+    s = os.environ.get("TLAV_LLAMA_SOURCE", "").strip()
+    return Path(s).expanduser() if s else None
+
+
+def checkout_tag(folder: Path) -> Optional[str]:
+    """The release tag a llama.cpp checkout is at (None when Git can't say: no Git, no tag, or not a checkout)."""
+    if not shutil.which("git") or not (folder / ".git").exists():
+        return None
+    try:
+        r = subprocess.run(["git", "-C", str(folder), "describe", "--tags", "--exact-match"], capture_output=True,
+                           text=True, errors="replace", timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (r.stdout.strip() or None) if r.returncode == 0 else None
+
+
+def _use_seed(seed: Path, src: Path, tag: str) -> None:
+    """Copy someone's own llama.cpp checkout into Tlav's folder (their folder is only read, never changed)."""
+    if not (seed / "CMakeLists.txt").is_file() or not (seed / "convert_hf_to_gguf.py").is_file():
+        raise RuntimeError(f"TLAV_LLAMA_SOURCE points to {seed}, which isn't a llama.cpp checkout (it has no "
+                           "CMakeLists.txt and convert_hf_to_gguf.py). Point it to the folder Git made, or unset it.")
+    have = checkout_tag(seed)
+    if have and tag != "latest" and have != tag:
+        raise RuntimeError(f"The llama.cpp checkout in {seed} is version {have}; Tlav needs {tag} (every computer "
+                           f"uses the same one). In that folder:  git fetch --depth 1 origin tag {tag} && git checkout {tag}"
+                           f"  or clone it fresh:  git clone --depth 1 --branch {tag} https://github.com/{REPO}")
+    _say(f"using your llama.cpp checkout in {seed}" + ("" if have else f" (Tlav can't see its version; it needs {tag})"))
+    tmp = src.with_name(src.name + ".copying")
+    if tmp.exists():
+        _rmtree(tmp)
+    shutil.copytree(seed, tmp, ignore=shutil.ignore_patterns(".git", "build", "build-*", "*.gguf"))
+    tmp.rename(src)
+
+
 def _fetch_source(dest: Path) -> Path:
     tag = llama_tag()
     src = dest / "llama.cpp"
@@ -494,16 +592,31 @@ def _fetch_source(dest: Path) -> Path:
     if src.exists():
         if marker.exists() and marker.read_text().strip() == tag:
             return src
-        shutil.rmtree(src, ignore_errors=True)      # another version (or a half-finished download)
-    if shutil.which("git"):
+        if not marker.exists() and tag != "latest" and checkout_tag(src) == tag and (src / "convert_hf_to_gguf.py").is_file():
+            marker.write_text(tag)                  # a checkout of the right version put here by hand: keep it
+            return src
+        _rmtree(src)                                # another version (or a half-finished download)
+    if src.exists():
+        raise RuntimeError(f"Tlav couldn't delete the old copy of the AI engine's source code in {src} (a program "
+                           "may have one of its files open). Close it, or delete that folder yourself, and run the "
+                           "same command again.")
+    seed = seed_source()
+    if seed:
+        _use_seed(seed, src, tag)
+    elif shutil.which("git"):
         cmd = ["git", "clone", "--quiet", "--depth", "1"] + ([] if tag == "latest" else ["--branch", tag])
-        try:
-            subprocess.check_call(cmd + [f"https://github.com/{REPO}", str(src)],
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except subprocess.CalledProcessError:
-            shutil.rmtree(src, ignore_errors=True)
-            raise ConnectionError("Couldn't download the AI engine (no internet?). Tlav needs the internet once to get "
-                                  "it; check the connection and run the same command again.") from None
+        cmd += [f"https://github.com/{REPO}", str(src)]
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                           text=True, errors="replace")
+        if r.returncode:
+            log = dest / "llama-download.log"
+            try:
+                log.write_text("$ " + " ".join(cmd) + f"\nexit code {r.returncode}\n\n" + (r.stderr or ""), encoding="utf-8")
+            except OSError:
+                log = None
+            if src.exists():
+                _rmtree(src)
+            raise git_failure(r.stderr or "", r.returncode, tag, log)
     else:
         ref = "heads/master" if tag == "latest" else f"tags/{tag}"
         tgz = dest / "llama.tar.gz"
