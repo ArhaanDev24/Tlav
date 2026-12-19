@@ -2579,9 +2579,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_welcome)
 
     s = sub.add_parser("llib", help="build your own model from the strengths of others (Tlav LLIB)")
-    s.add_argument("action", nargs="?", choices=["app", "build", "train", "list", "hide", "show", "remove"],
+    s.add_argument("action", nargs="?", choices=["app", "build", "train", "check", "list", "hide", "show", "remove"],
                    help="app (the default: opens the LLIB app in your browser), build (merge models, in the terminal), "
-                        "train (teach a model your examples), list, hide or show LLIB in Tlav, or remove what LLIB installed")
+                        "train (teach a model your examples), check (quiz models you have side by side), list, "
+                        "hide or show LLIB in Tlav, or remove what LLIB installed")
     s.add_argument("--port", type=_port, help="app: the port for the LLIB app (default 8977)")
     s.add_argument("--models", action="store_true", help="remove: also delete the models LLIB built")
     s.add_argument("--skills", help="what it should be good at, e.g. medicine,maths (asked when left out)")
@@ -2599,6 +2600,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--helpers", help="train: helper addresses, e.g. 192.168.1.20,192.168.1.21 (else they're found on the network)")
     s.add_argument("--token", help="train: the shared word the helpers were started with")
     s.add_argument("--no-check", action="store_true", help="skip the before-and-after quiz")
+    s.add_argument("--heldout", metavar="FILE",
+                   help="build, train, check: your own prompts (JSON or JSON Lines, kept out of training), asked "
+                        "before and after; answers side by side in a report, scored where a case has expect/avoid")
+    s.add_argument("--gguf", action="append", metavar="MODEL",
+                   help="check: a model to quiz (a .gguf file or a name from `tlav list`); give it twice to compare")
     s.add_argument("--keep", action="store_true", help="keep the merged folder and 16-bit file")
     s.add_argument("--clean", action="store_true", help="delete the downloaded original models")
     s.add_argument("--llama-source", metavar="PATH",
@@ -3155,6 +3161,11 @@ def cmd_llib(args):
         return flow.clean()
     if args.action == "list":
         return flow.list_made()
+    if args.action == "check":
+        try:
+            return flow.compare(args)
+        except RuntimeError as e:
+            sys.exit(str(e))
     if args.action == "train":
         if args.steps is not None and not 1 <= args.steps <= 100000:
             sys.exit("--steps is the number of training steps: 1 or more.")

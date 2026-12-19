@@ -128,6 +128,7 @@ def run(args) -> None:
     print(ui.c(ui.DIM, "  Only models built on the same base model can be combined; LLIB finds those for you."))
     print()
     events_progress()
+    heldout = load_heldout(args)            # read now: a mistake in the file shows before any download
     chosen = parse_picks(getattr(args, "picks", None))
     if chosen:
         skills = list(dict.fromkeys(s for s, _ in chosen))
@@ -210,21 +211,11 @@ def run(args) -> None:
     if not getattr(args, "no_check", False):
         quizzes = check.quiz_for(skills)
         base_gguf = work.parent / f"{slug(fam.name)}-base-f16.gguf"
-        rows = []
         try:
             convert(py, base, base_gguf, log)
             base_q = compress.quantize(base_gguf, QUANT, threads, out=work.parent / f"{slug(fam.name)}-base-{QUANT}.gguf")
-            for label, model in ((fam.name, base_q), ("your model", out)):
-                with ui.Step(f"Checking {label}") as st:
-                    res = check.score(model, quizzes, threads, on_question=lambda s, i, n: st.status(f"{s} {i}/{n}"))
-                    st.done(", ".join(f"{k} {a}/{b}" for k, (a, b) in res.items()))
-                rows.append((label, res))
-            print()
-            for ln in check.table(rows):
-                print(ln)
-            note = check.best_note(rows[0][1], rows[1][1])
-            if note:
-                print("  " + note)
+            rows = check_models(((fam.name, base_q), ("your model", out)), quizzes, threads, heldout,
+                                env.folder() / "checks" / name, lambda label: f"Checking {label}")
             if broken(rows[0][1], rows[1][1]):
                 print("  " + ui.c(ui.ORANGE, "It got much worse than the base model: these models don't combine well this way.") +
                       (" Try again with  --method linear  (the default), or pick other models." if method != "linear"
@@ -424,6 +415,7 @@ def train(args) -> None:
     from ..cli import _local_hw, _use_file
     from . import data
     load_token()
+    heldout = load_heldout(args)            # read now: a mistake in the file shows before training
     interactive = sys.stdin.isatty() and not getattr(args, "yes", False)
     ui.heading("Tlav LLIB: teach a model your own examples")
     hw = _local_hw()
@@ -498,25 +490,16 @@ def train(args) -> None:
         print(f"  Loss (how wrong it was on your examples, lower is better): {report['first_loss']} at the start, "
               f"{report['last_loss']} at the end.")
     if not getattr(args, "no_check", False):
-        quizzes = check.quiz_for(m["skills"] or parse_skills(getattr(args, "skills", None) or ""))
+        # training also gets the following questions: a few examples most often break exactly that
+        quizzes = check.quiz_for(m["skills"] or parse_skills(getattr(args, "skills", None) or ""), following=True)
         before = m.get("gguf")
         try:
             if not before:
                 bf = convert(py, Path(m["folder"]), tdir / "before-f16.gguf", log)
                 before = compress.quantize(bf, QUANT, threads, out=tdir / f"before-{QUANT}.gguf")
                 bf.unlink(missing_ok=True)
-            rows = []
-            for label, model in (("before", before), ("after", out)):
-                with ui.Step(f"Checking it {label} training") as st:
-                    res = check.score(model, quizzes, threads, on_question=lambda s, i, n: st.status(f"{s} {i}/{n}"))
-                    st.done(", ".join(f"{k} {a}/{b}" for k, (a, b) in res.items()))
-                rows.append((label, res))
-            print()
-            for ln in check.table(rows):
-                print(ln)
-            note = check.best_note(rows[0][1], rows[1][1])
-            if note:
-                print("  " + note)
+            rows = check_models((("before", before), ("after", out)), quizzes, threads, heldout,
+                                env.folder() / "checks" / name, lambda label: f"Checking it {label} training")
             if broken(rows[0][1], rows[1][1]):
                 print("  " + ui.c(ui.ORANGE, "It forgot much of what it knew.") + " Train fewer steps (--steps), or on more varied examples.")
             recipe["check"] = {label: {k: list(v) for k, v in res.items()} for label, res in rows}
@@ -592,6 +575,82 @@ def plan_cluster(args, m: dict, examples: List[dict], job: dict, tdir: Path, acc
         started = ct.launch(measured, token, job, Path(m["folder"]), tdir / "examples.jsonl", host)
         st.done(", ".join(r["hostname"] for r in measured) + " getting the model and the examples")
     return started["env"], measured, started["server"]
+
+
+def load_heldout(args) -> Optional[dict]:
+    """--heldout FILE: your own prompts for the before-and-after check (None without one)."""
+    path = getattr(args, "heldout", None)
+    if not path:
+        return None
+    if getattr(args, "no_check", False):
+        sys.exit("--heldout runs with the before-and-after check: leave out --no-check.")
+    try:
+        return check.load_heldout(path)
+    except RuntimeError as e:
+        sys.exit(str(e))
+
+
+def check_models(models, quizzes: dict, threads: int, heldout: Optional[dict], report_dir: Path,
+                 step_label=lambda label: f"Checking {label}") -> list:
+    """Ask each model the quiz (and your held-out prompts), print the comparison, write the held-out
+    report. Returns [(label, {skill: (right, asked)})]."""
+    rows, runs = [], []
+    cases = heldout["cases"] if heldout else None
+    for label, model in models:
+        with ui.Step(step_label(label)) as st:
+            res, answers = check.run(Path(model), quizzes, threads, on_question=lambda s, i, n: st.status(f"{s} {i}/{n}"),
+                                     cases=cases)
+            scored = check.heldout_scores(cases, answers) if cases else None
+            if scored:
+                res["your prompts"] = scored
+            st.done(", ".join(f"{k} {a}/{b}" for k, (a, b) in res.items()))
+        rows.append((label, res))
+        runs.append((label, answers))
+    print()
+    for ln in check.table(rows):
+        print(ln)
+    if len(rows) >= 2:
+        note = check.best_note(rows[0][1], rows[1][1])
+        if note:
+            print("  " + note)
+    if heldout:
+        report = check.heldout_report(heldout, runs, report_dir)
+        n = len(heldout["cases"])
+        print(f"  Your {n} held-out prompt{'s' if n != 1 else ''}, every model's answer side by side: {report}")
+        if not any("your prompts" in r for _, r in rows):
+            print(ui.c(ui.DIM, "  (No case says what a right answer contains, so they're for you to score: add \"expect\" "
+                               "and \"avoid\" patterns to a case for a score.)"))
+        ui.event("heldout", report=str(report), cases=n)
+    elif len(rows) >= 2 and check.cant_tell(rows[0][1], rows[1][1]):
+        print("  " + check.CANT_TELL)
+    return rows
+
+
+def compare(args) -> None:
+    """`tlav llib check --gguf A --gguf B`: the quiz and your held-out prompts on models you already have."""
+    from ..cli import _chat_models, _local_hw
+    from .. import remove
+    wanted = getattr(args, "gguf", None) or []
+    if not wanted:
+        sys.exit("Name the models to compare:  tlav llib check --gguf BASE --gguf TRAINED [--heldout FILE]"
+                 "  (files, or names from `tlav list`)")
+    heldout = load_heldout(args)
+    files = _chat_models()
+    models = []
+    for w in wanted:
+        p = Path(w).expanduser()
+        if not p.is_file():
+            hit = remove.match(files, w)
+            if len(hit) != 1:
+                sys.exit(f"No single model matches '{w}'" + (f" ({len(hit)} do)" if hit else "") +
+                         ": give the .gguf file's path, or more of its name (`tlav list`).")
+            p = hit[0].path
+        models.append((p.stem[:40], p))
+    skills = parse_skills(getattr(args, "skills", None) or "")
+    quizzes = check.quiz_for(skills, following=True)
+    hw = _local_hw()
+    ui.heading("Tlav LLIB: check models side by side")
+    check_models(models, quizzes, max(1, hw.physical_cores or 1), heldout, env.folder() / "checks" / time.strftime("%Y%m%d-%H%M%S"))
 
 
 def broken(before: dict, after: dict) -> bool:
