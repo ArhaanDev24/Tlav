@@ -58,6 +58,7 @@
 ::selection { background: var(--pixel); color: var(--night); }
 input[type=range] { accent-color: var(--pixel); }
 section[id] { scroll-margin-top: 80px; }
+#top { scroll-margin-top: 200px; }
 html { scroll-behavior: smooth; background: var(--bg); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var(--sans); transition: background-color .5s, color .5s; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 60; background: var(--bg); transition: background-color .3s; }
@@ -99,7 +100,7 @@ code { font-family: var(--mono); font-size: .92em; }
 .btn.ghost { --edge: #9fab95; background: var(--surface); color: var(--ink); }
 .nav .btn { --lift: 3px; padding: 10px 16px; font-size: 14px; }
 .menu-btn { display: none; margin-left: auto; width: 44px; height: 44px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
-.mobile-menu { position: fixed; z-index: 55; top: calc(env(safe-area-inset-top, 0px) + 68px); left: 0; right: 0; padding: 4px var(--gr) 20px var(--gl); background: var(--bg); box-shadow: 0 1px 0 var(--line); display: grid; }
+.mobile-menu { position: fixed; z-index: 55; top: calc(env(safe-area-inset-top, 0px) + 68px); left: 0; right: 0; padding: 4px var(--gr) 20px var(--gl); background: var(--bg); box-shadow: 0 1px 0 var(--line); display: grid; max-height: calc(100vh - 68px); max-height: calc(100dvh - 68px); overflow-y: auto; }
 .mobile-menu a { padding: 16px 0; font-size: 22px; letter-spacing: -0.02em; text-decoration: none; border-bottom: 1px solid var(--line); }
 
 /* ---------- hero ---------- */
@@ -413,7 +414,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .pc .scr i.hot { background: var(--pixel); box-shadow: 0 0 8px rgba(255, 109, 58, .8); }
 .pc .stand { width: 28%; height: 7px; border-radius: 0 0 6px 6px; background: #eef3e8; margin-top: -8px; }
 .pc b { font: 600 15px var(--sans); }
-.pc span { font: 12.5px var(--mono); color: #b9c4b0; }
+.pc span { font: 12.5px var(--mono); color: #b9c4b0; white-space: pre-line; line-height: 1.45; }
 .clu-stage.in .pc.off { opacity: .28; filter: saturate(.4); transform: scale(.96); }
 .pc.off .scr i { background: rgba(238, 243, 232, .08); }
 .lay { display: grid; grid-template-columns: repeat(48, minmax(0, 1fr)); gap: 3px; position: relative; padding-top: 16px; }
@@ -828,11 +829,14 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   .hero { min-height: 0; padding-block: 64px 120px; }
   .hero h1 { font-size: clamp(56px, 11vw, 96px); }
 }
+/* the eight links and two buttons need about 1,080px: below that, the menu button (a tablet wrapped them in two rows) */
+@media (max-width: 1080px) {
+  .links, .nav .btn { display: none; }
+  .menu-btn { display: inline-grid; place-items: center; }
+}
 @media (max-width: 720px) {
   .copy, .device button { min-height: 44px; }
   .copy { padding-inline: 14px; }
-  .links, .nav .btn { display: none; }
-  .menu-btn { display: inline-grid; place-items: center; }
   .hero .wrap { grid-template-columns: minmax(0, 1fr); }
   .term-body { font-size: 11.5px; padding: 14px; }
   .hero { --sc: 124px; }
@@ -906,7 +910,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
     </button>
   </div>
 </header>
-<div class="mobile-menu" id="mobileMenu" hidden><a href="#see">See it</a><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a><a href="/llib">Tlav LLIB: build your own model</a><a href="#install">Get Tlav</a></div>
+<div class="mobile-menu" id="mobileMenu" hidden><a href="#see">See it</a><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a><a href="#make">Makes things</a><a href="/llib">Tlav LLIB: build your own model</a><a href="#install">Get Tlav</a></div>
 
 <main id="top">
   <section class="hero" id="hero" aria-labelledby="hero-title">
@@ -1315,9 +1319,9 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
             <button type="button" role="tab" id="os-npm" aria-controls="cmd-npm" aria-selected="false" tabindex="-1">npm</button>
           </div>
           <div id="cmd-unix" role="tabpanel" aria-labelledby="os-unix"><p>Paste into Terminal. Needs Python 3.8 or newer.</p>
-            <div class="cmd"><code>curl -fsSL https://www.tlav.online/install.sh | bash</code><button class="copy" type="button">Copy</button></div></div>
+            <div class="cmd"><code>curl -fsSL https://www.tlav.online/<wbr>install.sh | bash</code><button class="copy" type="button">Copy</button></div></div>
           <div id="cmd-win" role="tabpanel" aria-labelledby="os-win" hidden><p>Paste into PowerShell. No git needed, and it offers to install Python if it's missing.</p>
-            <div class="cmd ps"><code>irm https://www.tlav.online/install.ps1 | iex</code><button class="copy" type="button">Copy</button></div></div>
+            <div class="cmd ps"><code>irm https://www.tlav.online/<wbr>install.ps1 | iex</code><button class="copy" type="button">Copy</button></div></div>
           <div id="cmd-npm" role="tabpanel" aria-labelledby="os-npm" hidden><p>Have Node.js? This sets up the same thing on any computer. Needs Python 3.8 or newer.</p>
             <div class="cmd"><code>npx tlav-ai</code><button class="copy" type="button">Copy</button></div></div></li>
         <li><span class="n" aria-hidden="true">2</span><b>Start</b><p>Measures your machine, asks what you need, picks the best model for it and compresses it to fit.</p>
@@ -1891,7 +1895,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
   // numbers count to their new value; words fade across
   const countTo = (el, to, fmt) => {
     const from = parseFloat((el.textContent.match(/[\d.]+/) || [to])[0]), t0 = performance.now(), d = reduced ? 0 : 650;
-    const step = (t) => { const p = d ? Math.min(1, (t - t0) / d) : 1, e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); };
+    const step = (t) => { const p = d ? Math.min(1, Math.max(0, (t - t0) / d)) : 1, e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   };
   const swapText = (el, text) => { if (el.textContent === text) return; el.classList.add("swap"); setTimeout(() => { el.textContent = text; el.classList.remove("swap"); }, reduced ? 0 : 220); };
@@ -1910,7 +1914,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     [...pcs.children].forEach((pc, k) => {
       const on = k < cluN, n = parts[k] || 0;
       pc.classList.toggle("off", !on);
-      pc.querySelector("span").textContent = on ? `16 GB · layers ${at + 1}–${at + n}` : "not linked";
+      pc.querySelector("span").textContent = on ? `16 GB\nlayers ${at + 1}–${at + n}` : "not linked";
       pc.querySelectorAll(".scr i").forEach((c, j) => { c.className = on && j >= 18 - Math.round(18 * n / LAYERS * cluN * .9) ? "on" : ""; });
       for (let j = 0; j < n; j++) cells[at + j].style.setProperty("--c", CCOL[k]);
       at += n;
@@ -1976,6 +1980,8 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
   menuBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; menuBtn.setAttribute("aria-expanded", String(!menu.hidden)); });
   document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
   menu.addEventListener("click", (e) => { if (e.target.tagName === "A") closeMenu(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { closeMenu(); menuBtn.focus(); } });
+  addEventListener("resize", () => { if (!menu.hidden && innerWidth > 1080) closeMenu(); });
 
   /* closing section dots: still at rest, a sweep across when a command is copied */
   const ff = $("ffield"), fgx = ff.getContext("2d");
@@ -1999,7 +2005,9 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     fgx.globalAlpha = 1;
   };
   fsize(); fdraw(0);
-  addEventListener("resize", () => { fsize(); fdraw(0); });
+  // the section grows and shrinks (What's new, the coffee row): redraw at the new size, never stretch the old one
+  if ("ResizeObserver" in window) new ResizeObserver(() => { fsize(); fdraw(0); }).observe(ff);
+  else addEventListener("resize", () => { fsize(); fdraw(0); });
 
   /* pixel sweep across a command box when it is copied */
   const boxSweep = (box) => {
@@ -2011,7 +2019,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     const cols = Math.ceil(W / C), rows = Math.ceil(H / C), t0 = performance.now(), dur = 900;
     const jit = Array.from({ length: cols * rows }, (_, i) => Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1);
     const frame = (t) => {
-      const e = (t - t0) / dur, front = e * (cols + 8) - 4;
+      const e = Math.max(0, (t - t0) / dur), front = e * (cols + 8) - 4;
       g.clearRect(0, 0, W, H);
       if (e < 1) {
         for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
@@ -2276,7 +2284,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       en.target.querySelectorAll("[data-to]").forEach((b) => {
         const end = +b.dataset.to, dec = +b.dataset.dec, unit = b.querySelector("small").outerHTML, t0 = performance.now();
         if (!end) return;
-        const tick = (t) => { const k = Math.min(1, (t - t0) / 1200), e = 1 - Math.pow(1 - k, 3); b.innerHTML = (end * e).toFixed(dec) + unit; if (k < 1) requestAnimationFrame(tick); };
+        const tick = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / 1200)), e = 1 - Math.pow(1 - k, 3); b.innerHTML = (end * e).toFixed(dec) + unit; if (k < 1) requestAnimationFrame(tick); };
         requestAnimationFrame(tick);
       });
     }), { rootMargin: "0px 0px -10% 0px" });

@@ -528,7 +528,7 @@ footer a { color: var(--muted); }
       <p class="label">Before you start</p>
       <h2 id="needs-h" class="split"><span>What it needs.</span><span>What it leaves behind.</span></h2>
       <dl class="specs">
-        <div class="spec fade" style="--k:1"><dt>Python</dt><dd class="big"><span class="num" data-n="3.10" data-d="2">3.10</span>+</dd><dd>to build models</dd></div>
+        <div class="spec fade" style="--k:1"><dt>Python</dt><dd class="big"><span>3.10</span>+</dd><dd>to build models</dd></div>
         <div class="spec fade" style="--k:2;--c:var(--teal)"><dt>Tools</dt><dd class="big"><span class="num" data-n="1">1</span><small>GB</small></dd><dd>in Tlav&rsquo;s folder only</dd></div>
         <div class="spec fade" style="--k:3"><dt>Saves every</dt><dd class="big"><span class="num" data-n="25">25</span><small>steps</small></dd><dd>stop any time</dd></div>
         <div class="spec fade" style="--k:4;--c:var(--teal)"><dt>To remove</dt><dd class="big"><span class="num" data-n="1">1</span><small>command</small></dd><dd><code>tlav llib remove</code></dd></div>
@@ -613,9 +613,9 @@ footer a { color: var(--muted); }
             <button type="button" role="tab" id="ios-npm" aria-controls="icmd-npm" aria-selected="false" tabindex="-1">npm</button>
           </div>
           <div id="icmd-unix" role="tabpanel" aria-labelledby="ios-unix"><p>Paste into Terminal. Needs Python 3.8 or newer.</p>
-            <div class="icmd"><code>curl -fsSL https://www.tlav.online/install.sh | bash</code><button type="button">Copy</button></div></div>
+            <div class="icmd"><code>curl -fsSL https://www.tlav.online/<wbr>install.sh | bash</code><button type="button">Copy</button></div></div>
           <div id="icmd-win" role="tabpanel" aria-labelledby="ios-win" hidden><p>Paste into PowerShell. No git needed, and it offers to install Python if it&rsquo;s missing.</p>
-            <div class="icmd ps"><code>irm https://www.tlav.online/install.ps1 | iex</code><button type="button">Copy</button></div></div>
+            <div class="icmd ps"><code>irm https://www.tlav.online/<wbr>install.ps1 | iex</code><button type="button">Copy</button></div></div>
           <div id="icmd-npm" role="tabpanel" aria-labelledby="ios-npm" hidden><p>Have Node.js? This sets up the same thing on any computer. Needs Python 3.8 or newer.</p>
             <div class="icmd"><code>npx tlav-ai</code><button type="button">Copy</button></div></div></div></li>
         <li class="istep fade" style="--k:2"><div><h3>Start</h3><p>Measures your machine, asks what you need, picks the best model for it and compresses it to fit.</p>
@@ -866,9 +866,9 @@ footer a { color: var(--muted); }
   // get Tlav: the command for this visitor's computer (they can switch), typed out once when the section arrives
   {
     const tabs = [...document.querySelectorAll(".itabs [role=tab]")];
-    const codes = [...document.querySelectorAll(".icmd code")], full = codes.map((c) => c.textContent);
+    const codes = [...document.querySelectorAll(".icmd code")], full = codes.map((c) => c.textContent), whole = codes.map((c) => c.innerHTML);
     let typing = false;
-    const fill = () => { typing = false; codes.forEach((c, i) => { c.textContent = full[i]; }); };
+    const fill = () => { typing = false; codes.forEach((c, i) => { c.innerHTML = whole[i]; }); };   // whole keeps the line-break hint in the address
     const pick = (tab, focus) => tabs.forEach((t) => {
       const on = t === tab; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
       document.getElementById(t.getAttribute("aria-controls")).hidden = !on; if (on && focus) t.focus();
@@ -899,7 +899,9 @@ footer a { color: var(--muted); }
         const tick = () => {
           if (!typing) return caret.remove();
           const c = list[k], t = full[codes.indexOf(c)];
-          ch = Math.min(t.length, ch + 2); c.textContent = t.slice(0, ch); c.appendChild(caret);
+          ch = Math.min(t.length, ch + 2);
+          if (ch < t.length) c.textContent = t.slice(0, ch); else c.innerHTML = whole[codes.indexOf(c)];
+          c.appendChild(caret);
           if (ch < t.length) return setTimeout(tick, 22);
           k++; ch = 0;
           if (k >= list.length) { setTimeout(() => { caret.remove(); typing = false; }, 1400); return; }
