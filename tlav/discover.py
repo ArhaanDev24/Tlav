@@ -28,6 +28,11 @@ LABS = {
     "deepseek-ai", "openai", "nvidia", "allenai", "tiiuae", "zai-org", "thudm", "moonshotai",
     "minimaxai", "baidu", "tencent", "internlm", "cohereforai", "coherelabs", "ai21labs",
     "stepfun-ai", "xiaomimimo", "inclusionai", "swiss-ai", "arcee-ai", "servicenow-ai", "kwaipilot",
+    # checked on Hugging Face (Dec 2026): verified labs with original models people really use
+    "meta-models",          # Meta's Muse models (Muse Glimmer)
+    "thinkingmachines",     # Inkling
+    "openbmb",              # MiniCPM
+    "nanbeige", "primeintellect", "aleph-alpha", "perplexity-ai",
 }
 
 # Words that mark edited or niche models even when the base model is official.
@@ -35,7 +40,8 @@ LABS = {
 SKIP = re.compile(r"abliterat|obliterat|uncensor|heretic|nsfw|roleplay|-rp\b|merge|distill|preview|research|"
                   r"-base\b|-pt\b|guard|embed|rerank|reward|video|"
                   r"ocr|tts|asr|audio|speech|-mtp\b|math|qat|unquantized|-1m\b|"
-                  r"svg|sql|translat|[-_]mt\d*\b", re.I)   # one-job models (drawing SVG, SQL, translating) aren't chats
+                  r"svg|sql|translat|[-_]mt\d*\b|"
+                  r"nvfp4|dflash|dspine|solospec|eagle|draft", re.I)   # speed-up helpers and other formats, not models to chat with   # one-job models (drawing SVG, SQL, translating) aren't chats
 CHAT_SUFFIX = re.compile(r"[-_](it|instruct|chat)([-_]\d+)?$", re.I)
 
 TEXT_PIPELINES = {None, "text-generation", "image-text-to-text", "conversational"}
@@ -46,9 +52,10 @@ MAX_PARAMS_B = 130          # bigger than any cluster of old PCs can hold
 REFRESH_DAYS = 7
 
 
-FORMAT = 5     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches;
+FORMAT = 6     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches;
                # 4: all of Hugging Face, checked against the engine
                # 5: one-job models (SVG, SQL, translation) left out
+               # 6: each publisher's newest releases too, and more labs (Meta's Muse, MiniCPM, Inkling...)
 
 
 def _get(url: str):
@@ -91,12 +98,14 @@ def acceptable(repo: dict, trusted: bool = True) -> Optional[str]:
     return base if (author == org or (trusted and popular)) and (repo.get("downloads") or 0) >= POPULAR // 5 else None
 
 
-def list_candidates(per_publisher: int = 100, lister=None) -> Dict[str, dict]:
-    """base model -> best GGUF repo listing, across the trusted publishers."""
+def list_candidates(per_publisher: int = 200, newest: int = 100, lister=None) -> Dict[str, dict]:
+    """base model -> best GGUF repo listing, across the trusted publishers: their most downloaded
+    models, and their newest (a model released last week has few downloads yet)."""
     lister = lister or _get
     found: Dict[str, dict] = {}
     reached = 0
     queries = [({"author": a, "sort": "downloads", "limit": per_publisher}, True) for a in QUANTIZERS]
+    queries += [({"author": a, "sort": "createdAt", "limit": newest}, True) for a in QUANTIZERS]
     queries += [({"sort": s, "limit": n}, False) for s, n in GLOBAL_SORTS]
     for params, trusted in queries:
         q = urllib.parse.urlencode(dict(params, filter="gguf", direction="-1"))

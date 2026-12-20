@@ -89,10 +89,86 @@ class Pick:
     known: bool = False      # a lab model Tlav lists itself
     tags: List[str] = field(default_factory=list)
     distance: Optional[float] = None   # how far it moved from the family's base (measured)
+    via: str = ""            # no model made for the skill itself: the closest skill this one is made for
+
+
+# What people type for a skill, in their own words: the built-in skill it means ...
+SAME_AS = {      # (a narrower subject, like chemistry or python, stays itself: models made for it come
+                 # first, and the broader skill's models stand in when there are none)
+    "math": "maths", "mathematics": "maths", "geometry": "maths",
+    "coding": "code", "programming": "code", "software": "code", "web development": "code", "developer": "code",
+    "medical": "medicine", "health": "medicine", "healthcare": "medicine", "doctor": "medicine", "clinical": "medicine",
+    "legal": "law", "lawyer": "law", "contracts": "law",
+    "creative writing": "writing", "copywriting": "writing", "essays": "writing", "blogging": "writing",
+    "translation": "languages", "translating": "languages", "multilingual": "languages",
+    "tutoring": "teaching", "education": "teaching", "homework": "teaching", "studying": "teaching",
+    "logic": "reasoning", "thinking": "reasoning", "puzzles": "reasoning", "problem solving": "reasoning",
+    "agents": "tools", "agent": "tools", "function calling": "tools", "tool use": "tools", "automation": "tools",
+    "conversation": "chat", "assistant": "chat", "companion": "chat", "customer support": "chat",
+}
+# ... or a skill of its own: (the words that mark a model for it, words to search for, the built-in
+# skills closest to it, used when no model is made for it exactly)
+OWN = {
+    "data analysis": (r"data[-_ ]?(analy|scien|sci\b)|analyst|analytic|pandas|tabular|table|spreadsheet|excel|sql|statist",
+                      ["data", "analy", "sql", "table"], ["code", "maths", "reasoning"]),
+    "statistics": (r"statist|probabil|econometr", ["statist"], ["maths", "reasoning"]),
+    "sql": (r"sql|text2sql|text-to-sql|database", ["sql"], ["code"]),
+    "excel": (r"excel|spreadsheet|tabular|table", ["excel", "table"], ["code", "maths"]),
+    "security": (r"secur|cyber|secops|pentest|malware|threat|\bcti\b", ["secur", "cyber"], ["code", "reasoning"]),
+    "summarising": (r"summar", ["summar"], ["writing", "reasoning"]),
+    "marketing": (r"marketing|seo|advert|copywrit", ["marketing"], ["writing"]),
+    "psychology": (r"psycholog|therap|mental", ["psycholog"], ["medicine", "chat"]),
+    "history": (r"histor", ["histor"], ["writing", "science"]),
+    "philosophy": (r"philosoph|ethic", ["philosoph"], ["reasoning", "writing"]),
+    "music": (r"music|lyric|song", ["music", "lyric"], ["writing"]),
+}
+for _k, _v in (("data science", "data analysis"), ("data analytics", "data analysis"), ("analytics", "data analysis"),
+               ("data", "data analysis"), ("spreadsheets", "excel"), ("cybersecurity", "security"),
+               ("summarization", "summarising"), ("summarizing", "summarising"), ("summaries", "summarising"),
+               ("stats", "statistics"), ("cyber security", "security"), ("infosec", "security"),
+               ("data analyst", "data analysis"), ("data visualization", "data analysis"), ("business intelligence", "data analysis")):
+    SAME_AS[_k] = _v
+
+
+def understand(skill: str) -> str:
+    """The skill a person typed, in Tlav's words: "Mathematics" -> "maths", "data science" ->
+    "data analysis"; anything else stays as typed (lower case, spaces tidied)."""
+    s = re.sub(r"\s+", " ", skill.strip().lower())
+    s = SAME_AS.get(s, s)
+    if s.endswith("s") and s[:-1] in SKILLS:
+        s = s[:-1]
+    return s
+
+
+def closest(skill: str) -> List[str]:
+    """The built-in skills nearest to one Tlav has no models marked for (data analysis -> code, maths,
+    reasoning). A skill of its own words: the built-in skills whose words appear in it."""
+    s = understand(skill)
+    if s in SKILLS:
+        return []
+    if s in OWN:
+        return list(OWN[s][2])
+    return [k for k, pat in SKILLS.items() if re.search(pat, s, re.I)][:3]
+
+
+def search_words(skill: str) -> List[str]:
+    s = understand(skill)
+    if s in SEARCH_WORDS:
+        return SEARCH_WORDS[s]
+    if s in OWN:
+        return OWN[s][1]
+    words = [w for w in re.split(r"[^a-z0-9+#]+", s) if len(w) >= 3]
+    return [w[:7] for w in words[:2]] or [s]
 
 
 def skill_pattern(skill: str) -> re.Pattern:
-    return re.compile(SKILLS.get(skill.lower(), re.escape(skill.lower())), re.I)
+    s = understand(skill)
+    if s in SKILLS:
+        return re.compile(SKILLS[s], re.I)
+    if s in OWN:
+        return re.compile(OWN[s][0], re.I)
+    # several words: a model's name writes them with - or _ between ("data-analysis")
+    return re.compile(r"[-_ ]?".join(re.escape(w) for w in s.split(" ")), re.I)
 
 
 def matches(skill: str, repo_id: str, tags: List[str]) -> bool:
@@ -135,21 +211,35 @@ def fine_tunes(root: str, word: str = "", limit: int = 40) -> List[dict]:
         return []
 
 
-def picks_for(family: Family, skill: str, get=fine_tunes) -> List[Pick]:
-    """Models of this family made for the skill, best first: the known lab models, then by downloads."""
+def _picks(family: Family, skill: str, get) -> List[Pick]:
     out: Dict[str, Pick] = {}
     for rid, sk in KNOWN.get(family.id, []):
         if sk == skill:
             out[rid] = Pick(rid, skill, known=True, gated=rid.startswith(("google/", "meta-llama/")))
-    words = SEARCH_WORDS.get(skill.lower(), [skill.lower()])
     for root in family.roots:
-        for w in words:
+        for w in search_words(skill):
             for m in get(root, w):
                 rid = m.get("id", "")
                 if rid in out or rid == family.id or not usable(m) or not matches(skill, rid, m.get("tags") or []):
                     continue
                 out[rid] = Pick(rid, skill, int(m.get("downloads") or 0), bool(m.get("gated")), tags=m.get("tags") or [])
     return sorted(out.values(), key=lambda p: (not p.known, -p.downloads))
+
+
+def picks_for(family: Family, skill: str, get=fine_tunes) -> List[Pick]:
+    """Models of this family made for the skill, best first: the known lab models, then by downloads.
+    When none is made for it exactly ("data analysis"), the models made for its closest skills
+    (code, maths, reasoning), each saying which skill it was made for."""
+    skill = understand(skill)
+    found = _picks(family, skill, get)
+    if found:
+        return found
+    near: List[Pick] = []
+    for other in closest(skill):
+        for p in _picks(family, other, get)[:3]:
+            if p.id not in [x.id for x in near]:
+                near.append(Pick(p.id, skill, p.downloads, p.gated, p.known, p.tags, via=other))
+    return near
 
 
 def disk_gb(params_b: float, models: int) -> float:
@@ -167,14 +257,21 @@ def options(skills: List[str], ram_gb: float, families: Optional[List[Family]] =
     """For each family that fits: the best pick per skill. Families with a pick for every skill first,
     then the larger (abler) ones."""
     fams = [f for f in (families or FAMILIES) if fits(f, ram_gb)]
+    skills = list(dict.fromkeys(understand(s) for s in skills if s.strip()))
 
     def one(f: Family) -> dict:
         per = {s: picks_for(f, s, get) for s in skills}
-        return {"family": f, "picks": per, "covered": sum(1 for s in skills if per[s])}
+        # a stand-in (a code model for "data analysis") that another skill already brings adds nothing
+        taken = {ps[0].id for ps in per.values() if ps and not ps[0].via}
+        for s, ps in per.items():
+            if ps and ps[0].via:
+                per[s] = [p for p in ps if p.id not in taken]
+        exact = sum(1 for s in skills if per[s] and not per[s][0].via)
+        return {"family": f, "picks": per, "covered": sum(1 for s in skills if per[s]), "exact": exact}
     with ThreadPoolExecutor(8) as ex:
         found = list(ex.map(one, fams))
     found = [x for x in found if x["covered"]]
-    return sorted(found, key=lambda x: (-x["covered"], -x["family"].params_b))
+    return sorted(found, key=lambda x: (-x["covered"], -x["exact"], -x["family"].params_b))
 
 
 def search(skills: List[str], ram_gb: float, families: Optional[List[Family]] = None, get=hub_fine_tunes):

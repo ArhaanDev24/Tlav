@@ -160,17 +160,21 @@ def state() -> dict:
             "made": models, "chats": chats, "skills": flow.SKILL_MENU,
             "families": [{"id": f.id, "name": f.name, "params_b": f.params_b, "gated": f.gated,
                           "fits": find.fits(f, hw.ram_total_gb)} for f in find.FAMILIES],
-            "chat_url": st.get("server_url") or "", "hidden": bool(st.get("llib_hidden"))}
+            "chat_url": st.get("server_url") or "", "hidden": bool(st.get("llib_hidden")),
+            "toured": bool(st.get("llib_toured")), "vocab": sorted(set(flow.SKILL_MENU) | set(find.OWN) | set(find.SAME_AS))}
 
 
 def families_for(skills: List[str]) -> dict:
     """The page's search: the families that fit and their picks, or why nothing could be looked up."""
     from ..cli import _local_hw
     opts, offline = find.search(skills, _local_hw().ram_total_gb)
-    return {"offline": offline and not opts, "options": [{"family": {"id": o["family"].id, "name": o["family"].name, "params_b": o["family"].params_b,
+    return {"offline": offline and not opts, "skills": [find.understand(s) for s in skills],
+            "closest": {find.understand(s): find.closest(s) for s in skills if find.closest(s)},
+            "options": [{"family": {"id": o["family"].id, "name": o["family"].name, "params_b": o["family"].params_b,
                         "gated": o["family"].gated},
              "covered": o["covered"],
-             "picks": {s: [{"id": p.id, "downloads": p.downloads, "gated": p.gated, "known": p.known} for p in ps[:5]]
+             "picks": {s: [{"id": p.id, "downloads": p.downloads, "gated": p.gated, "known": p.known, "via": p.via}
+                           for p in ps[:5]]
                        for s, ps in o["picks"].items()}} for o in opts]}
 
 
@@ -281,6 +285,9 @@ class App:
                         if not re.fullmatch(r"hf_[A-Za-z0-9]{20,}", tok):
                             return self._send(400, {"error": "That doesn't look like a Hugging Face token (it starts with hf_)."})
                         save_token(tok)
+                        return self._send(200, {"ok": True})
+                    if u.path == "/api/toured":
+                        config.save_state(llib_toured=bool(body.get("toured", True)))
                         return self._send(200, {"ok": True})
                     if u.path == "/api/hidden":
                         config.save_state(llib_hidden=bool(body.get("hidden")))

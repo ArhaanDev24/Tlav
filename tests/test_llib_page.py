@@ -63,6 +63,36 @@ def test_a_search_with_no_answer_from_the_hub_is_offline_not_empty():
 def test_the_page_hears_about_it(monkeypatch):
     monkeypatch.setattr(find, "search", lambda skills, ram, families=None: ([], True))
     out = app.families_for(["maths"])
-    assert out == {"offline": True, "options": []}
+    assert out["offline"] is True and out["options"] == [] and out["skills"] == ["maths"]
     json.dumps(out)
     assert "r.offline" in PAGE and "Couldn't reach Hugging Face" in PAGE
+
+
+def test_the_ideas_change_and_are_not_always_medicine_and_maths():
+    pool = re.findall(r'\["([a-z ]+)", "([a-z ]+)"\]', PAGE[PAGE.index("const IDEAS = "):PAGE.index("function pickIdeas")])
+    assert len(pool) >= 15 and len({a for a, b in pool} | {b for a, b in pool}) >= 15
+    assert "pickIdeas(4)" in PAGE and 'placeholder="medicine, maths"' not in PAGE
+    assert ("data analysis", "code") in pool
+
+
+def test_a_tour_the_first_time_and_whenever_asked():
+    assert "const tour = (() =>" in PAGE and 'id="tourBtn"' in PAGE and 'id="setTour"' in PAGE
+    assert "if (!tour.seen() && !job.running)" in PAGE           # only the first time, and not over a run
+    steps = PAGE[PAGE.index("const STEPS = ["):PAGE.index("let k = 0, box = null")]
+    for page in ("build", "train", "run", "cluster", "models"):
+        assert f'data-go="{page}"' in steps
+    assert "Escape" in PAGE and '"/api/toured"' in PAGE
+
+
+def test_stand_ins_say_which_skill_they_were_made_for():
+    assert "made for ${esc(p.via)}" in PAGE and "closestTo" in PAGE
+    assert "Teach a model" in PAGE                                 # nothing found: training is offered instead
+
+
+def test_the_app_remembers_the_tour_and_knows_the_skill_words(monkeypatch, tmp_path):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    from tlav import config
+    st = app.state()
+    assert st["toured"] is False and "data analysis" in st["vocab"] and "maths" in st["vocab"]
+    config.save_state(llib_toured=True)
+    assert app.state()["toured"] is True

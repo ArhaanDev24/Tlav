@@ -58,7 +58,7 @@ def ask_skills() -> List[str]:
 def parse_skills(ans: str) -> List[str]:
     out = []
     for part in [p.strip() for p in ans.replace(";", ",").split(",") if p.strip()]:
-        s = SKILL_MENU[int(part) - 1] if part.isdigit() and 1 <= int(part) <= len(SKILL_MENU) else part.lower()
+        s = SKILL_MENU[int(part) - 1] if part.isdigit() and 1 <= int(part) <= len(SKILL_MENU) else find.understand(part)
         if s not in out:
             out.append(s)
     return out
@@ -75,7 +75,9 @@ def show_options(opts: list, skills: List[str], limit: int = 4) -> None:
         print(f"  {ui.c(ui.BOLD, str(i)):>4}  {f.name}{ui.c(ui.DIM, lock) if ui.ON else lock}")
         for s in skills:
             ps = o["picks"].get(s) or []
-            what = f"{ps[0].id}" + (" (gated)" if ps[0].gated else "") if ps else "nothing found: train it in later"
+            what = (f"{ps[0].id}" + (" (gated)" if ps[0].gated else "")
+                    + (f"  (no {s} model: the closest, made for {ps[0].via})" if ps[0].via else "")) if ps else \
+                "nothing found: train it in later"
             print(f"          {s:<10} {what}")
 
 

@@ -83,6 +83,9 @@ def _facts(p: planner.Plan) -> dict:
     }
 
 
+MORE_SHOWN = 20          # setup's "More models": how many it lists
+
+
 def _choice_row(p: planner.Plan, tag: str = "") -> tuple:
     """One short line per model when setup asks which to download: size, speed, quality."""
     return (p.model.name, f"{p.model.weights_gb(p.quant):.1f} GB · {_feel(p.est_tps)}, "
@@ -832,10 +835,24 @@ def cmd_setup(args):
         tags = [t or m for t, m in zip(tags, smart)]
         here = [_model_file_present(p, files) for p in choices]
         tags = [" · ".join(x for x in (t, "downloaded" if h else "") if x) for t, h in zip(tags, here)]
-        k = _pick_one("Which model?", [_choice_row(p, t) for p, t in zip(choices, tags)])
+        # every other model that runs here, best first, one model each (its best compression)
+        seen = {p.model.id for p in choices}
+        more = [p for p in ranked if p.model.id not in seen and not seen.add(p.model.id)]
+        rows = [_choice_row(p, t) for p, t in zip(choices, tags)]
+        if more:
+            rows.append(("More models", f"{len(more)} more that run on this computer, best first", ""))
+        k = _pick_one("Which model?", rows)
         print()
         picked = True
-        if k:
+        if more and k == len(choices):
+            page = more[:MORE_SHOWN]
+            k = _pick_one(f"Which model? (the best {len(page)} of {len(more)} more)",
+                          [_choice_row(p, "downloaded" if _model_file_present(p, files) else "") for p in page])
+            print()
+            plan = page[k]
+            if not args.no_draft and not files:
+                plan = planner.attach_draft(plan)
+        elif k:
             plan = choices[k]
             if not args.no_draft and not files:
                 plan = planner.attach_draft(plan)

@@ -214,7 +214,8 @@ KNOWN_DATASETS = {"maths": ["openai/gsm8k"],                       # MIT
                   "medicine": ["openlifescienceai/medmcqa"]}           # Apache-2.0
 SEARCH = {"maths": "math", "medicine": "medical", "code": "code", "law": "legal", "finance": "finance",
           "writing": "writing", "science": "science", "reasoning": "reasoning", "languages": "translation",
-          "teaching": "education", "chat": "chat", "tools": "function calling"}
+          "teaching": "education", "chat": "chat", "tools": "function calling", "data analysis": "data analysis",
+          "statistics": "statistics", "security": "cybersecurity", "summarising": "summarization"}
 
 
 def license_of(tags: Iterable[str]) -> str:
@@ -223,6 +224,8 @@ def license_of(tags: Iterable[str]) -> str:
 
 def find_datasets(skill: str, limit: int = 5) -> List[Dict]:
     """Openly licensed text datasets for a skill on Hugging Face, best known first, then most downloaded."""
+    from .find import understand
+    skill = understand(skill)
     out = [{"id": d, "license": "", "downloads": 0, "known": True} for d in KNOWN_DATASETS.get(skill, [])]
     q = urllib.parse.urlencode({"search": SEARCH.get(skill, skill), "sort": "downloads", "limit": "40", "full": "true"})
     try:
