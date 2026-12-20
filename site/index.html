@@ -121,13 +121,28 @@ code { font-family: var(--mono); font-size: .92em; }
 .npet.sleep .mote { animation: npRise 3s steps(6, end) infinite; }
 .npet.sleep .mote.m2 { animation-delay: 1.5s; }
 @keyframes npRise { 0% { opacity: 0; transform: none; } 20% { opacity: .8; } 100% { opacity: 0; transform: translate(1px, -2.4px); } }
+.swing { position: absolute; left: 6px; bottom: 17px; width: 36px; height: 40px; overflow: visible; shape-rendering: crispEdges; pointer-events: none; }
+.swing .post { fill: var(--muted); opacity: .55; }
+.swing .rope rect { fill: var(--muted); opacity: .7; }
+.swing .rope .seat { fill: var(--pixel); opacity: 1; }
+.swing .rope { transform-box: view-box; transform-origin: 18px 4px; }
+.petbar.noswing .swing { display: none; }
+.slide, .seesaw { position: absolute; bottom: 17px; overflow: visible; shape-rendering: crispEdges; pointer-events: none; }
+.slide { left: 60px; width: 34px; height: 30px; }
+.seesaw { right: 6px; width: 48px; height: 16px; }
+.slide .post, .seesaw .post { fill: var(--muted); opacity: .55; }
+.slide .run { fill: var(--muted); opacity: .8; }
+.seesaw .plank rect { fill: var(--muted); opacity: .85; }
+.seesaw .plank .end { fill: var(--pixel); opacity: 1; }
+.seesaw .plank { transform-box: view-box; transform-origin: 24px 8px; }
+.petbar.noslide .slide, .petbar.noseesaw .seesaw { display: none; }
 .nball { position: absolute; left: 0; bottom: 17px; width: 6px; height: 6px; background: var(--pixel); will-change: transform; pointer-events: none; }
 .menu-btn { display: none; margin-left: auto; width: 44px; height: 44px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 .mobile-menu { position: fixed; z-index: 55; top: calc(env(safe-area-inset-top, 0px) + 68px); left: 0; right: 0; padding: 4px var(--gr) 20px var(--gl); background: var(--bg); box-shadow: 0 1px 0 var(--line); display: grid; max-height: calc(100vh - 68px); max-height: calc(100dvh - 68px); overflow-y: auto; }
 .mobile-menu a { padding: 16px 0; font-size: 22px; letter-spacing: -0.02em; text-decoration: none; border-bottom: 1px solid var(--line); }
 
 /* ---------- hero ---------- */
-.hero { --hp: 0; --ink: #eef3e8; --muted: #a9b8a3; --line: #2c4433; color: var(--ink); background: var(--night); position: relative; overflow: hidden; min-height: min(calc(100svh - 68px - env(safe-area-inset-top, 0px)), 980px); --sc: clamp(110px, min(15vw, 23svh), 220px); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(40px, min(8vw, 7svh), 110px) clamp(64px, min(10vw, 10svh), 140px); }
+.hero { --hp: 0; --ink: #eef3e8; --muted: #a9b8a3; --line: #2c4433; color: var(--ink); background: var(--night); position: relative; overflow: hidden; min-height: min(calc(100svh - 68px - env(safe-area-inset-top, 0px)), 980px); --sc: clamp(84px, min(9vw, 15svh), 136px); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(40px, min(8vw, 7svh), 110px) clamp(64px, min(10vw, 10svh), 140px); }
 .field { position: absolute; inset: 0; }
 .field canvas { width: 100%; height: 100%; display: block; -webkit-mask-image: linear-gradient(90deg, transparent 34%, #000 60%); mask-image: linear-gradient(90deg, transparent 34%, #000 60%); }
 @media (max-width: 720px) { .field canvas { -webkit-mask-image: linear-gradient(180deg, transparent 48%, #000 78%); mask-image: linear-gradient(180deg, transparent 48%, #000 78%); } }
@@ -863,7 +878,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   .copy { padding-inline: 14px; }
   .hero .wrap { grid-template-columns: minmax(0, 1fr); }
   .term-body { font-size: 11.5px; padding: 14px; }
-  .hero { --sc: 124px; }
+  .hero { --sc: 104px; }
   .term-bar > span[aria-hidden] { display: none; }
   .hero { min-height: 0; padding-block: 56px 110px; }
   .hero h1 { font-size: 15vw; }
@@ -874,7 +889,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
 /* Short screens (small laptops with a browser toolbar): tighten the terminal so the hero still fits */
 @media (max-height: 720px) and (min-width: 961px) {
   .term-body { line-height: 1.6; padding: 12px 16px 14px; }
-  .hero { padding-block: 32px 60px; --sc: clamp(96px, 17svh, 150px); }
+  .hero { padding-block: 32px 60px; --sc: clamp(80px, 12svh, 104px); }
 }
 /* Phones turned sideways: a smaller headline so the intro fits the short screen */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -928,6 +943,9 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
       <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</a>
     <div class="petbar" id="petbar" aria-hidden="true">
       <button class="npet idle" id="npet" type="button" tabindex="-1" aria-label="Tlav's pet"><svg viewBox="-2 -2.6 8 8"><rect class="shadow" x=".2" y="4.25" width="3.6" height=".45"/><g class="wrap"><rect class="ink" width="4" height="4"/><g class="quarter"><rect class="q" x="2" width="2" height="2"/></g></g><rect class="mote m1" x="3.6" y="-.6" width=".45" height=".45"/><rect class="mote m2" x="4.3" y="-1.2" width=".35" height=".35"/></svg></button>
+      <svg class="swing" id="swing" viewBox="0 0 36 40"><rect class="post" x="3" y="2" width="30" height="3"/><rect class="post" x="3" y="5" width="3" height="35"/><rect class="post" x="30" y="5" width="3" height="35"/><rect class="post" x="0" y="38" width="9" height="2"/><rect class="post" x="27" y="38" width="9" height="2"/><g class="rope" id="rope"><rect x="12" y="5" width="1" height="25"/><rect x="23" y="5" width="1" height="25"/><rect class="seat" x="10" y="30" width="16" height="3"/></g></svg>
+      <svg class="slide" viewBox="0 0 34 30"><rect class="post" x="2" y="4" width="2" height="26"/><rect class="post" x="9" y="4" width="2" height="26"/><rect class="post" x="4" y="10" width="5" height="1"/><rect class="post" x="4" y="16" width="5" height="1"/><rect class="post" x="4" y="22" width="5" height="1"/><rect class="post" x="2" y="4" width="11" height="2"/><rect class="run" x="13" y="4" width="3" height="2"/><rect class="run" x="15" y="6" width="3" height="2"/><rect class="run" x="17" y="8" width="3" height="2"/><rect class="run" x="19" y="10" width="3" height="2"/><rect class="run" x="21" y="12" width="3" height="2"/><rect class="run" x="23" y="14" width="3" height="2"/><rect class="run" x="25" y="16" width="3" height="2"/><rect class="run" x="27" y="18" width="3" height="2"/><rect class="run" x="29" y="20" width="3" height="2"/><rect class="run" x="31" y="22" width="3" height="2"/><rect class="run" x="33" y="24" width="3" height="2"/><rect class="run" x="33" y="27" width="1" height="1"/></svg>
+      <svg class="seesaw" id="seesaw" viewBox="0 0 48 16"><rect class="post" x="22" y="9" width="4" height="2"/><rect class="post" x="21" y="11" width="6" height="2"/><rect class="post" x="20" y="13" width="8" height="3"/><g class="plank" id="plank"><rect x="2" y="7" width="44" height="2"/><rect class="end" x="2" y="5" width="2" height="2"/><rect class="end" x="44" y="5" width="2" height="2"/></g></svg>
       <i class="nball" id="nball"></i>
     </div>
     <nav class="links" aria-label="Main"><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
@@ -1466,7 +1484,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     function build() {
       seed = 7;
       const s = screen(), cx = s.x + s.w / 2, cy = s.y + s.h / 2;
-      const want = Math.max(18, Math.min(56, Math.round(W * H / (stacked ? 16000 : 21000))));
+      const want = Math.max(7, Math.min(16, Math.round(W * H / (stacked ? 40000 : 60000))));
       const pcBox = { l: ox - cell * 2, t: oy - cell * 2, r: ox + COLS * cell + cell * 2, b: oy + ROWS * cell };
       const t = opts.term || { l: 0, t: 0, r: 0, b: 0 };
       const ok = (x, y) => {
@@ -1479,23 +1497,23 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       const far = Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy));
       while (nodes.length < want && tries++ < want * 80) {
         // more nodes near the monitor, thinning out with distance: it reads as growing out of the screen
-        const a = rnd() * 6.283, rr = cell * 22 + Math.pow(rnd(), 1.35) * far;
+        const a = rnd() * 6.283, rr = cell * 18 + Math.pow(rnd(), 1.6) * Math.min(far, cell * 90);
         const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * .85;
         if (x < 16 || y < 16 || x > W - 16 || y > H - 16) continue;
         if (!ok(x, y)) continue;
-        if (nodes.some((n) => Math.hypot(n.x - x, n.y - y) < (stacked ? 44 : 56))) continue;
+        if (nodes.some((n) => Math.hypot(n.x - x, n.y - y) < (stacked ? 48 : 64))) continue;
         nodes.push({ x: Math.round(x), y: Math.round(y), d: Math.hypot(x - cx, y - cy), depth: 0, heat: 0, ph: rnd() * 6.28, kids: 0, big: rnd() < .22 });
       }
       nodes.sort((a, b) => a.d - b.d);
       // the roots sit on the screen's edges: the network comes out of the monitor
-      roots = [[.5, .45], [.22, .3], [.78, .28], [.3, .72], [.72, .7], [.52, .16]].map(([u, v]) => [s.x + s.w * u, s.y + s.h * v])
+      roots = [[.5, .45], [.25, .3], [.75, .65]].map(([u, v]) => [s.x + s.w * u, s.y + s.h * v])
         .map(([x, y]) => ({ x: Math.round(x), y: Math.round(y), d: 0, depth: 0, root: true, heat: 0, ph: 0, kids: 0 }));
       const all = roots.concat(nodes);
       edges = []; kids = all.map(() => []);
       for (let i = roots.length; i < all.length; i++) {
         const n = all[i];
         const before = all.slice(0, i).map((m, j) => [j, Math.hypot(m.x - n.x, m.y - n.y)]).sort((a, b) => a[1] - b[1]);
-        const links = before.slice(0, rnd() < .35 ? 2 : 1);
+        const links = before.slice(0, rnd() < .15 ? 2 : 1);
         for (const [j, len] of links) { edges.push({ a: j, b: i, len }); kids[j].push(edges.length - 1); all[j].kids++; }
         n.depth = Math.min(...links.map(([j]) => all[j].depth)) + 1;
       }
@@ -1509,7 +1527,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       // as tall as the room above the terminal, plus a little hidden behind it
-      cell = Math.max(3, Math.min(9, Math.floor((geom.room + 26) / ROWS)));
+      cell = Math.max(2, Math.min(4, Math.floor((geom.room + 20) / ROWS)));
       const t = geom.term;
       ox = Math.round(t.r - COLS * cell - Math.max(8, (t.r - t.l) * .06));
       oy = Math.round(t.t + 22 - ROWS * cell);
@@ -1519,8 +1537,8 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     function setStage(k, now) { if (k !== stage) { stage = k; stageAt = now || 0; } }
 
     function signal(strength, now) {
-      if (reduced || stage < 2 || signals.length > 40) return;
-      const n = strength > .45 ? 3 : 1;
+      if (reduced || stage < 2 || signals.length > 2) return;
+      const n = 1;
       for (let i = 0; i < n; i++) {
         const root = Math.floor(rnd() * roots.length);
         if (kids[root].length) signals.push({ e: kids[root][Math.floor(rnd() * kids[root].length)], p: 0 });
@@ -1541,8 +1559,8 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       if (stage === 2 || reduced) {
         // a warm glow, and Tlav's logo in the middle, breathing
         // the screen warms up: the network starts inside it
-        const k = reduced ? 1 : .8 + .2 * Math.sin(t / 520);
-        g.fillStyle = `rgba(255, 109, 58, ${.3 * k})`; g.fillRect(s.x, s.y, s.w, s.h);
+        const k = reduced ? 1 : .85 + .15 * Math.sin(t / 1400);
+        g.fillStyle = `rgba(255, 109, 58, ${.2 * k})`; g.fillRect(s.x, s.y, s.w, s.h);
         g.fillStyle = `rgba(255, 190, 150, ${.12 * k})`; g.fillRect(s.x + cell * 3, s.y + cell * 2, s.w - cell * 6, s.h - cell * 4);
       } else if (stage === 1) {
         // Tlav at work: a pixel bar fills up
@@ -1581,15 +1599,15 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       const s = screen(), cx = s.x + s.w / 2, cy = s.y + s.h / 2;
       // the glow the screen throws behind the computer
       const glowK = stage === 2 ? 1 : stage === 1 ? .45 : .15;
-      const halo = g.createRadialGradient(cx, cy, cell * 2, cx, cy, cell * 40);
-      halo.addColorStop(0, `rgba(255, 109, 58, ${.22 * glowK})`); halo.addColorStop(1, "rgba(255, 109, 58, 0)");
-      g.fillStyle = halo; g.fillRect(cx - cell * 40, cy - cell * 40, cell * 80, cell * 80);
+      const halo = g.createRadialGradient(cx, cy, cell * 2, cx, cy, cell * 30);
+      halo.addColorStop(0, `rgba(255, 109, 58, ${.1 * glowK})`); halo.addColorStop(1, "rgba(255, 109, 58, 0)");
+      g.fillStyle = halo; g.fillRect(cx - cell * 30, cy - cell * 30, cell * 60, cell * 60);
       // the computer, then its screen; the network is drawn over both, so it comes out of the screen
       g.drawImage(pc, ox, oy, COLS * cell, ROWS * cell);
       drawScreen(t);
       // links: dotted pixel lines that grow out from the screen; added light, so they glow
       g.globalCompositeOperation = "lighter";
-      const STEP = 6;
+      const STEP = 7;
       for (const e of edges) {
         const A = nodes[e.a], B = nodes[e.b], vis = Math.max(0, Math.min(1, grow - B.depth + 1));
         if (vis <= 0) continue;
@@ -1597,7 +1615,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
         for (let i = 0; i <= n; i++) {
           const k = (i * STEP) / e.len, x = A.x + (B.x - A.x) * k, y = A.y + (B.y - A.y) * k, f = fade(x, y);
           if (f <= 0) continue;
-          g.globalAlpha = (.3 + .35 * Math.max(A.heat, B.heat)) * f;
+          g.globalAlpha = (.14 + .2 * Math.max(A.heat, B.heat)) * f;
           g.fillStyle = "#ff9a6b"; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
         }
       }
@@ -1605,37 +1623,33 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       if (!reduced) {
         for (let i = signals.length - 1; i >= 0; i--) {
           const sg = signals[i], e = edges[sg.e];
-          sg.p += (190 * dt) / e.len;
+          sg.p += (70 * dt) / e.len;
           if (sg.p >= 1) {
             nodes[e.b].heat = 1;
             const next = kids[e.b];
-            if (next.length && rnd() < .9) { sg.e = next[Math.floor(rnd() * next.length)]; sg.p = 0; } else signals.splice(i, 1);
+            if (next.length && rnd() < .5) { sg.e = next[Math.floor(rnd() * next.length)]; sg.p = 0; } else signals.splice(i, 1);
             continue;
           }
           const A = nodes[e.a], B = nodes[e.b], x = A.x + (B.x - A.x) * sg.p, y = A.y + (B.y - A.y) * sg.p, f = Math.max(.25, fade(x, y));
-          g.globalAlpha = .28 * f; g.fillStyle = C.o; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
-          g.globalAlpha = f; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+          g.globalAlpha = .6 * f; g.fillStyle = C.o; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
         }
-        if (stage === 2 && rnd() < dt * 1.4) signal(.3);
       }
       // nodes: pixel squares that breathe, and flare when a signal arrives or the pointer comes near
       for (const n of nodes) {
         if (n.root) {
           if (grow < 1.2) continue;
-          const b = reduced ? 1 : .6 + .4 * Math.sin(t / 400 + n.x);
-          g.globalAlpha = .9 * b; g.fillStyle = C.o; g.fillRect(n.x - cell / 2, n.y - cell / 2, cell, cell);
+          const b = reduced ? 1 : .7 + .3 * Math.sin(t / 1500 + n.x);
+          g.globalAlpha = .6 * b; g.fillStyle = C.o; g.fillRect(n.x - cell / 2, n.y - cell / 2, cell, cell);
           continue;
         }
         const vis = Math.max(0, Math.min(1, grow - n.depth + 1)), f = fade(n.x, n.y);
         if (vis <= 0 || f <= 0) continue;
-        const near = Math.hypot(n.x - mouse.x, n.y - mouse.y) < 90 ? .6 : 0;
-        n.heat = Math.max(n.heat * .93, near);
-        const breathe = reduced ? .8 : .62 + .38 * Math.sin(t / 900 + n.ph);
-        const sz = (n.big || n.kids > 1 ? 8 : 5) + Math.round(n.heat * 4);
+        const near = Math.hypot(n.x - mouse.x, n.y - mouse.y) < 70 ? .4 : 0;
+        n.heat = Math.max(n.heat * .96, near);
+        const breathe = reduced ? .6 : .45 + .15 * Math.sin(t / 2400 + n.ph);
+        const sz = (n.big || n.kids > 1 ? 5 : 3) + Math.round(n.heat * 2);
         const a = vis * f;
-        g.globalAlpha = a * (.07 + .2 * n.heat); g.fillStyle = C.o;
-        g.fillRect(n.x - sz * 1.5, n.y - sz * 1.5, sz * 3, sz * 3);
-        g.globalAlpha = a * (.12 + .2 * n.heat);
+        g.globalAlpha = a * (.06 + .12 * n.heat); g.fillStyle = C.o;
         g.fillRect(n.x - sz, n.y - sz, sz * 2, sz * 2);
         g.globalAlpha = a * Math.min(1, breathe + n.heat);
         g.fillStyle = n.big ? C.p : C.o; g.fillRect(n.x - sz / 2, n.y - sz / 2, sz, sz);
@@ -1646,7 +1660,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     }
 
     const hit = (x, y) => x > ox && x < ox + COLS * cell && y > oy && y < oy + ROWS * cell;
-    const burst = () => { for (let i = 0; i < 6; i++) signal(1); grow = Math.max(grow, maxDepth + 1); };
+    const burst = () => { for (let i = 0; i < 2; i++) signal(1); grow = Math.max(grow, maxDepth + 1); };
     return { size, stage: setStage, signal, frame, hit, burst, pointer: (x, y) => { mouse = { x, y }; } };
   }
   /* retro:end */
@@ -2223,30 +2237,54 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
   addEventListener("resize", () => { if (!menu.hidden && innerWidth > 860) closeMenu(); });
 
   /* ---------- Tlav's pet in the header: the logo itself, playing in the empty middle ----------
-     It hops about, jumps, looks around, kicks its pixel and now and then naps. Tap it and it jumps
-     for joy. All moves are short tweens between pauses, so it costs next to nothing; with reduced
-     motion it just sits there. */
+     A small pixel playground sits beside the logo: a swing, a slide and a seesaw. The pet hops
+     about, kicks its pixel, jumps, looks around, naps, and now and then plays on one of them. Tap it
+     and it jumps for joy. All moves are short tweens between pauses, so it costs next to nothing.
+     Narrow headers drop the slide first, then the seesaw, then the swing; with reduced motion it
+     all just sits there. */
   (() => {
     const bar = $("petbar"), pet = $("npet"), ball = $("nball");
     if (!bar || !pet) return;
     const wrap = pet.querySelector(".wrap"), shadow = pet.querySelector(".shadow");
+    const rope = $("rope"), plank = $("plank"), seesawEl = $("seesaw");
     const PW = 30, BW = 6, U = 30 / 8;                         // pet width; one SVG unit in pixels
-    let W = 0, x = 24, y = 0, bx = 96, by = 0, br = 0, busy = false;
+    const SWX = 6, PIV = 18, ROPE = 26, SWH = 40;              // swing: left edge, pivot x, rope length, height
+    const SLX = 60;                                            // slide: left edge (34 wide, platform 26 up)
+    const SSW = 48, SSA = .33;                                 // seesaw: width, resting tilt
+    let W = 0, x = 120, y = 0, bx = 170, by = 0, br = 0, busy = false;
+    let th = 0, ph = SSA;                                      // swing angle; seesaw tilt (+ lifts its left end)
+    let has = { swing: false, slide: false, seesaw: false };
+    const lo = () => has.slide ? SLX + 40 : has.swing ? SWX + 40 : 0;          // the free ground between the pieces
+    const hi = () => (has.seesaw ? W - SSW - 14 : W);
     const clampX = (v) => Math.max(0, Math.min(Math.max(0, W - PW), v));
-    const clampB = (v) => Math.max(0, Math.min(Math.max(0, W - BW), v));
+    const freeX = (v) => Math.max(lo() - 6, Math.min(Math.max(lo(), hi() - PW + 6), v));
+    const clampB = (v) => Math.max(lo(), Math.min(Math.max(lo(), hi() - BW), v));
+    const ssx = () => W - 6 - SSW;                              // seesaw's left edge
     const draw = () => {
       pet.style.transform = `translate(${x.toFixed(1)}px, ${(-y).toFixed(1)}px)`;
       shadow.style.transform = `translateY(${(y / U).toFixed(2)}px) scaleX(${Math.max(.45, 1 - y / 40).toFixed(2)})`;
+      shadow.style.opacity = y > 3 ? "0" : "";
       ball.style.transform = `translate(${bx.toFixed(1)}px, ${(-by).toFixed(1)}px) rotate(${br.toFixed(0)}deg)`;
+      if (rope) rope.style.transform = th ? `rotate(${(th * 57.3).toFixed(1)}deg)` : "";
+      if (plank) plank.style.transform = `rotate(${(ph * 57.3).toFixed(1)}deg)`;
     };
+    // the swing seat's top middle: x from the bar's left, height above the ground
+    const seat = () => ({ x: SWX + PIV + ROPE * Math.sin(th), y: SWH - 4 - ROPE * Math.cos(th) });
+    // a spot on the seesaw's plank, d pixels left of its middle
+    const onPlank = (d) => ({ x: ssx() + SSW / 2 - d * Math.cos(ph), y: 9 + d * Math.sin(ph) });
     const fit = () => {
       W = bar.clientWidth;
+      has = { swing: W >= 220, seesaw: W >= 320, slide: W >= 460 };
       bar.classList.toggle("tight", W < 110);
-      x = clampX(x); bx = clampB(bx); draw();
+      bar.classList.toggle("noswing", !has.swing);
+      bar.classList.toggle("noseesaw", !has.seesaw);
+      bar.classList.toggle("noslide", !has.slide);
+      if (!busy) { x = freeX(x); y = 0; th = 0; }
+      bx = clampB(bx); draw();
     };
     fit();
     if ("ResizeObserver" in window) new ResizeObserver(fit).observe(bar); else addEventListener("resize", fit);
-    if (reduced) { x = clampX(W / 2 - PW); bx = clampB(x + PW + 6); draw(); return; }
+    if (reduced) { x = freeX((lo() + hi()) / 2 - PW); bx = clampB(x + PW + 6); draw(); return; }
 
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const tween = (ms, fn) => new Promise((done) => {
@@ -2256,13 +2294,13 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     });
     const squash = (sx, sy) => { wrap.style.transform = sx === 1 && sy === 1 ? "" : `scale(${sx}, ${sy})`; };
     const mood = (m) => { pet.classList.remove("idle", "look", "sleep"); if (m) pet.classList.add(m); };
-    // one hop: crouch, arc through the air, land with a squash
-    const hop = async (to, h = 6, ms = 300) => {
-      const x0 = x; to = clampX(to);
+    // one hop: crouch, arc through the air, land with a squash (from this height to y1)
+    const hop = async (to, h = 6, ms = 300, y1 = 0) => {
+      const x0 = x, y0 = y; to = clampX(to);
       squash(1.12, .86); await wait(70);
       squash(.94, 1.08);
-      await tween(ms, (k) => { x = x0 + (to - x0) * k; y = Math.sin(Math.PI * k) * h; });
-      y = 0; squash(1.14, .84); draw(); await wait(90); squash(1, 1);
+      await tween(ms, (k) => { x = x0 + (to - x0) * k; y = y0 + (y1 - y0) * k + Math.sin(Math.PI * k) * h; });
+      y = y1; squash(1.14, .84); draw(); await wait(90); squash(1, 1);
     };
     const walkTo = async (to) => {
       to = clampX(to);
@@ -2272,26 +2310,68 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       const b0 = bx;
       return tween(950, (k) => {
         const e = 1 - Math.pow(1 - k, 3); let p = b0 + dist * e;
-        const max = Math.max(0, W - BW);
-        if (p < 0) p = -p; if (p > max) p = 2 * max - p;
+        const a = lo(), b = Math.max(a, hi() - BW);
+        if (p < a) p = 2 * a - p; if (p > b) p = 2 * b - p;
         bx = clampB(p); br = dist * e * 4; by = Math.abs(Math.sin(k * Math.PI * 2.5)) * (1 - k) * 7;
       });
     };
     const ACTIONS = {
-      walk: async () => { await walkTo(x + (Math.random() < .5 ? -1 : 1) * (50 + Math.random() * 110)); },
+      walk: async () => { await walkTo(freeX(x + (Math.random() < .5 ? -1 : 1) * (50 + Math.random() * 110))); },
       jump: async () => { mood("look"); await hop(x, 20, 520); mood("idle"); },
       kick: async () => {
-        const fromLeft = x < bx;
-        await walkTo(fromLeft ? bx - PW + 2 : bx + BW - 2);
+        const fromLeft = x + PW / 2 < bx;
+        await walkTo(fromLeft ? bx - PW * .75 : bx + BW - PW * .25);
         squash(1.1, .9); await wait(120); squash(1, 1);
         await roll((fromLeft ? 1 : -1) * (70 + Math.random() * 90));
-        if (Math.random() < .5) { await wait(300); await walkTo(bx + (x < bx ? -PW - 4 : BW + 4)); }
+        if (Math.random() < .5) { await wait(300); await walkTo(freeX(bx + (x < bx ? -PW - 4 : BW + 4))); }
       },
       look: async () => { mood("look"); await wait(1300); mood("idle"); },
       nap: async () => { mood("sleep"); await wait(4200); mood("idle"); await hop(x, 8, 320); },
+      // the swing: hop on, swing higher and higher, slow down, jump off; the empty swing settles
+      swing: async () => {
+        await walkTo(SWX + PIV - PW / 2 + 22);
+        const s0 = seat(); await hop(s0.x - PW / 2, 9, 380, s0.y);
+        const T = 1500, total = 5200 + Math.random() * 2000;
+        await tween(total, (k) => {
+          const t = k * total, amp = .42 * Math.min(1, t / 1800) * (k > .7 ? 1 - ((k - .7) / .3) * .8 : 1);
+          th = amp * Math.sin((2 * Math.PI * t) / T);
+          const s = seat(); x = s.x - PW / 2; y = s.y;
+        });
+        await hop(freeX(x + 40), 10, 340, 0);
+        const a0 = th;
+        tween(1600, (k) => { th = a0 * (1 - k) * Math.cos(k * Math.PI * 2.2); }).then(() => { th = 0; draw(); });
+      },
+      // the slide: climb the ladder, a moment at the top, whoosh down
+      slide: async () => {
+        await walkTo(SLX + 4 - PW / 2 + 18);
+        await hop(SLX + 4 - PW / 2, 4, 220);
+        for (const h of [9, 18, 26]) { await hop(SLX + 6 - PW / 2, 3, 200, h); await wait(60); }
+        mood("look"); await wait(700); mood("idle");
+        await tween(620, (k) => { const e = k * k; x = SLX + 12 - PW / 2 + 20 * e; y = 26 - 24 * e; });
+        await hop(x + 14, 4, 200, 0);
+      },
+      // the seesaw: jump on the high end, ride it up and down, jump off; it tips back
+      seesaw: async () => {
+        const d = 15, start = onPlank(d);
+        await walkTo(start.x - PW / 2 - 24);
+        await hop(start.x - PW / 2, 12, 380, start.y);
+        const total = 4200 + Math.random() * 1500, T = 1400;
+        await tween(total, (k) => {
+          const t = k * total;
+          ph = SSA * Math.cos((2 * Math.PI * t) / T);                 // its weight takes the end down, then up and back
+          const p = onPlank(d); x = p.x - PW / 2; y = p.y;
+        });
+        await hop(freeX(x - 36), 10, 340, 0);
+        const p0 = ph;
+        await tween(500, (k) => { ph = p0 + (SSA - p0) * (k * k); });
+      },
     };
-    const PICK = [["walk", 34], ["kick", 26], ["jump", 16], ["look", 16], ["nap", 8]];
-    const choose = () => { let r = Math.random() * 100; for (const [a, w] of PICK) { if ((r -= w) < 0) return a; } return "walk"; };
+    const PICK = [["walk", 26], ["kick", 22], ["swing", 12], ["seesaw", 10], ["slide", 10], ["jump", 8], ["look", 8], ["nap", 4]];
+    const choose = () => {
+      const ok = PICK.filter(([a]) => !(a in has) || has[a]);
+      let r = Math.random() * ok.reduce((n, [, w]) => n + w, 0);
+      for (const [a, w] of ok) { if ((r -= w) < 0) return a; } return "walk";
+    };
     (async () => {
       await wait(1600);
       for (;;) {
