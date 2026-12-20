@@ -30,6 +30,25 @@ jobs:
       - run: tlav doctor
       - run: tlav recommend --ram 16
       - run: tlav recommend --ram 16 --ram 16
+      - name: Install script checks (ShellCheck, the published checksums, then a real install from this checkout)
+        if: runner.os != 'Windows' && matrix.python == '3.12'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then shellcheck --version | head -2; shellcheck -s bash install.sh; fi
+          bash -n install.sh             # macOS runs it with its own old bash 3.2
+          if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi
+          TLAV_HOME="$RUNNER_TEMP/tlav-install" bash install.sh </dev/null
+          "$RUNNER_TEMP/tlav-install/venv/bin/tlav" --version
+      - name: Windows install script checks (parses, and matches the published checksum)
+        if: runner.os == 'Windows' && matrix.python == '3.12'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+          $want = ((Get-Content SHA256SUMS | Select-String ' install.ps1$').Line -split '\s+')[0]
+          $got = (Get-FileHash install.ps1 -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $want) { Write-Error "install.ps1 doesn't match SHA256SUMS"; exit 1 }
 
   end-to-end:
     # Builds llama.cpp (with cluster support) the way Tlav does for users, then
@@ -51,7 +70,13 @@ jobs:
           python - <<'PY'
           from tlav import hub
           hub.download("bartowski/Qwen2.5-0.5B-Instruct-GGUF", "Qwen2.5-0.5B-Instruct-f16.gguf", quiet=True)
+          # checked against the real Hugging Face: the SHA-256 for a model, the git checksum for a small file
+          hub.download("bartowski/Qwen2.5-0.5B-Instruct-GGUF", "README.md", dest_dir=hub.config.home() / "check", quiet=True)
+          recs = hub.checksum_records()
+          assert recs["models/Qwen2.5-0.5B-Instruct-f16.gguf"]["kind"] == "sha256", recs
+          assert recs["check/README.md"]["kind"] == "git-sha1", recs
           PY
+          tlav verify
           tlav compress --file "$TLAV_HOME/models/Qwen2.5-0.5B-Instruct-f16.gguf" --to Q4_K_M --kv-check
       - name: The app interface for programs, start to stop, with a real model
         run: |

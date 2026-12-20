@@ -479,6 +479,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav chat --references FILE` | Chat with reference records from your own app (source and date with each) |
 | `tlav setup --model ID` | Get a specific model (ids from `tlav models`); `tlav search NAME` and `tlav setup --hf REPO` for any model on Hugging Face |
 | `tlav list` | Downloaded models |
+| `tlav verify` | Check your downloaded models are still exactly the files Hugging Face published (`--json` for programs) |
 | `tlav remove [NAME…]` / `--all` | Delete downloaded models to free disk space (Tlav stays installed); with no name it lists them and asks |
 | `tlav update [-y]` | Get the newest Tlav and the matching AI engine |
 | `tlav whats-new` | What the recent updates added (also shown after each update) |
@@ -523,6 +524,8 @@ tlav remove gemma      # delete one by name (or part of it, or its number)
 tlav remove --all      # delete every model, keep Tlav
 tlav uninstall         # remove Tlav completely (asks first)
 ```
+
+**Is a model still the file Hugging Face published?** Every download is checked as it arrives, against the checksum Hugging Face publishes for that file (the SHA-256 for a model, the git checksum for a small file); one that doesn't match is deleted and downloaded again. `tlav verify` checks your models again later, which shows a file damaged on disk or changed by someone. It reads each whole file, so a big model takes a minute on an old computer. Models downloaded before Tlav 0.18.5 have no record to check against.
 
 `tlav remove` also deletes the helper files that belong to a model (importance matrices, quality-check data, unfinished downloads). If you delete the model you chat with, Tlav stops it and sets up a new one the next time you type `tlav`.
 

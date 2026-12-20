@@ -20,7 +20,8 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "worker_cache", "chat_key", "service-server.log", "service-worker.log",
                "engine.pid", "engine.exit", "keeper.log",     # the keeper's files
                "llib",                                         # Tlav LLIB: its tools, downloads and work
-               "apps", "apps.json")                            # models your own apps run (tlav api)
+               "apps", "apps.json",                            # models your own apps run (tlav api)
+               "checksums.json")                               # what each download was checked against
 
 
 def _home() -> Path:
@@ -222,7 +223,9 @@ def plan() -> List[Tuple[str, List[Path], int]]:
     out = []
     models = home / "models"
     if models.exists():
-        out.append(("Models", [models], _size(models)))
+        # the downloads' checksums go (or stay) with the models
+        sums = [home / "checksums.json"] if (home / "checksums.json").exists() else []
+        out.append(("Models", [models] + sums, _size(models) + sum(_size(p) for p in sums)))
     if (home / "runtime").exists():
         out.append(("AI engine (llama.cpp built for this PC)", [home / "runtime"], _size(home / "runtime")))
     if (home / "worker_cache").exists():

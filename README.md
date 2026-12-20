@@ -85,6 +85,31 @@ Then just type `tlav`. You only need Python 3.8+, and on Windows the installer o
 
 <sub>The website counts how many times the install script is downloaded: just a number per day, nothing about you. Tlav itself never sends anything.</sub>
 
+<details>
+<summary><b>Check the install script before you run it</b></summary>
+
+The checksums of both install scripts are in [SHA256SUMS](SHA256SUMS), kept on GitHub (a different server from the website). Download the script, check it, then run it.
+
+macOS / Linux:
+```bash
+curl -fsSLo install.sh https://www.tlav.online/install.sh
+curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/SHA256SUMS | grep ' install.sh$' | sha256sum -c -
+bash install.sh
+```
+On a Mac, use `shasum -a 256 -c` in place of `sha256sum -c -`. It should say `install.sh: OK`.
+
+Windows (PowerShell):
+```powershell
+iwr https://www.tlav.online/install.ps1 -OutFile install.ps1
+$want = ((irm https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/SHA256SUMS) -split "`n" | Select-String ' install.ps1$').Line.Split(' ')[0]
+if ((Get-FileHash install.ps1).Hash -eq $want) { "OK"; Get-Content install.ps1 -Raw | iex } else { "Doesn't match: don't run it" }
+```
+
+If they don't match just after a Tlav update, wait five minutes (both servers keep a copy that long) and try again. If they still don't match, don't run it, and please [report it](SECURITY.md).
+
+Every model Tlav downloads is checked against the checksum Hugging Face publishes for it, and AI engines against the one GitHub lists. A file that doesn't match is deleted, not used. `tlav verify` checks your downloaded models again at any time.
+</details>
+
 **Old or new, any 64-bit PC.** Tlav picks an AI engine that really starts on your computer (it checks), best first: a ready-made one for your system, one built for your processor, or the universal one ([llamafile](https://github.com/mozilla-ai/llamafile)), which needs nothing else.
 
 | Computer | What Tlav uses |

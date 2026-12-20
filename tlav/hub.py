@@ -137,7 +137,12 @@ def download(repo: str, filename: str, dest_dir: Optional[Path] = None, quiet: b
                 sys.stderr.write(f"\n  {filename} arrived damaged; downloading it again...\n")
         except urllib.error.HTTPError as e:
             if e.code == 416 and part.exists() and (not filename.endswith(".gguf") or _looks_like_gguf(part)):
-                os.replace(part, dest)  # it had all arrived; only the final rename was missed
+                expected = published(repo, filename)    # it had all arrived; only the final rename was missed
+                if expected and file_checksum(part, expected[0]) != expected[1]:
+                    part.unlink()                         # ...or so it seemed: fetch it again
+                    continue
+                os.replace(part, dest)
+                remember(dest, repo, filename, expected)
                 return dest
             if e.code not in (429, 500, 502, 503, 504) or attempt == retries:
                 raise                  # missing/private file: retrying won't help
@@ -173,27 +178,128 @@ class Damaged(ValueError):
 
 class _Checksum(urllib.request.HTTPRedirectHandler):
     """Hugging Face sends a model file's SHA-256 (X-Linked-Etag) with its redirect to the download
-    server: note it on the way, so the file can be checked once it has arrived."""
+    server: note it on the way, so the file can be checked once it has arrived. A small file that
+    isn't kept in large-file storage comes straight from Hugging Face, with its git checksum (a SHA-1
+    of the file) as ETag."""
 
     def __init__(self):
         self.sha256 = None
+        self.git_sha1 = None
+        self.redirected = False
 
-    def note(self, headers) -> None:
+    def note(self, headers, final: bool = False) -> None:
         tag = (headers.get("X-Linked-Etag") or "").replace("W/", "").strip('" ').lower()
         if re.fullmatch(r"[0-9a-f]{64}", tag):
             self.sha256 = tag
+        # Only an answer from Hugging Face itself (it names the repo's commit) carries the git checksum:
+        # a download server's own ETag means something else.
+        if final and not self.redirected and not self.sha256 and headers.get("X-Repo-Commit"):
+            etag = (headers.get("ETag") or "").replace("W/", "").strip('" ').lower()
+            if re.fullmatch(r"[0-9a-f]{40}", etag):
+                self.git_sha1 = etag
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         self.note(headers)
+        self.redirected = True
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    def expected(self) -> Optional[tuple]:
+        if self.sha256:
+            return ("sha256", self.sha256)
+        if self.git_sha1:
+            return ("git-sha1", self.git_sha1)
+        return None
 
 
 def _open(req, timeout: float):
-    """(response, the file's SHA-256 when Hugging Face said it, else None)."""
+    """(response, ("sha256" | "git-sha1", hex) when Hugging Face said it with the file, else None)."""
     check = _Checksum()
     r = urllib.request.build_opener(check).open(req, timeout=timeout)
-    check.note(r.headers)                      # a mirror that answers without a redirect
-    return r, check.sha256
+    check.note(r.headers, final=True)          # a mirror that answers without a redirect
+    return r, check.expected()
+
+
+def published(repo: str, filename: str) -> Optional[tuple]:
+    """The checksum Hugging Face publishes for a file, asked from its file list: the SHA-256 for a large
+    file, else the file's git checksum. For when the download itself didn't carry it (a proxy that drops
+    headers, a mirror). None when it can't say."""
+    folder = filename.rsplit("/", 1)[0] if "/" in filename else ""
+    url = f"{HF}/api/models/{repo}/tree/main" + (f"/{folder}" if folder else "")
+    try:
+        with urllib.request.urlopen(_request(url), timeout=15) as r:
+            items = json.load(r)
+    except Exception:  # noqa: BLE001 - no answer: the download goes on as before, marked unchecked
+        return None
+    for i in items if isinstance(items, list) else []:
+        if isinstance(i, dict) and i.get("path") == filename:
+            oid = str((i.get("lfs") or {}).get("oid") or "").lower()
+            if re.fullmatch(r"[0-9a-f]{64}", oid):
+                return ("sha256", oid)
+            oid = str(i.get("oid") or "").lower()
+            if not i.get("lfs") and re.fullmatch(r"[0-9a-f]{40}", oid):
+                return ("git-sha1", oid)
+    return None
+
+
+def git_sha1(path: Path) -> str:
+    """A file's checksum the way git (and Hugging Face) compute it: SHA-1 of "blob <size>\\0" + the file."""
+    h = hashlib.sha1()
+    h.update(b"blob %d\0" % path.stat().st_size)
+    _hash_file(path, h)
+    return h.hexdigest()
+
+
+def file_checksum(path: Path, kind: str) -> str:
+    if kind == "git-sha1":
+        return git_sha1(path)
+    h = hashlib.sha256()
+    _hash_file(path, h)
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------ the record of what was checked
+# Every download Tlav keeps is noted with the checksum it was checked against, so `tlav verify` can tell
+# later whether a model on this computer is still exactly the file Hugging Face published.
+
+def _record_file() -> Path:
+    return config.home() / "checksums.json"
+
+
+def _key(path: Path) -> str:
+    p = Path(path).resolve()
+    try:
+        return p.relative_to(config.home().resolve()).as_posix()
+    except ValueError:
+        return str(p)
+
+
+def checksum_records() -> dict:
+    try:
+        data = json.loads(_record_file().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def path_of(key: str) -> Path:
+    p = Path(key)
+    return p if p.is_absolute() else config.home() / p
+
+
+def remember(dest: Path, repo: str, filename: str, expected: Optional[tuple]) -> None:
+    """Note a kept download. Never stops a download: the record is a bonus."""
+    try:
+        recs = checksum_records()
+        entry = {"repo": repo, "file": filename, "size": Path(dest).stat().st_size, "at": int(time.time())}
+        if expected:
+            entry["kind"], entry["checksum"] = expected
+        recs[_key(dest)] = entry
+        f = _record_file()
+        tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(recs, indent=1, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError:
+        pass
 
 
 def _hash_file(path: Path, h) -> None:
@@ -208,11 +314,14 @@ def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
     req = _request(f"{HF}/{repo}/resolve/main/{filename}")
     if have:
         req.add_header("Range", f"bytes={have}-")
-    r, sha256 = _open(req, 60)
+    r, expected = _open(req, 60)
     with r:
         if have and r.status != 206:  # server ignored the range: start over
             have = 0
-        digest = hashlib.sha256() if sha256 else None
+        if not expected:
+            expected = published(repo, filename)
+        # a large file is checked as it arrives; a small one (git checksum) is read again at the end
+        digest = hashlib.sha256() if expected and expected[0] == "sha256" else None
         if digest and have:
             _hash_file(part, digest)           # what came before the connection dropped
         total = int(r.headers.get("Content-Length", 0)) + have
@@ -260,9 +369,12 @@ def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
         part.unlink()          # a web page (a Wi-Fi login or a network filter) arrived instead of the model
         raise ValueError(f"Got a web page instead of {filename} (often a Wi-Fi login page or a network filter). "
                          "Open any website to check you're online, then run the same command again.")
-    if digest and digest.hexdigest() != sha256:
-        part.unlink()          # a disk or network error changed it on the way: never keep a damaged model
-        raise Damaged(f"{filename} didn't arrive intact (it doesn't match Hugging Face's checksum), so Tlav "
-                      "deleted it. Run the same command again to download it again.")
+    if expected:
+        got = digest.hexdigest() if digest else file_checksum(part, expected[0])
+        if got != expected[1]:
+            part.unlink()      # changed on the way (a network or disk error, or tampering): never keep it
+            raise Damaged(f"{filename} didn't arrive intact (it doesn't match the checksum Hugging Face "
+                          "publishes for it), so Tlav deleted it. Run the same command again to download it again.")
     os.replace(part, dest)
+    remember(dest, repo, filename, expected)
     return dest

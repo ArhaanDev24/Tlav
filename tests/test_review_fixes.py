@@ -49,6 +49,7 @@ def test_download_finishes_when_only_the_rename_was_missed(home, monkeypatch):
     def fail_416(*a, **k):
         raise urllib.error.HTTPError("u", 416, "Range Not Satisfiable", {}, None)
     monkeypatch.setattr(hub, "_download_once", fail_416)
+    monkeypatch.setattr(hub, "published", lambda *a: None)     # no checksum to ask for offline
     out = hub.download("org/repo", "M-Q4_K_M.gguf", models, quiet=True)
     assert out.exists() and not (models / "M-Q4_K_M.gguf.part").exists()
 

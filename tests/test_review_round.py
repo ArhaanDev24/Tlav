@@ -81,6 +81,8 @@ def test_an_engine_refusal_that_isnt_about_length_is_shown_as_is(monkeypatch, ca
 
 
 def test_a_web_page_saved_instead_of_a_model_is_caught(tmp_path, monkeypatch):
+    from tlav import hub as _hub
+    monkeypatch.setattr(_hub, "published", lambda *a: None)     # no checksum to ask for offline
     class R:
         body = b"<html>Please log in to the Wi-Fi</html>"
         status, headers = 200, {"Content-Length": str(len(body))}

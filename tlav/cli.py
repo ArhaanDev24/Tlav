@@ -2449,6 +2449,12 @@ def cmd_list(args):
         print(f"{mark} {f.name:<60} {f.size / 1024 ** 3:6.2f} GB{extra}{note}")
 
 
+def cmd_verify(args):
+    """Check each downloaded model again against the checksum it was checked against when it arrived."""
+    from . import verify
+    sys.exit(verify.main(as_json=args.json))
+
+
 # ------------------------------------------------------------------ remove / uninstall
 
 def _pick_models(files, words):
@@ -2586,6 +2592,7 @@ HELP_SECTIONS = [
     ("Models", [
         ("tlav use", "switch to another downloaded model, or get a new one"),
         ("tlav list", "the models on this computer"),
+        ("tlav verify", "check your models are still exactly what Hugging Face published"),
         ("tlav models", "every model Tlav can get"),
         ("tlav setup --model ID", "get a specific one (ids from tlav models)"),
         ("tlav search NAME", "find any model on Hugging Face; get it with tlav setup --hf REPO"),
@@ -2990,6 +2997,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("list", help="list downloaded models")
     s.set_defaults(func=cmd_list)
+
+    s = sub.add_parser("verify", help="check your downloaded models are still exactly the files Hugging Face published")
+    s.add_argument("--json", action="store_true", help="the results as JSON")
+    s.set_defaults(func=cmd_verify)
 
     s = sub.add_parser("remove", aliases=["delete", "rm"],
                        help="delete downloaded models to free disk space (Tlav stays installed)")

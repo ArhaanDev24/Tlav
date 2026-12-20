@@ -1,8 +1,11 @@
-"""Write Tlav's latest version, its date and the newest changes into the website (site/index.html).
+"""Write Tlav's latest version, its date and the newest changes into the website (site/index.html),
+and the installers' checksums into SHA256SUMS.
 
-The site has no build step: run this after adding a release to tlav/data/whats_new.json.
-tests/test_site_sync.py fails while the page is behind.
+The site has no build step: run this after adding a release to tlav/data/whats_new.json, and after any
+change to install.sh or install.ps1. tests/test_site_sync.py and tests/test_checksums.py fail while
+either is behind.
 """
+import hashlib
 import html
 import json
 import re
@@ -11,6 +14,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "site" / "index.html"
 NEWS = ROOT / "tlav" / "data" / "whats_new.json"
+SUMS = ROOT / "SHA256SUMS"
+INSTALLERS = ("install.sh", "install.ps1")
+
+
+def checksums() -> str:
+    """sha256sum's own format, so `sha256sum -c` (and `shasum -a 256 -c`) read it."""
+    return "".join(f"{hashlib.sha256((ROOT / n).read_bytes()).hexdigest()}  {n}\n" for n in INSTALLERS)
 
 
 def render(page: str, releases: list) -> str:
@@ -41,6 +51,10 @@ def main() -> int:
         print("site updated")
     else:
         print("site already up to date")
+    sums = checksums()
+    if not SUMS.exists() or SUMS.read_text(encoding="utf-8") != sums:
+        SUMS.write_bytes(sums.encode())
+        print("SHA256SUMS updated")
     return 0
 
 
