@@ -121,3 +121,15 @@ def test_setup_offers_more_models_than_the_best_three(monkeypatch, tmp_path):
     names = [r[0] for r in second]
     assert len(names) == len(set(names)) and not set(names) & {r[0] for r in first[:3]}   # each model once
     assert config.load_state()["active"]["plan"]["model"] == next(p for p in plans if p.model.name == names[1]).model.id
+
+
+def test_a_closed_pipe_is_told_apart_from_a_real_error(monkeypatch):
+    assert cli._closed_pipe(BrokenPipeError())
+    assert not cli._closed_pipe(FileNotFoundError(2, "no such file", "x.gguf"))
+    monkeypatch.setattr(cli.os, "name", "nt")
+
+    class Gone:
+        def flush(self):
+            raise OSError(22, "Invalid argument")
+    monkeypatch.setattr(cli.sys, "stdout", Gone())
+    assert cli._closed_pipe(OSError(22, "Invalid argument"))          # Windows says this for a closed pipe

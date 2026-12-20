@@ -3475,7 +3475,9 @@ def main(argv=None):
         sys.stdout.flush()           # what's still buffered goes now, where a closed pipe is caught below
     except KeyboardInterrupt:
         sys.exit(130)
-    except BrokenPipeError:
+    except OSError as e:
+        if not _closed_pipe(e):
+            _fail(e)
         # the output went to a program that stopped reading (`tlav models | head`): nothing to report,
         # and nothing left to write at exit (Python's last flush would fail and end with code 120)
         try:
@@ -3487,10 +3489,29 @@ def main(argv=None):
             except OSError:
                 pass
         sys.exit(0)
-    except (RuntimeError, ConnectionError, KeyError, OSError, ValueError, subprocess.SubprocessError) as e:
-        if os.environ.get("TLAV_DEBUG"):
-            raise
-        sys.exit(friendly_error(e))
+    except (RuntimeError, ConnectionError, KeyError, ValueError, subprocess.SubprocessError) as e:
+        _fail(e)
+
+
+def _closed_pipe(e: OSError) -> bool:
+    """Writing to a program that stopped reading: BrokenPipeError, or on Windows "Invalid argument"
+    from stdout itself (checked by trying to write what's left)."""
+    if isinstance(e, BrokenPipeError):
+        return True
+    if os.name != "nt" or e.errno != 22 or getattr(e, "filename", None):
+        return False
+    try:
+        sys.stdout.flush()
+    except OSError:
+        return True
+    return False
+
+
+def _fail(e: BaseException) -> None:
+    """An error a person can act on, in plain words (TLAV_DEBUG=1: the full traceback)."""
+    if os.environ.get("TLAV_DEBUG"):
+        raise e
+    sys.exit(friendly_error(e))
 
 
 if __name__ == "__main__":
