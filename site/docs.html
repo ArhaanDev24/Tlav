@@ -90,7 +90,8 @@ a { color: inherit; }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: #eef3e8; font: 400 16px var(--sans); outline: none; }
 .search input::placeholder { color: #8fa18a; }
 .search kbd { font: 500 12px var(--mono); color: #8fa18a; padding: 3px 7px; border-radius: 5px; box-shadow: inset 0 0 0 1px #3a5a44; }
-.found { margin: 0; min-height: 1.5em; font: 500 13px var(--mono); color: #c9d6c3; }
+.found:empty { display: none; }
+.found { margin: -8px 0 0; font: 500 13px var(--mono); color: #c9d6c3; }
 
 /* ---------- layout ---------- */
 .docs { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: clamp(32px, 5vw, 72px); padding-block: 48px 96px; }
@@ -130,10 +131,11 @@ a { color: inherit; }
 .doc a:not(.hl):hover { text-decoration-color: var(--pixel); }
 .doc b { font-weight: 600; }
 .doc :not(pre) > code { font: 500 .86em var(--mono); padding: .12em .38em; border-radius: 5px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow-wrap: anywhere; }
+.doc :is(h2, h3, h4) > a code { font: inherit; padding: 0; background: none; box-shadow: none; }
 .code { position: relative; margin: 0 0 20px; border-radius: 12px; background: var(--ink); color: #eef3e8; }
-.code pre { margin: 0; padding: 16px 92px 16px 18px; overflow-x: auto; font: 400 13.5px/1.6 var(--mono); }
+.code pre { margin: 0; padding: 16px 92px 16px 18px; overflow-x: auto; font: 400 13.5px/1.6 var(--mono); border-radius: 12px; color-scheme: dark; scrollbar-color: #4a5547 transparent; }
 .code[data-lang]::before { content: attr(data-lang); position: absolute; left: 18px; top: -9px; padding: 1px 7px; border-radius: 4px; background: var(--pixel); color: var(--night); font: 500 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
-.copy { position: absolute; top: 10px; right: 10px; --edge: #050806; --lift: 2px; padding: 5px 10px; border: 0; border-radius: 7px; background: rgba(238, 243, 232, .08); color: #c9d2c2; font: 500 12.5px var(--sans); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(238, 243, 232, .16), 0 var(--lift) 0 var(--edge); }
+.copy { position: absolute; top: 10px; right: 10px; z-index: 1; --edge: #050806; --lift: 2px; padding: 5px 10px; border: 0; border-radius: 7px; background: #262d25; color: #c9d2c2; font: 500 12.5px var(--sans); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(238, 243, 232, .16), 0 var(--lift) 0 var(--edge); }
 .copy.done { --edge: #b4471f; background: var(--pixel); color: #13170f; }
 .table { margin: 0 0 22px; overflow-x: auto; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .table table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
@@ -165,6 +167,7 @@ mark { background: color-mix(in srgb, var(--pixel) 35%, transparent); color: inh
   .toc-btn svg { width: 12px; height: 12px; flex: none; transition: transform .3s var(--ease); }
   .toc-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
   .toc > ul { display: none; max-height: calc(100dvh - 140px); overflow-y: auto; padding: 8px var(--gr) 16px var(--gl); }
+  .toc.open { background: var(--bg); }
   .toc.open > ul { display: block; }
   .doc + .doc { margin-top: 64px; padding-top: 40px; }
 }
