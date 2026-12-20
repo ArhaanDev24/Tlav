@@ -1,0 +1,5 @@
+# The install scripts are published with checksums (SHA256SUMS): every checkout keeps the exact bytes
+# that the website and GitHub serve, so a check on Windows matches too.
+install.sh text eol=lf
+install.ps1 text eol=lf
+SHA256SUMS text eol=lf
