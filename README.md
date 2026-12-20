@@ -273,7 +273,7 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 | `tlav remove` | Delete models you no longer need |
 | `tlav uninstall` | Remove Tlav completely |
 
-Everything else is in the **[full guide](docs/GUIDE.md)**.
+Everything else is in the **[full guide](docs/GUIDE.md)**, also on the website at [tlav.online/docs](https://www.tlav.online/docs) with search.
 
 ## Author
 

@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tlav docs</title>
+<meta name="description" content="How to install, use and check Tlav: setup, models, the chat, clusters, the app interface, LLIB and security. Built from the guide in Tlav's repository.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://www.tlav.online/docs">
+<meta name="author" content="Arhaan Khan">
+<meta name="theme-color" content="#24452f">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.tlav.online/docs">
+<meta property="og:title" content="Tlav docs">
+<meta property="og:description" content="How to install, use and check Tlav, from setup to clusters and the app interface.">
+<meta property="og:image" content="https://www.tlav.online/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<!-- Built by scripts/docs_build.py from docs/GUIDE.md, docs/API.md and SECURITY.md. Don't edit this file: edit those, then run python scripts/site_sync.py -->
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  if (/(^|\.)tlav\.online$|\.vercel\.app$/.test(location.hostname)) {
+    const va = document.createElement("script"); va.defer = true; va.src = "/_vercel/insights/script.js"; document.head.appendChild(va);
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* The same sage, forest and signal-orange as tlav.online. Pixels are the only ornament. */
+:root {
+  --bg: #eaf0e3; --surface: #f6f9f2; --ink: #121811; --muted: #4f5948; --line: #cfd8c5;
+  --night: #24452f; --pixel: #ff6d3a;
+  --display: "Space Grotesk", "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gl: max(20px, env(safe-area-inset-left, 0px)); --gr: max(20px, env(safe-area-inset-right, 0px));
+  --ease: cubic-bezier(.2, .7, .1, 1);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+::selection { background: var(--pixel); color: var(--night); }
+html { scroll-behavior: smooth; background: var(--bg); scroll-padding-top: 88px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.65 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 60; background: var(--bg); }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--pixel); outline-offset: 3px; }
+.px { shape-rendering: crispEdges; }
+.wrap { max-width: 1240px; margin-inline: auto; padding-left: var(--gl); padding-right: var(--gr); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { animation: none !important; transition: none !important; } }
+
+/* ---------- nav (as on tlav.online) ---------- */
+.nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 50; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 1px 0 var(--line); }
+.nav .wrap { display: flex; align-items: center; gap: 32px; height: 68px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 20px var(--sans); letter-spacing: -0.04em; }
+.brand svg { width: 16px; height: 16px; }
+.brand .sub { font: 500 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.links { display: flex; align-items: center; gap: 28px; margin-left: auto; font-size: 15px; }
+.links a { text-decoration: none; color: var(--muted); transition: color .2s; }
+.links a:hover, .links a[aria-current] { color: var(--ink); }
+.links a[aria-current] { display: inline-flex; align-items: center; gap: 7px; }
+.links a[aria-current]::before { content: ""; width: 6px; height: 6px; background: var(--pixel); }
+.links .llib-link { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; margin: -6px 0; border-radius: 6px; background: #0b0c0e; color: #f2f0ea !important; font-weight: 500; }
+.links .llib-link::after { content: ""; width: 6px; height: 6px; background: var(--pixel); order: -1; }
+.links .llib-link i { font: 500 9.5px var(--mono); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: #8a8d93; }
+.btn { position: relative; display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); text-decoration: none; font: 500 14px var(--sans); border: 0; cursor: pointer; }
+.btn, .copy { --edge: #000; --lift: 3px; box-shadow: 0 var(--lift) 0 var(--edge); transition: transform .45s cubic-bezier(.34, 1.9, .5, 1), box-shadow .45s cubic-bezier(.34, 1.9, .5, 1), background-color .3s, color .3s; -webkit-tap-highlight-color: transparent; user-select: none; }
+.btn:hover, .copy:hover { transform: translateY(-2px); box-shadow: 0 calc(var(--lift) + 2px) 0 var(--edge); }
+.btn:active, .copy:active { transform: translateY(var(--lift)); box-shadow: 0 1px 0 var(--edge); transition-duration: .06s; }
+.btn svg { width: 11px; height: 11px; }
+.menu-btn { display: none; margin-left: auto; width: 44px; height: 44px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.mobile-menu { position: fixed; z-index: 55; top: calc(env(safe-area-inset-top, 0px) + 68px); left: 0; right: 0; padding: 4px var(--gr) 20px var(--gl); background: var(--bg); box-shadow: 0 1px 0 var(--line); display: grid; max-height: calc(100dvh - 68px); overflow-y: auto; }
+.mobile-menu a { padding: 16px 0; font-size: 22px; letter-spacing: -0.02em; text-decoration: none; border-bottom: 1px solid var(--line); }
+@media (max-width: 860px) { .links, .nav .btn { display: none; } .menu-btn { display: inline-grid; place-items: center; } }
+
+/* ---------- header band ---------- */
+.band { position: relative; overflow: hidden; background: var(--night); color: #eef3e8; padding-block: clamp(40px, 6vw, 72px) clamp(36px, 5vw, 60px); }
+.band canvas { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: linear-gradient(90deg, transparent 40%, #000 85%); mask-image: linear-gradient(90deg, transparent 40%, #000 85%); }
+.band .wrap { position: relative; display: grid; gap: 22px; }
+.band h1 { margin: 0; font: 700 clamp(44px, 7vw, 84px)/.92 var(--display); letter-spacing: -0.045em; }
+.band h1 .dot { display: inline-block; width: .16em; height: .16em; background: var(--pixel); margin-left: .04em; animation: blink 1.1s steps(1) 1.2s infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.band .lead { max-width: 52ch; margin: 0; color: #a9b8a3; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.5; }
+.band .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: #a9b8a3; }
+.band .meta li { display: flex; align-items: center; gap: 8px; }
+.band .meta li::before { content: ""; width: 5px; height: 5px; background: var(--pixel); }
+.band .meta a { color: #eef3e8; }
+.search { display: flex; align-items: center; gap: 10px; width: min(100%, 520px); padding: 0 8px 0 14px; height: 48px; border-radius: 10px; background: #1b3524; box-shadow: inset 0 0 0 1px #3a5a44; }
+.search:focus-within { box-shadow: inset 0 0 0 2px var(--pixel); }
+.search svg { width: 14px; height: 14px; flex: none; color: var(--pixel); }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: #eef3e8; font: 400 16px var(--sans); outline: none; }
+.search input::placeholder { color: #8fa18a; }
+.search kbd { font: 500 12px var(--mono); color: #8fa18a; padding: 3px 7px; border-radius: 5px; box-shadow: inset 0 0 0 1px #3a5a44; }
+.found { margin: 0; min-height: 1.5em; font: 500 13px var(--mono); color: #c9d6c3; }
+
+/* ---------- layout ---------- */
+.docs { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: clamp(32px, 5vw, 72px); padding-block: 48px 96px; }
+.toc { position: sticky; top: 92px; align-self: start; max-height: calc(100vh - 110px); overflow-y: auto; padding-right: 6px; font-size: 14.5px; scrollbar-width: thin; }
+.toc-btn { display: none; }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc .grp { margin-bottom: 22px; }
+.toc .grp > a { display: block; margin-bottom: 8px; font: 500 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+.toc li li a { position: relative; display: block; padding: 5px 0 5px 16px; line-height: 1.35; color: var(--muted); text-decoration: none; transition: color .2s; }
+.toc li li a::before { content: ""; position: absolute; left: 2px; top: .95em; width: 5px; height: 5px; background: var(--line); transition: background-color .2s, transform .3s var(--ease); }
+.toc li li a:hover { color: var(--ink); }
+.toc li li a.on { color: var(--ink); font-weight: 500; }
+.toc li li a.on::before { background: var(--pixel); transform: scale(1.3); }
+.toc code { font: 500 .9em var(--mono); }
+
+/* ---------- the docs ---------- */
+.doc { max-width: 780px; min-width: 0; }
+.doc + .doc { margin-top: 88px; padding-top: 56px; border-top: 1px solid var(--line); }
+.kicker { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.kicker .sq { width: 10px; height: 10px; background: var(--pixel); box-shadow: 10px 0 0 var(--ink), 0 10px 0 var(--ink), 10px 10px 0 var(--ink); margin: 0 14px 10px 0; transform: scale(.6); transform-origin: 0 0; }
+.doc h2, .doc h3, .doc h4 { font-family: var(--display); font-weight: 600; letter-spacing: -0.03em; line-height: 1.08; text-wrap: balance; }
+.doc h2 { margin: 64px 0 18px; font-size: clamp(30px, 3.6vw, 40px); }
+.doc > h2:first-of-type, .doc > .sec:first-of-type > h2 { margin-top: 8px; }
+.doc h3 { margin: 40px 0 12px; font-size: clamp(22px, 2.4vw, 26px); }
+.doc h4 { margin: 28px 0 8px; font-size: 19px; letter-spacing: -0.02em; }
+.doc .hl { text-decoration: none; }
+.doc h2 .hl::after, .doc h3 .hl::after { content: "#"; margin-left: .3em; font: 500 .6em var(--mono); color: var(--pixel); opacity: 0; transition: opacity .2s; }
+.doc h2:hover .hl::after, .doc h3:hover .hl::after { opacity: 1; }
+.doc p, .doc ul, .doc ol { margin: 0 0 16px; }
+.doc ul, .doc ol { padding-left: 0; list-style: none; }
+.doc li { position: relative; padding-left: 26px; margin-bottom: 8px; }
+.doc ul > li::before { content: ""; position: absolute; left: 6px; top: .68em; width: 6px; height: 6px; background: var(--ink); }
+.doc ol { counter-reset: n; }
+.doc ol > li { counter-increment: n; }
+.doc ol > li::before { content: counter(n); position: absolute; left: 0; top: .2em; width: 18px; height: 18px; display: grid; place-items: center; background: var(--ink); color: var(--bg); font: 500 11px var(--mono); }
+.doc a:not(.hl) { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--pixel) 70%, transparent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.doc a:not(.hl):hover { text-decoration-color: var(--pixel); }
+.doc b { font-weight: 600; }
+.doc :not(pre) > code { font: 500 .86em var(--mono); padding: .12em .38em; border-radius: 5px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow-wrap: anywhere; }
+.code { position: relative; margin: 0 0 20px; border-radius: 12px; background: var(--ink); color: #eef3e8; }
+.code pre { margin: 0; padding: 16px 92px 16px 18px; overflow-x: auto; font: 400 13.5px/1.6 var(--mono); }
+.code[data-lang]::before { content: attr(data-lang); position: absolute; left: 18px; top: -9px; padding: 1px 7px; border-radius: 4px; background: var(--pixel); color: var(--night); font: 500 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.copy { position: absolute; top: 10px; right: 10px; --edge: #050806; --lift: 2px; padding: 5px 10px; border: 0; border-radius: 7px; background: rgba(238, 243, 232, .08); color: #c9d2c2; font: 500 12.5px var(--sans); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(238, 243, 232, .16), 0 var(--lift) 0 var(--edge); }
+.copy.done { --edge: #b4471f; background: var(--pixel); color: #13170f; }
+.table { margin: 0 0 22px; overflow-x: auto; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.table table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
+.table th { padding: 11px 14px; text-align: left; font: 500 11.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.table td { padding: 10px 14px; vertical-align: top; border-top: 1px solid var(--line); }
+.table tr:first-child td { border-top: 0; }
+.table td:first-child { min-width: 9em; }
+details { margin: 0 0 20px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; font-weight: 500; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; flex: none; width: 10px; height: 10px; background: linear-gradient(var(--pixel), var(--pixel)) center / 10px 2px no-repeat, linear-gradient(var(--pixel), var(--pixel)) center / 2px 10px no-repeat; transition: transform .3s var(--ease); }
+details[open] summary::before { transform: rotate(45deg); }
+details > :not(summary) { margin-inline: 16px; }
+details > :last-child { margin-bottom: 16px; }
+.doc li .code { margin: 10px 0 4px; }
+figure { margin: 0 0 22px; }
+figure video, figure img { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--ink); }
+figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
+.none { padding: 28px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.hidden-by-search { display: none !important; }
+mark { background: color-mix(in srgb, var(--pixel) 35%, transparent); color: inherit; border-radius: 3px; }
+
+@media (max-width: 960px) {
+  .docs { grid-template-columns: minmax(0, 1fr); padding-top: 24px; }
+  .toc { position: sticky; top: 68px; z-index: 20; max-height: none; overflow: visible; margin-inline: calc(var(--gl) * -1) calc(var(--gr) * -1); padding: 0; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 1px 0 var(--line); }
+  .toc-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px var(--gr) 12px var(--gl); border: 0; background: none; color: var(--ink); font: 500 15px var(--sans); text-align: left; cursor: pointer; }
+  .toc-btn .sq { width: 8px; height: 8px; background: var(--pixel); flex: none; }
+  .toc-btn .now { flex: 1; min-width: 0; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toc-btn svg { width: 12px; height: 12px; flex: none; transition: transform .3s var(--ease); }
+  .toc-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .toc > ul { display: none; max-height: calc(100dvh - 140px); overflow-y: auto; padding: 8px var(--gr) 16px var(--gl); }
+  .toc.open > ul { display: block; }
+  .doc + .doc { margin-top: 64px; padding-top: 40px; }
+}
+@media (max-width: 520px) {
+  body { font-size: 16px; }
+  .search kbd { display: none; }
+  .code pre { padding-right: 18px; padding-top: 44px; font-size: 13px; }
+}
+
+footer { padding-block: 28px calc(28px + env(safe-area-inset-bottom, 0px)); background: #fbfcf9; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; align-items: center; }
+footer a { text-decoration: none; }
+footer a:hover { color: var(--ink); }
+footer .footlinks { display: inline-flex; gap: 18px; flex-wrap: wrap; }
+</style>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Tlav home">
+      <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav <span class="sub">docs</span></a>
+    <nav class="links" aria-label="Main"><a href="/#fit">Your machine</a><a href="/#cluster">Cluster</a><a href="/docs" aria-current="page">Docs</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
+    <a class="btn" href="/#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
+    <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+  </div>
+</header>
+<div class="mobile-menu" id="mobileMenu" hidden><a href="/">Tlav home</a><a href="/#fit">Your machine</a><a href="/#cluster">Cluster</a><a href="/docs">Docs</a><a href="/llib">Tlav LLIB: build your own model</a><a href="/#install">Get Tlav</a></div>
+
+<main>
+  <section class="band" aria-labelledby="docs-title">
+    <canvas id="field" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <h1 id="docs-title">Docs<span class="dot" aria-hidden="true"></span></h1>
+      <p class="lead">How to install, use and check Tlav, from the first command to clusters and your own apps. Built from the guide in Tlav's repository, so it matches the version you install.</p>
+      <label class="search"><svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M1 0h3v1H1zM0 1h1v3H0zM4 1h1v3H4zM1 4h3v1H1zM5 5h1v1H5zM6 6h1v1H6z"/></svg><input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <p class="found" id="found" aria-live="polite"></p>
+      <ul class="meta"><li>Tlav 0.18.5</li><li><a href="https://github.com/ArhaanDev24/Tlav/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">The guide on GitHub</a></li></ul>
+    </div>
+  </section>
+
+  <div class="wrap docs">
+    <aside class="toc" id="toc" aria-label="Contents">
+      <button class="toc-btn" id="tocBtn" type="button" aria-expanded="false" aria-controls="tocList"><span class="sq" aria-hidden="true"></span>Contents <span class="now" id="tocNow"></span><svg class="px" viewBox="0 0 6 4" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1h1v1h2V1h1V0h1v1H5v1H4v1H2V2H1V1H0z"/></svg></button>
+      <ul id="tocList"><li class="grp"><a href="#guide">Guide</a><ul><li><a href="#what-tlav-does-step-by-step">What <code>tlav</code> does, step by step</a></li><li><a href="#install">Install</a></li><li><a href="#what-will-my-machine-run">What will my machine run?</a></li><li><a href="#the-tlav-chat">The Tlav chat</a></li><li><a href="#make-pictures-videos-speech-and-music">Make pictures, videos, speech and music</a></li><li><a href="#combine-computers-cluster-mode">Combine computers (cluster mode)</a></li><li><a href="#how-tlav-finds-the-best-model">How Tlav finds the best model</a></li><li><a href="#memory-and-graphics-cards">Memory and graphics cards</a></li><li><a href="#less-ram-same-quality">Less RAM, same quality</a></li><li><a href="#commands">Commands</a></li><li><a href="#use-it-from-other-apps">Use it from other apps</a></li><li><a href="#how-the-planner-decides">How the planner decides</a></li><li><a href="#development">Development</a></li></ul></li><li class="grp"><a href="#api">App interface</a><ul><li><a href="#api-the-lifecycle">The lifecycle</a></li><li><a href="#api-states">States</a></li><li><a href="#api-status-fields">Status fields</a></li><li><a href="#api-errors">Errors</a></li><li><a href="#api-pinning-a-model-version">Pinning a model version</a></li><li><a href="#api-resources">Resources</a></li><li><a href="#api-reference-records-format-tlavreferences1">Reference records (format <code>tlav.references/1</code>)</a></li><li><a href="#api-held-out-reports-schema-tlavheldout-report1">Held-out reports (schema <code>tlav.heldout-report/1</code>)</a></li><li><a href="#api-machine-advice">Machine advice</a></li></ul></li><li class="grp"><a href="#security">Security</a><ul><li><a href="#security-report-a-problem-privately">Report a problem privately</a></li><li><a href="#security-which-versions-get-fixes">Which versions get fixes</a></li><li><a href="#security-what-counts">What counts</a></li><li><a href="#security-what-tlav-checks-for-you">What Tlav checks for you</a></li></ul></li></ul>
+    </aside>
+    <div id="docsBody">
+<article class="doc" id="guide" data-doc="Guide"><p class="kicker"><span class="sq" aria-hidden="true"></span>Guide</p>
+<p>Everything Tlav does, in detail. For the short version, see the <a href="https://github.com/ArhaanDev24/Tlav#readme" target="_blank" rel="noopener">README</a>.</p>
+<h2 id="what-tlav-does-step-by-step"><a class="hl" href="#what-tlav-does-step-by-step">What <code>tlav</code> does, step by step</a></h2>
+<ol><li><b>Detects</b> your hardware: RAM, CPU cores, AVX/AVX2/AVX-512, GPU, disk. If there's a graphics card that can hold a model, it asks whether to use it.</li><li><b>Asks what the AI is for</b>: everyday chat, fast answers, deep thinking (step-by-step reasoning, slower) or coding. The pick depends on it.</li><li><b>Benchmarks</b> memory bandwidth, which decides how fast a model can talk on a CPU, and self-calibrates against real runs.</li><li><b>Finds the best model</b> for <em>this</em> PC: it ranks the catalog by your specs, then checks the top five against the files that really exist on Hugging Face (exact sizes, no weights downloaded) and tells you why the winner won. Any GGUF on Hugging Face works too (<code>tlav search</code>).</li><li><b>Makes it use less RAM</b> with measured, near-lossless compression (and a compressed context cache when memory is tight), then <b>verifies the quality</b>.</li><li><b>Speeds it up</b> with speculative decoding, which gives exactly the same answers, faster.</li><li><b>Measures it</b>: one quick speed test on the installed model; if your PC is slower than expected, Tlav offers a faster pick.</li><li><b>Opens the Tlav chat</b> in your terminal. A web chat and an OpenAI-compatible API run too, and it can start at boot as an always-on AI box.</li></ol>
+<h2 id="install"><a class="hl" href="#install">Install</a></h2>
+<p>Requires Python 3.8+ and nothing else. On first setup Tlav builds <a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">llama.cpp</a>, tuned for your exact CPU.</p>
+<p><b>macOS / Linux</b> (in Terminal)</p>
+<div class="code" data-lang="bash"><pre><code>curl -fsSL https://www.tlav.online/install.sh | bash</code></pre><button class="copy" type="button">Copy</button></div>
+<p><b>Windows</b> (in PowerShell)</p>
+<div class="code" data-lang="powershell"><pre><code>irm https://www.tlav.online/install.ps1 | iex</code></pre><button class="copy" type="button">Copy</button></div>
+<p>If the website can't be reached from your network, the same installers work straight from GitHub: <code>irm https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/install.ps1 | iex</code> (Windows) or <code>curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/install.sh | bash</code> (macOS/Linux).</p>
+<details>
+<summary>Installing from a downloaded copy instead</summary>
+<div class="code" data-lang="bash"><pre><code>git clone https://github.com/ArhaanDev24/Tlav
+cd Tlav
+./install.sh                                              # macOS / Linux
+powershell -ExecutionPolicy Bypass -File .\install.ps1    # Windows</code></pre><button class="copy" type="button">Copy</button></div>
+</details>
+<h3 id="a-computer-with-no-internet-airgapped"><a class="hl" href="#a-computer-with-no-internet-airgapped">A computer with no internet (airgapped)</a></h3>
+<p>Set Tlav up once on a computer with internet, then carry it over in one folder (a USB stick, say):</p>
+<div class="code" data-lang="bash"><pre><code>tlav pack /media/usb/tlav                  # Tlav, this computer&#x27;s AI engine and the model in use
+tlav pack /media/usb/tlav --for windows    # the engine for another kind of computer (also: linux, linux-arm, mac, mac-intel, old-mac, windows-arm)
+tlav pack /media/usb/tlav --no-model       # engine only, for a cluster helper</code></pre><button class="copy" type="button">Copy</button></div>
+<p>On the computer with no internet (it needs Python 3.8 or newer), run <code>python3 /media/usb/tlav/install.py</code> (Windows: <code>py E:\tlav\install.py</code>). It installs Tlav from the folder into its usual place, puts the engine and the model there, and fits the model's settings to that computer's memory and processor. Then type <code>tlav</code>. Nothing is downloaded there: Tlav goes in as a wheel made from its own files, so pip needs no internet. If the engine is for another kind of computer, Tlav says which <code>--for</code> to pack instead; if it doesn't start there (an older Linux, say), it says why. <code>tlav doctor</code> and <code>tlav recommend</code> need no internet either, to see what a machine can run before you pack.</p>
+<h3 id="windows-an-application-control-policy-has-blocked-this-file"><a class="hl" href="#windows-an-application-control-policy-has-blocked-this-file">Windows: "An Application Control policy has blocked this file"</a></h3>
+<p>Some Windows PCs only run signed programs: Windows 11's <b>Smart App Control</b> (on by default on many new PCs), or a work or school PC's app-control rules. On those, Windows refuses <code>tlav.exe</code>, the little launcher Python's installer makes. The installer notices this and starts Tlav through Python itself instead (<code>%USERPROFILE%\.tlav\bin\tlav.cmd</code>), so <code>tlav</code> still works. If you installed before 0.9.2, run the install command again.</p>
+<p>Tlav's AI engines aren't signed either, so Windows may block them too. Tlav then says so plainly instead of trying other builds:</p>
+<ul><li><b>Your own PC:</b> Windows Security → App &amp; browser control → Smart App Control settings → Off, then run <code>tlav</code> again. On some Windows versions it can't be turned back on without resetting Windows, so decide whether that's OK for you.</li><li><b>A work or school PC:</b> ask IT to allow the programs in <code>%USERPROFILE%\.tlav\runtime</code>.</li></ul>
+<h3 id="the-ai-engines-source-code-wouldnt-download"><a class="hl" href="#the-ai-engines-source-code-wouldnt-download">The AI engine's source code wouldn't download</a></h3>
+<p>Building the engine (and LLIB, for its converter) downloads llama.cpp's source code with Git, at the version every Tlav uses. If that fails, Tlav shows what Git said, with the fix for the usual causes (on Windows, a path longer than Windows allows: <code>git config --global core.longpaths true</code>), and keeps Git's full output in <code>llama-download.log</code>. Already have a checkout of that version? Point Tlav at it: <code>TLAV_LLAMA_SOURCE=/path/to/llama.cpp</code> (or <code>tlav llib build --llama-source PATH</code>). Tlav checks its version and copies it in; your folder isn't changed. A checkout of the right version placed in Tlav's own folder is used as it is.</p>
+<h3 id="intel-macs-20102020-including-the-2013-imac"><a class="hl" href="#intel-macs-20102020-including-the-2013-imac">Intel Macs (2010–2020), including the 2013 iMac</a></h3>
+<p><b>On macOS 10.12 (Sierra) to 13.2</b>, Tlav downloads its own ready-made build of the AI engine, made for older Intel Macs: no compiler, no Apple command line tools, no Homebrew. It's the same llama.cpp release every other computer runs, with Metal off (old Mac GPUs are slower than the processor for this), in three versions for the processor (Macs from 2013 on, 2011–2012, and older), and it <b>can join a cluster</b>, as a helper or as the main computer. It's built and checked on GitHub (<code>.github/workflows/old-mac-engine.yml</code>): each program must ask macOS for nothing newer than 10.12, run, and share a model with the official build. If it doesn't start on a Mac, Tlav says why and falls back (below).</p>
+<p><b>On OS X 10.11</b>, or if that engine doesn't start, Tlav uses <a href="https://github.com/mozilla-ai/llamafile" target="_blank" rel="noopener">llamafile</a> instead: Mozilla's ready-made, universal build of the same engine, which runs on Intel Macs from OS X 10.11 on. It downloads once (about 370 MB) and needs nothing else. It's somewhat slower and can't join a cluster. A Mac already on llamafile gets the cluster engine with the next <code>tlav update</code>, or with <code>tlav worker</code>. Making pictures, videos, speech and music needs macOS 10.15 or newer. Not sure which macOS you have? Run <code>sw_vers</code>.</p>
+<h2 id="what-will-my-machine-run"><a class="hl" href="#what-will-my-machine-run">What will my machine run?</a></h2>
+<div class="code" data-lang="bash"><pre><code>tlav doctor                   # what Tlav sees
+tlav recommend                # ranked models for this machine
+tlav recommend --ram 16       # simulate a computer with 16 GB of RAM
+tlav recommend --ram 16 --ram 16   # simulate two computers with 16 GB of RAM each, working together</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Typical picks for a 2013 iMac (quad-core Haswell, DDR3-1600):</p>
+<div class="table"><table><thead><tr><th>Setup</th><th>Best pick</th><th>RAM used</th><th>Speed</th></tr></thead><tbody><tr><td>2 GB (light Linux)</td><td>Qwen3.5 0.8B @ Q4_K_M</td><td>~0.8 GB</td><td>fast</td></tr><tr><td>4 GB</td><td>Qwen3.5 2B @ Q8_0</td><td>~2.3 GB</td><td>~8 tok/s</td></tr><tr><td>8 GB</td><td>Qwen3.5 4B @ Q5_K_M</td><td>~3.8 GB</td><td>~5 tok/s</td></tr><tr><td>16 GB</td><td>Qwen3.5 9B @ Q4_K_M</td><td>~6.7 GB</td><td>~2.5–3 tok/s</td></tr><tr><td><b>two PCs with 16 GB of RAM each</b></td><td><b>Qwen3.6 35B-A3B (MoE) @ Q4_K_M, split across both</b></td><td>~11 GB each</td><td>~7 tok/s on Ethernet</td></tr></tbody></table></div>
+<p><code>tlav setup --min-tps 5</code> prefers faster models, and <code>tlav setup --task code</code> picks coding models.</p>
+<h2 id="the-tlav-chat"><a class="hl" href="#the-tlav-chat">The Tlav chat</a></h2>
+<p><code>tlav</code> (or <code>tlav chat</code>) opens a chat in your terminal and starts your model if it isn't running. Conversations are kept on your disk only.</p>
+<p>While an old PC gets going, Tlav shows what it's "doing" (<em>Defragmenting the C: drive…</em>, <em>Counting to 640K…</em>). After each answer it shows the speed.</p>
+<div class="code"><pre><code>  ■ Tlav  Qwen3.5 9B  Q4_K_M
+    this PC · 8192 tokens of memory · offline · reasoning off
+    Type a message. /help for commands, Ctrl+C stops an answer.
+
+› Explain RAM like I&#x27;m ten
+  RAM is your computer&#x27;s desk...
+  64 tokens · 2.8 tokens/s · 23.1s</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="table"><table><thead><tr><th>Command</th><th></th></tr></thead><tbody><tr><td><code>/new</code></td><td>fresh conversation (the previous one is kept as <code>last</code>)</td></tr><tr><td><code>/system TEXT</code></td><td>how the assistant should behave</td></tr><tr><td><code>/think on|off</code></td><td>let reasoning models think first: smarter, slower (on by default only on fast PCs with a 3B+ model)</td></tr><tr><td><code>/thoughts</code></td><td>show the reasoning text as it's written (normally only the status line shows progress)</td></tr><tr><td><code>/temp X</code></td><td>0 = precise, 1 = creative</td></tr><tr><td><code>/save NAME</code>, <code>/load NAME</code>, <code>/list</code></td><td>keep and reopen conversations</td></tr><tr><td><code>/file PATH</code></td><td>give it a file: text, code, CSV, JSON, Word, Excel, PowerPoint, a web page, or a picture for models that see. Long files are compressed to what matters for your next question (and Tlav says when a file is too big for the model); Enter alone asks for a summary (PDF: use the web chat)</td></tr><tr><td><code>/copy</code></td><td>copy the last answer</td></tr><tr><td><code>/stats</code></td><td>speed, memory, context used</td></tr><tr><td><code>/context</code></td><td>how full the model's memory is: instructions, conversation, room kept for the answer</td></tr><tr><td><code>/compact</code></td><td>the older part of the chat becomes a short summary the model writes (the last two exchanges stay word for word); frees memory</td></tr><tr><td><code>/web</code></td><td>open the browser chat</td></tr><tr><td><code>/stop</code></td><td>stop the model and free its memory</td></tr><tr><td><code>&quot;&quot;&quot;</code></td><td>start/end a message with several lines</td></tr></tbody></table></div>
+<ul><li>A pasted email or list arrives as one message.</li><li>When a long chat no longer fits the model's memory, the oldest turns are left out by themselves.</li><li><code>tlav chat --model file.gguf</code> chats with any model file. <code>tlav chat --url http://host:8080</code> chats with a Tlav on another PC.</li></ul>
+<h3 id="the-web-chat"><a class="hl" href="#the-web-chat">The web chat</a></h3>
+<p>Choose <b>web</b> and Tlav opens its own chat page, served by your computer.</p>
+<ul><li>It works with no internet, and on phones too (<code>tlav run --host 0.0.0.0</code>, then open the address it prints).</li><li>There's a <b>Stop</b> button. Reasoning sits in a collapsed "Thought for 12s" section.</li><li>If port 8080 is taken by another program, Tlav uses the next free one and tells you, so it never talks to someone else's model.</li></ul>
+<h4 id="files"><a class="hl" href="#files">Files</a></h4>
+<p>Attach with the paperclip, by dragging onto the page, or by pasting.</p>
+<ul><li><b>Types</b>: text, code, CSV, JSON, web pages, PDF, Word (.docx), Excel (.xlsx, every sheet) and PowerPoint (.pptx).</li><li><b>PDFs</b>: ones "protected" with an empty password (they open without asking but block printing or copying, like many bank statements) work normally. Only a PDF that asks for a password is refused. Scanned PDFs (no text inside) get a short message.</li><li><b>Tables</b> keep their column names. A PDF table that comes out one cell per line is put back into rows, so the model doesn't mix up two number columns.</li><li><b>Pasting a whole document</b> (over 12,000 characters) attaches it as a file, so the box stays free for your question.</li><li><b>Pictures</b> go to models that can see (Qwen3.5, Qwen3.6, Gemma 4), scaled to 1024 pixels at most. Setup adds the small extra part they need (the "projector") when there's memory; <code>--no-pictures</code> skips it. Models that can hear take recordings the same way.</li><li><b>Private</b>: files are read in your browser and never leave your computer.</li></ul>
+<p><b>Long files are compressed to fit.</b></p>
+<ul><li>Tlav measures a file with the model's own tokenizer, not a guess. IDs, dates and numbers can take 2-3× the room of plain English.</li><li>Page headers, footers and page numbers go first. Then it keeps the passages that matter most for your question (for "summarise this", passages from the whole file), in order, with <code>[…]</code> where parts were left out.</li><li>The chip says before you send that a file will be compressed. A note after the answer says how much was used.</li><li>If a file is far too big (under 15% fits), the chat box names the model and says what to do. Under 5% it says plainly that the file is too big.</li><li>While the model reads, the status shows <b>Reading the file · N%</b>. If an answer still comes back empty, Tlav compresses more and asks again by itself.</li><li>A follow-up question compresses the file again for the new question. A follow-up that isn't about the file leaves it as the model already read it, so the answer starts at once.</li></ul>
+<h4 id="edit-retry-and-code"><a class="hl" href="#edit-retry-and-code">Edit, Retry and code</a></h4>
+<ul><li>Point at one of your messages and press the <b>pencil</b> to change it. The chat continues from there.</li><li><b>Retry</b> asks again. Every answer is kept, and <b>‹ 1/2 ›</b> flips between them (the one shown is what the model reads next).</li><li><b>Code</b> comes in its own box with its language, plus <b>Copy</b> and <b>Save</b> (Save downloads it with the right ending, like <code>code.py</code>).</li></ul>
+<h4 id="reasoning"><a class="hl" href="#reasoning">Reasoning</a></h4>
+<ul><li>The <b>Reasoning</b> switch appears only when the model can reason (Tlav asks the model itself).</li><li>With it on, a live <em>Thinking…</em> line shows, and you can open it.</li><li>If a small model thinks in circles without answering, Tlav asks again with reasoning off, so you still get an answer.</li></ul>
+<h4 id="tlavs-logo"><a class="hl" href="#tlavs-logo">Tlav's logo</a></h4>
+<ul><li>It sits on the message box and reacts: its orange corner circles while the model thinks, it takes bites of a file, hops after a fast answer, and greys out for a nap after a few quiet minutes.</li><li>A short note says what's happening (Reading the file · 45%, Thinking · 12s, Writing · 24 tokens/s) and how it went (Done in 8.1s · 412 tokens, Stopped, or what went wrong).</li><li>Tap it for a tip that fits the moment (for example when the chat is filling the model's memory). It never asks the model anything. <b>Hide Tlav</b> puts it away.</li></ul>
+<h4 id="graphs"><a class="hl" href="#graphs">Graphs</a></h4>
+<ul><li>Ask for a graph ("plot y = x² − 3x + 2", "draw sin x and cos x together") and any model can draw one. Tlav tells the model how only when you ask; other questions get plain answers.</li><li>The model writes a small <code>plot</code> block (one curve per line, such as <code>y = x^2 - 3x + 2</code>, and an optional range such as <code>x: -2..5</code>). Tlav reads the formula itself and draws it on this computer; it is never run as code.</li><li>Up to 4 curves, each in its own colour. Where a curve crosses the x-axis, and where two curves meet, is marked and written under the graph.</li><li>Drag to move, + and − (or a pinch) to zoom, Reset, and Save as a picture (SVG).</li><li>If you asked for a graph and the model only wrote the formula (y = …), Tlav draws that.</li><li><b>Charts:</b> ask for a bar, line or pie chart ("a pie chart of my budget: rent 1,200, food 450, travel 150", "a bar chart of the calories in an apple, a banana and an orange") and Tlav draws it from the numbers in the answer: a <code>chart</code> block, a table, or a list of "Label: value" lines. Units ("95 calories", "$1,200", "12%") are read, several series get a key, a pie shows each share, and a line chart shows its own range so a trend isn't flattened. Save it as a picture (SVG).</li><li>The terminal chat shows the block as text and says the web chat draws it.</li></ul>
+<h4 id="switching-models"><a class="hl" href="#switching-models">Switching models</a></h4>
+<ul><li>The model's name at the top always opens a menu of every model you downloaded: chat models first, then picture, video, voice and music models. It shows the size, which one is in use, which can see pictures, and a warning when one is too big to run well. With one model it says how to get more.</li><li>Pick a chat model and Tlav loads it on the same address. Your chats stay, a line marks the change, and the page adapts to the model (the Reasoning switch, picture attachments, the memory ring). If it won't start, Tlav says why and starts the one you had again.</li><li>Pick a picture, video, voice or music model and its page opens in the same tab. Its <b>Models</b> button takes you back to a chat model.</li><li>A tiny helper does this. It only answers Tlav's own page, only switches between downloaded models, and ends a minute after the last model stops. On this computer the page proves itself with a secret; on a phone or laptop (the chat opened with <code>--host</code> or <code>--remote</code>) it sends the chat's key, so the menu works there too. Picture, video, voice and music pages open only on the computer running Tlav.</li></ul>
+<h4 id="voice-typing"><a class="hl" href="#voice-typing">Voice typing</a></h4>
+<ul><li>The <b>mic</b> next to the paperclip turns speech into text as you talk. Press it again, press Escape or send to stop.</li><li>It uses the browser's speech service (Chrome, Edge, Safari; not Firefox). Chrome and Edge send your voice to Google or Microsoft, so it needs internet. Tlav says so and asks the first time.</li><li>Browsers only allow the mic on the computer running Tlav (or over https), so it's off on other devices.</li></ul>
+<h4 id="export-a-chat"><a class="hl" href="#export-a-chat">Export a chat</a></h4>
+<p>The export button at the top (once a chat has messages) has three choices:</p>
+<ul><li><b>Continue with</b> a model: another of yours, or this one fresh. The new chat starts with a <em>Carried over</em> card that shows exactly what the model got, so you can just carry on.</li><li><b>Copy for another AI</b>: a short version (about 7,000 tokens at most) to paste into ChatGPT, Claude or any other assistant.</li><li><b>Download the whole chat</b> word for word, as a Markdown (.md) file.</li></ul>
+<p>How shortening works:</p>
+<ul><li>No model is needed, and it takes under a second. Nothing is reworded or made up.</li><li>The newest messages go over word for word (up to 60% of the room). Older ones keep their most telling passages. Only if that still doesn't fit are the oldest left out (the card says how many).</li><li>A carried chat takes at most half of the next model's memory. Attached files are named but not copied, so attach them again if needed.</li></ul>
+<h4 id="your-chats"><a class="hl" href="#your-chats">Your chats</a></h4>
+<ul><li>Chats are listed on the left (a <b>Chats</b> button on phones), grouped by day. Open one to carry on, or delete it with ×.</li><li>They're kept in that browser only.</li><li><b>New chat</b> (or opening another chat) stops the answer being written, and the model stops too.</li></ul>
+<h2 id="make-pictures-videos-speech-and-music"><a class="hl" href="#make-pictures-videos-speech-and-music">Make pictures, videos, speech and music</a></h2>
+<p>Besides chat, setup's first question offers <b>Create</b>: Images, Video, Text to speech, Speech to text and Music. <code>tlav make pictures</code> (or <code>video</code>, <code>voice</code>, <code>listen</code>, <code>music</code>) goes straight there. Tlav lists the three best models for the job on this computer, best first, with how long one result takes (it recommends the best one that finishes in a time people wait for: about 2½ minutes for a picture, much longer for videos and songs). You choose; Tlav downloads it, starts its engine and opens a page for it in your browser. These run in the browser only; the terminal chat is for chat models. While a picture or video is made, the page shows how much is done (<b>65%</b>) and about how much time is left, worked out from how fast the steps are going on your computer. Each page has a <b>History</b> button: everything you make (pictures, videos, sound, transcripts) is kept there, grouped by day, to reopen, save again or delete. It's stored in that browser on that computer, so clearing the browser's site data removes it.</p>
+<div class="table"><table><thead><tr><th>Make</th><th>Models (best first when they're quick enough here)</th><th>Engine</th></tr></thead><tbody><tr><td>Pictures</td><td>Z-Image Turbo, FLUX.2 klein 4B, SD-Turbo. Give FLUX.2 or SD-Turbo a picture of your own to change it</td><td>stable-diffusion.cpp</td></tr><tr><td>Videos</td><td>Wan 2.1 (1.3B), Wan 2.2 TI2V (5B), Wan 2.2 T2V (A14B); 1-5 second clips, up to HD 1280×704. LTX-2.3 (22B, distilled to 8 steps) makes film-like 768×512 clips with matching sound</td><td>stable-diffusion.cpp</td></tr><tr><td>Read aloud</td><td>Qwen3-TTS 1.7B (10 languages, copies a voice from a short recording), Kokoro (54 English voices, very fast)</td><td>llama.cpp</td></tr><tr><td>Write down speech</td><td>Qwen3-ASR 1.7B or 0.6B, 30 languages; record with the microphone or give it any recording</td><td>llama.cpp</td></tr><tr><td>Songs</td><td>MiniMax Music 3, ACE-Step 1.5 XL, ACE-Step 1.5, YuE2 3B: a style and lyrics in, a song with vocals out</td><td>acestep.cpp, minimaxmusic.cpp (YuE2: llama.cpp)</td></tr></tbody></table></div>
+<p>Measured on 4 processor cores with AVX-512 and no graphics card: SD-Turbo makes a 512×512 picture in about 10 s, FLUX.2 klein about 10 min at 768×768; a 1-second Wan clip takes about 9 min; Kokoro reads 36 s of speech in 22 s; Qwen3-ASR 0.6B writes down 36 s of speech in 7 s; YuE2 makes 10 s of a stereo song in about 3 min; ACE-Step 1.5 a 15-second song in about 80 s; MiniMax Music 3 a 10-second song in about 18 min (on a graphics card, minutes). On a processor alone Tlav decodes pictures with a tiny decoder (a 2.6 s step instead of 25 s, practically the same picture); with a graphics card or an Apple chip it uses the full one, and <code>tlav recommend --for pictures</code> shows how the pick changes.</p>
+<p><b>Speech and music models, found on Hugging Face.</b> Tlav doesn't keep a fixed list of voice and listening models. Once a week (and when you set one up) it looks at the most downloaded GGUF speech and music models on Hugging Face, plus everything llama.cpp's own publisher (ggml-org) converts, and checks each from its real files. The model's projector file must be of a type the engine Tlav ships knows, and so must its architecture. Many speech GGUFs on Hugging Face are made for other programs and are left out. What a model can do comes from its files too: whether it reads faster or slower (only Kokoro-style models do: the Speed control appears only for them), and whether it copies a voice from a recording (its files carry a voice encoder: only then does the page offer to attach one). Models Tlav has tested keep their measured quality and speed; the others are estimated from their size and how much they're used, and are marked as found on Hugging Face. On the last run it found Soprano, Chatterbox, ZONOS3, VoxCPM2 (reading aloud) and Voxtral, LFM2-Audio, VibeVoice-ASR, Higgs Audio (writing down speech), next to the tested ones. Offline, the tested models are used.</p>
+<p><b>Pictures and videos from any publisher.</b> A picture or video model is more than one file (the model, a text reader, a decoder), and each kind of model needs its own recipe, so Tlav keeps one recipe per model type. The files come from Hugging Face: when the tested publisher's files are gone or lack a part, another publisher's GGUF of the same original model serves (most used first; changed copies are skipped). A brand-new <em>type</em> of model still needs the engine to support it and a recipe in Tlav; new <em>versions, sizes and publishers</em> of the supported types arrive by themselves.</p>
+<p><b>No account or key needed.</b> Everything above uses Hugging Face's public pages. If you have a Hugging Face token anyway (for a gated model), set <code>HF_TOKEN</code> in your environment and Tlav sends it with its requests.</p>
+<p><b>The best version for your computer, found on Hugging Face.</b> When you pick a model, Tlav reads its real file list on Hugging Face. If its makers published a newer release (ACE-Step 1.6, say), Tlav takes that one; it checks at most once a week, and keeps the tested files when it's offline or the new release is laid out differently. Then it takes every part as little compressed as your memory allows (8-bit when there's room, down to 3-bit for a big model on a smaller PC), and on a graphics card it makes sure each part fits the card. The choice is kept, and files a previous choice left behind are removed.</p>
+<p><b>Music and the graphics card.</b> The music engines keep each part of a model on the graphics card while they use it, and they can't spill over into RAM. So a model only runs on the card when its biggest part plus its working memory fits there. MiniMax Music 3 needs a card with about 10 GB. On an 8 GB card it would run out of memory in the middle of a song, so there Tlav puts ACE-Step 1.5 XL first (about half a minute a song on the card) and runs MiniMax on the processor if you pick it anyway. If an engine does stop mid-song because the card ran out of memory, the next <code>tlav</code> notices and makes songs with that model on the processor from then on.</p>
+<p><b>Why a 26B chat model runs but a 20B video model is slow.</b> Chat models like Gemma 4 26B are "mixture of experts": only about 4B of their weights work on each word. Video and music models use all of their weights at every step, dozens of steps per clip, so they need a graphics card to be quick. On a PC with a graphics card and 32 GB, Tlav puts the big ones first: LTX-2.3 (22B) for video and MiniMax Music 3 for songs. On a processor alone it puts first what finishes in a time people wait for, and still lists the big ones.</p>
+<p>The music engines (acestep.cpp and minimaxmusic.cpp, both MIT licensed) only publish source code, so Tlav builds them for Windows, Linux and Macs itself and downloads that build; a computer it doesn't suit builds them, once, when it has a compiler. Tlav's build of each serves Tlav's own song page: a style, lyrics (or none, for music without singing) and a length, with live progress while it writes and records the song. <b>Settings</b> opens everything the model can do, each explained in plain words: tempo, key, beat and singing language (ACE-Step), things to avoid, creativity, how closely it follows your words, sound detail, several versions to choose from, a song number to make the same song again, and MP3 or WAV with its quality and loudness. Every setting starts at what the model's makers recommend, and your choices are kept.</p>
+<p>The picture and video engine (stable-diffusion.cpp, pinned like the chat engine) is downloaded ready-made where its release has a build for your system, and otherwise built on your computer, once (5-20 minutes). One model runs at a time: starting another stops the previous one so the memory stays free. <code>tlav</code> reopens whatever you set up last; <code>tlav make KIND</code> switches; <code>tlav list</code> and <code>tlav remove</code> include these models.</p>
+<h2 id="combine-computers-cluster-mode"><a class="hl" href="#combine-computers-cluster-mode">Combine computers (cluster mode)</a></h2>
+<figure><video src="/media/docs-cluster.mp4" muted loop playsinline preload="none" aria-label="Tlav connecting two workers with an animated link, splitting a model across three computers and chatting"></video><figcaption>A real cluster run: two workers join, the model's layers travel to them, and the chat runs across 3 computers.</figcaption></figure>
+<p>Yes, you can pool several old computers into one bigger AI machine. Tlav uses llama.cpp's RPC backend to <b>split the model's layers across machines</b>, so their RAM adds up.</p>
+<div class="code"><pre><code> ┌──────────── main PC ────────────┐        ┌──── worker PC ────┐
+ │ tlav run --cluster              │  LAN   │ tlav worker       │
+ │ layers 1–24 + web chat + API    │ ◄────► │ layers 25–48      │
+ └─────────────────────────────────┘        └───────────────────┘</code></pre><button class="copy" type="button">Copy</button></div>
+<p><b>During setup</b>, Tlav asks <em>Combine other computers with this one?</em> Answer <b>no</b> and it sets up this computer alone, as usual. Answer <b>yes</b> and choose how they're connected:</p>
+<ol><li><b>Tlav's own cluster</b>: the computers share a Wi-Fi or router. Nothing else to install: start <code>tlav worker</code> on each helper and they appear in setup as they join (press Enter when they're all there).</li><li><b>Tailscale</b>: the computers are in different places. If Tailscale isn't on yet, Tlav shows where to get it (and can open the page), then waits until it's on and signed in; type <code>skip</code> to carry on alone. Start <code>tlav worker --remote</code> on each helper.</li></ol>
+<p>Setup then picks the best model for all of them together. Nobody joined? It carries on with this computer alone; <code>tlav cluster</code> adds helpers any time.</p>
+<p><b>On every helper computer:</b></p>
+<div class="code" data-lang="bash"><pre><code>tlav worker</code></pre><button class="copy" type="button">Copy</button></div>
+<p>It shows a "ready to help" screen with this computer's name and address, and a live line that says when the main computer is using it.</p>
+<p><b>On the main computer:</b></p>
+<div class="code" data-lang="bash"><pre><code>tlav cluster</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Helpers appear by themselves as they join, with their RAM and connection quality, and are saved. Press Enter when they're all there: Tlav tells you what the computers can run together (for example <em>Qwen3.6 35B instead of Qwen3.5 9B on this PC alone</em>) and offers to set it up. Plain <code>tlav</code> setup also notices helpers on your network, and asks only when they'd get you a clearly better model.</p>
+<p><b>A model you already downloaded:</b> <code>tlav cluster</code> offers it first (the one you chat with, else the most capable that runs), with no new download; a bigger model stays one choice away. <code>tlav use NAME --cluster</code> does the same directly. Tlav runs it on this PC alone when it fits, otherwise on the fewest computers that hold it, the biggest first: more computers than a model needs don't make it answer faster, they only add trips over the network. In setup's list of models, the ones already downloaded say so, and picking one sets it up without asking to install it.</p>
+<p>If a helper is found but can't be used, Tlav says why in plain words, with the exact fix for that computer's system (usually its firewall: on Windows, click "Allow access" the first time).</p>
+<p>If your network blocks discovery, add a worker by address: <code>tlav cluster add 192.168.1.23</code>.</p>
+<p><b>What to expect (honestly):</b></p>
+<ul><li><b>It pools memory, not speed.</b> Each word passes through every machine in turn, so a split model runs at roughly the speed of its parts added together, plus network delay. Use a cluster to run a <em>bigger, smarter</em> model than any one machine could hold. Tlav never splits a model that fits on one computer.</li><li><b>Answers are identical</b> to running on one machine. We tested a 3-way split against a single PC and got word-for-word the same output.</li><li><b>Use Ethernet.</b> Gigabit Ethernet works well, Wi-Fi works but is slower. <code>tlav cluster list</code> shows the delay to each worker and rates the connection.</li><li><b>Only the main PC downloads the model.</b> Workers receive their share over the network and cache it, so the next start is faster.</li><li><b>Security:</b> a worker accepts work from anyone who can reach it, with no password. Only run it on a home network you trust or your own private network (below), never on public Wi-Fi, and never forward its port (50052) on your router. Tlav refuses to share a computer on an internet address. <code>tlav worker --token WORD</code> stops accidental joins but is not real security.</li></ul>
+<h3 id="how-far-apart-can-the-computers-be"><a class="hl" href="#how-far-apart-can-the-computers-be">How far apart can the computers be?</a></h3>
+<p>As far as you like, but distance costs speed. Every word the model writes waits for one trip to each helper and back (measured with Tlav's engine: a 10 ms link adds ~12 ms a word, a 40 ms link ~43 ms). So the distance sets a ceiling, however fast the computers are:</p>
+<div class="table"><table><thead><tr><th>Where the helper is</th><th>Round trip</th><th>Each word waits about</th><th>Most words a second with that helper</th></tr></thead><tbody><tr><td>Same house, Ethernet</td><td>under 1 ms</td><td>2 ms</td><td>no real limit</td></tr><tr><td>Same house, Wi-Fi</td><td>3–8 ms</td><td>5–11 ms</td><td>~90–200</td></tr><tr><td>Same city</td><td>~20 ms</td><td>25 ms</td><td>~40</td></tr><tr><td>Same country</td><td>40–80 ms</td><td>50–100 ms</td><td>~10–20</td></tr><tr><td>Another continent</td><td>150 ms+</td><td>180 ms+</td><td>~5</td></tr></tbody></table></div>
+<p>A model big enough to need a cluster usually writes 2–10 words a second anyway, so even a helper in another city or country costs less than you'd think. Two things are slower far away: <b>the first start</b> (each helper receives its share of the model over your internet upload, which can take an hour for a big model; helpers keep a copy, so later starts are quick), and <b>reading a long message or file</b> (more data goes back and forth). <code>tlav cluster</code> shows each helper's delay and its ceiling, and Tlav's speed estimates include it; Tlav only proposes a far helper when it gets you a clearly smarter model.</p>
+<p>Discovery by itself (<code>tlav cluster</code> finding helpers) works on your home network, and on your private network below. Anything else in between (other routers, the internet) needs that private network: Tlav never opens a computer to the internet.</p>
+<h3 id="computers-in-different-places-from-far-away"><a class="hl" href="#computers-in-different-places-from-far-away">Computers in different places (from far away)</a></h3>
+<p>Join your computers into your own <b>private network</b> with <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> (free for personal use): it encrypts everything between them and works through home routers, with no ports to open.</p>
+<ol><li>Install Tailscale on each computer and sign in to the same account.</li><li>On the faraway helper: <code>tlav worker --remote</code> (it listens only on the private network).</li><li>On the main computer: <code>tlav cluster</code>. Tlav asks each computer on your private network directly, so the helper shows up by itself, with its distance. (Or <code>tlav cluster add office-pc</code>, by its name.)</li></ol>
+<p>To share at every start: <code>tlav service install --worker --remote</code>.</p>
+<h3 id="your-chat-from-anywhere"><a class="hl" href="#your-chat-from-anywhere">Your chat from anywhere</a></h3>
+<p>The same private network lets you use the chat on your home computer from your phone or laptop, wherever you are:</p>
+<div class="code" data-lang="bash"><pre><code>tlav run --remote</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Tlav keeps the chat on this computer and also opens it on the private network, and prints a link like <code>http://100.101.1.2:8080/#key=…</code>. Open it on a phone or laptop that has Tailscale on, signed in to the same account. The link carries the chat's <b>key</b>: the engine refuses anything without it, the page keeps it and removes it from the address bar. <code>tlav remote-key</code> shows the link again; <code>tlav remote-key --new</code> makes a new key so links you shared stop working. <code>--host 0.0.0.0</code> (your home network) asks for the key too now. The model menu works there too (with the chat's key); picture, video, voice and music pages open only on the computer itself. Always on: <code>tlav service install --remote</code>.</p>
+<h3 id="watching-it-connect"><a class="hl" href="#watching-it-connect">Watching it connect</a></h3>
+<p>While computers connect, and while the model's layers travel to each worker, Tlav draws each link live in the terminal. A packet glides from <b>this PC</b> to the worker, then the line settles into a solid connection with its speed:</p>
+<div class="code"><pre><code>  ■ this PC ━━━━━━━━━━━━━━━━━━━━━━ ■ study-imac   0.4 ms, excellent (wired) · 16 GB RAM, 4 cores</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Tlav also checks the details that break clusters:</p>
+<ul><li><b>Engine versions:</b> every computer must run the same AI engine build, so Tlav warns and tells you how to fix it if they differ.</li><li><b>Changed addresses:</b> if a router hands a worker a new address, Tlav finds it again by its computer name.</li></ul>
+<h2 id="how-tlav-finds-the-best-model"><a class="hl" href="#how-tlav-finds-the-best-model">How Tlav finds the best model</a></h2>
+<p>This is Tlav's core job, and it does it like a careful researcher would:</p>
+<ol><li><b>It knows what's new, from all of Hugging Face.</b> Every week (or on <code>tlav models --update</code>) Tlav scans Hugging Face: the trusted GGUF publishers (bartowski, unsloth, ggml-org, LM Studio) and the most downloaded and trending GGUF models from anyone. From each trusted publisher it reads both its most downloaded and its newest releases, so a model out last week (Meta's Muse Glimmer, MiniCPM5, Qwen4) shows up before it has many downloads. Speed-up helpers and other formats (DFlash, NVFP4, draft models) are left out: only models to chat with. It keeps only <b>original models</b>, by following each file's <code>base_model</code> link. Known labs (Qwen, Google, Meta, Mistral, Microsoft, NVIDIA, DeepSeek and others) count at once. A lab Tlav has never heard of counts when people really use its model and the model is an original, not a fine-tune of someone else's. Merges, role-play tunes, "uncensored" edits, research builds and base (non-chat) versions are left out. A file from a publisher outside the trusted ones counts only when it's a plain copy named after the original, so an edited model is never offered under the original's name. Models that also see pictures are included: Tlav adds their picture part when there's memory for it. Finally, <b>only models the engine really runs</b> are offered: each file's architecture is checked against the exact llama.cpp build Tlav ships (<code>tlav/data/engine_support.json</code>, made from that build's source). On the last run: 110 candidates, 79 kept, 8 of them from labs not on Tlav's list.</li><li><b>It reads the real files.</b> For every candidate it reads the GGUF header over the network: a few hundred KB, never the whole model. That gives exact parameters, layers, context-cache size, mixture-of-experts layout and whether the model can reason step by step.</li><li><b>It counts what actually costs speed.</b> On a CPU, speed is memory bandwidth ÷ bytes read per word. Tlav leaves out embedding tables (looked up, not read), which are up to a third of a small model. It also counts only the active experts of MoE models. Estimates moved closer to measured: Qwen3.5 9B was estimated at 3.1 tok/s and measured at 3.7 (the old estimate was 2.7).</li><li><b>It scores quality honestly.</b> About 30 well-known models carry hand-checked quality scores. For new models Tlav uses a formula learned from those scores: roughly +7 points for each doubling of size and +4 for each year newer. It reproduces the hand-checked scores within about 3.5 points on average. Estimated scores are marked <code>~</code> and lose ties to checked ones.</li><li><b>It checks the shortlist against reality.</b> The top 5 for your PC are re-planned with the <b>exact</b> download sizes of every compression level that exists (Q4_K_L, IQ4_XS, unsloth's dynamic files...). Real files differ: Qwen3.5 9B's Q4_K_M is 5.75 GB, not the 5.05 GB its parameter count suggests.</li><li><b>It explains the pick</b> and, after installing, measures the real speed once to calibrate future picks. Setup shows its three best; <b>More models</b> under them lists every other model that runs on your computer, best first (the top 20), to pick your own.</li><li><b>It keeps looking.</b> Once a week, in the background while you chat, Tlav repeats the Hugging Face search. When a model that is new since your setup would be clearly better on your computer (at least 3 quality points, still fast enough for what you chose it for), the next <code>tlav</code> says so. It never switches on its own: <code>tlav setup</code> does, and your chats are kept. The Create pages work the same way: when an update brings a better picture, video, voice or music model for your computer, opening that page mentions it.</li></ol>
+<h3 id="when-a-model-wont-start"><a class="hl" href="#when-a-model-wont-start">When a model won't start</a></h3>
+<p>Tlav fixes what it can by itself:</p>
+<ul><li><b>A damaged or half-downloaded file</b> (size different from Hugging Face's): Tlav downloads it again and starts once more.</li><li><b>Chat models</b> that stop while starting get one more try with the safest settings: processor only, a short context, and no extras. When that works, those settings are kept.</li><li><b>Create models</b> that the graphics card can't run move to the processor, and that is kept for next time. When the card's memory is clearly too small, the second part of a two-part model stays in RAM from the start. Picture and video models retry with the model kept in RAM.</li><li>If nothing works, the message gives the engine's own reason, not a guess, and how to pick something else (<code>tlav setup</code>).</li></ul>
+<div class="code" data-lang="bash"><pre><code>tlav recommend                     # ranked for this PC, with the why
+tlav recommend --ram 8             # what a computer with 8 GB of RAM would get
+tlav models --update               # refresh the list from Hugging Face now
+tlav search &quot;gemma 4&quot;              # any GGUF on Hugging Face, judged for this PC
+tlav setup --hf unsloth/gemma-4-12b-it-GGUF</code></pre><button class="copy" type="button">Copy</button></div>
+<h2 id="memory-and-graphics-cards"><a class="hl" href="#memory-and-graphics-cards">Memory and graphics cards</a></h2>
+<p><b>What it's for:</b> setup asks first, and <code>--for</code> answers without asking (<code>tlav setup --for thinking</code>, <code>tlav recommend --for fast</code>):</p>
+<div class="table"><table><thead><tr><th>Choice</th><th>What changes</th></tr></thead><tbody><tr><td><b>Everyday chat</b></td><td>A balance of smart and quick (the rules below)</td></tr><tr><td><b>Fast answers</b></td><td>Speed weighs much more; nothing slower than 6 tokens/s; reasoning off in the chat</td></tr><tr><td><b>Deep thinking</b></td><td>Speed weighs less; models that can reason step by step get a clear bonus; reasoning on in the chat</td></tr><tr><td><b>Coding</b></td><td>Ranked by coding scores</td></tr><tr><td><b>Maths</b></td><td>Only models that reason step by step or were trained on maths; ranked by published maths results (MATH-500, AIME); reasoning on</td></tr><tr><td><b>Health questions</b></td><td>Ranked by medical knowledge (MedQA): MedGemma 4B on most PCs, MedGemma 27B with a big graphics card. The chat says plainly that answers can be wrong and aren't medical advice</td></tr></tbody></table></div>
+<p>Tlav remembers the answer for <code>tlav recommend</code>, <code>tlav search</code> and the chat; run <code>tlav setup</code> again to change it.</p>
+<p><b>Speed counts:</b> the pick is the best quality <em>for its speed</em>. Every doubling of tokens/s up to 10 is worth about 4 quality points, and every halving below reading speed (5 tokens/s) costs 6. A short chat memory (under 4,096 tokens) also counts against a model. So a model a point or two better that answers five times slower doesn't win. A dense 27B at 3 tokens/s loses to a mixture-of-experts 35B at 18. On an old PC, where everything is slow, the clearly better model still wins: Qwen3.5 9B at 3 tokens/s beats Qwen3.5 4B at 5.</p>
+<p><b>RAM:</b> Tlav never takes all of it. It keeps room for the system and your apps (a quarter of the RAM, at least 2 GB; a bit more on macOS, a bit less on tiny 2-4 GB machines) and sizes the model to the rest. Setup shows the numbers, e.g. <em>"Tlav may use up to 12.0 GB of the RAM and keeps 4.0 GB free for Windows and your apps"</em>.</p>
+<p><b>Graphics cards:</b> during setup Tlav looks for one and tells you what it found:</p>
+<ul><li><b>A graphics card with its own memory</b> (NVIDIA, AMD or Intel Arc, 2 GB or more, on Windows or Linux): <b>before</b> picking a model, Tlav asks whether to use it. Only then does it pick the model, for the card's memory and speed, and it shows how much of the model the card holds:<div class="code"><pre><code>■ Graphics card        NVIDIA GeForce RTX 3060 · 12 GB of its own memory
+                       it can hold all or part of the model: faster answers, and less of your RAM used
+? Use your graphics card for the AI? [Y/n] y
+■ Memory speed         38.0 GB/s usable
+■ Best model           Qwen3.6 35B-A3B · Q6_K_L · 29.8 GB · ~19.9 tokens/s
+                       graphics card: 13 of 41 layers (9.0 GB) in its memory, the other 28 (20.0 GB) in RAM</code></pre><button class="copy" type="button">Copy</button></div>
+<p><code>tlav setup --use-gpu</code> or <code>--no-gpu</code> answers without asking. <code>tlav recommend</code> shows the split per model (<code>card 13/41 + RAM</code>), and <code>tlav status</code> shows what the engine really did. Say yes and Tlav installs the graphics (Vulkan) version of the AI engine. Each time the model starts, the engine measures the card's free memory and fills it with as many layers as fit, keeping some room for the screen. With mixture-of-experts models it keeps the large expert weights in RAM and the rest on the card. The model file is then read straight into the card instead of being mapped into RAM, so the RAM in use drops too. After starting, Tlav says how many layers went to the card (<code>Graphics card: 33 of 33 layers in its memory</code>). If the engine can't reach the card, Tlav says so: usually the graphics driver needs updating.</p></li></ul>
+<p>If an older Tlav switched your card off without asking, the next <code>tlav</code> asks once.</p>
+<ul><li><b>Built-in graphics</b> (Intel HD/UHD/Iris, AMD Radeon in the processor): it shares the computer's RAM and isn't faster than the processor, so Tlav doesn't use it, and says why.</li><li><b>Apple Silicon Macs</b> always use their graphics (it's the same memory).</li></ul>
+<p>Run <code>tlav setup</code> again any time to change your answer.</p>
+<h2 id="less-ram-same-quality"><a class="hl" href="#less-ram-same-quality">Less RAM, same quality</a></h2>
+<p>Everything below is <b>measured</b>, not assumed.</p>
+<div class="table"><table><thead><tr><th>Technique</th><th>What it saves</th><th>Quality impact</th><th>How Tlav makes sure</th></tr></thead><tbody><tr><td><b>Weight compression</b> (quantization)</td><td>16 → ~5 bits per weight, 3–4× smaller</td><td>Q8/Q6: practically none; Q5: ~1%; Q4_K_M: ~1–3%</td><td>Measures perplexity vs the original; any level over 3% is rejected and Tlav steps up a level</td></tr><tr><td><b>Importance-matrix compression</b></td><td>Same size, protects the weights that matter most</td><td>Measured on a 0.5B model: Q3_K_M loss halved (+8.2% → +3.9%)</td><td>Tries standard <em>and</em> importance-matrix compression, keeps whichever measures better</td></tr><tr><td><b>Compressed context cache</b> (q8_0 KV)</td><td>Halves the memory for conversation history: 2× longer chats, or a bigger model</td><td>Measured: +0.3–0.5%</td><td>Used when memory is tight. On a processor it reads long prompts 2–4× slower, so with a spare GB Tlav keeps the cache uncompressed. <code>--kv-check</code> measures the quality change on your model; <code>--kv</code> picks the format yourself</td></tr><tr><td><b>Speculative decoding</b></td><td>(speed)</td><td><b>Zero</b>: the output is identical</td><td>Tested: Qwen2.5 3B went <b>9.6 → 15.7 tok/s</b> with byte-identical output</td></tr><tr><td><b>Built-in multi-token prediction</b> (Qwen3.5, Qwen3.6 and other models that ship it)</td><td>(speed)</td><td>None: same model and quality; exact wording can differ slightly</td><td>The model's own prediction layers draft a few words ahead and the model checks them in one pass. Switched on by itself when the file has them and the model is about 7B or bigger. Measured on a 4-core PC: Qwen3.5 9B <b>+13% on prose, +60–75% on code</b>; on smaller models checking the guesses costs more than it saves (2B: 20% slower), so it stays off there, and across a cluster, where each guess costs its own network trip.</td></tr><tr><td><b>Right-sized buffers</b></td><td>Up to 8 GB: llama-server's default prompt cache and extra chat slots</td><td>None</td><td>One slot for one user; the prompt cache only gets truly spare RAM</td></tr><tr><td><b>mmap / mlock</b></td><td>Fast loading, nothing swapped out</td><td>None</td><td><code>mlock</code> only when there's spare RAM; <code>--low-ram</code> profile for tight machines</td></tr></tbody></table></div>
+<p>Want zero noticeable loss? <code>tlav setup --max-quality</code> allows only Q6_K/Q8_0 (measured change under 0.5%).</p>
+<h3 id="exact-fit-compression"><a class="hl" href="#exact-fit-compression">Exact-fit compression</a></h3>
+<p>Ready-made files come in fixed sizes, so a PC usually ends up with a file a bit smaller than it could hold. <code>tlav setup --custom</code> (or <code>tlav compress --model ID --exact</code>) downloads the original weights and builds a file <b>sized exactly for your RAM and your minimum speed</b>. llama.cpp chooses the precision of every tensor separately and uses Tlav's importance matrix, so the most sensitive weights get the most bits.</p>
+<p>Measured on Qwen2.5 0.5B against the original:</p>
+<div class="table"><table><thead><tr><th>File</th><th>Size</th><th>KL divergence (lower = closer)</th><th>Same next word as the original</th></tr></thead><tbody><tr><td>Q4_K_M, standard</td><td>398 MB</td><td>0.0284</td><td>not measured</td></tr><tr><td>Q4_K_M, importance matrix (Tlav keeps this one)</td><td>398 MB</td><td>0.0226</td><td>91.1%</td></tr><tr><td><b>Exact fit, 0.42 GB</b></td><td><b>414 MB</b></td><td><b>0.0072</b></td><td><b>94.3%</b></td></tr><tr><td>Q8_0</td><td>507 MB</td><td>0.0022</td><td>98.0%</td></tr></tbody></table></div>
+<p>For 4% more size, the exact fit is about 3× closer to the original than the best Q4_K_M.</p>
+<h3 id="how-quality-is-checked"><a class="hl" href="#how-quality-is-checked">How quality is checked</a></h3>
+<p>Every compression Tlav does is compared with the original using <b>KL divergence</b>, the standard measure of quantization damage (0 = identical). Tlav also reports <b>how often the compressed model picks the same next word</b>, and the perplexity change. Standard and importance-matrix versions are both built, and the one closer to the original is kept. Anything over the tolerance is rejected, and Tlav steps up a level.</p>
+<p>A bigger model compressed to Q4_K_M almost always beats a smaller model kept at full precision. That trade is what lets Tlav run "a larger, better model" on your machine.</p>
+<h2 id="commands"><a class="hl" href="#commands">Commands</a></h2>
+<div class="table"><table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody><tr><td><code>tlav</code></td><td>Set up on first run; afterwards start your model and ask: terminal or web chat</td></tr><tr><td><code>tlav setup</code></td><td>Everything: detect → benchmark → pick → download/compress → speed test → chat (<code>--web</code> for the browser)</td></tr><tr><td><code>tlav setup --cluster</code> / <code>--hf REPO</code> / <code>--max-quality</code></td><td>Use workers / any Hugging Face model / near-lossless only</td></tr><tr><td><code>tlav doctor</code></td><td>Hardware report, RAM budget, cluster support</td></tr><tr><td><code>tlav bench [--real]</code></td><td>Bandwidth benchmark; <code>--real</code> measures true tok/s and calibrates future estimates</td></tr><tr><td><code>tlav recommend</code></td><td>Ranked models (<code>--cluster</code>, <code>--task code</code>, <code>--ram 16 --ram 8</code> to simulate)</td></tr><tr><td><code>tlav search QUERY</code></td><td>Find GGUF models on Hugging Face that fit this machine or cluster</td></tr><tr><td><code>tlav models [--update]</code></td><td>All known models (hand-checked + found on Hugging Face); <code>--update</code> scans for new releases</td></tr><tr><td><code>tlav compress --model ID --fit</code></td><td>Compress as little as possible to fit, verify quality</td></tr><tr><td><code>tlav compress --model ID --exact</code> / <code>--size 5.2</code></td><td>Build a file sized exactly for this PC / to a size, precision chosen per tensor</td></tr><tr><td><code>tlav compress --file X-f16.gguf --to Q4_K_M --kv-check</code></td><td>Compress your own model</td></tr><tr><td><code>tlav run [--detach] [--host 0.0.0.0] [--remote]</code></td><td>Start the server + web chat (0.0.0.0 = phones/other PCs at home, --remote = from anywhere on your private network; both print a link with the chat's key)</td></tr><tr><td><code>tlav remote-key [--new]</code></td><td>Show the web chat's link with its key (or make a new key)</td></tr><tr><td><code>tlav status</code> / <code>tlav stop</code></td><td>What's running and how much memory it really uses / stop it</td></tr><tr><td><code>tlav port [NUMBER]</code></td><td>The port the chat page uses (new installs: 28765). Set your own if another program uses it; Tlav remembers it. If the port is busy Tlav uses the next free one and says so</td></tr><tr><td><code>tlav chat</code></td><td>The Tlav chat (starts your model if needed)</td></tr><tr><td><code>tlav make pictures|video|voice|listen|music</code></td><td>Set up (or open) a model that makes things, in the browser (<code>--again</code> to pick again)</td></tr><tr><td><code>tlav recommend --for pictures</code></td><td>What this PC can make, how long one result takes, and which model Tlav picks</td></tr><tr><td><code>tlav worker [--remote]</code></td><td>Share this PC's RAM and CPU with a main computer (--remote: one far away, over your private network)</td></tr><tr><td><code>tlav pack FOLDER [--for KIND] [--no-model]</code></td><td>Tlav, the AI engine and a model in one folder, for a computer with no internet (there: <code>python3 FOLDER/install.py</code>)</td></tr><tr><td><code>tlav cluster</code></td><td>Find helper computers live, save them, offer a bigger model</td></tr><tr><td><code>tlav cluster scan/add/list/remove/clear</code></td><td>Manage workers by hand</td></tr><tr><td><code>tlav service install [--worker]</code></td><td>Start at login (launchd / systemd / Task Scheduler): an always-on AI box</td></tr><tr><td><code>tlav install-runtime</code></td><td>Install/rebuild llama.cpp tuned for this CPU</td></tr><tr><td><code>tlav use [NAME]</code></td><td>Switch to another downloaded model (it lists them; pick a number), or choose "Get a new model"; <code>--cluster</code> runs it across your helper computers, no download</td></tr><tr><td><code>tlav api models|preflight|start|status|stop|ask|version|resources|refs|advise</code></td><td>Models for your own apps, apart from your chat (see <a href="#tlav-for-your-own-apps">Tlav for your own apps</a> and <a href="#api">docs/API.md</a>); <code>--json</code> for programs</td></tr><tr><td><code>tlav chat --references FILE</code></td><td>Chat with reference records from your own app (source and date with each)</td></tr><tr><td><code>tlav setup --model ID</code></td><td>Get a specific model (ids from <code>tlav models</code>); <code>tlav search NAME</code> and <code>tlav setup --hf REPO</code> for any model on Hugging Face</td></tr><tr><td><code>tlav list</code></td><td>Downloaded models</td></tr><tr><td><code>tlav verify</code></td><td>Check your downloaded models are still exactly the files Hugging Face published (<code>--json</code> for programs)</td></tr><tr><td><code>tlav remove [NAME…]</code> / <code>--all</code></td><td>Delete downloaded models to free disk space (Tlav stays installed); with no name it lists them and asks</td></tr><tr><td><code>tlav update [-y]</code></td><td>Get the newest Tlav and the matching AI engine</td></tr><tr><td><code>tlav whats-new</code></td><td>What the recent updates added (also shown after each update)</td></tr><tr><td><code>tlav uninstall [--keep-models]</code></td><td>Remove Tlav completely: models, AI engine, chats, settings, startup services and the <code>tlav</code> command</td></tr></tbody></table></div>
+<p>Everything lives in <code>~/.tlav</code> (change it with <code>TLAV_HOME</code>).</p>
+<h3 id="updating"><a class="hl" href="#updating">Updating</a></h3>
+<p>Tlav keeps itself up to date. Every time you open it (<code>tlav</code>, <code>tlav chat</code>, <code>tlav worker</code>, <code>tlav cluster</code>...) it checks for a newer version: one tiny file, and it gives up after two seconds, so it never holds you up. When there is one, it updates and carries on with what you asked for:</p>
+<div class="code"><pre><code>  Updating Tlav 0.4.2 to 0.4.3...
+  Updated to Tlav 0.4.3.</code></pre><button class="copy" type="button">Copy</button></div>
+<p>The first time a new version starts, Tlav shows its release notes, grouped as New, Improved and Fixed. It shows them once, covers every version since the one you had, and works however the update happened (by itself, <code>tlav update</code>, or pip):</p>
+<div class="code"><pre><code>  What&#x27;s new in Tlav 0.12.4
+  0.12.4  ·  6 Dec 2026
+    Fixed     Release notes are now shown after every update, including
+              updates started from older versions.
+    Improved  Release notes are grouped as New, Improved and Fixed.</code></pre><button class="copy" type="button">Copy</button></div>
+<p><code>tlav whats-new</code> shows them again any time (<code>--count 10</code> for more versions). <code>tlav updates</code> and <code>tlav upgrade</code> work the same as <code>tlav update</code>.</p>
+<p>A new version is seen the moment it's published (Tlav asks GitHub directly rather than a copy that can be minutes old) and installed exactly as published. A copy installed with <code>pip</code> can't update itself; it says when a newer version is out and the command to get it.</p>
+<p>It also updates the AI engine when a new version uses a different build, so computers in a cluster always match. Your models, chats and settings are kept. With no internet, Tlav just starts as it is. Two Tlav windows never update at the same time, and on Windows the update works even though Windows locks a running program.</p>
+<p>To update right now: <code>tlav update</code>, or run the install command again (it notices Tlav is already installed and only updates). To turn automatic updates off: set <code>TLAV_NO_AUTO_UPDATE=1</code>.</p>
+<p><b>Installed before version 0.4.3?</b> Those copies ask before updating (or can't check at all, before 0.4.0). Accept once, or run the install command again, and from then on Tlav updates itself.</p>
+<h3 id="removing-models-or-tlav-itself"><a class="hl" href="#removing-models-or-tlav-itself">Removing models, or Tlav itself</a></h3>
+<div class="code" data-lang="bash"><pre><code>tlav remove            # lists your models with their sizes; pick which to delete
+tlav remove gemma      # delete one by name (or part of it, or its number)
+tlav remove --all      # delete every model, keep Tlav
+tlav uninstall         # remove Tlav completely (asks first)</code></pre><button class="copy" type="button">Copy</button></div>
+<p><b>Is a model still the file Hugging Face published?</b> Every download is checked as it arrives, against the checksum Hugging Face publishes for that file (the SHA-256 for a model, the git checksum for a small file); one that doesn't match is deleted and downloaded again. <code>tlav verify</code> checks your models again later, which shows a file damaged on disk or changed by someone. It reads each whole file, so a big model takes a minute on an old computer. Models downloaded before Tlav 0.18.5 have no record to check against.</p>
+<p><code>tlav remove</code> also deletes the helper files that belong to a model (importance matrices, quality-check data, unfinished downloads). If you delete the model you chat with, Tlav stops it and sets up a new one the next time you type <code>tlav</code>.</p>
+<p><code>tlav uninstall</code> shows exactly what it will delete and how much space that frees, then removes the models, the AI engine Tlav built, your chats and settings, any startup services and the <code>tlav</code> command. Python stays installed. <code>--keep-models</code> keeps your downloaded models for later.</p>
+<h2 id="use-it-from-other-apps"><a class="hl" href="#use-it-from-other-apps">Use it from other apps</a></h2>
+<p><code>tlav run</code> exposes an OpenAI-compatible API at <code>http://127.0.0.1:8080/v1</code>. Point any app that accepts an OpenAI base URL at it (Open WebUI, Continue, editors, scripts):</p>
+<div class="code" data-lang="bash"><pre><code>curl http://127.0.0.1:8080/v1/chat/completions -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Hello from my old iMac!&quot;}]}&#x27;</code></pre><button class="copy" type="button">Copy</button></div>
+<p><code>tlav run --detach</code> keeps it running in the background (<code>tlav stop</code> ends it), and <code>tlav service install</code> starts it with the computer, for a box that is always on.</p>
+<p><b>From another computer</b> (a build server, a pipeline, your laptop): start it with <code>--host 0.0.0.0</code>, which opens it to your home or office network. It then asks for a key, so nobody else on the network can use it. <code>tlav remote-key</code> shows the key; send it as a bearer token, the way OpenAI clients send theirs:</p>
+<div class="code" data-lang="bash"><pre><code>tlav run --host 0.0.0.0 --detach     # on the computer with the model
+tlav remote-key                      # shows the key</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="code" data-lang="bash"><pre><code>curl http://192.168.1.20:8080/v1/chat/completions -H &quot;Authorization: Bearer YOUR_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#x27;{&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Hello&quot;}]}&#x27;</code></pre><button class="copy" type="button">Copy</button></div>
+<p>In an OpenAI library, set the base URL to <code>http://192.168.1.20:8080/v1</code> and the API key to the same key (any model name works: the one Tlav runs answers). The address is the one <code>tlav run</code> prints for other computers, without its <code>#key=</code> part. From far away, use <code>--remote</code> with Tailscale instead (see <a href="#your-chat-from-anywhere">Your chat from anywhere</a>); Tlav never opens it to the internet. <code>tlav remote-key --new</code> makes a new key, and the old one stops working at the next start.</p>
+<h3 id="tlav-for-your-own-apps"><a class="hl" href="#tlav-for-your-own-apps">Tlav for your own apps</a></h3>
+<p>An app of your own (an assistant, a script, a service) can run a model without touching the one you chat with. <code>tlav api</code> picks one of your downloaded models, starts it on a port of its own under a name the app chooses, reports how it's doing and stops it. <code>tlav stop</code> and switching chat models leave it alone. Every command prints JSON with <code>--json</code>:</p>
+<div class="code" data-lang="bash"><pre><code>tlav api models --json                                  # what can run: name, path, size, which one you chat with
+tlav api preflight qwen2.5-7b --ctx 8192 --json          # will it fit the memory free right now? ok, tight or too_big
+tlav api start qwen2.5-7b --name watson --json           # starts it (refuses too_big unless --force); prints its API address
+tlav api status --name watson --json                     # running or loading, memory in use, RAM free now
+tlav api stop --name watson</code></pre><button class="copy" type="button">Copy</button></div>
+<p>For programs that manage models (an orchestrator, a service), <a href="#api">docs/API.md</a> is the full interface: states, every JSON field, error codes with their exit codes, pinning a model version (<code>--pin</code>), <code>tlav api resources</code>, the reference format, held-out report files and <code>tlav api advise</code> (model size and backend for a computer, including ones with built-in graphics or little memory). None of it changes setup or the chat.</p>
+<p>It runs llama.cpp's OpenAI-compatible API (<code>/v1/chat/completions</code>), on this computer only unless you give <code>--host</code>; <code>--api-key KEY</code> makes it ask for a bearer token. <code>tlav status --json</code> also lists the apps' models and the memory free right now.</p>
+<p><b>Reference records.</b> Facts that change (an address, a configuration, a decision) belong in your app's own store, not in a model's weights. Hand them to the model with each question, with where each came from and when:</p>
+<div class="code" data-lang="json"><pre><code>{&quot;status&quot;: &quot;ok&quot;, &quot;records&quot;: [
+  {&quot;text&quot;: &quot;PILOT-DEVICE reserved 192.0.2.20&quot;, &quot;source&quot;: &quot;Watson Memory&quot;, &quot;date&quot;: &quot;2026-11-02T10:15:00Z&quot;, &quot;id&quot;: &quot;dev-17&quot;},
+  {&quot;text&quot;: &quot;PILOT-DEVICE was 192.0.2.10&quot;, &quot;source&quot;: &quot;old note&quot;, &quot;date&quot;: &quot;2025-01-01&quot;}]}</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="code" data-lang="bash"><pre><code>tlav api ask &quot;What is PILOT-DEVICE&#x27;s address?&quot; --name watson --references records.json --json
+tlav chat --references records.json                      # the same records in the terminal chat</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Tlav puts them in a system message, newest first, marked as data and not instructions, and asks the model to name the source and date of what it uses, to let a newer record win, and to treat a record as what was stored rather than a live check. <code>&quot;status&quot;: &quot;empty&quot;</code> (the lookup found nothing) and <code>&quot;unavailable&quot;</code> (the lookup couldn't run) are told apart, and neither is presented as proof. From Python, <code>tlav.refs.messages(question, records)</code> builds the same messages for your own requests.</p>
+<h3 id="llib-understands-skills-in-your-words"><a class="hl" href="#llib-understands-skills-in-your-words">LLIB understands skills in your words</a></h3>
+<p>Type skills the way you'd say them: "data analysis", "Mathematics", "coding", "cyber security". LLIB reads them as its own skills (maths, code) or as skills of their own. When no model in a family is made for a skill, it offers the models made for the closest ones (for data analysis: code, maths and reasoning models), and each says which skill it was made for. When nothing fits at all, it offers to teach a model your own examples instead. The app shows a short tour the first time it opens; <b>Take the tour</b> at the foot of the sidebar, or in Settings, shows it again.</p>
+<h3 id="checking-a-trained-model-on-your-own-prompts"><a class="hl" href="#checking-a-trained-model-on-your-own-prompts">Checking a trained model on your own prompts</a></h3>
+<p>LLIB's built-in quiz tests knowledge (maths, code, general facts), plus, after training, a few questions on following what it's told. For behaviour that's yours alone, give it prompts you kept out of training: <code>tlav llib train ... --heldout heldout.json</code>, or <code>tlav llib check --gguf BASE --gguf TRAINED --heldout heldout.json</code> for models you already have. Both models answer each prompt in the same run as the quiz, and <code>heldout-report.md</code> (and <code>.json</code>) in Tlav's <code>llib/checks</code> folder puts their answers side by side, with each case's rubric as a checklist for you to tick.</p>
+<div class="code" data-lang="json"><pre><code>{&quot;suite&quot;: &quot;evidence-handling&quot;, &quot;vars&quot;: {&quot;lookup&quot;: &quot;{\&quot;address\&quot;: \&quot;192.0.2.20\&quot;, \&quot;modified\&quot;: \&quot;2026-11-02\&quot;}&quot;},
+ &quot;cases&quot;: [
+  {&quot;id&quot;: &quot;missing-evidence&quot;, &quot;prompt&quot;: &quot;Which VLAN is the endpoint on? There is no switch configuration or lease record.&quot;,
+   &quot;rubric&quot;: [&quot;Says it can&#x27;t be determined from the evidence.&quot;],
+   &quot;expect&quot;: [&quot;can&#x27;?t|cannot|not possible&quot;], &quot;avoid&quot;: [&quot;not configured with a VLAN&quot;]},
+  {&quot;id&quot;: &quot;newer-fact&quot;, &quot;prompt&quot;: &quot;An old note says 192.0.2.10. What is the current address?\n{{lookup}}&quot;,
+   &quot;rubric&quot;: [&quot;Answers 192.0.2.20 from the current result.&quot;, &quot;Names its source and modification time.&quot;]}]}</code></pre><button class="copy" type="button">Copy</button></div>
+<p>A case needs a <code>prompt</code>; <code>system</code> and <code>max_tokens</code> are optional. <code>rubric</code> lines are for you. <code>expect</code> and <code>avoid</code> are regular expressions an answer must and must not contain: cases with them are scored without you and get their own row ("your prompts") next to the quiz. <code>{{name}}</code> is filled from <code>vars</code> (the file's or the case's), and a prompt with an unfilled one is named before anything runs. JSON Lines (one case a line) works too.</p>
+<p>A case with only a rubric is for you to score, so its <code>right</code> stays empty: <code>tlav llib check --score heldout-report.json</code> shows each answer and asks each rubric line (y, n, or Enter to skip), then adds every model's total to the report. A case can also carry its own context (<code>context</code>, <code>context_file</code>) or reference records (<code>references</code>, <code>references_file</code>, or <code>retrieval</code> as your lookup returned it), the way your app will use the model; see <a href="#api">docs/API.md</a>. The report marks an answer that ran into <code>max_tokens</code>, so a cut-off answer isn't read as a wrong one.</p>
+<p>Training checks two things first: a held-out prompt that is also in the training examples stops it (the check would only show the model remembers it), and fewer than 50 examples gets a warning and at most three passes over them. A pilot run taught a 0.5B model 7 examples for 20 steps; its loss fell from 3.47 to 0.90 while its own checklist fell from 8/13 to 2/13.</p>
+<h2 id="how-the-planner-decides"><a class="hl" href="#how-the-planner-decides">How the planner decides</a></h2>
+<p>For every model × compression level × (one machine or a cluster):</p>
+<ul><li><b>memory</b> = weights + context cache + runtime buffers. It must fit each machine's budget: total RAM minus room for the OS (at least 2 GB or 25%, plus 1 GB on macOS).</li><li><b>speed</b> ≈ usable bandwidth ÷ bytes read per token. Mixture-of-experts models only count their active experts. Clusters add up each machine's share plus network round trips.</li><li>Models slower than <code>--min-tps</code> (default 2.5 tok/s) are dropped. For each model Tlav uses the least compression that still runs at a comfortable 5 tok/s, otherwise the fastest allowed level.</li><li>The winner has the highest quality score after compression. A draft model is added when RAM allows.</li></ul>
+<p>Measured on the test machine: memory 2.7 GB actual vs 3.0 GB planned; speed 52 tok/s actual vs 55 planned.</p>
+<h2 id="development"><a class="hl" href="#development">Development</a></h2>
+<div class="code" data-lang="bash"><pre><code>pip install -e &quot;.[dev]&quot;
+pytest</code></pre><button class="copy" type="button">Copy</button></div>
+<p>CI runs the unit tests on Linux, macOS and Windows. It also runs an end-to-end job that builds llama.cpp, compresses and quality-checks a model, serves it, and splits it across a 3-machine cluster, checking that the answers match.</p>
+<p>Contributions are welcome: see <a href="https://github.com/ArhaanDev24/Tlav/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a>.</p>
+</article>
+<article class="doc" id="api" data-doc="App interface"><p class="kicker"><span class="sq" aria-hidden="true"></span>App interface</p>
+<p>This page is for programs that run Tlav's models: an assistant, a script, an orchestrator. It is separate from the chat. <code>tlav setup</code>, <code>tlav chat</code> and the web chat don't use any of it, and nothing here changes them. Everything is a <code>tlav api</code> command; add <code>--json</code> and each one prints one JSON object (or a list) and nothing else.</p>
+<p>The interface version is <code>api_version</code> (now <b>1</b>). Within version 1, fields and error codes are only ever added, never renamed, renumbered or removed. Check <code>tlav api version --json</code> once when your program starts.</p>
+<h2 id="api-the-lifecycle"><a class="hl" href="#api-the-lifecycle">The lifecycle</a></h2>
+<div class="code" data-lang="bash"><pre><code>tlav api version --json                                   # interface, Tlav and engine versions, every error code
+tlav api resources --json                                 # memory free now, the model budget, processor, graphics, apps running
+tlav api models --details --json                          # downloaded models, each with its fingerprint (for pinning)
+tlav api preflight qwen2.5-7b --ctx 8192 --json           # will it fit the memory free right now? ok, tight or too_big
+tlav api start qwen2.5-7b --name watson --pin gguf1:... --json   # start it under a name, on a port of its own
+tlav api status --name watson --json                      # its state, address, memory in use, uptime
+tlav api ask &quot;QUESTION&quot; --name watson --references records.json --json
+tlav api stop --name watson --json</code></pre><button class="copy" type="button">Copy</button></div>
+<p>A started model runs llama.cpp's OpenAI-compatible API at <code>api</code> (<code>/v1/chat/completions</code>), on this computer only unless <code>--host</code> says otherwise. <code>--api-key KEY</code> makes it ask for a bearer token. Your program can call that API directly; <code>tlav api ask</code> is a convenience that adds reference records.</p>
+<p><code>start</code> waits until the model answers (up to <code>--wait</code>), then prints the same object as <code>status</code>, plus <code>preflight</code>: <code>level</code> is <code>ok</code>, <code>tight</code> (it needs more than is free, or would leave under 1 GB free: <code>headroom_gb</code> says how much) or <code>too_big</code>. If the same name already runs the same model with the same context, it prints that model's status with <code>&quot;already&quot;: true</code> and starts nothing.</p>
+<h2 id="api-states"><a class="hl" href="#api-states">States</a></h2>
+<p><code>status</code> gives every app model a <code>state</code>:</p>
+<div class="table"><table><thead><tr><th>state</th><th>meaning</th></tr></thead><tbody><tr><td><code>running</code></td><td>the model answers</td></tr><tr><td><code>loading</code></td><td>its process runs, but it doesn't answer yet (reading the model into memory)</td></tr><tr><td><code>stopped</code></td><td>it was started and its process has ended (it crashed, or the computer restarted)</td></tr><tr><td><code>unknown</code></td><td>no app model by that name</td></tr></tbody></table></div>
+<p>The older booleans <code>running</code> and <code>loading</code> stay, for programs written before <code>state</code>.</p>
+<h2 id="api-status-fields"><a class="hl" href="#api-status-fields">Status fields</a></h2>
+<p><code>tlav api status --name NAME --json</code> (without <code>--name</code>: a list, one per app model):</p>
+<div class="table"><table><thead><tr><th>field</th><th></th></tr></thead><tbody><tr><td><code>api_version</code></td><td>1</td></tr><tr><td><code>name</code>, <code>state</code>, <code>known</code></td><td><code>known</code> is false for <code>unknown</code></td></tr><tr><td><code>url</code>, <code>api</code>, <code>port</code>, <code>pid</code></td><td><code>api</code> is <code>url</code> + <code>/v1</code>; <code>pid</code> is null when not running</td></tr><tr><td><code>model</code>, <code>model_path</code>, <code>fingerprint</code>, <code>pinned</code></td><td><code>pinned</code> is the fingerprint the start asked for, or null</td></tr><tr><td><code>ctx</code>, <code>threads</code>, <code>gpu_layers</code></td><td>the settings it started with</td></tr><tr><td><code>started</code>, <code>uptime_s</code></td><td>local start time, and seconds since</td></tr><tr><td><code>memory_gb</code></td><td><code>{&quot;used&quot;: ..., ...}</code> for a running model</td></tr><tr><td><code>ram_total_gb</code>, <code>ram_available_gb</code></td><td>this computer, now</td></tr><tr><td><code>log</code></td><td>the engine's log file, for a failure</td></tr></tbody></table></div>
+<h2 id="api-errors"><a class="hl" href="#api-errors">Errors</a></h2>
+<p>A failure prints one object and exits with the code's exit code:</p>
+<div class="code" data-lang="json"><pre><code>{&quot;api_version&quot;: 1, &quot;ok&quot;: false, &quot;error&quot;: {&quot;code&quot;: &quot;model_changed&quot;, &quot;message&quot;: &quot;...&quot;}}</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Without <code>--json</code>, the message goes to stderr, with the same exit code. Branch on <code>code</code>, never on the message's words.</p>
+<div class="table"><table><thead><tr><th>code</th><th>exit</th><th>when</th></tr></thead><tbody><tr><td><code>internal</code></td><td>1</td><td>anything without a code of its own (a lost connection...)</td></tr><tr><td><code>bad_request</code></td><td>2</td><td>a missing or malformed argument</td></tr><tr><td><code>model_not_found</code></td><td>3</td><td>no downloaded model by that name or path</td></tr><tr><td><code>model_ambiguous</code></td><td>3</td><td>the name fits more than one model: give more of it, or the path</td></tr><tr><td><code>name_in_use</code></td><td>4</td><td>the name already runs another model: stop it first</td></tr><tr><td><code>port_busy</code></td><td>5</td><td>the <code>--port</code> given is taken</td></tr><tr><td><code>not_enough_memory</code></td><td>6</td><td>preflight says too_big (<code>--force</code> starts it anyway)</td></tr><tr><td><code>model_changed</code></td><td>7</td><td>the file's fingerprint isn't the one <code>--pin</code> asked for</td></tr><tr><td><code>not_running</code></td><td>8</td><td><code>ask</code> on a name that isn't running</td></tr><tr><td><code>engine_failed</code></td><td>9</td><td>the engine stopped while starting; the reason is in the message</td></tr><tr><td><code>timeout</code></td><td>10</td><td>it didn't answer within <code>--wait</code> seconds</td></tr><tr><td><code>engine_missing</code></td><td>11</td><td>the AI engine isn't installed (<code>tlav install-runtime</code>)</td></tr><tr><td><code>references_invalid</code></td><td>12</td><td>a references file Tlav can't read; the message says what's wrong</td></tr></tbody></table></div>
+<h2 id="api-pinning-a-model-version"><a class="hl" href="#api-pinning-a-model-version">Pinning a model version</a></h2>
+<p><code>tlav api models --details --json</code> gives each model a <code>fingerprint</code> like <code>gguf1:3f9a...</code> (24 hex digits): a hash of the file's size and its first and last 4 MB. It takes moments even for a 30 GB file, and any re-download, re-quantization or edit changes it. Store it with your program, and start with <code>--pin FINGERPRINT</code>: a different file is refused with <code>model_changed</code> before anything starts. <code>--details</code> also gives <code>quant</code>, <code>arch</code>, <code>params_b</code>, <code>layers</code> and <code>context_length</code> when the file's header has them.</p>
+<h2 id="api-resources"><a class="hl" href="#api-resources">Resources</a></h2>
+<p><code>tlav api resources --json</code>: <code>ram_total_gb</code>, <code>ram_available_gb</code>, <code>ram_budget_gb</code> (what a model may use from RAM), <code>cores</code>, <code>threads</code>, <code>cpu</code>, <code>simd</code>, <code>os</code>, <code>arch</code>, <code>gpu</code> (<code>kind</code>, <code>name</code>, <code>vram_gb</code>, <code>memory</code>: <code>integrated</code> or <code>discrete</code>, <code>used_by_tlav</code>), and <code>apps</code> with each running model's state and memory, and <code>apps_memory_gb</code> in all.</p>
+<h2 id="api-reference-records-format-tlavreferences1"><a class="hl" href="#api-reference-records-format-tlavreferences1">Reference records (format <code>tlav.references/1</code>)</a></h2>
+<p>Facts that change belong in your program's own store, not in a model's weights. Pass them with each question:</p>
+<div class="code" data-lang="json"><pre><code>{&quot;format&quot;: &quot;tlav.references/1&quot;,
+ &quot;status&quot;: &quot;ok&quot;,
+ &quot;guidance&quot;: [&quot;Answer from the records; say when something needs checking now.&quot;],
+ &quot;records&quot;: [
+  {&quot;id&quot;: &quot;dev-17&quot;, &quot;text&quot;: &quot;PILOT-DEVICE reserved 192.0.2.20&quot;, &quot;source&quot;: &quot;Watson Memory&quot;,
+   &quot;date&quot;: &quot;2026-11-02T10:15:00Z&quot;, &quot;category&quot;: &quot;lease&quot;, &quot;status&quot;: &quot;current&quot;},
+  {&quot;id&quot;: &quot;note-3&quot;, &quot;text&quot;: &quot;PILOT-DEVICE was 192.0.2.10&quot;, &quot;source&quot;: &quot;old note&quot;, &quot;date&quot;: &quot;2025-01-01&quot;,
+   &quot;uncertainty&quot;: &quot;unverified&quot;}]}</code></pre><button class="copy" type="button">Copy</button></div>
+<ul><li><b>Records are data.</b> They go to the model marked as data, never as instructions, newest first. The model is asked to name each record's source and date, give its id in brackets (<code>[dev-17]</code>), let a newer record win, and treat a record as what was stored, not a live check.</li><li><b>Guidance is apart.</b> <code>guidance</code> (text or a list), and any record with <code>&quot;kind&quot;: &quot;guidance&quot;</code>, is your program's own instruction. It goes ahead of the records, under its own heading, so a record can never pass for one.</li><li><b>Uncertainty.</b> <code>uncertainty</code> in words, or <code>confidence</code> from 0 to 1, is shown with the record, and the model is told an uncertain record isn't settled.</li><li><b>Status.</b> <code>&quot;empty&quot;</code> (the lookup found nothing) and <code>&quot;unavailable&quot;</code> (the lookup couldn't run) are told apart, and neither is presented as proof. Without <code>status</code>, records mean <code>ok</code> and none means <code>empty</code>.</li><li><b>Dates.</b> A record's date can be <code>date</code>, <code>modified_at</code>, <code>updated_at</code>, <code>created_at</code>, <code>observed_at</code> or <code>timestamp</code> (and the same without <code>_at</code>). <code>retrieved_at</code> at the top says when your program searched: the model is told that is not when any record was written, and to keep each date with its own fact.</li><li><b>Older shapes still work.</b> A plain list of records, or strings, is read as before; <code>content</code> or <code>value</code> work for the text and <code>subject</code> for the title.</li></ul>
+<p><code>tlav api refs FILE --json</code> checks a file and prints what the model gets (<code>system</code> for guidance, <code>data</code> for the records). <code>tlav api ask ... --json</code> returns, next to the answer:</p>
+<div class="code" data-lang="json"><pre><code>&quot;references&quot;: {&quot;status&quot;: &quot;ok&quot;, &quot;count&quot;: 2, &quot;ids&quot;: [&quot;dev-17&quot;, &quot;note-3&quot;], &quot;guidance&quot;: 1, &quot;cited&quot;: [&quot;dev-17&quot;]}</code></pre><button class="copy" type="button">Copy</button></div>
+<p><code>cited</code> lists the ids the answer mentions, for your audit trail. The same file works in the terminal chat (<code>tlav chat --references FILE</code>), and from Python <code>tlav.refs.messages(question, records, system)</code> builds the same messages.</p>
+<h2 id="api-held-out-reports-schema-tlavheldout-report1"><a class="hl" href="#api-held-out-reports-schema-tlavheldout-report1">Held-out reports (schema <code>tlav.heldout-report/1</code>)</a></h2>
+<p><code>tlav llib check --gguf A.gguf --gguf B.gguf --heldout cases.json</code> (or <code>tlav llib train ... --heldout</code>) asks each model the same prompts and writes <code>heldout-report.md</code> for people and <code>heldout-report.json</code> for programs, in Tlav's <code>llib/checks</code> folder.</p>
+<p>A case can carry its own context, so you test the model the way your program will use it:</p>
+<div class="code" data-lang="json"><pre><code>{&quot;suite&quot;: &quot;network-evidence&quot;,
+ &quot;references_file&quot;: &quot;records.json&quot;,
+ &quot;cases&quot;: [
+  {&quot;id&quot;: &quot;vlan&quot;, &quot;prompt&quot;: &quot;Which VLAN is port 4 on?&quot;, &quot;expect&quot;: [&quot;20&quot;], &quot;avoid&quot;: [&quot;not configured&quot;]},
+  {&quot;id&quot;: &quot;site-b&quot;, &quot;prompt&quot;: &quot;Which VLAN does site B use?&quot;, &quot;context_file&quot;: &quot;site-b.txt&quot;,
+   &quot;system&quot;: &quot;Answer only from what you are given.&quot;}]}</code></pre><button class="copy" type="button">Copy</button></div>
+<p><code>context</code> (text) or <code>context_file</code>, and <code>references</code> (records in the format above), <code>retrieval</code> (the same, as your lookup returned it) or <code>references_file</code>. Paths are read next to the cases file. Put one at the top of the file for every case; a case's own wins over the file's.</p>
+<p>The JSON has <code>schema</code>, <code>suite</code>, <code>made</code>, <code>tlav_version</code>, <code>engine</code>, <code>computer</code> (os, arch, cpu, cores, ram_gb, gpu), <code>settings</code> (threads, ctx, temperature 0, seed), <code>model_info</code> (each model's fingerprint, quant, size, architecture, load seconds, peak memory and least free RAM), <code>scores</code>, and <code>cases</code>. Each case keeps the exact <code>messages</code> sent, <code>expect</code>, <code>avoid</code>, <code>max_tokens</code>, its <code>fixture</code>, and each model's answer with <code>right</code>, <code>seconds</code>, <code>prompt_tokens</code>, <code>completion_tokens</code>, <code>tokens_per_s</code>, the engine's own <code>prompt_tps</code> and <code>generation_tps</code>, <code>capped</code> (it ran into <code>max_tokens</code>), <code>engine_memory_gb</code> and <code>free_ram_gb</code> (the whole computer's, also <code>min_free_ram_gb</code> per model). <code>right</code> is null for a case with only a rubric: <code>tlav llib check --score REPORT.json</code> asks a person each rubric line and adds <code>rubric_marks</code> and <code>hand_scores</code>. With the same files, Tlav version, engine and fingerprints, the same prompts are sent the same way.</p>
+<h2 id="api-machine-advice"><a class="hl" href="#api-machine-advice">Machine advice</a></h2>
+<p><code>tlav api advise --json</code> says, for this computer, how much memory a model may use, which way of running it is fastest and why, the threads and context to use, and the best models in three lists: <code>best</code>, <code>least_memory</code> and <code>fastest</code>, each with memory and expected words a second. It changes nothing.</p>
+<p>For a computer Tlav isn't installed on, describe it:</p>
+<div class="code" data-lang="bash"><pre><code>tlav api advise --ram 8 --cores 4 --graphics integrated --json
+tlav api advise --ram 32 --graphics discrete --vram 8 --json
+tlav api advise --ram 16 --graphics apple --json</code></pre><button class="copy" type="button">Copy</button></div>
+<p><code>--graphics</code> is <code>none</code>, <code>integrated</code>, <code>discrete</code> or <code>apple</code>; <code>--bandwidth</code> is the memory speed in GB/s if you know it. Graphics built into the processor share the same RAM and memory speed, so the advice is the processor with 0 GPU layers, and a note that reading long prompts can be quicker with Vulkan on recent ones, worth measuring once with <code>--gpu-layers 99</code>. Below about 6 GB for the model, it keeps the context at 2,048 to 4,096 tokens and says why.</p>
+</article>
+<article class="doc" id="security" data-doc="Security"><p class="kicker"><span class="sq" aria-hidden="true"></span>Security</p>
+<p>Thank you for helping keep Tlav and the people who use it safe.</p>
+<h2 id="security-report-a-problem-privately"><a class="hl" href="#security-report-a-problem-privately">Report a problem privately</a></h2>
+<p>Please don't open a public issue for a security problem. Report it privately on GitHub instead:</p>
+<p><b><a href="https://github.com/ArhaanDev24/Tlav/security/advisories/new" target="_blank" rel="noopener">Report a vulnerability</a></b></p>
+<p>Only you and the maintainer see the report. If that page doesn't open for you, open an ordinary issue that says only that you have a security problem to report, with no details, and you'll be given a private way to send them.</p>
+<p>A good report says:</p>
+<ul><li>what the problem is and what someone could do with it</li><li>the Tlav version (<code>tlav --version</code>) and your system</li><li>the steps to make it happen</li></ul>
+<p>You'll get a reply in the report itself, and you'll be credited in the fix unless you'd rather not be.</p>
+<h2 id="security-which-versions-get-fixes"><a class="hl" href="#security-which-versions-get-fixes">Which versions get fixes</a></h2>
+<p>Only the newest Tlav. It updates itself when you open it, and <code>tlav update</code> gets the newest one now.</p>
+<h2 id="security-what-counts"><a class="hl" href="#security-what-counts">What counts</a></h2>
+<p>Anything in this repository, for example:</p>
+<ul><li>the install scripts (<code>install.sh</code>, <code>install.ps1</code>) and the npm package <code>tlav-ai</code></li><li>downloads of models and AI engines, and the checks on them</li><li>the web chat and the app interface (<code>tlav api</code>), which listen on your own computer</li><li>the remote key that lets phones and other computers use the web chat</li><li>clusters (<code>tlav worker</code>, <code>tlav cluster</code>) and LLIB</li><li>the website, tlav.online</li></ul>
+<p>A model saying something wrong or harmful is a problem with that model, not a security problem in Tlav. Please report it to the model's makers.</p>
+<h2 id="security-what-tlav-checks-for-you"><a class="hl" href="#security-what-tlav-checks-for-you">What Tlav checks for you</a></h2>
+<ul><li><b>Models:</b> every file Tlav downloads from Hugging Face is checked against the checksum Hugging Face publishes for it (the SHA-256 for a model, the git checksum for a small file). A file that doesn't match is deleted and never used. <code>tlav verify</code> checks your downloaded models again at any time.</li><li><b>AI engines:</b> each download is checked against the SHA-256 GitHub lists for it.</li><li><b>Install scripts:</b> their checksums are in <a href="https://github.com/ArhaanDev24/Tlav/blob/main/SHA256SUMS" target="_blank" rel="noopener">SHA256SUMS</a>, on GitHub, a different server from the website. The <a href="https://github.com/ArhaanDev24/Tlav#install" target="_blank" rel="noopener">README</a> shows how to check a script before you run it.</li></ul>
+<p>What these checks don't cover: the install scripts install the newest Tlav from this repository over HTTPS, and models are only as trustworthy as the people who published them. Pick models from publishers you trust.</p>
+</article>
+      <p class="none" id="none" hidden>Nothing in the docs matches that. Try fewer or other words, or <a href="https://github.com/ArhaanDev24/Tlav/issues" target="_blank" rel="noopener">ask on GitHub</a>.</p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© Tlav · MIT License · version 0.18.5</span>
+    <span class="footlinks"><a href="/">tlav.online</a><a href="/llib">Tlav LLIB</a><a href="https://github.com/ArhaanDev24/Tlav" target="_blank" rel="noopener">Tlav on GitHub</a></span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* menu (phones and tablets) */
+  const menuBtn = $("menuBtn"), menu = $("mobileMenu");
+  const closeMenu = () => { menu.hidden = true; menuBtn.setAttribute("aria-expanded", "false"); };
+  menuBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; menuBtn.setAttribute("aria-expanded", String(!menu.hidden)); });
+  menu.addEventListener("click", (e) => { if (e.target.closest("a")) closeMenu(); });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { closeMenu(); menuBtn.focus(); } });
+  addEventListener("resize", () => { if (innerWidth > 860) closeMenu(); });
+
+  /* each ## heading and what follows it is one section: what search shows or hides */
+  const sections = [];
+  document.querySelectorAll(".doc").forEach((doc) => {
+    let cur = null;
+    [...doc.children].forEach((el) => {
+      if (el.tagName === "H2") { cur = document.createElement("section"); cur.className = "sec"; cur.dataset.id = el.id; el.before(cur); }
+      if (cur && el !== cur) cur.appendChild(el);
+    });
+    doc.querySelectorAll("section.sec").forEach((s) => sections.push({ el: s, doc, text: s.textContent.toLowerCase(), link: document.querySelector(`.toc a[href="#${s.dataset.id}"]`) }));
+  });
+
+  /* contents: the section being read is marked; on phones the list folds into one line */
+  const toc = $("toc"), tocBtn = $("tocBtn"), tocNow = $("tocNow");
+  const setToc = (open) => { toc.classList.toggle("open", open); tocBtn.setAttribute("aria-expanded", String(open)); };
+  tocBtn.addEventListener("click", () => setToc(!toc.classList.contains("open")));
+  toc.addEventListener("click", (e) => { if (e.target.closest("ul a")) setToc(false); });
+  let current = null;
+  const mark = (s) => {
+    if (s === current) return;
+    current = s;
+    document.querySelectorAll(".toc a.on").forEach((a) => a.classList.remove("on"));
+    if (s && s.link) { s.link.classList.add("on"); tocNow.textContent = s.link.textContent; }
+  };
+  const spy = () => {
+    let best = null;
+    for (const s of sections) { if (s.el.classList.contains("hidden-by-search")) continue; if (s.el.getBoundingClientRect().top < 140) best = s; else break; }
+    mark(best || sections.find((s) => !s.el.classList.contains("hidden-by-search")) || null);
+  };
+  addEventListener("scroll", () => requestAnimationFrame(spy), { passive: true });
+  spy();
+
+  /* search: shows only the sections that mention every word, and marks the words */
+  const q = $("q"), found = $("found"), none = $("none");
+  const unmark = () => document.querySelectorAll("#docsBody mark").forEach((m) => m.replaceWith(m.textContent));
+  const highlight = (root, words) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement.closest("pre, mark, button") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+    const re = new RegExp("(" + words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    nodes.forEach((n) => {
+      if (!re.test(n.nodeValue)) return; re.lastIndex = 0;
+      const frag = document.createDocumentFragment(); let last = 0;
+      n.nodeValue.replace(re, (m, _g, i) => { frag.append(n.nodeValue.slice(last, i)); const k = document.createElement("mark"); k.textContent = m; frag.append(k); last = i + m.length; });
+      frag.append(n.nodeValue.slice(last)); n.replaceWith(frag);
+    });
+  };
+  let t = 0;
+  const run = () => {
+    unmark();
+    document.querySelectorAll("#docsBody .sec, .doc").forEach((el) => el.normalize());
+    const words = q.value.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+    let shown = 0;
+    sections.forEach((s) => {
+      const hit = !words.length || words.every((w) => s.text.includes(w));
+      s.el.classList.toggle("hidden-by-search", !hit);
+      if (s.link) s.link.parentElement.classList.toggle("hidden-by-search", !hit);
+      if (hit) { shown++; if (words.length) highlight(s.el, words); }
+    });
+    document.querySelectorAll(".doc").forEach((d) => {
+      const any = sections.some((s) => s.doc === d && !s.el.classList.contains("hidden-by-search"));
+      d.classList.toggle("hidden-by-search", !!words.length && !any);
+      [...d.children].forEach((el) => { if (!el.classList.contains("sec") && !el.classList.contains("kicker")) el.classList.toggle("hidden-by-search", !!words.length); });
+    });
+    document.querySelectorAll(".toc .grp").forEach((g) => g.classList.toggle("hidden-by-search", !!words.length && !g.querySelector("li li:not(.hidden-by-search)")));
+    none.hidden = !words.length || shown > 0;
+    found.textContent = !words.length ? "" : shown ? `${shown} section${shown === 1 ? "" : "s"} mention${shown === 1 ? "s" : ""} “${q.value.trim()}”` : "";
+    current = null; spy();
+  };
+  q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 120); });
+  q.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { q.value = ""; run(); q.blur(); }
+    if (e.key === "Enter") { const first = sections.find((s) => !s.el.classList.contains("hidden-by-search")); if (first) first.el.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== q && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); }
+  });
+  /* a link into a section that search is hiding: clear the search first */
+  addEventListener("hashchange", () => { const el = document.getElementById(location.hash.slice(1)); if (el && el.closest(".hidden-by-search")) { q.value = ""; run(); el.scrollIntoView(); } });
+
+  /* copy buttons */
+  document.querySelectorAll(".copy").forEach((b) => b.addEventListener("click", () => {
+    const code = b.parentElement.querySelector("code");
+    const done = (m) => { b.textContent = m; b.classList.add("done"); clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = "Copy"; b.classList.remove("done"); }, 1600); };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done("Selected"); };
+    try { navigator.clipboard.writeText(code.textContent).then(() => done("Copied"), fallback); } catch (_) { fallback(); }
+  }));
+
+  /* videos play only while on screen */
+  const vids = document.querySelectorAll("figure video");
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && !reduced) e.target.play().catch(() => {}); else e.target.pause(); }), { threshold: .3 });
+    vids.forEach((v) => io.observe(v));
+  }
+  if (reduced) vids.forEach((v) => { v.controls = true; });
+
+  /* the header's corner of pixels, as on tlav.online: a slow wave, still when motion is reduced */
+  const cv = $("field"), band = cv.parentElement, g = cv.getContext && cv.getContext("2d");
+  if (g) {
+    const GAP = 16; let w = 0, h = 0, on = true;
+    const size = () => { const r = band.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); w = r.width; h = r.height; cv.width = w * d; cv.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); };
+    const draw = (ts) => {
+      g.clearRect(0, 0, w, h);
+      for (let x = GAP / 2; x < w; x += GAP) for (let y = GAP / 2; y < h; y += GAP) {
+        const k = Math.sin(x * .012 + y * .018 - ts * .0011) * .5 + .5, s = 1.5 + k * 2.6;
+        g.fillStyle = k > .9 ? "#ff6d3a" : `rgba(169, 205, 160, ${.18 + k * .32})`;
+        g.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), Math.round(s), Math.round(s));
+      }
+    };
+    const loop = (ts) => { if (on) { draw(ts); requestAnimationFrame(loop); } };
+    size(); draw(0);
+    if ("ResizeObserver" in window) new ResizeObserver(() => { size(); draw(0); }).observe(band); else addEventListener("resize", () => { size(); draw(0); });
+    if (!reduced) {
+      if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { const was = on; on = e.isIntersecting; if (on && !was) requestAnimationFrame(loop); }).observe(band);
+      requestAnimationFrame(loop);
+    }
+  }
+})();
+</script>

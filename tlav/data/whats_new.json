@@ -3,7 +3,8 @@
   {"type": "New", "text": "`tlav verify` checks your downloaded models are still exactly the files Hugging Face published."},
   {"type": "Improved", "text": "Every downloaded file is checked against Hugging Face's checksum, small files and mirrors too."},
   {"type": "New", "text": "The install scripts have published checksums, and the README shows how to check one before running it."},
-  {"type": "New", "text": "SECURITY.md gives a private way to report a security problem."}
+  {"type": "New", "text": "SECURITY.md gives a private way to report a security problem."},
+  {"type": "New", "text": "The website has the whole guide at tlav.online/docs, with search, and a shorter top menu."}
  ]},
  {"version": "0.18.4", "date": "2026-12-20", "changes": [
   {"type": "New", "text": "`tlav api` has stable error codes and exit codes, a version check, resources, and model pinning with --pin."},

@@ -829,8 +829,8 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   .hero { min-height: 0; padding-block: 64px 120px; }
   .hero h1 { font-size: clamp(56px, 11vw, 96px); }
 }
-/* the eight links and two buttons need about 1,080px: below that, the menu button (a tablet wrapped them in two rows) */
-@media (max-width: 1080px) {
+/* the four links and the button need about 700px: below 860px, the menu button (so a tablet never wraps them) */
+@media (max-width: 860px) {
   .links, .nav .btn { display: none; }
   .menu-btn { display: inline-grid; place-items: center; }
 }
@@ -903,14 +903,14 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Tlav home">
       <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</a>
-    <nav class="links" aria-label="Main"><a href="#see">See it</a><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a><a href="#make">Makes things</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
+    <nav class="links" aria-label="Main"><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
     <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
   </div>
 </header>
-<div class="mobile-menu" id="mobileMenu" hidden><a href="#see">See it</a><a href="#how">How it works</a><a href="#fit">Your machine</a><a href="#try">Try it</a><a href="#cluster">Cluster</a><a href="#new">New tricks</a><a href="#make">Makes things</a><a href="/llib">Tlav LLIB: build your own model</a><a href="#install">Get Tlav</a></div>
+<div class="mobile-menu" id="mobileMenu" hidden><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/llib">Tlav LLIB: build your own model</a><a href="#install">Get Tlav</a></div>
 
 <main id="top">
   <section class="hero" id="hero" aria-labelledby="hero-title">
@@ -1361,7 +1361,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
       <a href="https://github.com/ArhaanDev24" target="_blank" rel="noopener me" aria-label="Arhaan Khan on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0z"/></svg>GitHub</a>
       <a href="https://www.linkedin.com/in/arhaankhan143/" target="_blank" rel="noopener me" aria-label="Arhaan Khan on LinkedIn"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 1.15C0 .52.53 0 1.17 0h13.66C15.47 0 16 .52 16 1.15v13.7c0 .63-.53 1.15-1.17 1.15H1.17C.53 16 0 15.48 0 14.85zM4.94 13.4V6.17H2.53v7.23zM3.74 5.18c.84 0 1.36-.56 1.36-1.25-.02-.71-.52-1.25-1.35-1.25s-1.36.54-1.36 1.25c0 .7.52 1.25 1.33 1.25zm4.9 8.22V9.36c0-.22.02-.43.08-.59.18-.43.57-.88 1.24-.88.87 0 1.22.67 1.22 1.64v3.87h2.4V9.25c0-2.22-1.18-3.25-2.77-3.25-1.28 0-1.85.7-2.17 1.2v.03h-.02l.02-.03V6.17H6.25c.03.68 0 7.23 0 7.23z"/></svg>LinkedIn</a>
     </span>
-    <span class="footlinks"><a data-coffee hidden href="#" target="_blank" rel="noopener">Buy me a coffee</a>
+    <span class="footlinks"><a href="/docs">Docs</a><a data-coffee hidden href="#" target="_blank" rel="noopener">Buy me a coffee</a>
     <a href="https://github.com/ArhaanDev24/Tlav" target="_blank" rel="noopener">Tlav on GitHub</a></span>
   </div>
 </footer>
@@ -1981,7 +1981,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
   document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
   menu.addEventListener("click", (e) => { if (e.target.tagName === "A") closeMenu(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { closeMenu(); menuBtn.focus(); } });
-  addEventListener("resize", () => { if (!menu.hidden && innerWidth > 1080) closeMenu(); });
+  addEventListener("resize", () => { if (!menu.hidden && innerWidth > 860) closeMenu(); });
 
   /* closing section dots: still at rest, a sweep across when a command is copied */
   const ff = $("ffield"), fgx = ff.getContext("2d");

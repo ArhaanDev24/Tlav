@@ -7,11 +7,13 @@ either is behind.
 """
 import hashlib
 import html
+import sys
 import json
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 PAGE = ROOT / "site" / "index.html"
 NEWS = ROOT / "tlav" / "data" / "whats_new.json"
 SUMS = ROOT / "SHA256SUMS"
@@ -51,6 +53,8 @@ def main() -> int:
         print("site updated")
     else:
         print("site already up to date")
+    import docs_build                       # the docs page, built from docs/GUIDE.md, docs/API.md, SECURITY.md
+    docs_build.main()
     sums = checksums()
     if not SUMS.exists() or SUMS.read_text(encoding="utf-8") != sums:
         SUMS.write_bytes(sums.encode())
