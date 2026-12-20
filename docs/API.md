@@ -27,7 +27,8 @@ computer only unless `--host` says otherwise. `--api-key KEY` makes it ask for a
 program can call that API directly; `tlav api ask` is a convenience that adds reference records.
 
 `start` waits until the model answers (up to `--wait`), then prints the same object as `status`, plus
-`preflight`. If the same name already runs the same model with the same context, it prints that
+`preflight`: `level` is `ok`, `tight` (it needs more than is free, or would leave under 1 GB free: `headroom_gb`
+says how much) or `too_big`. If the same name already runs the same model with the same context, it prints that
 model's status with `"already": true` and starts nothing.
 
 ## States
@@ -128,8 +129,11 @@ question:
   model is told an uncertain record isn't settled.
 - **Status.** `"empty"` (the lookup found nothing) and `"unavailable"` (the lookup couldn't run) are told
   apart, and neither is presented as proof. Without `status`, records mean `ok` and none means `empty`.
-- **Older shapes still work.** A plain list of records, or strings, is read as before. Records without
-  ids, uncertainty or guidance give exactly the text they gave before.
+- **Dates.** A record's date can be `date`, `modified_at`, `updated_at`, `created_at`, `observed_at` or
+  `timestamp` (and the same without `_at`). `retrieved_at` at the top says when your program searched:
+  the model is told that is not when any record was written, and to keep each date with its own fact.
+- **Older shapes still work.** A plain list of records, or strings, is read as before; `content` or
+  `value` work for the text and `subject` for the title.
 
 `tlav api refs FILE --json` checks a file and prints what the model gets (`system` for guidance, `data`
 for the records). `tlav api ask ... --json` returns, next to the answer:
@@ -159,15 +163,18 @@ A case can carry its own context, so you test the model the way your program wil
    "system": "Answer only from what you are given."}]}
 ```
 
-`context` (text) or `context_file`, and `references` (records in the format above) or
-`references_file`. Paths are read next to the cases file. Put one at the top of the file for every
+`context` (text) or `context_file`, and `references` (records in the format above),
+`retrieval` (the same, as your lookup returned it) or `references_file`. Paths are read next to the cases file. Put one at the top of the file for every
 case; a case's own wins over the file's.
 
 The JSON has `schema`, `suite`, `made`, `tlav_version`, `engine`, `computer` (os, arch, cpu, cores,
 ram_gb, gpu), `settings` (threads, ctx, temperature 0, seed), `model_info` (each model's fingerprint,
-quant, size, architecture, load seconds and peak memory), `scores`, and `cases`. Each case keeps the
+quant, size, architecture, load seconds, peak memory and least free RAM), `scores`, and `cases`. Each case keeps the
 exact `messages` sent, `expect`, `avoid`, `max_tokens`, its `fixture`, and each model's answer with
-`right`, `seconds`, `prompt_tokens`, `completion_tokens`, `tokens_per_s` and `engine_memory_gb`. With
+`right`, `seconds`, `prompt_tokens`, `completion_tokens`, `tokens_per_s`, the engine's own `prompt_tps` and
+`generation_tps`, `capped` (it ran into `max_tokens`), `engine_memory_gb` and `free_ram_gb` (the whole computer's,
+also `min_free_ram_gb` per model). `right` is null for a case with only a rubric: `tlav llib check --score
+REPORT.json` asks a person each rubric line and adds `rubric_marks` and `hand_scores`. With
 the same files, Tlav version, engine and fingerprints, the same prompts are sent the same way.
 
 ## Machine advice

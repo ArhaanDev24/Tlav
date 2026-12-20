@@ -604,6 +604,10 @@ LLIB's built-in quiz tests knowledge (maths, code, general facts), plus, after t
 
 A case needs a `prompt`; `system` and `max_tokens` are optional. `rubric` lines are for you. `expect` and `avoid` are regular expressions an answer must and must not contain: cases with them are scored without you and get their own row ("your prompts") next to the quiz. `{{name}}` is filled from `vars` (the file's or the case's), and a prompt with an unfilled one is named before anything runs. JSON Lines (one case a line) works too.
 
+A case with only a rubric is for you to score, so its `right` stays empty: `tlav llib check --score heldout-report.json` shows each answer and asks each rubric line (y, n, or Enter to skip), then adds every model's total to the report. A case can also carry its own context (`context`, `context_file`) or reference records (`references`, `references_file`, or `retrieval` as your lookup returned it), the way your app will use the model; see [docs/API.md](API.md). The report marks an answer that ran into `max_tokens`, so a cut-off answer isn't read as a wrong one.
+
+Training checks two things first: a held-out prompt that is also in the training examples stops it (the check would only show the model remembers it), and fewer than 50 examples gets a warning and at most three passes over them. A pilot run taught a 0.5B model 7 examples for 20 steps; its loss fell from 3.47 to 0.90 while its own checklist fell from 8/13 to 2/13.
+
 ## How the planner decides
 
 For every model × compression level × (one machine or a cluster):

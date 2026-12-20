@@ -5,6 +5,10 @@
   {"type": "New", "text": "Held-out reports save each model's fingerprint, the settings, every prompt sent, and time and memory per answer."},
   {"type": "New", "text": "Held-out cases can carry their own context or reference records, from the file or one shared by every case."},
   {"type": "New", "text": "`tlav api advise` suggests model size, backend and settings for a computer, built-in graphics and low memory too."},
+  {"type": "New", "text": "`tlav llib check --score` goes through a held-out report's rubric with you and adds each model's total."},
+  {"type": "Improved", "text": "Training warns with fewer than 50 examples, takes at most three passes over them, and refuses held-out prompts."},
+  {"type": "Improved", "text": "Reference records read SQLite-style fields, and the model is told a lookup's time is not a record's date."},
+  {"type": "Improved", "text": "Held-out reports mark answers cut off at max_tokens and record the engine's speeds and the free memory."},
   {"type": "Improved", "text": "A new guide, docs/API.md, documents the app interface for programs. Setup and the chat are unchanged."}
  ]},
  {"version": "0.18.3", "date": "2026-12-20", "changes": [

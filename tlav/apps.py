@@ -187,6 +187,10 @@ def free_ram_gb() -> tuple:
         return 0.0, 0.0
 
 
+HEADROOM_GB = 1.0   # less than this left free after loading is tight: a pilot run with 0.16 GB free answered
+                    # at 3.3 words a second where a smaller file managed 7.8 (not proof of the cause, but a risk)
+
+
 def preflight(path: Path, ctx: int = 4096, need_gb: Optional[float] = None, what: str = "run") -> dict:
     """Will this fit in the memory that is free right now? {level: ok | tight | too_big, message, numbers}.
     tight: it fits only by pushing other programs out (the computer slows down, swaps); too_big: more than
@@ -211,10 +215,14 @@ def preflight(path: Path, ctx: int = 4096, need_gb: Optional[float] = None, what
         level = "tight"
         msg = (f"It needs about {need:.1f} GB and {avail:.1f} GB is free right now: other programs would be pushed "
                "out and the computer may slow down or swap. Close what you can first.")
+    elif avail + gpu - need < HEADROOM_GB:
+        level = "tight"
+        msg = (f"It fits, but leaves under {HEADROOM_GB:g} GB free (it needs about {need:.1f} GB of {avail:.1f} GB): with "
+               "so little room it can run much slower. Close what you can, or pick a smaller file.")
     else:
         level = "ok"
         msg = f"It needs about {need:.1f} GB; {avail:.1f} GB is free."
-    out.update(level=level, ok=level == "ok", message=msg)
+    out.update(level=level, ok=level == "ok", message=msg, headroom_gb=round(avail + gpu - need, 2))
     return out
 
 

@@ -115,7 +115,7 @@ def _free_port() -> int:
 
 
 SEED = 1234                   # every check asks with the same seed and temperature 0: the same model answers the same
-_LAST = {"usage": None}       # the token counts of the last answer (for the held-out report)
+_LAST = {"usage": None, "timings": None, "finish": None}   # the last answer's tokens, speed, why it ended
 _SERVING = {"pid": None, "load_seconds": None}
 
 
@@ -126,8 +126,9 @@ def _ask(port: int, q: str, tokens: int, system: Optional[str] = None) -> str:
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", body, {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:
         out = json.load(r)
-    _LAST["usage"] = out.get("usage")
-    return out["choices"][0]["message"].get("content") or ""
+    choice = out["choices"][0]
+    _LAST.update(usage=out.get("usage"), timings=out.get("timings"), finish=choice.get("finish_reason"))
+    return choice["message"].get("content") or ""
 
 
 @contextlib.contextmanager
@@ -175,11 +176,11 @@ def run(model: Path, quizzes: Dict[str, list], threads: int, tokens: int = 160, 
                 ok += right(_ask(port, q[0], tokens), q[1], q[2] if len(q) > 2 else None)
             out[skill] = (ok, len(qs))
         answers, per = [], []
-        peak = 0.0
+        peak, least_free = 0.0, None
         for i, c in enumerate(cases or []):
             if on_question:
                 on_question("your prompts", i + 1, len(cases))
-            _LAST["usage"] = None
+            _LAST.update(usage=None, timings=None, finish=None)
             t0 = time.time()
             try:
                 answers.append(_ask(port, c["prompt"], int(c.get("max_tokens") or HELDOUT_TOKENS), system_for(c)))
@@ -188,15 +189,20 @@ def run(model: Path, quizzes: Dict[str, list], threads: int, tokens: int = 160, 
                 answers.append(f"[no answer: {str(e)[:200]}]")
                 error = str(e)[:200]
             secs = time.time() - t0
-            usage = _LAST["usage"] or {}
+            usage, timings = _LAST["usage"] or {}, _LAST["timings"] or {}
             made = usage.get("completion_tokens")
             mem = _engine_memory()
             peak = max(peak, mem or 0.0)
+            free = _free_ram()
+            if free is not None:
+                least_free = free if least_free is None else min(least_free, free)
             per.append({"seconds": round(secs, 3), "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": made,
                         "tokens_per_s": round(made / secs, 2) if made and secs > 0 else None,
-                        "engine_memory_gb": mem, "error": error})
+                        "prompt_tps": _rate(timings.get("prompt_per_second")),
+                        "generation_tps": _rate(timings.get("predicted_per_second")),
+                        "capped": _LAST["finish"] == "length", "engine_memory_gb": mem, "free_ram_gb": free, "error": error})
         if metrics is not None:
-            metrics.update(cases=per, peak_engine_memory_gb=round(peak, 3) if peak else None,
+            metrics.update(cases=per, peak_engine_memory_gb=round(peak, 3) if peak else None, min_free_ram_gb=least_free,
                            load_seconds=_SERVING.get("load_seconds"), threads=threads, ctx=4096 if cases else 2048,
                            temperature=0, seed=SEED)
         return out, answers
@@ -213,6 +219,19 @@ def _engine_memory() -> Optional[float]:
         return round((m.get("used") or 0.0) + (m.get("cache") or 0.0), 3) or None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _free_ram() -> Optional[float]:
+    """The memory free on the computer now, in GB (best effort): little free makes every model slower."""
+    try:
+        from ..apps import free_ram_gb
+        return free_ram_gb()[1] or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _rate(v) -> Optional[float]:
+    return round(float(v), 2) if isinstance(v, (int, float)) and v > 0 else None
 
 
 def system_for(case: dict) -> Optional[str]:
@@ -302,6 +321,8 @@ def _fixture(path: Path, cid: str, c: dict, suite: dict) -> dict:
     a fixture shared by every case can sit at the top of the file."""
     from .. import refs
     out = {}
+    c, suite = (dict(x, references=x["retrieval"]) if x.get("retrieval") is not None and x.get("references") is None
+                else x for x in (c, suite))           # "retrieval": what a lookup returned, same as "references"
 
     def pick(*keys):                 # a case's own fixture wins over the file's shared one
         src = c if any(c.get(k) is not None for k in keys) else suite
@@ -368,6 +389,10 @@ def heldout_report(suite: dict, runs: List[tuple], folder: Path) -> Path:
         if sc:
             md.append(f"- **{label}**: {sc[0]}/{sc[1]} scored automatically (cases with expect/avoid)")
         out.setdefault("scores", {})[label] = {"right": sc[0], "scored": sc[1]} if sc else None
+    checks = sum(len(c["rubric"]) for c in suite["cases"])
+    if checks and any(heldout_scores(suite["cases"], a) is None for _, a, _ in runs):
+        md.append(f"- Cases without expect/avoid are for you to score: {checks} rubric checks per model. "
+                  f"`tlav llib check --score {folder / 'heldout-report.json'}` asks them one at a time and adds the totals.")
     md.append("")
     for i, c in enumerate(suite["cases"]):
         system = system_for(c)
@@ -387,12 +412,43 @@ def heldout_report(suite: dict, runs: List[tuple], folder: Path) -> Path:
             m = ((info.get("metrics") or {}).get("cases") or [])
             row["answers"][label] = dict({"text": a, "right": mark}, **(m[i] if i < len(m) else {}))
             verdict = "" if mark is None else (" (right)" if mark else " (wrong)")
+            if row["answers"][label].get("capped"):
+                verdict += f" (cut off at {row['max_tokens']} tokens: raise max_tokens to see the rest)"
             md += [f"**{label}**{verdict}", "", _quote(_answer(a) or "(empty)"), ""]
         out["cases"].append(row)
     (folder / "heldout-report.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     path = folder / "heldout-report.md"
     path.write_text("\n".join(md), encoding="utf-8")
     return path
+
+
+def score_by_hand(path: Path, ask) -> Dict[str, Tuple[int, int]]:
+    """Go through a report's rubric checks with a person: ask(case_id, model, rubric line, answer) -> True,
+    False or None (skip). The marks and each model's total go into the report's JSON (rubric_marks,
+    hand_scores) and a line per model into its .md. Returns {model: (passed, marked)}."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("schema", REPORT_SCHEMA) != REPORT_SCHEMA and not str(data.get("schema", "")).startswith("tlav.heldout-report/"):
+        raise RuntimeError(f"{Path(path).name} isn't a Tlav held-out report.")
+    totals: Dict[str, List[int]] = {}
+    for c in data.get("cases") or []:
+        for label, a in (c.get("answers") or {}).items():
+            marks = a.get("rubric_marks") or [None] * len(c.get("rubric") or [])
+            for i, line in enumerate(c.get("rubric") or []):
+                if i < len(marks) and marks[i] is None:
+                    marks[i] = ask(c["id"], label, line, _answer(a.get("text") or ""))
+                if i < len(marks) and marks[i] is not None:
+                    t = totals.setdefault(label, [0, 0])
+                    t[0] += bool(marks[i])
+                    t[1] += 1
+            a["rubric_marks"] = marks
+    data["hand_scores"] = {k: {"passed": v[0], "marked": v[1]} for k, v in totals.items()}
+    Path(path).write_text(json.dumps(data, indent=1), encoding="utf-8")
+    md = Path(path).with_suffix(".md")
+    if md.exists():
+        text = md.read_text(encoding="utf-8").split("\n\n## Scored by hand")[0]
+        lines = [f"- **{k}**: {v[0]}/{v[1]} rubric checks passed" for k, v in totals.items()]
+        md.write_text(text + "\n\n## Scored by hand\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    return {k: (v[0], v[1]) for k, v in totals.items()}
 
 
 def _report_meta(runs: List[tuple]) -> dict:
@@ -410,7 +466,8 @@ def _report_meta(runs: List[tuple]) -> dict:
     meta["settings"] = {k: settings.get(k) for k in ("threads", "ctx", "temperature", "seed")} if settings else \
         {"temperature": 0, "seed": SEED}
     meta["model_info"] = {label: dict(info.get("model") or {}, load_seconds=(info.get("metrics") or {}).get("load_seconds"),
-                                      peak_engine_memory_gb=(info.get("metrics") or {}).get("peak_engine_memory_gb"))
+                                      peak_engine_memory_gb=(info.get("metrics") or {}).get("peak_engine_memory_gb"),
+                                      min_free_ram_gb=(info.get("metrics") or {}).get("min_free_ram_gb"))
                           for label, _, info in runs}
     return meta
 

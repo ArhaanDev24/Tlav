@@ -357,3 +357,106 @@ def test_the_setup_code_doesnt_call_the_app_interface():
     src = inspect.getsource(cli.cmd_setup)
     for name in ("apps.", "advise.", "refs.", "ApiError"):
         assert name not in src, name
+
+
+# ------------------------------------------------------------------ from a pilot's test package (Dec 20)
+
+def _lookup(rows, status="ok"):
+    """A lookup the way an app with a SQLite store returns it (its own column names)."""
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE records (id TEXT, subject TEXT, content TEXT, source TEXT, modified_at TEXT, status TEXT,"
+               " category TEXT, uncertainty TEXT)")
+    db.executemany("INSERT INTO records VALUES (?,?,?,?,?,?,?,?)", rows)
+    cols = [d[0] for d in db.execute("SELECT * FROM records").description]
+    return {"status": status, "retrieved_at": "2026-12-20T09:00:00Z",
+            "records": [dict(zip(cols, r)) for r in db.execute("SELECT * FROM records")]}
+
+
+ROW = ("00000000-0000-4000-8000-000000000001", "DEVICE address", "Reserved address: 192.0.2.20",
+       "reservation record", "2026-01-02T12:00:00Z", "active", "observation", "Reservation only; reachability not checked.")
+
+
+def test_a_sqlite_lookup_keeps_its_id_source_date_and_uncertainty():
+    r = refs.normalise(_lookup([ROW]))
+    rec = r["records"][0]
+    assert rec["id"] == ROW[0] and rec["title"] == "DEVICE address" and rec["date"] == "2026-01-02T12:00:00Z"
+    assert rec["status"] == "active" and rec["category"] == "observation" and rec["uncertainty"].startswith("Reservation only")
+    assert "guidance" not in r                                     # a record never becomes an instruction
+    text = refs.messages("What is the address?", r)[0]["content"]
+    for part in (ROW[0], "source: reservation record", "date: 2026-01-02T12:00:00Z", "uncertainty: Reservation only"):
+        assert part in text, part
+    assert "looked these up at 2026-12-20T09:00:00Z" in text and "not when any record was written" in text
+    assert "keep each date with its own fact" in text
+
+
+def test_an_empty_lookup_and_one_that_failed_are_told_apart():
+    empty = refs.block(refs.normalise(_lookup([])))
+    failed = refs.block(refs.normalise(_lookup([], status="unavailable")))
+    assert "found no records" in empty and "couldn't reach" not in empty
+    assert "couldn't reach its records" in failed and "found no records" not in failed
+
+
+def test_a_held_out_case_takes_a_retrieval_result_as_its_references(tmp_path):
+    f = tmp_path / "h.json"
+    f.write_text(json.dumps({"cases": [{"id": "newer", "prompt": "What is the current address?",
+                                        "retrieval": _lookup([ROW])}]}))
+    case = check.load_heldout(f)["cases"][0]
+    assert case["references"]["records"][0]["id"] == ROW[0] and "192.0.2.20" in check.system_for(case)
+
+
+def test_a_cut_off_answer_and_an_unscored_case_are_said_plainly(tmp_path):
+    suite = {"name": "s", "cases": [{"id": "c1", "prompt": "p", "rubric": ["Names the host.", "Keeps them apart."],
+                                     "system": None, "expect": [], "avoid": [], "max_tokens": 128}]}
+    metrics = {"cases": [{"seconds": 9.0, "capped": True, "prompt_tps": 15.4, "generation_tps": 7.8}]}
+    check.heldout_report(suite, [("base", ["A long answer"], {"metrics": metrics})], tmp_path)
+    md = (tmp_path / "heldout-report.md").read_text()
+    assert "cut off at 128 tokens" in md and "2 rubric checks per model" in md and "--score" in md
+    r = json.loads((tmp_path / "heldout-report.json").read_text())
+    a = r["cases"][0]["answers"]["base"]
+    assert a["right"] is None and a["capped"] is True and a["generation_tps"] == 7.8
+
+
+def test_rubric_checks_can_be_scored_by_hand_and_only_whats_left_is_asked(tmp_path):
+    suite = {"name": "s", "cases": [{"id": "c1", "prompt": "p", "rubric": ["One.", "Two."], "system": None,
+                                     "expect": [], "avoid": []}]}
+    check.heldout_report(suite, [("base", ["x"]), ("trained", ["y"])], tmp_path)
+    path = tmp_path / "heldout-report.json"
+    asked = []
+
+    def ask(cid, label, line, answer):
+        asked.append((label, line))
+        return None if (label, line) == ("trained", "Two.") else label == "base"
+    assert check.score_by_hand(path, ask) == {"base": (2, 2), "trained": (0, 1)}
+    asked.clear()
+    assert check.score_by_hand(path, lambda *a: True) == {"base": (2, 2), "trained": (1, 2)}
+    assert len(asked) == 0                                        # the skipped one only, through the new ask
+    r = json.loads(path.read_text())
+    assert r["hand_scores"]["trained"] == {"passed": 1, "marked": 2}
+    md = (tmp_path / "heldout-report.md").read_text()
+    assert md.count("## Scored by hand") == 1 and "**trained**: 1/2" in md
+
+
+def test_held_out_prompts_inside_the_training_examples_are_caught():
+    from tlav.llib import flow
+    prompt = "Which VLAN is the sample endpoint connected to? No switch configuration is included."
+    held = {"cases": [{"id": "missing-evidence", "prompt": prompt}, {"id": "other", "prompt": "Something else entirely, long enough."}]}
+    ex = [{"messages": [{"role": "user", "content": "  " + prompt.upper() + " "}, {"role": "assistant", "content": "x"}]}]
+    assert flow.heldout_in_training(ex, held) == ["missing-evidence"]
+    assert flow.heldout_in_training([{"prompt": "unrelated question about printers and ports"}], held) == []
+    assert flow.heldout_in_training(ex, None) == []
+
+
+def test_a_small_training_set_gets_few_passes():
+    from tlav.llib import flow
+    # 7 examples once took 20 steps (about 11 passes) and the model learned their wording
+    assert flow.default_steps(7) * 4 <= 3 * 7 + 4
+    assert flow.default_steps(1) >= 1
+
+
+def test_preflight_calls_it_tight_when_almost_nothing_would_be_left(home, monkeypatch):
+    monkeypatch.setattr(hardware, "detect", lambda: hardware.simulated(32, os_name="Linux"))
+    monkeypatch.setattr(apps, "free_ram_gb", lambda: (32.0, 5.0))
+    tight = apps.preflight(home, need_gb=4.4)
+    assert tight["level"] == "tight" and tight["headroom_gb"] == 0.6 and "under 1 GB free" in tight["message"]
+    assert apps.preflight(home, need_gb=3)["level"] == "ok"

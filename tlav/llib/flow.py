@@ -348,8 +348,37 @@ def pick_data(args, skills: List[str], interactive: bool) -> tuple:
 
 
 def default_steps(n: int, accum: int = 4) -> int:
-    """Two passes over the examples, at least 20 steps and at most 300 (an ordinary PC's evening)."""
-    return max(20, min(300, math.ceil(2 * n / accum)))
+    """Two passes over the examples, at least 20 steps and at most 300 (an ordinary PC's evening), but never
+    more than three passes: a pilot run took 20 steps on 7 examples (11 passes) and learned their wording,
+    its own checks falling from 8/13 to 2/13."""
+    two, three = math.ceil(2 * n / accum), math.ceil(3 * n / accum)
+    return max(two, min(20, three, 300), 1) if two < 20 else min(300, two)
+
+
+FEW_EXAMPLES = 50
+
+
+def heldout_in_training(examples: List[dict], heldout: Optional[dict]) -> List[str]:
+    """The held-out cases whose prompt also appears in the training examples: a check on them would
+    measure memory, not learning."""
+    if not heldout:
+        return []
+    norm = lambda t: re.sub(r"\s+", " ", str(t)).strip().lower()     # noqa: E731
+    seen = set()
+    for e in examples:
+        for m in e.get("messages") or [e]:
+            text = m.get("content") if isinstance(m, dict) else None
+            for k in ("content", "prompt", "question", "instruction", "input", "text"):
+                if text is None and isinstance(m, dict) and isinstance(m.get(k), str):
+                    text = m[k]
+            if isinstance(text, str) and len(text) > 20:
+                seen.add(norm(text))
+    hits = []
+    for c in heldout.get("cases") or []:
+        p = norm(c.get("prompt", ""))
+        if len(p) > 20 and any(p == t or (len(p) > 60 and (p in t or t in p)) for t in seen):
+            hits.append(c["id"])
+    return hits
 
 
 def train_memory_gb(params_b: float) -> float:
@@ -446,8 +475,16 @@ def train(args) -> None:
               "Other programs (a running chat model too: tlav stop) would be pushed out, and training gets much slower "
               "if the computer starts swapping. Close what you can first.")
         ui.event("preflight", level="tight", need_gb=round(need, 1), free_gb=free_now)
+    overlap = heldout_in_training(examples, heldout)
+    if overlap:
+        sys.exit(f"These held-out prompts are also in the training examples: {', '.join(overlap)}. A check on them "
+                 "would only show the model remembers them. Take them out of one file or the other.")
     accum = 4
     steps = int(getattr(args, "steps", None) or default_steps(len(examples), accum))
+    if len(examples) < FEW_EXAMPLES:
+        print(ui.c(ui.ORANGE, "  Careful: ") + f"{len(examples)} examples is very few. A model taught this few tends to copy "
+              "their wording and can get worse at following what it's told, even while its loss drops. A few hundred "
+              "varied examples work far better" + ("" if heldout else ", and --heldout FILE shows whether it helped") + ".")
     name = slug(m["name"] + "-trained")
     tdir = env.folder() / "train" / name
     tdir.mkdir(parents=True, exist_ok=True)
@@ -645,10 +682,36 @@ def check_models(models, quizzes: dict, threads: int, heldout: Optional[dict], r
     return rows
 
 
+def score_report(path: Path) -> None:
+    """`tlav llib check --score REPORT`: the rubric checks a person scores, one at a time (y, n, or Enter to
+    skip); asking again only what's left."""
+    if not path.is_file():
+        sys.exit(f"No report at {path}. Reports are in Tlav's llib/checks folder (heldout-report.json).")
+    if not sys.stdin.isatty():
+        sys.exit("Scoring by hand asks you questions: run it in a terminal.")
+
+    def ask(cid, label, line, answer):
+        print(f"\n  {ui.c(ui.BOLD, cid)} · {label}\n" + "\n".join("    " + ln for ln in (answer or "(empty)").splitlines()))
+        while True:
+            a = input(f"  Does it pass: {line}  [y/n, Enter skips] ").strip().lower()
+            if a in ("y", "yes", "n", "no", ""):
+                return None if not a else a.startswith("y")
+    try:
+        totals = check.score_by_hand(path, ask)
+    except (ValueError, RuntimeError) as e:
+        sys.exit(f"{path.name}: {e}")
+    print()
+    for label, (passed, marked) in totals.items():
+        print(f"  {label}: {passed}/{marked} rubric checks passed")
+    print(f"  Saved in {path} (rubric_marks, hand_scores) and its .md.")
+
+
 def compare(args) -> None:
     """`tlav llib check --gguf A --gguf B`: the quiz and your held-out prompts on models you already have."""
     from ..cli import _chat_models, _local_hw
     from .. import remove
+    if getattr(args, "score", None):
+        return score_report(Path(args.score).expanduser())
     wanted = getattr(args, "gguf", None) or []
     if not wanted:
         sys.exit("Name the models to compare:  tlav llib check --gguf BASE --gguf TRAINED [--heldout FILE]"

@@ -233,7 +233,7 @@ def test_only_openly_licensed_datasets_are_offered(monkeypatch):
 
 
 def test_training_steps_and_memory():
-    assert flow.default_steps(10) == 20 and flow.default_steps(400) == 200 and flow.default_steps(100000) == 300
+    assert flow.default_steps(10) == 8 and flow.default_steps(7) == 6 and flow.default_steps(40) == 20 and flow.default_steps(400) == 200 and flow.default_steps(100000) == 300
     assert flow.train_memory_gb(0.5) < 5 and 20 < flow.train_memory_gb(8.0) < 25
 
 

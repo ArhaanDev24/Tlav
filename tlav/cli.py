@@ -2886,7 +2886,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", help="train: the model to teach (one LLIB built, a family name or a Hugging Face id)")
     s.add_argument("--data", help="train: what it learns from: a file or folder, chats, hf:owner/name or skill:medicine")
     s.add_argument("--examples", type=int, help="train: how many examples to read from a Hugging Face dataset (default 1000)")
-    s.add_argument("--steps", type=int, help="train: training steps (default: two passes over the examples, 20-300)")
+    s.add_argument("--steps", type=int, help="train: training steps (default: two passes over the examples, 20-300, at most three passes for a small set)")
     s.add_argument("--lr", type=float, help="train: learning rate (default 0.0002)")
     s.add_argument("--fresh", action="store_true", help="train: start over instead of continuing a stopped run")
     s.add_argument("--cluster", action="store_true", help="train: use the computers running  tlav worker --train  too, if that's faster")
@@ -2896,6 +2896,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--heldout", metavar="FILE",
                    help="build, train, check: your own prompts (JSON or JSON Lines, kept out of training), asked "
                         "before and after; answers side by side in a report, scored where a case has expect/avoid")
+    s.add_argument("--score", metavar="REPORT",
+                   help="check: score a held-out report's rubric checks by hand, one at a time (heldout-report.json)")
     s.add_argument("--gguf", action="append", metavar="MODEL",
                    help="check: a model to quiz (a .gguf file or a name from `tlav list`); give it twice to compare")
     s.add_argument("--keep", action="store_true", help="keep the merged folder and 16-bit file")
