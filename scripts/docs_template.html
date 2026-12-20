@@ -359,15 +359,19 @@ footer .footlinks { display: inline-flex; gap: 18px; flex-wrap: wrap; }
   }
 })();
 </script>
-<!-- a click on LLIB: a quick sweep in LLIB's own colours, with Tlav's logo, carries you into it (not with reduced motion,
+<!-- a click on LLIB: a quick sweep in LLIB's own colours, with Tlav's logo and name, carries you into it (not with reduced motion,
      a modifier key or a new tab; the back button finds the page as it was) -->
 <style>
 .llib-sweep { position: fixed; inset: 0; z-index: 9999; pointer-events: none; transform: translateX(100%); background: #0a0b0d; }
 .llib-sweep::before { content: ""; position: absolute; top: 0; bottom: 0; left: -16px; width: 16px;
   background: conic-gradient(#2a4fc9 25%, transparent 0 50%, #2a4fc9 0 75%, transparent 0) 0 0 / 8px 8px; }
 .llib-sweep.go { transform: translateX(0); transition: transform .42s cubic-bezier(.7, 0, .3, 1); }
-.llib-sweep-logo { position: absolute; left: 50%; top: 50%; width: clamp(64px, 7vw, 96px); height: clamp(64px, 7vw, 96px); shape-rendering: crispEdges; transform: translate(-50%, -50%) scale(.82); transition: transform .26s cubic-bezier(.3, 1.6, .5, 1) .34s; }
-.llib-sweep.go .llib-sweep-logo { transform: translate(-50%, -50%); }
+.llib-sweep-mark { --L: clamp(64px, 7vw, 96px); position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: calc(var(--L) * .625); }
+.llib-sweep-mark svg { display: block; shape-rendering: crispEdges; }
+.llib-mark-logo { width: var(--L); height: var(--L); }
+.llib-mark-word { width: calc(var(--L) * 2.259); height: calc(var(--L) * .934); shape-rendering: geometricPrecision !important; }
+.llib-sweep .llib-sweep-mark { transform: translate(-50%, -50%) scale(.82); transition: transform .26s cubic-bezier(.3, 1.6, .5, 1) .34s; }
+.llib-sweep.go .llib-sweep-mark { transform: translate(-50%, -50%); }
 </style>
 <script>
 (() => {
@@ -381,7 +385,7 @@ footer .footlinks { display: inline-flex; gap: 18px; flex-wrap: wrap; }
     if (!isLlib(a) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
     e.preventDefault(); prefetch();
     sweep = document.createElement("div"); sweep.className = "llib-sweep"; sweep.setAttribute("aria-hidden", "true");
-    sweep.innerHTML = '<svg class="llib-sweep-logo" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eceae4"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>';
+    sweep.innerHTML = '<div class="llib-sweep-mark"><svg class="llib-mark-logo" viewBox="0 0 4 4"><rect width="4" height="4" fill="#eceae4"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg><svg class="llib-mark-word" viewBox="0 -12 3700 1530"><path fill="#eceae4" d="M43 226V0H1231V226H771V1490H504V226ZM1552 0V1490H1289V0ZM1986 1513Q1879 1513 1794 1474Q1709 1436 1660 1361Q1611 1286 1611 1176Q1611 1082 1646 1020Q1681 958 1742 921Q1802 884 1878 864Q1954 845 2035 837Q2134 826 2195 818Q2256 810 2284 792Q2311 774 2311 736V731Q2311 650 2263 605Q2215 560 2123 560Q2026 560 1970 602Q1913 644 1893 701L1648 666Q1677 564 1744 496Q1811 427 1908 392Q2004 358 2121 358Q2201 358 2281 376Q2361 395 2428 439Q2495 483 2535 557Q2575 631 2575 742V1490H2322V1336H2314Q2290 1382 2247 1422Q2203 1463 2139 1488Q2074 1513 1986 1513ZM2053 1319Q2133 1319 2191 1288Q2249 1256 2281 1204Q2313 1151 2313 1089V958Q2300 968 2271 976Q2242 985 2205 992Q2168 999 2133 1004Q2097 1009 2071 1012Q2012 1020 1966 1038Q1919 1057 1892 1089Q1865 1121 1865 1172Q1865 1245 1918 1282Q1971 1319 2053 1319ZM3686 372 3288 1490H2996L2599 372H2880L3139 1203H3151L3408 372Z"/></svg></div>';
     document.body.appendChild(sweep);
     sweep.getBoundingClientRect();                         // start from off-screen, then slide in
     sweep.classList.add("go");
