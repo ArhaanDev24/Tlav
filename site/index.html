@@ -99,12 +99,35 @@ code { font-family: var(--mono); font-size: .92em; }
 .btn:hover svg { transform: translate(2px, -2px); }
 .btn.ghost { --edge: #9fab95; background: var(--surface); color: var(--ink); }
 .nav .btn { --lift: 3px; padding: 10px 16px; font-size: 14px; }
+/* Tlav's pet plays in the header's empty middle: the logo itself, hopping, jumping and kicking a pixel */
+.petbar { position: relative; flex: 1; align-self: stretch; min-width: 0; margin: 0 -8px; }
+.petbar.tight { visibility: hidden; }
+.npet { position: absolute; left: 0; bottom: 12px; width: 30px; height: 30px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; will-change: transform; -webkit-tap-highlight-color: transparent; }
+.npet:focus-visible { outline-offset: 0; }
+.npet svg { display: block; width: 100%; height: 100%; overflow: visible; shape-rendering: crispEdges; }
+.npet .ink { fill: var(--ink); transition: fill .3s; }
+.npet .q { fill: var(--pixel); transition: fill .3s; }
+.npet .shadow { fill: var(--ink); opacity: .16; transform-box: fill-box; transform-origin: center; }
+.npet .wrap { transform-box: fill-box; transform-origin: 50% 100%; }
+.npet .quarter { transform-box: fill-box; }
+.npet.idle .wrap { animation: npBreathe 2.6s ease-in-out infinite; }
+@keyframes npBreathe { 50% { transform: scale(1.05, .94); } }
+.npet.look .quarter { animation: npOrbit .64s steps(1) infinite; }
+@keyframes npOrbit { 0%, 100% { transform: none; } 25% { transform: translateY(2px); } 50% { transform: translate(-2px, 2px); } 75% { transform: translateX(-2px); } }
+.npet .mote { fill: var(--muted); opacity: 0; }
+.npet.sleep .q { fill: var(--muted); }
+.npet.sleep .wrap { animation: npDoze 3.6s ease-in-out infinite; }
+@keyframes npDoze { 0%, 100% { transform: scale(1.03, .88); } 50% { transform: scale(1, .93); } }
+.npet.sleep .mote { animation: npRise 3s steps(6, end) infinite; }
+.npet.sleep .mote.m2 { animation-delay: 1.5s; }
+@keyframes npRise { 0% { opacity: 0; transform: none; } 20% { opacity: .8; } 100% { opacity: 0; transform: translate(1px, -2.4px); } }
+.nball { position: absolute; left: 0; bottom: 17px; width: 6px; height: 6px; background: var(--pixel); will-change: transform; pointer-events: none; }
 .menu-btn { display: none; margin-left: auto; width: 44px; height: 44px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 .mobile-menu { position: fixed; z-index: 55; top: calc(env(safe-area-inset-top, 0px) + 68px); left: 0; right: 0; padding: 4px var(--gr) 20px var(--gl); background: var(--bg); box-shadow: 0 1px 0 var(--line); display: grid; max-height: calc(100vh - 68px); max-height: calc(100dvh - 68px); overflow-y: auto; }
 .mobile-menu a { padding: 16px 0; font-size: 22px; letter-spacing: -0.02em; text-decoration: none; border-bottom: 1px solid var(--line); }
 
 /* ---------- hero ---------- */
-.hero { --hp: 0; --ink: #eef3e8; --muted: #a9b8a3; --line: #2c4433; color: var(--ink); background: var(--night); position: relative; overflow: hidden; min-height: min(calc(100svh - 68px - env(safe-area-inset-top, 0px)), 980px); --sc: clamp(96px, min(13vw, 20svh), 190px); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(40px, min(8vw, 7svh), 110px) clamp(64px, min(10vw, 10svh), 140px); }
+.hero { --hp: 0; --ink: #eef3e8; --muted: #a9b8a3; --line: #2c4433; color: var(--ink); background: var(--night); position: relative; overflow: hidden; min-height: min(calc(100svh - 68px - env(safe-area-inset-top, 0px)), 980px); --sc: clamp(110px, min(15vw, 23svh), 220px); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(40px, min(8vw, 7svh), 110px) clamp(64px, min(10vw, 10svh), 140px); }
 .field { position: absolute; inset: 0; }
 .field canvas { width: 100%; height: 100%; display: block; -webkit-mask-image: linear-gradient(90deg, transparent 34%, #000 60%); mask-image: linear-gradient(90deg, transparent 34%, #000 60%); }
 @media (max-width: 720px) { .field canvas { -webkit-mask-image: linear-gradient(180deg, transparent 48%, #000 78%); mask-image: linear-gradient(180deg, transparent 48%, #000 78%); } }
@@ -150,8 +173,9 @@ code { font-family: var(--mono); font-size: .92em; }
 .term-bar .dots { display: flex; gap: 5px; }
 .term-bar .dots i { width: 5px; height: 5px; background: #34503b; transition: background-color .3s; }
 .term-bar .dots i.on { background: var(--pixel); }
-/* the pixel sculpture sits on the terminal's top-right corner */
-.sculpt { --s: var(--sc); position: absolute; z-index: 1; width: var(--s); height: var(--s); right: 18px; top: calc(var(--s) * -1 - 22px); cursor: pointer; touch-action: pan-y; }
+/* the old computer over the terminal, with the network growing out of its screen (drawn on #retro) */
+.retro { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; pointer-events: none; transform: translateY(calc(var(--hp) * -40px)); }
+.hero .field { opacity: .55; }            /* the dots step back so the network reads */
 .term-body { padding: 18px 20px 20px; font: 13px/1.75 var(--mono); color: #dfe7d8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .term-body .l { display: block; min-height: 1.75em; }
 .term-body { transition: opacity .45s var(--ease); }
@@ -840,7 +864,6 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   .hero .wrap { grid-template-columns: minmax(0, 1fr); }
   .term-body { font-size: 11.5px; padding: 14px; }
   .hero { --sc: 124px; }
-  .sculpt { right: 10px; }
   .term-bar > span[aria-hidden] { display: none; }
   .hero { min-height: 0; padding-block: 56px 110px; }
   .hero h1 { font-size: 15vw; }
@@ -872,7 +895,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .hero h1 .ln, .term { transform: none !important; }
+  .hero h1 .ln, .term, .retro { transform: none !important; }
   .js .reveal.pre { transform: none; opacity: 1; }
   .band .row:nth-child(odd), .band .row:nth-child(even) { transform: translateX(-10%); }
 }
@@ -903,6 +926,10 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Tlav home">
       <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</a>
+    <div class="petbar" id="petbar" aria-hidden="true">
+      <button class="npet idle" id="npet" type="button" tabindex="-1" aria-label="Tlav's pet"><svg viewBox="-2 -2.6 8 8"><rect class="shadow" x=".2" y="4.25" width="3.6" height=".45"/><g class="wrap"><rect class="ink" width="4" height="4"/><g class="quarter"><rect class="q" x="2" width="2" height="2"/></g></g><rect class="mote m1" x="3.6" y="-.6" width=".45" height=".45"/><rect class="mote m2" x="4.3" y="-1.2" width=".35" height=".35"/></svg></button>
+      <i class="nball" id="nball"></i>
+    </div>
     <nav class="links" aria-label="Main"><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
     <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
@@ -915,6 +942,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
 <main id="top">
   <section class="hero" id="hero" aria-labelledby="hero-title">
     <div class="field" aria-hidden="true"><canvas id="field"></canvas></div>
+    <canvas class="retro" id="retro" aria-hidden="true"></canvas>
     <div class="wrap">
       <div>
         <h1 id="hero-title" aria-label="Old PCs. New minds."><span class="ln" aria-hidden="true" data-split>Old PCs.</span><span class="ln" aria-hidden="true"><span data-split>New minds</span><span class="dot"></span></span></h1>
@@ -928,7 +956,6 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
         </div>
       </div>
       <figure class="term" id="term" aria-label="Tlav in a terminal: it measures a computer with 16 GB of RAM, asks what the AI is for, checks 51 models, picks Qwen3.5 9B, compresses it from 16.7 to 5.7 GB keeping 97.5% of its quality, and answers a question offline.">
-        <canvas class="sculpt" id="morph" role="img" aria-label="Pixels assembling into a chip, an upward arrow and the letters AI"></canvas>
         <div class="term-bar"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg><span aria-hidden="true" class="mach" id="termMach">tlav · 2013 iMac, 16 GB</span><span class="cap"><b id="morphCap">your old hardware</b><span class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i></span></span></div>
         <div class="term-body" id="termBody" aria-hidden="true"></div>
       </figure>
@@ -1390,66 +1417,277 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     for (const ch of text) { const s = document.createElement("span"); s.className = "ch"; s.textContent = ch; s.style.setProperty("--c", ci++); el.appendChild(s); }
   });
 
-  const ARROW = ["....#######", "....#######", ".......####", "......#####", ".....###.##", "....###..##", "...###...##", "..###......", ".###.......", "###........", "##........."];
+  /* retro:start */
+  /* The hero's old computer: a pixel-art beige monitor and tower. Out of its screen grows a network of
+     orange nodes and links that spreads over the background and pulses; signals run along it while the
+     terminal writes. It follows the terminal's story: an idle old PC, then Tlav's upgrade, then a mind. */
+  function retroScene(cv, opts) {
+    const g = cv.getContext("2d"), reduced = !!opts.reduced;
+    const C = { k: "#16120b", H: "#f4eedd", B: "#e6dbbf", b: "#cdbd96", d: "#a3916a", v: "#8a7a55", f: "#3a3122", S: "#0b1810", s2: "#0f2117", o: "#ff6d3a", p: "#f5c9b6", g: "#9fd0a6" };
+    const COLS = 46, ROWS = 34;
+    // the computer, cell by cell: [x, y, w, h, colour] (null makes a hole)
+    const R = [];
+    const r = (x, y, w, h, c) => R.push([x, y, w, h, c]);
+    // monitor case
+    r(0, 0, 32, 26, "k"); r(1, 1, 30, 24, "B"); r(1, 1, 30, 1, "H"); r(1, 1, 1, 23, "H"); r(29, 2, 2, 23, "b"); r(2, 23, 28, 2, "b");
+    r(0, 0, 1, 1, null); r(31, 0, 1, 1, null); r(0, 25, 1, 1, null); r(31, 25, 1, 1, null);
+    r(3, 2, 26, 19, "d"); r(3, 2, 26, 1, "v");                              // the screen's recess
+    r(5, 22, 2, 2, "k"); r(6, 22, 1, 1, "o");                               // Tlav's badge on the chin
+    r(22, 22, 2, 1, "d"); r(25, 22, 2, 1, "d");                             // buttons
+    // stand
+    r(11, 26, 10, 2, "k"); r(12, 26, 8, 2, "b"); r(12, 26, 8, 1, "d");
+    r(6, 28, 20, 3, "k"); r(7, 28, 18, 2, "B"); r(7, 29, 18, 1, "b"); r(6, 28, 1, 1, null); r(25, 28, 1, 1, null);
+    // tower
+    r(34, 3, 12, 31, "k"); r(35, 4, 10, 30, "B"); r(35, 4, 10, 1, "H"); r(35, 4, 1, 29, "H"); r(43, 5, 2, 29, "b");
+    r(34, 3, 1, 1, null); r(45, 3, 1, 1, null);
+    r(36, 7, 7, 3, "b"); r(37, 8, 5, 1, "f");                                // CD drive
+    r(36, 11, 7, 3, "b"); r(37, 12, 4, 1, "f"); r(42, 12, 1, 1, "d");         // floppy drive
+    r(38, 16, 3, 3, "d"); r(39, 17, 1, 1, "b");                               // power button
+    for (let y = 23; y <= 31; y += 2) r(37, y, 6, 1, "d");                  // vents
+    let cell = 6, ox = 0, oy = 0, W = 0, H = 0, stacked = false, dpr = 1;
+    let pc = null;                                       // the computer drawn once, then copied each frame
+    let nodes = [], edges = [], kids = [], roots = [], maxDepth = 1, signals = [];
+    let stage = reduced ? 2 : 0, stageAt = 0, grow = reduced ? 99 : 0, mouse = { x: -999, y: -999 };
+    const SX = 4, SY = 3, SW = 24, SH = 17;              // the screen, in cells
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const screen = () => ({ x: ox + SX * cell, y: oy + SY * cell, w: SW * cell, h: SH * cell });
 
-  /* ---------- hero sculpture: pixels morph chip → arrow → AI, in step with the terminal ---------- */
-  const SHAPES = [
-    { cap: "your old hardware", rows: [".#.#.#.#.#.", "###########", ".#.......#.", "##.#####.##", ".#.#...#.#.", "##.#.#.#.##", ".#.#...#.#.", "##.#####.##", ".#.......#.", "###########", ".#.#.#.#.#."] },
-    { cap: "upgraded by Tlav", rows: ARROW },
-    { cap: "private AI, on your desk", rows: ["...........", "...........", ".###..#####", "#...#...#..", "#...#...#..", "#####...#..", "#...#...#..", "#...#...#..", "#...#.#####", "...........", "..........."] },
-  ];
-  const mc = $("morph"), mg = mc.getContext("2d");
-  const targets = SHAPES.map((s) => { const out = []; s.rows.forEach((row, y) => [...row].forEach((ch, x) => ch === "#" && out.push([x, y]))); return out.sort((a, b) => (a[0] + a[1] * .5) - (b[0] + b[1] * .5)); });
-  const N = Math.max(...targets.map((x) => x.length));
-  let MS = 0, cell = 0, shapeI = 0, parts = [], mpos = { x: -999, y: -999 }, mOn = false;
-  const msize = () => {
-    const r = mc.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    MS = r.width; cell = MS / 12; mc.width = MS * dpr; mc.height = MS * dpr; mg.setTransform(dpr, 0, 0, dpr, 0, 0);
-  };
+    function bake() {
+      pc = opts.make(COLS * cell * dpr, ROWS * cell * dpr);
+      const q = pc.getContext("2d");
+      q.scale(dpr, dpr);
+      for (const [x, y, w, h, c] of R) {
+        if (c === null) q.clearRect(x * cell, y * cell, w * cell, h * cell);
+        else { q.fillStyle = C[c]; q.fillRect(x * cell, y * cell, w * cell, h * cell); }
+      }
+    }
+
+    function build() {
+      seed = 7;
+      const s = screen(), cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+      const want = Math.max(18, Math.min(56, Math.round(W * H / (stacked ? 16000 : 21000))));
+      const pcBox = { l: ox - cell * 2, t: oy - cell * 2, r: ox + COLS * cell + cell * 2, b: oy + ROWS * cell };
+      const t = opts.term || { l: 0, t: 0, r: 0, b: 0 };
+      const ok = (x, y) => {
+        if (x > pcBox.l && x < pcBox.r && y > pcBox.t && y < pcBox.b) return false;
+        if (x > t.l && x < t.r && y > t.t && y < t.b && rnd() < .75) return false;   // few behind the terminal
+        return stacked ? y > oy - cell * 8 : x > W * .38;                           // keep clear of the words
+      };
+      nodes = [];
+      let tries = 0;
+      const far = Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy));
+      while (nodes.length < want && tries++ < want * 80) {
+        // more nodes near the monitor, thinning out with distance: it reads as growing out of the screen
+        const a = rnd() * 6.283, rr = cell * 22 + Math.pow(rnd(), 1.35) * far;
+        const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * .85;
+        if (x < 16 || y < 16 || x > W - 16 || y > H - 16) continue;
+        if (!ok(x, y)) continue;
+        if (nodes.some((n) => Math.hypot(n.x - x, n.y - y) < (stacked ? 44 : 56))) continue;
+        nodes.push({ x: Math.round(x), y: Math.round(y), d: Math.hypot(x - cx, y - cy), depth: 0, heat: 0, ph: rnd() * 6.28, kids: 0, big: rnd() < .22 });
+      }
+      nodes.sort((a, b) => a.d - b.d);
+      // the roots sit on the screen's edges: the network comes out of the monitor
+      roots = [[.5, .45], [.22, .3], [.78, .28], [.3, .72], [.72, .7], [.52, .16]].map(([u, v]) => [s.x + s.w * u, s.y + s.h * v])
+        .map(([x, y]) => ({ x: Math.round(x), y: Math.round(y), d: 0, depth: 0, root: true, heat: 0, ph: 0, kids: 0 }));
+      const all = roots.concat(nodes);
+      edges = []; kids = all.map(() => []);
+      for (let i = roots.length; i < all.length; i++) {
+        const n = all[i];
+        const before = all.slice(0, i).map((m, j) => [j, Math.hypot(m.x - n.x, m.y - n.y)]).sort((a, b) => a[1] - b[1]);
+        const links = before.slice(0, rnd() < .35 ? 2 : 1);
+        for (const [j, len] of links) { edges.push({ a: j, b: i, len }); kids[j].push(edges.length - 1); all[j].kids++; }
+        n.depth = Math.min(...links.map(([j]) => all[j].depth)) + 1;
+      }
+      nodes = all;
+      maxDepth = Math.max(1, ...nodes.map((n) => n.depth));
+    }
+
+    function size(geom) {
+      W = geom.W; H = geom.H; stacked = geom.stacked; dpr = geom.dpr || 1;
+      opts.term = geom.term;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // as tall as the room above the terminal, plus a little hidden behind it
+      cell = Math.max(3, Math.min(9, Math.floor((geom.room + 26) / ROWS)));
+      const t = geom.term;
+      ox = Math.round(t.r - COLS * cell - Math.max(8, (t.r - t.l) * .06));
+      oy = Math.round(t.t + 22 - ROWS * cell);
+      bake(); build();
+    }
+
+    function setStage(k, now) { if (k !== stage) { stage = k; stageAt = now || 0; } }
+
+    function signal(strength, now) {
+      if (reduced || stage < 2 || signals.length > 40) return;
+      const n = strength > .45 ? 3 : 1;
+      for (let i = 0; i < n; i++) {
+        const root = Math.floor(rnd() * roots.length);
+        if (kids[root].length) signals.push({ e: kids[root][Math.floor(rnd() * kids[root].length)], p: 0 });
+      }
+    }
+
+    const fade = (x, y) => {
+      const s = screen();
+      if (Math.abs(x - (s.x + s.w / 2)) < cell * 36 && Math.abs(y - (s.y + s.h / 2)) < cell * 30) return 1;
+      const v = stacked ? (y - (oy - cell * 12)) / (cell * 10) : (x - W * .34) / (W * .26);
+      return Math.max(0, Math.min(1, v));
+    };
+
+    function drawScreen(t) {
+      const s = screen(), c = cell;
+      g.fillStyle = C.S; g.fillRect(s.x, s.y, s.w, s.h);
+      const since = (t - stageAt) / 1000;
+      if (stage === 2 || reduced) {
+        // a warm glow, and Tlav's logo in the middle, breathing
+        // the screen warms up: the network starts inside it
+        const k = reduced ? 1 : .8 + .2 * Math.sin(t / 520);
+        g.fillStyle = `rgba(255, 109, 58, ${.3 * k})`; g.fillRect(s.x, s.y, s.w, s.h);
+        g.fillStyle = `rgba(255, 190, 150, ${.12 * k})`; g.fillRect(s.x + cell * 3, s.y + cell * 2, s.w - cell * 6, s.h - cell * 4);
+      } else if (stage === 1) {
+        // Tlav at work: a pixel bar fills up
+        const p = Math.min(1, since / 2.6), bw = 16, bx = s.x + 4 * c, by = s.y + 8 * c;
+        g.fillStyle = C.s2; g.fillRect(bx, by, bw * c, c);
+        g.fillStyle = C.o; g.fillRect(bx, by, Math.round(bw * p) * c, c);
+        g.fillStyle = "rgba(159, 208, 166, .55)"; g.fillRect(s.x + 4 * c, s.y + 5 * c, 7 * c, c);
+      } else {
+        // an old computer, waiting: a prompt and a blinking cursor
+        g.fillStyle = "rgba(159, 208, 166, .45)";
+        g.fillRect(s.x + 2 * c, s.y + 2 * c, 4 * c, c); g.fillRect(s.x + 2 * c, s.y + 4 * c, 9 * c, c); g.fillRect(s.x + 2 * c, s.y + 6 * c, 6 * c, c);
+        if (Math.floor(t / 530) % 2 === 0) { g.fillStyle = C.g; g.fillRect(s.x + 2 * c, s.y + 8 * c, c, c); }
+      }
+      // scan lines and the screen's rounded corners
+      g.fillStyle = "rgba(0, 0, 0, .18)";
+      for (let y = s.y + 1; y < s.y + s.h; y += 3) g.fillRect(s.x, y, s.w, 1);
+      g.fillStyle = C.d;
+      g.fillRect(s.x, s.y, c, c); g.fillRect(s.x + s.w - c, s.y, c, c); g.fillRect(s.x, s.y + s.h - c, c, c); g.fillRect(s.x + s.w - c, s.y + s.h - c, c, c);
+    }
+
+    function leds(t) {
+      const c = cell;
+      // power light, and the tower's drive light flickering while Tlav works
+      g.fillStyle = C.o; g.fillRect(ox + 28 * c, oy + 22 * c, c, c);
+      const busy = stage === 1 ? Math.random() < .6 : stage === 2 ? Math.sin(t / 300) > .6 : false;
+      g.fillStyle = busy ? C.o : C.v; g.fillRect(ox + 42 * c, oy + 17 * c, c, c);
+      g.fillStyle = C.g; g.fillRect(ox + 42 * c, oy + 19 * c, c, c);
+    }
+
+    function frame(t) {
+      const dt = 1 / 30;
+      const target = stage === 2 ? maxDepth + 1 : stage === 1 ? 1.6 : .6;
+      grow += (target - grow) * (target > grow ? Math.min(1, dt * 1.6) : Math.min(1, dt * 1.2));
+      if (reduced) grow = maxDepth + 1;
+      g.clearRect(0, 0, W, H);
+      const s = screen(), cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+      // the glow the screen throws behind the computer
+      const glowK = stage === 2 ? 1 : stage === 1 ? .45 : .15;
+      const halo = g.createRadialGradient(cx, cy, cell * 2, cx, cy, cell * 40);
+      halo.addColorStop(0, `rgba(255, 109, 58, ${.22 * glowK})`); halo.addColorStop(1, "rgba(255, 109, 58, 0)");
+      g.fillStyle = halo; g.fillRect(cx - cell * 40, cy - cell * 40, cell * 80, cell * 80);
+      // the computer, then its screen; the network is drawn over both, so it comes out of the screen
+      g.drawImage(pc, ox, oy, COLS * cell, ROWS * cell);
+      drawScreen(t);
+      // links: dotted pixel lines that grow out from the screen; added light, so they glow
+      g.globalCompositeOperation = "lighter";
+      const STEP = 6;
+      for (const e of edges) {
+        const A = nodes[e.a], B = nodes[e.b], vis = Math.max(0, Math.min(1, grow - B.depth + 1));
+        if (vis <= 0) continue;
+        const n = Math.max(1, Math.floor(e.len * vis / STEP));
+        for (let i = 0; i <= n; i++) {
+          const k = (i * STEP) / e.len, x = A.x + (B.x - A.x) * k, y = A.y + (B.y - A.y) * k, f = fade(x, y);
+          if (f <= 0) continue;
+          g.globalAlpha = (.3 + .35 * Math.max(A.heat, B.heat)) * f;
+          g.fillStyle = "#ff9a6b"; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+        }
+      }
+      // signals running outward along the links
+      if (!reduced) {
+        for (let i = signals.length - 1; i >= 0; i--) {
+          const sg = signals[i], e = edges[sg.e];
+          sg.p += (190 * dt) / e.len;
+          if (sg.p >= 1) {
+            nodes[e.b].heat = 1;
+            const next = kids[e.b];
+            if (next.length && rnd() < .9) { sg.e = next[Math.floor(rnd() * next.length)]; sg.p = 0; } else signals.splice(i, 1);
+            continue;
+          }
+          const A = nodes[e.a], B = nodes[e.b], x = A.x + (B.x - A.x) * sg.p, y = A.y + (B.y - A.y) * sg.p, f = Math.max(.25, fade(x, y));
+          g.globalAlpha = .28 * f; g.fillStyle = C.o; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
+          g.globalAlpha = f; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+        }
+        if (stage === 2 && rnd() < dt * 1.4) signal(.3);
+      }
+      // nodes: pixel squares that breathe, and flare when a signal arrives or the pointer comes near
+      for (const n of nodes) {
+        if (n.root) {
+          if (grow < 1.2) continue;
+          const b = reduced ? 1 : .6 + .4 * Math.sin(t / 400 + n.x);
+          g.globalAlpha = .9 * b; g.fillStyle = C.o; g.fillRect(n.x - cell / 2, n.y - cell / 2, cell, cell);
+          continue;
+        }
+        const vis = Math.max(0, Math.min(1, grow - n.depth + 1)), f = fade(n.x, n.y);
+        if (vis <= 0 || f <= 0) continue;
+        const near = Math.hypot(n.x - mouse.x, n.y - mouse.y) < 90 ? .6 : 0;
+        n.heat = Math.max(n.heat * .93, near);
+        const breathe = reduced ? .8 : .62 + .38 * Math.sin(t / 900 + n.ph);
+        const sz = (n.big || n.kids > 1 ? 8 : 5) + Math.round(n.heat * 4);
+        const a = vis * f;
+        g.globalAlpha = a * (.07 + .2 * n.heat); g.fillStyle = C.o;
+        g.fillRect(n.x - sz * 1.5, n.y - sz * 1.5, sz * 3, sz * 3);
+        g.globalAlpha = a * (.12 + .2 * n.heat);
+        g.fillRect(n.x - sz, n.y - sz, sz * 2, sz * 2);
+        g.globalAlpha = a * Math.min(1, breathe + n.heat);
+        g.fillStyle = n.big ? C.p : C.o; g.fillRect(n.x - sz / 2, n.y - sz / 2, sz, sz);
+      }
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+      leds(t);
+    }
+
+    const hit = (x, y) => x > ox && x < ox + COLS * cell && y > oy && y < oy + ROWS * cell;
+    const burst = () => { for (let i = 0; i < 6; i++) signal(1); grow = Math.max(grow, maxDepth + 1); };
+    return { size, stage: setStage, signal, frame, hit, burst, pointer: (x, y) => { mouse = { x, y }; } };
+  }
+  /* retro:end */
+
+  const SHAPES = [{ cap: "your old hardware" }, { cap: "upgraded by Tlav" }, { cap: "private AI, on your desk" }];
+  const rcv = $("retro"), heroEl = rcv.closest(".hero"), termEl = $("term");
+  const retro = retroScene(rcv, { reduced, make: (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; } });
+  let shapeI = 0, nextMorph = Infinity, rOn = false, rLast = 0;
   const assign = (k) => {
-    const tg = targets[k];
-    parts.forEach((p, i) => {
-      if (i < tg.length) { p.tx = (tg[i][0] + .5) * cell + cell * .5; p.ty = (tg[i][1] + .5) * cell + cell * .5; p.ta = 1; }
-      else { p.tx = p.x + (Math.random() - .5) * cell * 4; p.ty = p.y + (Math.random() - .5) * cell * 4; p.ta = 0; }
-    });
     $("morphCap").textContent = SHAPES[k].cap;
     document.querySelectorAll(".term-bar .dots i").forEach((d, i) => d.classList.toggle("on", i === k));
+    retro.stage(k, performance.now());
   };
-  msize();
-  for (let i = 0; i < N; i++) {
-    const a = Math.random() * 6.28, d = MS * (.6 + Math.random() * .6);
-    parts.push({ x: MS / 2 + Math.cos(a) * d, y: MS / 2 + Math.sin(a) * d, vx: 0, vy: 0, a: 0, tx: 0, ty: 0, ta: 0, hot: Math.random() < .07, ph: Math.random() * 6.28 });
-  }
-  assign(0);
-  const mdraw = (t) => {
-    mg.clearRect(0, 0, MS, MS);
-    const sz = cell * .72;
-    for (const p of parts) {
-      const dx = p.x - mpos.x, dy = p.y - mpos.y, d2 = dx * dx + dy * dy, R = cell * 2.6;
-      if (d2 < R * R) { const d = Math.sqrt(d2) || 1, f = (1 - d / R) * 2.4; p.vx += dx / d * f; p.vy += dy / d * f; }
-      p.vx = (p.vx + (p.tx - p.x) * .055) * .8; p.vy = (p.vy + (p.ty - p.y) * .055) * .8;
-      p.x += p.vx; p.y += p.vy; p.a += (p.ta - p.a) * .08;
-      if (p.a < .02) continue;
-      const breathe = reduced ? 1 : .86 + .14 * Math.sin(t / 700 + p.ph);
-      mg.globalAlpha = p.a * breathe; mg.fillStyle = p.hot ? col.soft : col.px;
-      mg.fillRect(Math.round(p.x - sz / 2), Math.round(p.y - sz / 2), Math.round(sz), Math.round(sz));
-    }
-    mg.globalAlpha = 1;
+  // where the terminal sits in the hero, from the layout itself (its scroll motion and fade-in are left out)
+  const offsetIn = (el, root) => { let x = 0, y = 0; for (let e = el; e && e !== root; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x, y }; };
+  const rsize = () => {
+    const o = offsetIn(termEl, heroEl), w = termEl.offsetWidth, h = termEl.offsetHeight;
+    retro.size({ W: heroEl.clientWidth, H: heroEl.clientHeight, stacked: innerWidth <= 960, dpr: Math.min(2, devicePixelRatio || 1),
+      room: parseFloat(getComputedStyle(termEl).marginTop) || 120, term: { l: o.x, t: o.y, r: o.x + w, b: o.y + h } });
   };
-  if (reduced) { shapeI = 1; assign(1); parts.forEach((p) => { p.x = p.tx; p.y = p.ty; p.a = p.ta; }); mdraw(0); }
-  // while the terminal plays, the sculpture follows its story; afterwards it cycles on its own
-  let nextMorph = Infinity;
   const morphTo = (k) => { shapeI = k; assign(k); };
-  const mloop = (t) => {
-    if (!mOn) return;
+  rsize();
+  if (reduced) { assign(2); retro.frame(0); } else assign(0);
+  const rloop = (t) => {
+    if (!rOn) return;
+    // while the terminal plays, the computer follows its story; afterwards it cycles on its own
     if (t > nextMorph) { shapeI = (shapeI + 1) % SHAPES.length; assign(shapeI); nextMorph = t + 4200; }
-    mdraw(t); requestAnimationFrame(mloop);
+    if (t - rLast > 31 && !document.hidden) { rLast = t; retro.frame(t); }   // ~30 fps is plenty
+    requestAnimationFrame(rloop);
   };
-  mc.addEventListener("pointermove", (e) => { const r = mc.getBoundingClientRect(); mpos = { x: e.clientX - r.left, y: e.clientY - r.top }; });
-  mc.addEventListener("pointerleave", () => (mpos = { x: -999, y: -999 }));
-  mc.addEventListener("click", () => { if (reduced) return; parts.forEach((p) => { const a = Math.random() * 6.28, s = cell * (1 + Math.random() * 2); p.vx += Math.cos(a) * s; p.vy += Math.sin(a) * s; }); if (nextMorph !== Infinity) nextMorph = performance.now() + 2200; });
-  addEventListener("resize", () => { const old = cell; msize(); const k = cell / (old || 1); parts.forEach((p) => { p.x *= k; p.y *= k; }); assign(shapeI); });
-  if (!reduced && "IntersectionObserver" in window) new IntersectionObserver((e) => { mOn = e[0].isIntersecting; if (mOn) requestAnimationFrame(mloop); }).observe(mc);
+  const reflow = () => { rsize(); retro.frame(performance.now()); };
+  if ("ResizeObserver" in window) new ResizeObserver(reflow).observe(heroEl); else addEventListener("resize", reflow);
+  heroEl.addEventListener("pointermove", (e) => { const r = heroEl.getBoundingClientRect(); retro.pointer(e.clientX - r.left, e.clientY - r.top); });
+  heroEl.addEventListener("pointerleave", () => retro.pointer(-999, -999));
+  heroEl.addEventListener("click", (e) => {
+    if (reduced || e.target.closest("a, button, .term")) return;
+    const r = heroEl.getBoundingClientRect();
+    if (retro.hit(e.clientX - r.left, e.clientY - r.top)) { morphTo(2); retro.burst(); if (nextMorph !== Infinity) nextMorph = performance.now() + 4200; }
+  });
+  if (!reduced && "IntersectionObserver" in window) new IntersectionObserver((e) => { rOn = e[0].isIntersecting; if (rOn) requestAnimationFrame(rloop); }).observe(rcv);
+  else if (!reduced) { rOn = true; requestAnimationFrame(rloop); }
 
 
   /* ---------- hero terminal: what `tlav` really does, on three real kinds of old computer ---------- */
@@ -1618,6 +1856,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
   hero.addEventListener("pointerleave", () => (mouse = { x: -999, y: -999 }));
   nextWave = performance.now() + 900;
   pulse = (s) => {
+    retro.signal(s);
     if (reduced || !running || waves.length > 14) return;
     const r = canvas.getBoundingClientRect(), tr = $("term").getBoundingClientRect();
     waves.push({ x: tr.left - r.left + tr.width * .5, y: tr.top - r.top + tr.height * .5, t0: performance.now(), s });
@@ -1982,6 +2221,100 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
   menu.addEventListener("click", (e) => { if (e.target.tagName === "A") closeMenu(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { closeMenu(); menuBtn.focus(); } });
   addEventListener("resize", () => { if (!menu.hidden && innerWidth > 860) closeMenu(); });
+
+  /* ---------- Tlav's pet in the header: the logo itself, playing in the empty middle ----------
+     It hops about, jumps, looks around, kicks its pixel and now and then naps. Tap it and it jumps
+     for joy. All moves are short tweens between pauses, so it costs next to nothing; with reduced
+     motion it just sits there. */
+  (() => {
+    const bar = $("petbar"), pet = $("npet"), ball = $("nball");
+    if (!bar || !pet) return;
+    const wrap = pet.querySelector(".wrap"), shadow = pet.querySelector(".shadow");
+    const PW = 30, BW = 6, U = 30 / 8;                         // pet width; one SVG unit in pixels
+    let W = 0, x = 24, y = 0, bx = 96, by = 0, br = 0, busy = false;
+    const clampX = (v) => Math.max(0, Math.min(Math.max(0, W - PW), v));
+    const clampB = (v) => Math.max(0, Math.min(Math.max(0, W - BW), v));
+    const draw = () => {
+      pet.style.transform = `translate(${x.toFixed(1)}px, ${(-y).toFixed(1)}px)`;
+      shadow.style.transform = `translateY(${(y / U).toFixed(2)}px) scaleX(${Math.max(.45, 1 - y / 40).toFixed(2)})`;
+      ball.style.transform = `translate(${bx.toFixed(1)}px, ${(-by).toFixed(1)}px) rotate(${br.toFixed(0)}deg)`;
+    };
+    const fit = () => {
+      W = bar.clientWidth;
+      bar.classList.toggle("tight", W < 110);
+      x = clampX(x); bx = clampB(bx); draw();
+    };
+    fit();
+    if ("ResizeObserver" in window) new ResizeObserver(fit).observe(bar); else addEventListener("resize", fit);
+    if (reduced) { x = clampX(W / 2 - PW); bx = clampB(x + PW + 6); draw(); return; }
+
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const tween = (ms, fn) => new Promise((done) => {
+      const t0 = performance.now();
+      const step = (t) => { const k = Math.min(1, (t - t0) / ms); fn(k); draw(); if (k < 1) requestAnimationFrame(step); else done(); };
+      requestAnimationFrame(step);
+    });
+    const squash = (sx, sy) => { wrap.style.transform = sx === 1 && sy === 1 ? "" : `scale(${sx}, ${sy})`; };
+    const mood = (m) => { pet.classList.remove("idle", "look", "sleep"); if (m) pet.classList.add(m); };
+    // one hop: crouch, arc through the air, land with a squash
+    const hop = async (to, h = 6, ms = 300) => {
+      const x0 = x; to = clampX(to);
+      squash(1.12, .86); await wait(70);
+      squash(.94, 1.08);
+      await tween(ms, (k) => { x = x0 + (to - x0) * k; y = Math.sin(Math.PI * k) * h; });
+      y = 0; squash(1.14, .84); draw(); await wait(90); squash(1, 1);
+    };
+    const walkTo = async (to) => {
+      to = clampX(to);
+      while (Math.abs(to - x) > 2) { const stepTo = x + Math.sign(to - x) * Math.min(34, Math.abs(to - x)); await hop(stepTo, 5, 240); await wait(40); }
+    };
+    const roll = (dist) => {                                      // the pixel rolls, bounces off the ends, slows down
+      const b0 = bx;
+      return tween(950, (k) => {
+        const e = 1 - Math.pow(1 - k, 3); let p = b0 + dist * e;
+        const max = Math.max(0, W - BW);
+        if (p < 0) p = -p; if (p > max) p = 2 * max - p;
+        bx = clampB(p); br = dist * e * 4; by = Math.abs(Math.sin(k * Math.PI * 2.5)) * (1 - k) * 7;
+      });
+    };
+    const ACTIONS = {
+      walk: async () => { await walkTo(x + (Math.random() < .5 ? -1 : 1) * (50 + Math.random() * 110)); },
+      jump: async () => { mood("look"); await hop(x, 20, 520); mood("idle"); },
+      kick: async () => {
+        const fromLeft = x < bx;
+        await walkTo(fromLeft ? bx - PW + 2 : bx + BW - 2);
+        squash(1.1, .9); await wait(120); squash(1, 1);
+        await roll((fromLeft ? 1 : -1) * (70 + Math.random() * 90));
+        if (Math.random() < .5) { await wait(300); await walkTo(bx + (x < bx ? -PW - 4 : BW + 4)); }
+      },
+      look: async () => { mood("look"); await wait(1300); mood("idle"); },
+      nap: async () => { mood("sleep"); await wait(4200); mood("idle"); await hop(x, 8, 320); },
+    };
+    const PICK = [["walk", 34], ["kick", 26], ["jump", 16], ["look", 16], ["nap", 8]];
+    const choose = () => { let r = Math.random() * 100; for (const [a, w] of PICK) { if ((r -= w) < 0) return a; } return "walk"; };
+    (async () => {
+      await wait(1600);
+      for (;;) {
+        await wait(1300 + Math.random() * 2300);
+        if (document.hidden || busy || bar.classList.contains("tight")) continue;
+        busy = true;
+        try { await ACTIONS[choose()](); } finally { busy = false; }
+      }
+    })();
+    // a tap: a happy double jump and a few flying pixels
+    pet.addEventListener("click", async () => {
+      const r = pet.getBoundingClientRect();
+      for (let i = 0; i < 8; i++) {
+        const p = document.createElement("i"), a = (i / 8) * Math.PI * 2;
+        p.className = "pxburst"; p.style.left = r.left + r.width / 2 + "px"; p.style.top = r.top + r.height / 3 + "px";
+        p.style.setProperty("--dx", Math.cos(a) * 28 + "px"); p.style.setProperty("--dy", Math.sin(a) * 22 - 6 + "px"); p.style.setProperty("--r", i * 45 + "deg");
+        document.body.appendChild(p); setTimeout(() => p.remove(), 800);
+      }
+      if (busy) return;
+      busy = true; mood(null);
+      try { await hop(x, 16, 380); await hop(x, 10, 300); } finally { mood("idle"); busy = false; }
+    });
+  })();
 
   /* closing section dots: still at rest, a sweep across when a command is copied */
   const ff = $("ffield"), fgx = ff.getContext("2d");
