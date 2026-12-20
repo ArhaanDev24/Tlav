@@ -3472,14 +3472,20 @@ def main(argv=None):
         update.announce()              # the first start of a new version shows what it changed
     try:
         args.func(args)
+        sys.stdout.flush()           # what's still buffered goes now, where a closed pipe is caught below
     except KeyboardInterrupt:
         sys.exit(130)
     except BrokenPipeError:
-        # the output went to a program that stopped reading (`tlav models | head`): nothing to report
+        # the output went to a program that stopped reading (`tlav models | head`): nothing to report,
+        # and nothing left to write at exit (Python's last flush would fail and end with code 120)
         try:
-            sys.stdout = open(os.devnull, "w")
-        except OSError:
-            pass
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except (OSError, ValueError, AttributeError):
+            try:
+                sys.stdout = open(os.devnull, "w")
+            except OSError:
+                pass
         sys.exit(0)
     except (RuntimeError, ConnectionError, KeyError, OSError, ValueError, subprocess.SubprocessError) as e:
         if os.environ.get("TLAV_DEBUG"):

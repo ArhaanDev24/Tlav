@@ -4,7 +4,8 @@
   {"type": "New", "text": "Tlav looks at each publisher's newest releases and more labs, including Meta's Muse models, MiniCPM and Inkling."},
   {"type": "Improved", "text": "LLIB understands skills in your words, like data analysis, and offers the closest models when none is made for one."},
   {"type": "New", "text": "The LLIB app shows a short tour the first time; Take the tour shows it again any time."},
-  {"type": "Improved", "text": "LLIB suggests skills as you type and shows a different handful of ideas each visit."}
+  {"type": "Improved", "text": "LLIB suggests skills as you type and shows a different handful of ideas each visit."},
+  {"type": "Fixed", "text": "The LLIB app no longer misses a run's last events when it ends quickly, and `tlav whats-new | head` ends cleanly."}
  ]},
  {"version": "0.18.2", "date": "2026-12-19", "changes": [
   {"type": "Fixed", "text": "The LLIB app fills and centres the window at every size, from a laptop to an ultrawide screen."},

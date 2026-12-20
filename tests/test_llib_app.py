@@ -180,3 +180,16 @@ def test_tlav_llib_alone_opens_the_app(monkeypatch):
     monkeypatch.setattr(flow, "clean", lambda: cleaned.append(1))
     cli.main(["llib", "--clean"])
     assert cleaned == [1] and opened == [app.PORT, 9100]
+
+
+def test_a_finished_run_counts_as_running_until_its_last_lines_are_in(monkeypatch):
+    # the page stops asking once "running" is false: the last events ("ready", "end") must be in by then
+    job = app.Job()
+
+    class Done:
+        def poll(self):
+            return 0
+    job.proc, job.done = Done(), False
+    assert job.running()
+    job.done = True
+    assert not job.running()

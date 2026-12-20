@@ -34,10 +34,13 @@ class Job:
         self.proc: Optional[subprocess.Popen] = None
         self.events: List[dict] = []
         self.action, self.code = "", None
+        self.done = True             # set once its last line and its "end" have reached the events
         self.lock = threading.Lock()
 
     def running(self) -> bool:
-        return bool(self.proc and self.proc.poll() is None)
+        # until every line it wrote is in the events (a page that stopped asking at the exit
+        # used to miss the last ones: "ready" and "end")
+        return bool(self.proc and (self.proc.poll() is None or not self.done))
 
     def add(self, ev: dict) -> None:
         with self.lock:
@@ -47,7 +50,7 @@ class Job:
     def start(self, action: str, argv: List[str]) -> Optional[str]:
         if self.running():
             return "Something is already running: stop it first, or wait for it to finish."
-        self.events, self.action, self.code = [], action, None
+        self.events, self.action, self.code, self.done = [], action, None, False
         self.add({"ev": "begin", "action": action, "argv": argv})
         kw = {"creationflags": 0x00000200} if os.name == "nt" else {"start_new_session": True}   # its own group: Stop reaches it
         self.proc = subprocess.Popen([sys.executable, "-m", "tlav", "llib", action] + argv + ["--yes"],
@@ -58,18 +61,21 @@ class Job:
         return None
 
     def _read(self) -> None:
-        for ln in self.proc.stdout:
-            ln = ANSI.sub("", ln).rstrip("\n")
-            if ln.startswith("@@"):
-                try:
-                    self.add(json.loads(ln[2:]))
-                    continue
-                except ValueError:
-                    pass
-            if ln.strip():
-                self.add({"ev": "log", "text": ln})
-        self.code = self.proc.wait()
-        self.add({"ev": "end", "code": self.code})
+        try:
+            for ln in self.proc.stdout:
+                ln = ANSI.sub("", ln).rstrip("\n")
+                if ln.startswith("@@"):
+                    try:
+                        self.add(json.loads(ln[2:]))
+                        continue
+                    except ValueError:
+                        pass
+                if ln.strip():
+                    self.add({"ev": "log", "text": ln})
+        finally:
+            self.code = self.proc.wait()
+            self.add({"ev": "end", "code": self.code})
+            self.done = True
 
     def stop(self) -> None:
         if not self.running():
