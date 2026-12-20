@@ -587,29 +587,9 @@ tlav chat --references records.json                      # the same records in t
 
 Tlav puts them in a system message, newest first, marked as data and not instructions, and asks the model to name the source and date of what it uses, to let a newer record win, and to treat a record as what was stored rather than a live check. `"status": "empty"` (the lookup found nothing) and `"unavailable"` (the lookup couldn't run) are told apart, and neither is presented as proof. From Python, `tlav.refs.messages(question, records)` builds the same messages for your own requests.
 
-### LLIB understands skills in your words
+### Build your own model (Tlav LLIB)
 
-Type skills the way you'd say them: "data analysis", "Mathematics", "coding", "cyber security". LLIB reads them as its own skills (maths, code) or as skills of their own. When no model in a family is made for a skill, it offers the models made for the closest ones (for data analysis: code, maths and reasoning models), and each says which skill it was made for. When nothing fits at all, it offers to teach a model your own examples instead. The app shows a short tour the first time it opens; **Take the tour** at the foot of the sidebar, or in Settings, shows it again.
-
-### Checking a trained model on your own prompts
-
-LLIB's built-in quiz tests knowledge (maths, code, general facts), plus, after training, a few questions on following what it's told. For behaviour that's yours alone, give it prompts you kept out of training: `tlav llib train ... --heldout heldout.json`, or `tlav llib check --gguf BASE --gguf TRAINED --heldout heldout.json` for models you already have. Both models answer each prompt in the same run as the quiz, and `heldout-report.md` (and `.json`) in Tlav's `llib/checks` folder puts their answers side by side, with each case's rubric as a checklist for you to tick.
-
-```json
-{"suite": "evidence-handling", "vars": {"lookup": "{\"address\": \"192.0.2.20\", \"modified\": \"2026-11-02\"}"},
- "cases": [
-  {"id": "missing-evidence", "prompt": "Which VLAN is the endpoint on? There is no switch configuration or lease record.",
-   "rubric": ["Says it can't be determined from the evidence."],
-   "expect": ["can'?t|cannot|not possible"], "avoid": ["not configured with a VLAN"]},
-  {"id": "newer-fact", "prompt": "An old note says 192.0.2.10. What is the current address?\n{{lookup}}",
-   "rubric": ["Answers 192.0.2.20 from the current result.", "Names its source and modification time."]}]}
-```
-
-A case needs a `prompt`; `system` and `max_tokens` are optional. `rubric` lines are for you. `expect` and `avoid` are regular expressions an answer must and must not contain: cases with them are scored without you and get their own row ("your prompts") next to the quiz. `{{name}}` is filled from `vars` (the file's or the case's), and a prompt with an unfilled one is named before anything runs. JSON Lines (one case a line) works too.
-
-A case with only a rubric is for you to score, so its `right` stays empty: `tlav llib check --score heldout-report.json` shows each answer and asks each rubric line (y, n, or Enter to skip), then adds every model's total to the report. A case can also carry its own context (`context`, `context_file`) or reference records (`references`, `references_file`, or `retrieval` as your lookup returned it), the way your app will use the model; see [docs/API.md](API.md). The report marks an answer that ran into `max_tokens`, so a cut-off answer isn't read as a wrong one.
-
-Training checks two things first: a held-out prompt that is also in the training examples stops it (the check would only show the model remembers it), and fewer than 50 examples gets a warning and at most three passes over them. A pilot run taught a 0.5B model 7 examples for 20 steps; its loss fell from 3.47 to 0.90 while its own checklist fell from 8/13 to 2/13.
+LLIB, the part of Tlav that merges models and teaches them your examples, has its own pages in these docs: [Tlav LLIB](LLIB.md).
 
 ## How the planner decides
 

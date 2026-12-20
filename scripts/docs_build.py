@@ -1,5 +1,5 @@
 """Build the website's docs page (site/docs.html, served at tlav.online/docs) from the repository's own
-documentation: docs/GUIDE.md, docs/API.md and SECURITY.md. The page is never edited by hand.
+documentation: docs/GUIDE.md, docs/LLIB.md, docs/API.md and SECURITY.md. The page is never edited by hand.
 
 scripts/site_sync.py runs this, and tests/test_docs_page.py fails while the page is behind the docs.
 Only the Markdown these files use is understood: headings, paragraphs, lists, tables, code blocks,
@@ -15,6 +15,7 @@ REPO = "https://github.com/ArhaanDev24/Tlav"
 # (file, title in the contents, id prefix for its headings)
 SOURCES = [
     ("docs/GUIDE.md", "Guide", ""),
+    ("docs/LLIB.md", "Tlav LLIB", "llib-"),
     ("docs/API.md", "App interface", "api-"),
     ("SECURITY.md", "Security", "security-"),
 ]
