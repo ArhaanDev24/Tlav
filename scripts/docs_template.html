@@ -359,3 +359,36 @@ footer .footlinks { display: inline-flex; gap: 18px; flex-wrap: wrap; }
   }
 })();
 </script>
+<!-- a click on LLIB: a quick sweep in LLIB's own colours carries you into it (not with reduced motion,
+     a modifier key or a new tab; the back button finds the page as it was) -->
+<style>
+.llib-sweep { position: fixed; inset: 0; z-index: 9999; pointer-events: none; transform: translateX(100%); background: #0a0b0d; }
+.llib-sweep::before { content: ""; position: absolute; top: 0; bottom: 0; left: -16px; width: 16px;
+  background: conic-gradient(#2a4fc9 25%, transparent 0 50%, #2a4fc9 0 75%, transparent 0) 0 0 / 8px 8px; }
+.llib-sweep.go { transform: translateX(0); transition: transform .42s cubic-bezier(.7, 0, .3, 1); }
+</style>
+<script>
+(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let sweep = null, warm = false;
+  const isLlib = (a) => a && a.getAttribute("href") === "/llib";
+  const prefetch = () => { if (warm) return; warm = true; const l = document.createElement("link"); l.rel = "prefetch"; l.href = "/llib"; document.head.appendChild(l); };
+  document.addEventListener("pointerover", (e) => { if (isLlib(e.target.closest && e.target.closest("a"))) prefetch(); }, { passive: true });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a");
+    if (!isLlib(a) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
+    e.preventDefault(); prefetch();
+    sweep = document.createElement("div"); sweep.className = "llib-sweep"; sweep.setAttribute("aria-hidden", "true");
+    document.body.appendChild(sweep);
+    sweep.getBoundingClientRect();                         // start from off-screen, then slide in
+    sweep.classList.add("go");
+    try { sessionStorage.setItem("llibSweep", String(Date.now())); } catch (_) {}
+    let gone = false;
+    const leave = () => { if (!gone) { gone = true; location.href = a.href; } };
+    sweep.addEventListener("transitionend", leave, { once: true });
+    setTimeout(leave, 600);                                 // in case the transition never reports back
+  });
+  // back from LLIB: the browser may bring this page back as it was, sweep and all
+  addEventListener("pageshow", (e) => { if (e.persisted && sweep) { sweep.remove(); sweep = null; } });
+})();
+</script>
