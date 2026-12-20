@@ -8,7 +8,8 @@ try { const t = +sessionStorage.getItem("llibSweep"); sessionStorage.removeItem(
   if (t && Date.now() - t < 4000 && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("sweep-in"); } catch (_) {}
 </script>
 <style>
-.llib-arrive { position: fixed; inset: 0; z-index: 9999; pointer-events: none; background: #0a0b0d; animation: llibSweepOut .46s cubic-bezier(.7, 0, .3, 1) .06s forwards; }
+.llib-arrive { position: fixed; inset: 0; z-index: 9999; pointer-events: none; background: #0a0b0d; animation: llibSweepOut .46s cubic-bezier(.7, 0, .3, 1) .14s forwards; }
+.llib-arrive svg { position: absolute; left: 50%; top: 50%; width: clamp(64px, 7vw, 96px); height: clamp(64px, 7vw, 96px); transform: translate(-50%, -50%); shape-rendering: crispEdges; }
 .llib-arrive::after { content: ""; position: absolute; top: 0; bottom: 0; right: -16px; width: 16px;
   background: conic-gradient(#2a4fc9 25%, transparent 0 50%, #2a4fc9 0 75%, transparent 0) 0 0 / 8px 8px; }
 @keyframes llibSweepOut { to { transform: translateX(calc(-100% - 16px)); visibility: hidden; } }
@@ -452,7 +453,7 @@ footer a { color: var(--muted); }
 }
 </style>
 <body>
-<script>if (document.documentElement.classList.contains("sweep-in")) { const d = document.createElement("div"); d.className = "llib-arrive"; d.setAttribute("aria-hidden", "true"); document.body.appendChild(d); d.addEventListener("animationend", () => d.remove()); setTimeout(() => d.remove(), 1500); }</script>
+<script>if (document.documentElement.classList.contains("sweep-in")) { const d = document.createElement("div"); d.className = "llib-arrive"; d.setAttribute("aria-hidden", "true"); d.innerHTML = '<svg viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eceae4"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>'; document.body.appendChild(d); d.addEventListener("animationend", () => d.remove()); setTimeout(() => d.remove(), 1500); }</script>
 <header class="nav">
   <div class="wrap">
     <a class="brand" href="/" aria-label="Tlav home"><svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#eceae4"/><rect x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav <span class="tag">LLIB</span></a>
