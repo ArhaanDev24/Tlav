@@ -148,9 +148,7 @@ def block(refs: Dict, max_chars: int = MAX_CHARS) -> str:
         return (head + "\nThe app looked and found no records for this question. That doesn't mean the thing isn't "
                 "so: say no record was found, don't guess, and name what could settle it.")
     if any(r.get("id") for r in records):
-        head += (" Answer the question in full sentences, and after each fact you take from a record add that record's "
-                 "id in brackets, like [" + next(r["id"] for r in records if r.get("id")) + "]: the id goes with the fact, "
-                 "it doesn't replace it.")
+        head += " Put a record's id in square brackets right after the fact you took from it."
     if any(r.get("uncertainty") for r in records):
         head += " A record marked uncertain is not settled: say so when you use it."
     lines, used = [head, "", f"Records (newest first, {len(records)}):"], 0

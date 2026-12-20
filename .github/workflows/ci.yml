@@ -64,6 +64,26 @@ jobs:
           tlav api start "$M" --name e2e --pin "$FP" --ctx 2048 --json | python -c "import json,sys; d=json.load(sys.stdin); assert d['state']=='running' and d['pinned']=='$FP', d"
           tlav api resources --json | python -c "import json,sys; d=json.load(sys.stdin); assert [a['name'] for a in d['apps']]==['e2e'], d"
           printf '%s' '{"format":"tlav.references/1","guidance":"Answer in one short sentence.","records":[{"id":"LOC-7","text":"The pilot office is in York.","source":"HR system","date":"2026-11-02"}]}' > refs.json
+          PORT=$(tlav api status --name e2e --json | python -c "import json,sys; print(json.load(sys.stdin)['port'])")
+          PORT=$PORT python - <<'PY' || true
+          # Probe: how a 0.5B model answers with each wording of the record instructions (printed, never fails)
+          import json, os, urllib.request
+          from tlav import refs
+          r = refs.normalise(json.load(open("refs.json")))
+          base = refs.messages("Where is the pilot office?", r)[0]["content"]
+          cut = base.split(" Put a record's id")[0] + base[base.index("\n\nRecords"):] if "Put a record's id" in base else base
+          variants = {"now": base,
+                      "example": base.replace("Put a record's id in square brackets right after the fact you took from it.",
+                                              "Give a record's id in brackets when you use it, like [LOC-7]."),
+                      "no-id-rule": cut,
+                      "no-guidance": refs.messages("Where is the pilot office?", dict(r, guidance=[]))[0]["content"]}
+          for name, system in variants.items():
+              for t in (0, 0.2):
+                  body = json.dumps({"messages": [{"role": "system", "content": system}, {"role": "user", "content": "Where is the pilot office?"}],
+                                     "max_tokens": 60, "temperature": t}).encode()
+                  req = urllib.request.Request(f"http://127.0.0.1:{os.environ['PORT']}/v1/chat/completions", body, {"Content-Type": "application/json"})
+                  print(f"PROBE {name} t={t}:", json.load(urllib.request.urlopen(req))["choices"][0]["message"]["content"].strip().replace("\n", " "))
+          PY
           tlav api ask "Where is the pilot office?" --name e2e --references refs.json --max-tokens 60 --json > ask.json
           cat ask.json
           python -c "import json; d=json.load(open('ask.json')); r=d['references']; assert 'York' in d['answer'] and d['fingerprint']=='$FP' and r['ids']==['LOC-7'] and r['guidance']==1, d"
