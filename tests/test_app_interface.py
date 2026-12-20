@@ -220,7 +220,7 @@ def test_records_without_the_new_fields_give_the_same_text_as_before():
     # Apps that send the older shape (no ids, no uncertainty, no guidance) see no change at all.
     r = refs.normalise([{"text": "Office is in York", "source": "HR", "date": "2025-03-01", "title": "Office"}])
     text = refs.block(r)
-    assert "Give a record's id" not in text and "not settled" not in text and "Guidance" not in text
+    assert "id in brackets" not in text and "not settled" not in text and "Guidance" not in text
     assert refs.messages("Q?", None, None) == [{"role": "user", "content": "Q?"}]
 
 

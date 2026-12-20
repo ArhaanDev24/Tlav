@@ -66,7 +66,7 @@ jobs:
           printf '%s' '{"format":"tlav.references/1","guidance":"Answer in one short sentence.","records":[{"id":"LOC-7","text":"The pilot office is in York.","source":"HR system","date":"2026-11-02"}]}' > refs.json
           tlav api ask "Where is the pilot office?" --name e2e --references refs.json --max-tokens 60 --json > ask.json
           cat ask.json
-          python -c "import json; d=json.load(open('ask.json')); r=d['references']; assert d['answer'].strip() and d['fingerprint']=='$FP' and r['ids']==['LOC-7'] and r['guidance']==1, d"
+          python -c "import json; d=json.load(open('ask.json')); r=d['references']; assert 'York' in d['answer'] and d['fingerprint']=='$FP' and r['ids']==['LOC-7'] and r['guidance']==1, d"
           tlav api stop --name e2e --json | python -c "import json,sys; assert json.load(sys.stdin)['stopped'] is True"
           set +e; tlav api ask "hi" --name e2e --json > gone.json; code=$?; set -e
           test "$code" = 8 && grep -q not_running gone.json
