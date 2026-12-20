@@ -131,7 +131,7 @@ code { font-family: var(--mono); font-size: .92em; }
 .slide { left: 60px; width: 34px; height: 30px; }
 .seesaw { right: 6px; width: 48px; height: 16px; }
 .slide .post, .seesaw .post { fill: var(--muted); opacity: .55; }
-.slide .run { fill: var(--muted); opacity: .8; }
+.slide .chute { fill: var(--muted); opacity: .8; }
 .seesaw .plank rect { fill: var(--muted); opacity: .85; }
 .seesaw .plank .end { fill: var(--pixel); opacity: 1; }
 .seesaw .plank { transform-box: view-box; transform-origin: 24px 8px; }
@@ -944,7 +944,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
     <div class="petbar" id="petbar" aria-hidden="true">
       <button class="npet idle" id="npet" type="button" tabindex="-1" aria-label="Tlav's pet"><svg viewBox="-2 -2.6 8 8"><rect class="shadow" x=".2" y="4.25" width="3.6" height=".45"/><g class="wrap"><rect class="ink" width="4" height="4"/><g class="quarter"><rect class="q" x="2" width="2" height="2"/></g></g><rect class="mote m1" x="3.6" y="-.6" width=".45" height=".45"/><rect class="mote m2" x="4.3" y="-1.2" width=".35" height=".35"/></svg></button>
       <svg class="swing" id="swing" viewBox="0 0 36 40"><rect class="post" x="3" y="2" width="30" height="3"/><rect class="post" x="3" y="5" width="3" height="35"/><rect class="post" x="30" y="5" width="3" height="35"/><rect class="post" x="0" y="38" width="9" height="2"/><rect class="post" x="27" y="38" width="9" height="2"/><g class="rope" id="rope"><rect x="12" y="5" width="1" height="25"/><rect x="23" y="5" width="1" height="25"/><rect class="seat" x="10" y="30" width="16" height="3"/></g></svg>
-      <svg class="slide" viewBox="0 0 34 30"><rect class="post" x="2" y="4" width="2" height="26"/><rect class="post" x="9" y="4" width="2" height="26"/><rect class="post" x="4" y="10" width="5" height="1"/><rect class="post" x="4" y="16" width="5" height="1"/><rect class="post" x="4" y="22" width="5" height="1"/><rect class="post" x="2" y="4" width="11" height="2"/><rect class="run" x="13" y="4" width="3" height="2"/><rect class="run" x="15" y="6" width="3" height="2"/><rect class="run" x="17" y="8" width="3" height="2"/><rect class="run" x="19" y="10" width="3" height="2"/><rect class="run" x="21" y="12" width="3" height="2"/><rect class="run" x="23" y="14" width="3" height="2"/><rect class="run" x="25" y="16" width="3" height="2"/><rect class="run" x="27" y="18" width="3" height="2"/><rect class="run" x="29" y="20" width="3" height="2"/><rect class="run" x="31" y="22" width="3" height="2"/><rect class="run" x="33" y="24" width="3" height="2"/><rect class="run" x="33" y="27" width="1" height="1"/></svg>
+      <svg class="slide" viewBox="0 0 34 30"><rect class="post" x="2" y="4" width="2" height="26"/><rect class="post" x="9" y="4" width="2" height="26"/><rect class="post" x="4" y="10" width="5" height="1"/><rect class="post" x="4" y="16" width="5" height="1"/><rect class="post" x="4" y="22" width="5" height="1"/><rect class="post" x="2" y="4" width="11" height="2"/><rect class="chute" x="13" y="4" width="3" height="2"/><rect class="chute" x="15" y="6" width="3" height="2"/><rect class="chute" x="17" y="8" width="3" height="2"/><rect class="chute" x="19" y="10" width="3" height="2"/><rect class="chute" x="21" y="12" width="3" height="2"/><rect class="chute" x="23" y="14" width="3" height="2"/><rect class="chute" x="25" y="16" width="3" height="2"/><rect class="chute" x="27" y="18" width="3" height="2"/><rect class="chute" x="29" y="20" width="3" height="2"/><rect class="chute" x="31" y="22" width="3" height="2"/><rect class="chute" x="33" y="24" width="3" height="2"/><rect class="chute" x="33" y="27" width="1" height="1"/></svg>
       <svg class="seesaw" id="seesaw" viewBox="0 0 48 16"><rect class="post" x="22" y="9" width="4" height="2"/><rect class="post" x="21" y="11" width="6" height="2"/><rect class="post" x="20" y="13" width="8" height="3"/><g class="plank" id="plank"><rect x="2" y="7" width="44" height="2"/><rect class="end" x="2" y="5" width="2" height="2"/><rect class="end" x="44" y="5" width="2" height="2"/></g></svg>
       <i class="nball" id="nball"></i>
     </div>
@@ -1006,7 +1006,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
               <video muted playsinline preload="metadata" poster="media/see-chat.webp" aria-label="A recording of Tlav's web chat writing a Python function at 16.5 tokens per second"><source src="media/see-chat.webm" type="video/webm"><source src="media/see-chat.mp4" type="video/mp4"></video>
             </div>
             <div class="run tty" id="see-term" role="tabpanel" aria-labelledby="see-t-term" data-addr="tlav chat" data-dark inert aria-label="A replay of a real tlav chat session in a terminal"></div>
-            <div class="run" id="see-pic" role="tabpanel" aria-labelledby="see-t-pic" data-addr="127.0.0.1 · Tlav Images" inert>
+            <div class="chute" id="see-pic" role="tabpanel" aria-labelledby="see-t-pic" data-addr="127.0.0.1 · Tlav Images" inert>
               <video muted playsinline preload="metadata" poster="media/see-pic.webp" aria-label="A recording of Tlav making a lighthouse painting with SD-Turbo on the processor in 12 seconds"><source src="media/see-pic.webm" type="video/webm"><source src="media/see-pic.mp4" type="video/mp4"></video>
             </div>
           </div>
