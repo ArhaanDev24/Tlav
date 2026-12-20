@@ -608,15 +608,23 @@ def check_models(models, quizzes: dict, threads: int, heldout: Optional[dict], r
     rows, runs = [], []
     cases = heldout["cases"] if heldout else None
     for label, model in models:
+        metrics: dict = {}
         with ui.Step(step_label(label)) as st:
             res, answers = check.run(Path(model), quizzes, threads, on_question=lambda s, i, n: st.status(f"{s} {i}/{n}"),
-                                     cases=cases)
+                                     cases=cases, metrics=metrics)
             scored = check.heldout_scores(cases, answers) if cases else None
             if scored:
                 res["your prompts"] = scored
             st.done(", ".join(f"{k} {a}/{b}" for k, (a, b) in res.items()))
         rows.append((label, res))
-        runs.append((label, answers))
+        info = {"metrics": metrics, "model": {"path": str(model), "name": Path(model).stem}}
+        if cases:
+            try:
+                from ..apps import describe
+                info["model"] = describe(Path(model))
+            except OSError:
+                pass
+        runs.append((label, answers, info))
     print()
     for ln in check.table(rows):
         print(ln)

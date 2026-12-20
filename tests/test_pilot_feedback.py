@@ -248,7 +248,7 @@ def test_full_marks_before_and_after_is_called_out():
 
 def test_check_models_prints_the_report_and_adds_the_scored_row(monkeypatch, tmp_path, capsys):
     replies = {"base": "It can't be determined from the evidence.", "trained": "It is not configured with a VLAN."}
-    monkeypatch.setattr(check, "run", lambda model, q, t, on_question=None, cases=None:
+    monkeypatch.setattr(check, "run", lambda model, q, t, on_question=None, cases=None, metrics=None:
                         ({"general": (4, 4)}, [replies[model.name]]))
     suite = {"name": "s", "cases": [{"id": "vlan", "prompt": "Which VLAN?", "rubric": [], "system": None,
                                      "expect": ["can'?t|cannot"], "avoid": ["not configured"]}]}
@@ -260,7 +260,7 @@ def test_check_models_prints_the_report_and_adds_the_scored_row(monkeypatch, tmp
 
 
 def test_without_held_out_prompts_full_marks_point_to_them(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(check, "run", lambda model, q, t, on_question=None, cases=None: ({"general": (4, 4)}, []))
+    monkeypatch.setattr(check, "run", lambda model, q, t, on_question=None, cases=None, metrics=None: ({"general": (4, 4)}, []))
     flow.check_models([("before", tmp_path / "a"), ("after", tmp_path / "b")], {"general": []}, 1, None, tmp_path)
     assert "--heldout FILE" in capsys.readouterr().out
 
@@ -421,7 +421,8 @@ def test_api_commands_print_json_for_programs(home_with_a_model, capsys):
     cli.main(["api", "status", "--json"])
     assert json.loads(capsys.readouterr().out) == []
     cli.main(["api", "stop", "--name", "watson", "--json"])
-    assert json.loads(capsys.readouterr().out) == {"name": "watson", "stopped": False}
+    out = json.loads(capsys.readouterr().out)
+    assert out["name"] == "watson" and out["stopped"] is False
 
 
 # ------------------------------------------------------------------ 8-9. a cluster uses the model already here

@@ -114,13 +114,20 @@ def _free_port() -> int:
     return p
 
 
+SEED = 1234                   # every check asks with the same seed and temperature 0: the same model answers the same
+_LAST = {"usage": None}       # the token counts of the last answer (for the held-out report)
+_SERVING = {"pid": None, "load_seconds": None}
+
+
 def _ask(port: int, q: str, tokens: int, system: Optional[str] = None) -> str:
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": q}]
-    body = json.dumps({"messages": messages, "temperature": 0, "max_tokens": tokens,
+    body = json.dumps({"messages": messages, "temperature": 0, "seed": SEED, "max_tokens": tokens,
                        "chat_template_kwargs": {"enable_thinking": False}}).encode()
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", body, {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:
-        return json.load(r)["choices"][0]["message"].get("content") or ""
+        out = json.load(r)
+    _LAST["usage"] = out.get("usage")
+    return out["choices"][0]["message"].get("content") or ""
 
 
 @contextlib.contextmanager
@@ -131,6 +138,7 @@ def served(model: Path, threads: int, ctx: int = 2048):
     with open(log, "w") as lf:
         p = subprocess.Popen([runtime.require("llama-server"), "-m", str(model), "--port", str(port), "--host", "127.0.0.1",
                               "-t", str(threads), "-c", str(ctx), "-np", "1"], stdout=lf, stderr=subprocess.STDOUT)
+    t0 = time.time()
     try:
         for _ in range(600):
             if p.poll() is not None:
@@ -141,8 +149,10 @@ def served(model: Path, threads: int, ctx: int = 2048):
                         break
             except Exception:  # noqa: BLE001 - still loading
                 time.sleep(0.5)
+        _SERVING.update(pid=p.pid, load_seconds=round(time.time() - t0, 2))
         yield port
     finally:
+        _SERVING.update(pid=None)
         p.terminate()
         try:
             p.wait(10)
@@ -151,8 +161,10 @@ def served(model: Path, threads: int, ctx: int = 2048):
 
 
 def run(model: Path, quizzes: Dict[str, list], threads: int, tokens: int = 160, on_question=None,
-        cases: Optional[List[dict]] = None) -> Tuple[Dict[str, Tuple[int, int]], List[str]]:
-    """({skill: (right, asked)}, the answers to the held-out cases), from one start of the model."""
+        cases: Optional[List[dict]] = None, metrics: Optional[dict] = None) -> Tuple[Dict[str, Tuple[int, int]], List[str]]:
+    """({skill: (right, asked)}, the answers to the held-out cases), from one start of the model.
+    metrics: filled with each case's time, tokens and the engine's memory, for the held-out report."""
+    _SERVING.update(pid=None, load_seconds=None)
     with served(model, threads, 4096 if cases else 2048) as port:   # held-out prompts can be long
         out = {}
         for skill, qs in quizzes.items():
@@ -162,15 +174,57 @@ def run(model: Path, quizzes: Dict[str, list], threads: int, tokens: int = 160, 
                     on_question(skill, i + 1, len(qs))
                 ok += right(_ask(port, q[0], tokens), q[1], q[2] if len(q) > 2 else None)
             out[skill] = (ok, len(qs))
-        answers = []
+        answers, per = [], []
+        peak = 0.0
         for i, c in enumerate(cases or []):
             if on_question:
                 on_question("your prompts", i + 1, len(cases))
+            _LAST["usage"] = None
+            t0 = time.time()
             try:
-                answers.append(_ask(port, c["prompt"], int(c.get("max_tokens") or HELDOUT_TOKENS), c.get("system")))
+                answers.append(_ask(port, c["prompt"], int(c.get("max_tokens") or HELDOUT_TOKENS), system_for(c)))
+                error = None
             except Exception as e:  # noqa: BLE001 - one case that fails (too long for the context...) is reported
                 answers.append(f"[no answer: {str(e)[:200]}]")
+                error = str(e)[:200]
+            secs = time.time() - t0
+            usage = _LAST["usage"] or {}
+            made = usage.get("completion_tokens")
+            mem = _engine_memory()
+            peak = max(peak, mem or 0.0)
+            per.append({"seconds": round(secs, 3), "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": made,
+                        "tokens_per_s": round(made / secs, 2) if made and secs > 0 else None,
+                        "engine_memory_gb": mem, "error": error})
+        if metrics is not None:
+            metrics.update(cases=per, peak_engine_memory_gb=round(peak, 3) if peak else None,
+                           load_seconds=_SERVING.get("load_seconds"), threads=threads, ctx=4096 if cases else 2048,
+                           temperature=0, seed=SEED)
         return out, answers
+
+
+def _engine_memory() -> Optional[float]:
+    """The checking engine's memory in GB now (best effort)."""
+    pid = _SERVING.get("pid")
+    if not pid:
+        return None
+    try:
+        from ..server import memory_gb
+        m = memory_gb(pid)
+        return round((m.get("used") or 0.0) + (m.get("cache") or 0.0), 3) or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def system_for(case: dict) -> Optional[str]:
+    """What a case sends as its system message: its own system prompt, then its context fixture (plain
+    text, or reference records in Tlav's format, guidance apart from data)."""
+    from .. import refs
+    parts = [case.get("system")]
+    if case.get("context"):
+        parts.append(case["context"])
+    if case.get("references") is not None:
+        parts += [refs.guidance_block(case["references"]), refs.block(case["references"])]
+    return "\n\n".join(p for p in parts if p) or None
 
 
 def score(model: Path, quizzes: Dict[str, list], threads: int, tokens: int = 160,
@@ -228,16 +282,53 @@ def load_heldout(path) -> dict:
             except re.error as e:
                 raise RuntimeError(f"{path.name}: case {cid} has a pattern that isn't a valid regular expression: "
                                    f"{pat!r} ({e}).") from None
-        cases.append({"id": cid, "prompt": prompt, "system": c.get("system"),
-                      "rubric": [rubric] if isinstance(rubric, str) else [str(r) for r in rubric],
-                      "expect": _patterns(c.get("expect")), "avoid": _patterns(c.get("avoid")),
-                      "max_tokens": c.get("max_tokens")})
+        case = {"id": cid, "prompt": prompt, "system": c.get("system"),
+                "rubric": [rubric] if isinstance(rubric, str) else [str(r) for r in rubric],
+                "expect": _patterns(c.get("expect")), "avoid": _patterns(c.get("avoid")),
+                "max_tokens": c.get("max_tokens")}
+        case.update(_fixture(path, cid, c, suite))
+        cases.append(case)
     if missing:
         raise RuntimeError(f"{path.name}: these prompts have a {{{{name}}}} with no value, so they can't be asked as "
                            f"written: {'; '.join(missing)}. Give the values in \"vars\" (for the whole file or the case).")
     if not cases:
         raise RuntimeError(f"{path.name} has no cases.")
     return {"name": str(suite.get("suite") or suite.get("name") or path.stem), "cases": cases}
+
+
+def _fixture(path: Path, cid: str, c: dict, suite: dict) -> dict:
+    """A case's context fixture: "context" (text, or "context_file"), and "references" (records, or
+    "references_file", in Tlav's reference format). Files are read relative to the held-out file, and
+    a fixture shared by every case can sit at the top of the file."""
+    from .. import refs
+    out = {}
+
+    def pick(*keys):                 # a case's own fixture wins over the file's shared one
+        src = c if any(c.get(k) is not None for k in keys) else suite
+        return [src.get(k) for k in keys]
+    text, context_file = pick("context", "context_file")
+    data, references_file = pick("references", "references_file")
+    if context_file:
+        f = (path.parent / str(context_file)).expanduser()
+        if not f.is_file():
+            raise RuntimeError(f"{path.name}: case {cid}: no context file at {f}.")
+        text = f.read_text(encoding="utf-8-sig")
+        out["context_file"] = str(f)
+    if text:
+        out["context"] = str(text)
+    if references_file:
+        f = (path.parent / str(references_file)).expanduser()
+        try:
+            out["references"] = refs.load(f)
+        except RuntimeError as e:
+            raise RuntimeError(f"{path.name}: case {cid}: {e}") from None
+        out["references_file"] = str(f)
+    elif data is not None:
+        try:
+            out["references"] = refs.normalise(data)
+        except ValueError as e:
+            raise RuntimeError(f"{path.name}: case {cid}: references: {e}") from None
+    return out
 
 
 def case_right(case: dict, reply: str) -> Optional[bool]:
@@ -256,27 +347,45 @@ def heldout_scores(cases: List[dict], answers: List[str]) -> Optional[Tuple[int,
     return (sum(scored), len(scored)) if scored else None
 
 
-def heldout_report(suite: dict, runs: List[Tuple[str, List[str]]], folder: Path) -> Path:
-    """Write the answers side by side (heldout-report.md, and .json for programs). Returns the .md."""
+REPORT_SCHEMA = "tlav.heldout-report/1"
+
+
+def heldout_report(suite: dict, runs: List[tuple], folder: Path) -> Path:
+    """Write the answers side by side (heldout-report.md, and heldout-report.json for programs). Returns the .md.
+
+    runs: (label, answers) or (label, answers, info), info = {"model": what the file is (apps.describe),
+    "metrics": what run() measured}. The JSON (REPORT_SCHEMA) holds everything needed to ask again the
+    same way and compare: Tlav's and the engine's versions, the computer, the settings, each model's
+    fingerprint, the exact messages each case sent, and each answer's time, tokens and memory."""
     folder.mkdir(parents=True, exist_ok=True)
-    out = {"suite": suite["name"], "made": time.strftime("%Y-%m-%d %H:%M"), "models": [label for label, _ in runs],
-           "cases": []}
+    runs = [r if len(r) == 3 else (r[0], r[1], {}) for r in runs]
+    out = {"schema": REPORT_SCHEMA, "suite": suite["name"], "made": time.strftime("%Y-%m-%d %H:%M"),
+           "models": [label for label, _, _ in runs], **_report_meta(runs), "cases": []}
     md = [f"# Held-out check: {suite['name']}", "",
           "The same prompts, asked to each model. None of them were in the training examples.", ""]
-    for label, answers in runs:
+    for label, answers, info in runs:
         sc = heldout_scores(suite["cases"], answers)
         if sc:
             md.append(f"- **{label}**: {sc[0]}/{sc[1]} scored automatically (cases with expect/avoid)")
+        out.setdefault("scores", {})[label] = {"right": sc[0], "scored": sc[1]} if sc else None
     md.append("")
     for i, c in enumerate(suite["cases"]):
-        row = {"id": c["id"], "prompt": c["prompt"], "rubric": c["rubric"], "answers": {}}
+        system = system_for(c)
+        row = {"id": c["id"], "prompt": c["prompt"], "rubric": c["rubric"], "expect": c.get("expect") or [],
+               "avoid": c.get("avoid") or [], "max_tokens": int(c.get("max_tokens") or HELDOUT_TOKENS),
+               "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": c["prompt"]}],
+               "fixture": {k: c[k] for k in ("context_file", "references_file") if c.get(k)} or None, "answers": {}}
+        if c.get("references") is not None:
+            from .. import refs
+            row["fixture"] = dict(row["fixture"] or {}, references=refs.summary(c["references"]))
         md += [f"## {c['id']}", "", "**Prompt**", "", _quote(c["prompt"]), ""]
         if c["rubric"]:
             md += ["**Check by hand**", ""] + [f"- [ ] {r}" for r in c["rubric"]] + [""]
-        for label, answers in runs:
+        for label, answers, info in runs:
             a = answers[i] if i < len(answers) else ""
             mark = case_right(c, a)
-            row["answers"][label] = {"text": a, "right": mark}
+            m = ((info.get("metrics") or {}).get("cases") or [])
+            row["answers"][label] = dict({"text": a, "right": mark}, **(m[i] if i < len(m) else {}))
             verdict = "" if mark is None else (" (right)" if mark else " (wrong)")
             md += [f"**{label}**{verdict}", "", _quote(_answer(a) or "(empty)"), ""]
         out["cases"].append(row)
@@ -284,6 +393,26 @@ def heldout_report(suite: dict, runs: List[Tuple[str, List[str]]], folder: Path)
     path = folder / "heldout-report.md"
     path.write_text("\n".join(md), encoding="utf-8")
     return path
+
+
+def _report_meta(runs: List[tuple]) -> dict:
+    """Versions, computer, settings and each model's identity: what makes a report comparable later."""
+    from .. import __version__
+    meta = {"tlav_version": __version__, "engine": runtime.llama_tag()}
+    try:
+        from ..hardware import detect
+        hw = detect()
+        meta["computer"] = {"os": hw.os_name, "arch": hw.arch, "cpu": hw.cpu_model, "cores": hw.physical_cores,
+                            "ram_gb": hw.ram_total_gb, "gpu": hw.gpu_name or None}
+    except Exception:  # noqa: BLE001
+        pass
+    settings = next(((info.get("metrics") or {}) for _, _, info in runs if info.get("metrics")), {})
+    meta["settings"] = {k: settings.get(k) for k in ("threads", "ctx", "temperature", "seed")} if settings else \
+        {"temperature": 0, "seed": SEED}
+    meta["model_info"] = {label: dict(info.get("model") or {}, load_seconds=(info.get("metrics") or {}).get("load_seconds"),
+                                      peak_engine_memory_gb=(info.get("metrics") or {}).get("peak_engine_memory_gb"))
+                          for label, _, info in runs}
+    return meta
 
 
 def _quote(text: str) -> str:

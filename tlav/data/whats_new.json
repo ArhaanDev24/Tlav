@@ -1,4 +1,12 @@
 [
+ {"version": "0.18.4", "date": "2026-12-20", "changes": [
+  {"type": "New", "text": "`tlav api` has stable error codes and exit codes, a version check, resources, and model pinning with --pin."},
+  {"type": "New", "text": "Reference records keep ids, categories and uncertainty, and an app's guidance stays apart from its data."},
+  {"type": "New", "text": "Held-out reports save each model's fingerprint, the settings, every prompt sent, and time and memory per answer."},
+  {"type": "New", "text": "Held-out cases can carry their own context or reference records, from the file or one shared by every case."},
+  {"type": "New", "text": "`tlav api advise` suggests model size, backend and settings for a computer, built-in graphics and low memory too."},
+  {"type": "Improved", "text": "A new guide, docs/API.md, documents the app interface for programs. Setup and the chat are unchanged."}
+ ]},
  {"version": "0.18.3", "date": "2026-12-20", "changes": [
   {"type": "New", "text": "Setup's More models lists every model that runs on your computer, best first, beyond the three it recommends."},
   {"type": "New", "text": "Tlav looks at each publisher's newest releases and more labs, including Meta's Muse models, MiniCPM and Inkling."},

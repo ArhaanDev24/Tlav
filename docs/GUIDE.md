@@ -475,7 +475,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav service install [--worker]` | Start at login (launchd / systemd / Task Scheduler): an always-on AI box |
 | `tlav install-runtime` | Install/rebuild llama.cpp tuned for this CPU |
 | `tlav use [NAME]` | Switch to another downloaded model (it lists them; pick a number), or choose "Get a new model"; `--cluster` runs it across your helper computers, no download |
-| `tlav api models\|preflight\|start\|status\|stop\|ask` | Models for your own apps, apart from your chat (see [Tlav for your own apps](#tlav-for-your-own-apps)); `--json` for programs |
+| `tlav api models\|preflight\|start\|status\|stop\|ask\|version\|resources\|refs\|advise` | Models for your own apps, apart from your chat (see [Tlav for your own apps](#tlav-for-your-own-apps) and [docs/API.md](API.md)); `--json` for programs |
 | `tlav chat --references FILE` | Chat with reference records from your own app (source and date with each) |
 | `tlav setup --model ID` | Get a specific model (ids from `tlav models`); `tlav search NAME` and `tlav setup --hf REPO` for any model on Hugging Face |
 | `tlav list` | Downloaded models |
@@ -564,6 +564,8 @@ tlav api start qwen2.5-7b --name watson --json           # starts it (refuses to
 tlav api status --name watson --json                     # running or loading, memory in use, RAM free now
 tlav api stop --name watson
 ```
+
+For programs that manage models (an orchestrator, a service), [docs/API.md](API.md) is the full interface: states, every JSON field, error codes with their exit codes, pinning a model version (`--pin`), `tlav api resources`, the reference format, held-out report files and `tlav api advise` (model size and backend for a computer, including ones with built-in graphics or little memory). None of it changes setup or the chat.
 
 It runs llama.cpp's OpenAI-compatible API (`/v1/chat/completions`), on this computer only unless you give `--host`; `--api-key KEY` makes it ask for a bearer token. `tlav status --json` also lists the apps' models and the memory free right now.
 

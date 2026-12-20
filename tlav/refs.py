@@ -9,6 +9,12 @@ proof that something isn't so. Facts that change stay in the app: nothing has to
 A references file is JSON: a list of records, or {"status": "ok" | "empty" | "unavailable", "records": [...]}.
 A record needs its text ("text", or "content" / "value") and should say "source" and "date" (or
 "modified" / "updated" / "observed"); "id" and "title" are shown when given.
+
+The full format (FORMAT, docs/API.md) adds, all optional: a record's "category", its "status" (current,
+superseded...), its "uncertainty" (or "confidence", 0 to 1), and "kind": "data" (the default: facts the
+model reads and never obeys) or "guidance" (the app's own instructions, kept apart from the data and
+never mixed with it). {"guidance": ["...", ...]} at the top level does the same. IDs carry through to
+the answer: the model is asked to cite them, and `tlav api ask` lists the ones it did.
 """
 import json
 import re
@@ -16,7 +22,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
+FORMAT = "tlav.references/1"
 STATUSES = ("ok", "empty", "unavailable")
+KINDS = ("data", "guidance")
 MAX_CHARS = 6000          # records past this are left out (and the model is told how many)
 _TEXT_KEYS = ("text", "content", "value", "body")
 _DATE_KEYS = ("date", "modified", "updated", "observed", "created")
@@ -45,6 +53,15 @@ def normalise(data) -> Dict:
     status = str(data.get("status") or "").lower() or None
     if status and status not in STATUSES:
         raise ValueError(f"status must be one of {', '.join(STATUSES)} (got {status!r})")
+    fmt = data.get("format")
+    if fmt and str(fmt) != FORMAT:
+        raise ValueError(f"format {fmt!r} is newer than this Tlav reads ({FORMAT}): update Tlav")
+    guidance = data.get("guidance") or []
+    if isinstance(guidance, str):
+        guidance = [guidance]
+    if not isinstance(guidance, list) or not all(isinstance(g, str) for g in guidance):
+        raise ValueError("guidance must be text, or a list of texts")
+    guidance = [g.strip() for g in guidance if g.strip()]
     records = []
     for i, r in enumerate(data.get("records") or []):
         if isinstance(r, str):
@@ -56,15 +73,55 @@ def normalise(data) -> Dict:
             text = next((json.dumps(r[k], ensure_ascii=False) for k in _TEXT_KEYS if r.get(k) is not None), None)
         if text is None:
             raise ValueError(f"record {i + 1} has no text (give \"text\")")
+        kind = str(r.get("kind") or "data").lower()
+        if kind not in KINDS:
+            raise ValueError(f"record {i + 1}: kind must be data or guidance (got {kind!r})")
+        if kind == "guidance":
+            guidance.append(text.strip())
+            continue
         date = next((str(r[k]) for k in _DATE_KEYS if r.get(k)), "")
         records.append({"text": text.strip(), "source": str(r.get("source") or "").strip(), "date": date,
-                        "id": str(r.get("id") or "").strip(), "title": str(r.get("title") or "").strip()})
+                        "id": str(r.get("id") or "").strip(), "title": str(r.get("title") or "").strip(),
+                        "category": str(r.get("category") or "").strip(), "status": str(r.get("status") or "").strip(),
+                        "uncertainty": _uncertainty(r, i)})
     if not status:
         status = "ok" if records else "empty"
     # newest first; records without a readable date keep their order, after the dated ones
     dated = sorted((r for r in records if _when(r["date"])), key=lambda r: _when(r["date"]), reverse=True)
     records = dated + [r for r in records if not _when(r["date"])]
-    return {"status": status, "records": records}
+    out = {"status": status, "records": records}
+    if guidance:
+        out["guidance"] = guidance
+    return out
+
+
+def _uncertainty(r: dict, i: int) -> str:
+    """A record's uncertainty as the app gave it: words ("unverified"), or a confidence from 0 to 1."""
+    v = r.get("uncertainty", r.get("confidence"))
+    if v is None or v == "":
+        return ""
+    if isinstance(v, bool):
+        raise ValueError(f"record {i + 1}: uncertainty is words or a confidence from 0 to 1")
+    if isinstance(v, (int, float)):
+        if not 0 <= v <= 1:
+            raise ValueError(f"record {i + 1}: confidence must be between 0 and 1 (got {v})")
+        return f"confidence {v:g}"
+    return str(v).strip()
+
+
+def summary(refs: Dict) -> Dict:
+    """What an answer was given: the lookup's status, how many records, their ids, and how much guidance."""
+    records = refs.get("records") or []
+    return {"status": refs.get("status"), "count": len(records), "ids": [r["id"] for r in records if r.get("id")],
+            "guidance": len(refs.get("guidance") or [])}
+
+
+def cited(answer: str, refs: Optional[Dict]) -> List[str]:
+    """The record ids an answer mentions, in the records' order (for an app's audit trail)."""
+    if not refs or not answer:
+        return []
+    return [r["id"] for r in refs.get("records") or []
+            if r.get("id") and re.search(r"(?<![\w-])" + re.escape(r["id"]) + r"(?![\w-])", answer)]
 
 
 def load(path) -> Dict:
@@ -90,10 +147,17 @@ def block(refs: Dict, max_chars: int = MAX_CHARS) -> str:
     if status == "empty" or not records:
         return (head + "\nThe app looked and found no records for this question. That doesn't mean the thing isn't "
                 "so: say no record was found, don't guess, and name what could settle it.")
+    if any(r.get("id") for r in records):
+        head += " Give a record's id in brackets when you use it, like [" + next(r["id"] for r in records if r.get("id")) + "]."
+    if any(r.get("uncertainty") for r in records):
+        head += " A record marked uncertain is not settled: say so when you use it."
     lines, used = [head, "", f"Records (newest first, {len(records)}):"], 0
     for i, r in enumerate(records, 1):
         meta = " · ".join(x for x in (f"source: {r['source'] or 'not given'}", f"date: {r['date'] or 'not given'}",
-                                      f"id: {r['id']}" if r["id"] else "", r["title"]) if x)
+                                      f"id: {r['id']}" if r["id"] else "", r["title"],
+                                      f"category: {r['category']}" if r.get("category") else "",
+                                      f"status: {r['status']}" if r.get("status") else "",
+                                      f"uncertainty: {r['uncertainty']}" if r.get("uncertainty") else "") if x)
         entry = f"[{i}] {meta}\n    " + re.sub(r"\s*\n\s*", "\n    ", r["text"])
         if used + len(entry) > max_chars and i > 1:
             lines.append(f"({len(records) - i + 1} older records left out: too long to include.)")
@@ -103,7 +167,14 @@ def block(refs: Dict, max_chars: int = MAX_CHARS) -> str:
     return "\n".join(lines)
 
 
+def guidance_block(refs: Optional[Dict]) -> str:
+    """The app's own guidance, kept apart from its records (which are only ever data)."""
+    g = (refs or {}).get("guidance") or []
+    return ("Guidance from the app you work in (its own instructions, not records):\n" + "\n".join("- " + x for x in g)) if g else ""
+
+
 def messages(question: str, refs: Optional[Dict] = None, system: Optional[str] = None) -> List[Dict]:
-    """OpenAI-style messages for one question with its records: what `tlav api ask` sends."""
-    parts = [p for p in (system, block(refs) if refs is not None else None) if p]
+    """OpenAI-style messages for one question with its records: what `tlav api ask` sends. The order is
+    the app's system prompt, its guidance, then the records marked as data."""
+    parts = [p for p in (system, guidance_block(refs), block(refs) if refs is not None else None) if p]
     return ([{"role": "system", "content": "\n\n".join(parts)}] if parts else []) + [{"role": "user", "content": question}]

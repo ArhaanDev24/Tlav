@@ -6,8 +6,12 @@ name the app chooses ("watson", say), recorded in ~/.tlav/apps.json. `tlav stop`
 models leave these alone; `tlav api stop NAME` ends one. Before a start Tlav checks the computer has the
 memory for it (preflight), so an expensive request doesn't push the computer into swapping.
 
-Every command prints JSON with --json, for programs.
+Every command prints JSON with --json, for programs. That JSON is a stable interface, version API_VERSION
+(docs/API.md): within a version fields are only ever added, never renamed or removed, and a failure is
+one JSON object with an error code from ERRORS and the exit code that goes with it. Nothing here runs
+unless an app asks: setup, the chat and `tlav` itself never touch it.
 """
+import hashlib
 import json
 import os
 import re
@@ -18,7 +22,40 @@ from typing import Dict, List, Optional
 
 from . import config, server
 
+API_VERSION = 1
 FIRST_PORT = 28800          # apps' own ports start here (the chat's default is 28765)
+
+# Every failure an app can get, with its exit code. Codes are part of the interface: never renumbered.
+ERRORS = {
+    "bad_request": 2,         # a missing or malformed argument (an app name, a question...)
+    "model_not_found": 3,     # no downloaded model by that name or path
+    "model_ambiguous": 3,     # the name fits more than one model
+    "name_in_use": 4,         # the app name already runs another model
+    "port_busy": 5,
+    "not_enough_memory": 6,   # preflight: too big for this computer (--force overrides)
+    "model_changed": 7,       # the file isn't the version the app pinned
+    "not_running": 8,         # ask/status on an app whose model isn't running
+    "engine_failed": 9,       # the engine stopped while starting (the reason is in the message)
+    "timeout": 10,            # it didn't become ready in time
+    "engine_missing": 11,     # the AI engine isn't installed
+    "references_invalid": 12, # a references file Tlav can't read
+    "internal": 1,
+}
+
+
+class ApiError(ValueError, RuntimeError):
+    """A failure with a stable code from ERRORS (a ValueError and a RuntimeError, as before codes existed)."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code if code in ERRORS else "internal"
+
+    @property
+    def exit_code(self) -> int:
+        return ERRORS[self.code]
+
+    def to_dict(self) -> dict:
+        return {"api_version": API_VERSION, "ok": False, "error": {"code": self.code, "message": str(self)}}
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
 
@@ -44,7 +81,7 @@ def _save(data: Dict[str, dict]) -> None:
 
 def _check_name(name: str) -> str:
     if not NAME.match(name or ""):
-        raise ValueError("An app's name is 1-40 letters, digits, '-', '_' or '.', starting with a letter or digit.")
+        raise ApiError("bad_request", "An app's name is 1-40 letters, digits, '-', '_' or '.', starting with a letter or digit.")
     return name
 
 
@@ -55,16 +92,23 @@ def pids() -> set:
 
 # ------------------------------------------------------------------ models and memory
 
-def models() -> List[dict]:
-    """The downloaded chat models an app can pick: {name, path, size_gb, chat_model}."""
+def models(details: bool = False) -> List[dict]:
+    """The downloaded chat models an app can pick: {name, path, size_gb, chat_model}; with details, also
+    each one's compression and fingerprint (its version, for pinning) and what its header says."""
     from . import remove
     active = (config.load_state().get("active") or {}).get("path")
     out = []
     for f in remove.model_files():
         if f.label or f.unfinished or f.path.name.lower().startswith("mmproj"):
             continue
-        out.append({"name": f.path.stem, "path": str(f.path), "size_gb": round(f.size / 1024 ** 3, 2),
-                    "chat_model": str(f.path) == active})
+        row = {"name": f.path.stem, "path": str(f.path), "size_gb": round(f.size / 1024 ** 3, 2),
+               "chat_model": str(f.path) == active}
+        if details:
+            try:
+                row.update({k: v for k, v in describe(f.path).items() if k not in row})
+            except OSError:
+                pass
+        out.append(row)
     return out
 
 
@@ -80,9 +124,45 @@ def find_model(wanted: str) -> Path:
     if len(hit) == 1:
         return hit[0].path
     if hit:
-        raise ValueError(f"'{wanted}' matches {len(hit)} models ({', '.join(f.path.stem for f in hit)}): use more of "
-                         "the name, or the file's path.")
-    raise ValueError(f"No downloaded model matches '{wanted}'. `tlav api models` lists them.")
+        raise ApiError("model_ambiguous", f"'{wanted}' matches {len(hit)} models ({', '.join(f.path.stem for f in hit)}): "
+                       "use more of the name, or the file's path.")
+    raise ApiError("model_not_found", f"No downloaded model matches '{wanted}'. `tlav api models` lists them.")
+
+
+def fingerprint(path: Path) -> str:
+    """A model file's version, for pinning: its size and the first and last 4 MB, hashed (seconds, even
+    for a 30 GB file, and any re-download, re-quantization or edit changes it). "gguf1:" + 24 hex digits."""
+    p = Path(path)
+    size = p.stat().st_size
+    h = hashlib.sha256(str(size).encode())
+    chunk = 4 * 1024 * 1024
+    with open(p, "rb") as f:
+        h.update(f.read(chunk))
+        if size > chunk:
+            f.seek(max(chunk, size - chunk))
+            h.update(f.read(chunk))
+    return "gguf1:" + h.hexdigest()[:24]
+
+
+def describe(path: Path) -> dict:
+    """What a model file is, for reports and pinning: name, size, compression, fingerprint, and from its
+    header the architecture, parameters and context length when they can be read."""
+    p = Path(path)
+    out = {"name": p.stem, "path": str(p), "size_gb": round(p.stat().st_size / 1024 ** 3, 3),
+           "quant": _quant_of(p.name), "fingerprint": fingerprint(p)}
+    try:
+        from . import gguf
+        info = gguf.read(str(p))
+        out.update(arch=info.arch, params_b=round(info.n_params / 1e9, 3) if info.n_params else None,
+                   layers=info.layers, context_length=info.context_length)
+    except Exception:  # noqa: BLE001 - an odd header: the rest still describes it
+        pass
+    return out
+
+
+def _quant_of(filename: str) -> Optional[str]:
+    m = re.search(r"[-.](I?Q\d[A-Z0-9_]*|MXFP4[A-Z0-9_]*|F16|BF16|F32)(?=\.gguf$|-)", filename, re.I)
+    return m.group(1).upper() if m else None
 
 
 def kv_gb(path: Path, ctx: int) -> float:
@@ -149,8 +229,12 @@ def _alive(rec: dict) -> bool:
     return bool(pid) and server.pid_alive(pid) and server.is_engine(pid)
 
 
+STATES = ("running", "loading", "stopped", "unknown")   # stopped: it was started and isn't running now
+
+
 def status(name: Optional[str] = None) -> List[dict]:
-    """Each app model (or the one named): running, url, model, memory now, and the RAM free now."""
+    """Each app model (or the one named): its state, url, model and version, what it uses now, and the
+    RAM free now. state is one of STATES (running and loading also as the older booleans)."""
     data = _load()
     names = [name] if name else sorted(data)
     total, avail = free_ram_gb()
@@ -158,38 +242,74 @@ def status(name: Optional[str] = None) -> List[dict]:
     for n in names:
         rec = data.get(n)
         if not rec:
-            out.append({"name": n, "running": False, "known": False, "ram_available_gb": avail})
+            out.append({"api_version": API_VERSION, "name": n, "state": "unknown", "running": False, "known": False,
+                        "ram_total_gb": total, "ram_available_gb": avail})
             continue
         alive = _alive(rec)
         url = rec.get("url", "")
-        row = {"name": n, "known": True, "running": bool(alive and server.healthy(url)), "loading": False,
-               "pid": rec.get("pid") if alive else None, "url": url, "api": url + "/v1" if url else "",
-               "model": rec.get("model"), "model_path": rec.get("path"), "ctx": rec.get("ctx"),
-               "started": rec.get("started"), "log": rec.get("log"), "ram_total_gb": total, "ram_available_gb": avail}
+        row = {"api_version": API_VERSION, "name": n, "known": True, "running": bool(alive and server.healthy(url)),
+               "loading": False, "pid": rec.get("pid") if alive else None, "url": url, "api": url + "/v1" if url else "",
+               "port": rec.get("port"), "model": rec.get("model"), "model_path": rec.get("path"),
+               "fingerprint": rec.get("fingerprint"), "pinned": rec.get("pin"), "ctx": rec.get("ctx"),
+               "threads": rec.get("threads"), "gpu_layers": rec.get("gpu_layers"), "started": rec.get("started"),
+               "log": rec.get("log"), "ram_total_gb": total, "ram_available_gb": avail}
         if alive:
             row["loading"] = not row["running"]
             row["memory_gb"] = server.memory_gb(rec["pid"])
+            if rec.get("started_at"):
+                row["uptime_s"] = int(time.time() - rec["started_at"])
+        row["state"] = "running" if row["running"] else "loading" if row["loading"] else "stopped"
         out.append(row)
     return out
 
 
+def resources() -> dict:
+    """What this computer has and what the apps' models use now: for an app deciding where a task goes."""
+    from .hardware import detect
+    from .planner import system_ram_budget_gb
+    hw = detect()
+    total, avail = free_ram_gb()
+    rows = [r for r in status() if r.get("pid")]
+    used = sum(((r.get("memory_gb") or {}).get("used") or 0.0) for r in rows)
+    return {"api_version": API_VERSION, "ram_total_gb": total, "ram_available_gb": avail,
+            "ram_budget_gb": round(system_ram_budget_gb(hw), 2), "cores": hw.physical_cores, "threads": hw.logical_cores,
+            "cpu": hw.cpu_model, "simd": hw.simd, "os": hw.os_name, "arch": hw.arch,
+            "gpu": {"kind": hw.gpu, "name": hw.gpu_name, "vram_gb": hw.gpu_vram_gb, "memory": hw.gpu_kind or None,
+                    "used_by_tlav": hw.uses_gpu or hw.gpu == "metal"},
+            "apps": [{"name": r["name"], "state": r["state"], "model": r["model"], "memory_gb": r.get("memory_gb"),
+                      "port": r.get("port")} for r in rows],
+            "apps_memory_gb": round(used, 2)}
+
+
+def version() -> dict:
+    """The interface's version, Tlav's and the engine's: an app checks these once at start."""
+    from . import __version__, runtime
+    return {"api_version": API_VERSION, "tlav": __version__, "engine": runtime.llama_tag(),
+            "engine_installed": bool(runtime.find("llama-server")), "errors": dict(ERRORS), "states": list(STATES)}
+
+
 def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 4096, threads: Optional[int] = None,
           host: str = "127.0.0.1", gpu_layers: Optional[int] = None, api_key: Optional[str] = None,
-          force: bool = False, wait: int = 900) -> dict:
+          force: bool = False, wait: int = 900, pin: Optional[str] = None) -> dict:
     """Start a downloaded model for an app, on a port of its own, and wait until it answers. The chat's
-    model and settings stay as they are. Returns its status (with the preflight)."""
+    model and settings stay as they are. Returns its status (with the preflight).
+    pin: the fingerprint the app expects (from `tlav api models --details`): a different file is refused."""
     _check_name(name)
     path = find_model(model)
+    fp = fingerprint(path)
+    if pin and pin.strip() != fp:
+        raise ApiError("model_changed", f"{path.name} isn't the version this app pinned: its fingerprint is {fp}, "
+                                        f"the app expects {pin.strip()}. It was replaced or re-downloaded since.")
     data = _load()
     old = data.get(name)
     if old and _alive(old):
         if Path(old.get("path", "")) == path and old.get("ctx") == ctx:
             return dict(status(name)[0], already=True)
-        raise RuntimeError(f"'{name}' already runs {old.get('model')} at {old.get('url')}. Stop it first: "
-                           f"tlav api stop {name}")
+        raise ApiError("name_in_use", f"'{name}' already runs {old.get('model')} at {old.get('url')}. Stop it first: "
+                                      f"tlav api stop --name {name}")
     check = preflight(path, ctx)
     if check["level"] == "too_big" and not force:
-        raise RuntimeError(check["message"] + " (--force starts it anyway.)")
+        raise ApiError("not_enough_memory", check["message"] + " (--force starts it anyway.)")
     from .hardware import detect
     from . import runtime
     hw = detect()
@@ -200,7 +320,7 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
         want += 1
     got = server.pick_port(host, want, strict=True)
     if port and got != port:
-        raise RuntimeError(f"Port {port} is busy (another program uses it). Pick another, or leave --port out.")
+        raise ApiError("port_busy", f"Port {port} is busy (another program uses it). Pick another, or leave --port out.")
     args = ["-m", str(path), "--host", host, "--port", str(got), "-c", str(ctx),
             "-t", str(threads or hw.physical_cores or 1)]
     if gpu_layers is not None:
@@ -218,7 +338,10 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
     log = config.home() / "apps" / f"{name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     kw = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
-    exe = runtime.require("llama-server")
+    try:
+        exe = runtime.require("llama-server")
+    except runtime.RuntimeMissing as e:
+        raise ApiError("engine_missing", str(e)) from None
     with open(log, "w") as lf:
         try:
             proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT, **kw)
@@ -227,20 +350,21 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
             raise
     url = _url(host, got)
     data[name] = {"pid": proc.pid, "port": got, "host": host, "url": url, "model": path.stem, "path": str(path),
-                  "ctx": ctx, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "log": str(log),
-                  "keyed": bool(api_key)}
+                  "ctx": ctx, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "started_at": time.time(), "log": str(log),
+                  "keyed": bool(api_key), "fingerprint": fp, "pin": pin.strip() if pin else None,
+                  "threads": threads or hw.physical_cores or 1, "gpu_layers": gpu_layers}
     _save(data)
     t0 = time.time()
     while time.time() - t0 < wait:
         if proc.poll() is not None:
             _forget(name)
-            raise RuntimeError(server.why_failed(log, proc.returncode))
+            raise ApiError("engine_failed", server.why_failed(log, proc.returncode))
         if server.healthy(url):
             return dict(status(name)[0], preflight=check)
         time.sleep(0.5)
     server._end(proc.pid)
     _forget(name)
-    raise RuntimeError(f"The model didn't become ready in {wait} seconds. Details: {log}")
+    raise ApiError("timeout", f"The model didn't become ready in {wait} seconds. Details: {log}")
 
 
 def _forget(name: str) -> None:
@@ -274,7 +398,7 @@ def ask(name: str, question: str, references: Optional[dict] = None, system: Opt
     from . import refs
     row = status(name)[0]
     if not row.get("running"):
-        raise RuntimeError(f"'{name}' isn't running. Start it:  tlav api start MODEL --name {name}")
+        raise ApiError("not_running", f"'{name}' isn't running. Start it:  tlav api start MODEL --name {name}")
     msgs = refs.messages(question, references, system)
     body = json.dumps({"messages": msgs, "max_tokens": max_tokens, "temperature": temperature}).encode()
     headers = {"Content-Type": "application/json"}
@@ -285,7 +409,9 @@ def ask(name: str, question: str, references: Optional[dict] = None, system: Opt
     with config.local_open(req, timeout=1800) as r:
         out = json.load(r)
     choice = (out.get("choices") or [{}])[0]
-    return {"answer": (choice.get("message") or {}).get("content") or "", "finish_reason": choice.get("finish_reason"),
-            "model": row.get("model"), "seconds": round(time.time() - t0, 2), "usage": out.get("usage"),
-            "references": {"status": references.get("status"), "count": len(references.get("records") or [])}
+    answer = (choice.get("message") or {}).get("content") or ""
+    return {"api_version": API_VERSION, "answer": answer, "finish_reason": choice.get("finish_reason"),
+            "model": row.get("model"), "fingerprint": row.get("fingerprint"), "seconds": round(time.time() - t0, 2),
+            "usage": out.get("usage"),
+            "references": dict(refs.summary(references), cited=refs.cited(answer, references))
             if references is not None else None}

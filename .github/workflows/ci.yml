@@ -53,6 +53,24 @@ jobs:
           hub.download("bartowski/Qwen2.5-0.5B-Instruct-GGUF", "Qwen2.5-0.5B-Instruct-f16.gguf", quiet=True)
           PY
           tlav compress --file "$TLAV_HOME/models/Qwen2.5-0.5B-Instruct-f16.gguf" --to Q4_K_M --kv-check
+      - name: The app interface for programs, start to stop, with a real model
+        run: |
+          M=$(ls "$TLAV_HOME"/models/Qwen2.5-0.5B-Instruct-tlav-Q4_K_M*.gguf | head -1)
+          tlav api version --json | python -c "import json,sys; d=json.load(sys.stdin); assert d['api_version']==1 and d['engine_installed'], d"
+          FP=$(tlav api models --details --json | python -c "import json,sys,os; n=os.path.basename('$M')[:-5]; print([m for m in json.load(sys.stdin) if m['name']==n][0]['fingerprint'])")
+          echo "fingerprint $FP"
+          set +e; tlav api start "$M" --name e2e --pin gguf1:000000000000000000000000 --json > pin.json; code=$?; set -e
+          test "$code" = 7 && grep -q model_changed pin.json
+          tlav api start "$M" --name e2e --pin "$FP" --ctx 2048 --json | python -c "import json,sys; d=json.load(sys.stdin); assert d['state']=='running' and d['pinned']=='$FP', d"
+          tlav api resources --json | python -c "import json,sys; d=json.load(sys.stdin); assert [a['name'] for a in d['apps']]==['e2e'], d"
+          printf '%s' '{"format":"tlav.references/1","guidance":"Answer in one short sentence.","records":[{"id":"LOC-7","text":"The pilot office is in York.","source":"HR system","date":"2026-11-02"}]}' > refs.json
+          tlav api ask "Where is the pilot office?" --name e2e --references refs.json --max-tokens 60 --json > ask.json
+          cat ask.json
+          python -c "import json; d=json.load(open('ask.json')); r=d['references']; assert d['answer'].strip() and d['fingerprint']=='$FP' and r['ids']==['LOC-7'] and r['guidance']==1, d"
+          tlav api stop --name e2e --json | python -c "import json,sys; assert json.load(sys.stdin)['stopped'] is True"
+          set +e; tlav api ask "hi" --name e2e --json > gone.json; code=$?; set -e
+          test "$code" = 8 && grep -q not_running gone.json
+          tlav api advise --json | python -c "import json,sys; d=json.load(sys.stdin); assert d['models']['best'] and d['run']['backend'], d"
       - name: Serve on one PC, then across a 3-machine cluster, and compare answers
         run: |
           M=$(ls "$TLAV_HOME"/models/Qwen2.5-0.5B-Instruct-tlav-Q4_K_M*.gguf | head -1)   # -imat when that measured closer

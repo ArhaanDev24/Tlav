@@ -1548,64 +1548,128 @@ def cmd_status(args):
 
 
 def cmd_api(args):
-    """`tlav api`: models for your own apps, apart from the chat. JSON with --json, for programs."""
+    """`tlav api`: models for your own apps, apart from the chat. JSON with --json, for programs: a stable
+    interface (apps.API_VERSION, docs/API.md) where a failure is one JSON object with an error code."""
     from . import apps
+    try:
+        _api(args, apps)
+    except apps.ApiError as e:
+        _api_fail(args, e.code, str(e), e.exit_code)
+    except RuntimeError as e:          # what has no code of its own yet (a lost connection...)
+        from . import runtime
+        code = "engine_missing" if isinstance(e, runtime.RuntimeMissing) else "internal"
+        _api_fail(args, code, str(e), apps.ERRORS[code])
+    except ValueError as e:
+        _api_fail(args, "bad_request", str(e), apps.ERRORS["bad_request"])
+
+
+def _api_fail(args, code: str, message: str, exit_code: int) -> None:
+    from . import apps
+    if getattr(args, "json", False):
+        print(json.dumps({"api_version": apps.API_VERSION, "ok": False, "error": {"code": code, "message": message}},
+                         indent=2))
+        sys.exit(exit_code)
+    print(message, file=sys.stderr)
+    sys.exit(exit_code)
+
+
+def _api(args, apps):
     out = lambda data: print(json.dumps(data, indent=2, default=str))     # noqa: E731
     name = args.name or "app"
-    try:
-        if args.action == "models":
-            ms = apps.models()
-            if args.json:
-                return out(ms)
-            if not ms:
-                return print("No models downloaded yet. `tlav setup` gets one.")
-            for m in ms:
-                print(f"  {m['name']:<56} {m['size_gb']:>6.2f} GB" + ("  (your chat model)" if m["chat_model"] else ""))
-            return print("\nStart one for an app:  tlav api start NAME --name myapp")
-        if args.action == "preflight":
-            if not args.target:
-                sys.exit("Which model?  tlav api preflight MODEL")
-            r = apps.preflight(apps.find_model(args.target), args.ctx)
-            return out(r) if args.json else print(("OK: " if r["ok"] else "Careful: ") + r["message"])
-        if args.action == "start":
-            if not args.target:
-                sys.exit("Which model?  tlav api start MODEL --name myapp   (`tlav api models` lists them)")
-            if not args.json:
-                print(f"  Starting {args.target} for '{name}' (your chat model stays as it is)...")
-            r = apps.start(args.target, name, args.port, args.ctx, args.threads, args.host, args.gpu_layers,
-                           args.api_key, args.force)
-            if args.json:
-                return out(r)
-            pf = r.get("preflight") or {}
-            if pf.get("level") == "tight":
-                print("  Careful: " + pf["message"])
-            return print(f"  {'Already running' if r.get('already') else 'Running'}: {r['model']} at {r['api']} "
-                         f"(OpenAI-compatible). Stop it:  tlav api stop --name {name}")
-        if args.action == "status":
-            rows = apps.status(args.name)
-            if args.json:
-                return out(rows[0] if args.name else rows)
-            if not rows:
-                return print("No app models. Start one:  tlav api start MODEL --name myapp")
-            for r in rows:
-                state = "running" if r["running"] else "loading" if r.get("loading") else "not running"
-                mem = (r.get("memory_gb") or {}).get("used")
-                print(f"  {r['name']}: {state}" + (f" · {r['model']} at {r['api']}" if r.get("pid") else "")
-                      + (f" · {mem:.2f} GB in use" if mem else ""))
-            return print(f"  Free memory now: {rows[0]['ram_available_gb']:.1f} GB")
-        if args.action == "stop":
-            ran = apps.stop(name)
-            return out({"name": name, "stopped": ran}) if args.json else \
-                print("Stopped." if ran else f"'{name}' wasn't running.")
-        if args.action == "ask":
-            if not args.target:
-                sys.exit("What's the question?  tlav api ask \"QUESTION\" --name myapp [--references FILE]")
-            from . import refs
+
+    def need(what):
+        raise apps.ApiError("bad_request", what)
+    if args.action == "version":
+        r = apps.version()
+        return out(r) if args.json else print(f"Tlav {r['tlav']} · app interface v{r['api_version']} · engine {r['engine']}"
+                                              + ("" if r["engine_installed"] else " (not installed)"))
+    if args.action == "models":
+        ms = apps.models(details=args.details)
+        if args.json:
+            return out(ms)
+        if not ms:
+            return print("No models downloaded yet. `tlav setup` gets one.")
+        for m in ms:
+            print(f"  {m['name']:<56} {m['size_gb']:>6.2f} GB" + ("  (your chat model)" if m["chat_model"] else "")
+                  + (f"  {m['fingerprint']}" if m.get("fingerprint") else ""))
+        return print("\nStart one for an app:  tlav api start NAME --name myapp")
+    if args.action == "resources":
+        r = apps.resources()
+        if args.json:
+            return out(r)
+        print(f"  Memory: {r['ram_available_gb']:.1f} of {r['ram_total_gb']:.1f} GB free; a model may use {r['ram_budget_gb']:.1f} GB")
+        print(f"  Processor: {r['cpu']} · {r['cores']} cores · {r['simd'].upper()}")
+        g = r["gpu"]
+        print(f"  Graphics: {g['name'] or 'none'}" + (f" · {g['vram_gb']:.1f} GB" if g["vram_gb"] else "")
+              + (" (used)" if g["used_by_tlav"] else ""))
+        for a in r["apps"]:
+            print(f"  App '{a['name']}': {a['state']} · {a['model']}")
+        return
+    if args.action == "preflight":
+        if not args.target:
+            need("Which model?  tlav api preflight MODEL")
+        r = dict(apps.preflight(apps.find_model(args.target), args.ctx), api_version=apps.API_VERSION)
+        return out(r) if args.json else print(("OK: " if r["ok"] else "Careful: ") + r["message"])
+    if args.action == "start":
+        if not args.target:
+            need("Which model?  tlav api start MODEL --name myapp   (`tlav api models` lists them)")
+        apps.find_model(args.target)          # a wrong name fails before "Starting..."
+        if not args.json:
+            print(f"  Starting {args.target} for '{name}' (your chat model stays as it is)...")
+        r = apps.start(args.target, name, args.port, args.ctx, args.threads, args.host, args.gpu_layers,
+                       args.api_key, args.force, wait=args.wait, pin=args.pin)
+        if args.json:
+            return out(r)
+        pf = r.get("preflight") or {}
+        if pf.get("level") == "tight":
+            print("  Careful: " + pf["message"])
+        return print(f"  {'Already running' if r.get('already') else 'Running'}: {r['model']} at {r['api']} "
+                     f"(OpenAI-compatible). Stop it:  tlav api stop --name {name}")
+    if args.action == "status":
+        rows = apps.status(args.name)
+        if args.json:
+            return out(rows[0] if args.name else rows)
+        if not rows:
+            return print("No app models. Start one:  tlav api start MODEL --name myapp")
+        for r in rows:
+            state = "running" if r["running"] else "loading" if r.get("loading") else "not running"
+            mem = (r.get("memory_gb") or {}).get("used")
+            print(f"  {r['name']}: {state}" + (f" · {r['model']} at {r['api']}" if r.get("pid") else "")
+                  + (f" · {mem:.2f} GB in use" if mem else ""))
+        return print(f"  Free memory now: {rows[0]['ram_available_gb']:.1f} GB")
+    if args.action == "stop":
+        ran = apps.stop(name)
+        return out({"api_version": apps.API_VERSION, "name": name, "stopped": ran}) if args.json else \
+            print("Stopped." if ran else f"'{name}' wasn't running.")
+    if args.action == "refs":
+        from . import refs
+        if not args.target:
+            need("Which file?  tlav api refs FILE   (checks a references file and shows what the model gets)")
+        try:
+            r = refs.load(args.target)
+        except RuntimeError as e:
+            raise apps.ApiError("references_invalid", str(e)) from None
+        if args.json:
+            return out(dict(r, api_version=apps.API_VERSION, format=refs.FORMAT, summary=refs.summary(r),
+                            system=refs.guidance_block(r), data=refs.block(r)))
+        s_ = refs.summary(r)
+        print(f"  {s_['count']} record{'s' if s_['count'] != 1 else ''} ({r['status']}), {len(s_['ids'])} with an id, "
+              f"{s_['guidance']} line{'s' if s_['guidance'] != 1 else ''} of guidance. The model gets:\n")
+        return print("\n\n".join(x for x in (refs.guidance_block(r), refs.block(r)) if x))
+    if args.action == "advise":
+        from . import advise
+        r = advise.advise(advise.machine(args), ctx=args.ctx)
+        return out(r) if args.json else advise.show(r)
+    if args.action == "ask":
+        if not args.target:
+            need("What's the question?  tlav api ask \"QUESTION\" --name myapp [--references FILE]")
+        from . import refs
+        try:
             records = refs.load(args.references) if args.references else None
-            r = apps.ask(name, args.target, records, args.system, args.max_tokens, api_key=args.api_key)
-            return out(r) if args.json else print(r["answer"])
-    except ValueError as e:
-        sys.exit(str(e))
+        except RuntimeError as e:
+            raise apps.ApiError("references_invalid", str(e)) from None
+        r = apps.ask(name, args.target, records, args.system, args.max_tokens, api_key=args.api_key)
+        return out(r) if args.json else print(r["answer"])
 
 
 def cmd_stop(args):
@@ -1663,7 +1727,7 @@ def cmd_chat(args):
             records = refs.load(args.references)
         except RuntimeError as e:
             sys.exit(str(e))
-        args.system = "\n\n".join(x for x in (args.system, refs.block(records)) if x)
+        args.system = "\n\n".join(x for x in (args.system, refs.guidance_block(records), refs.block(records)) if x)
         print(chat.dim(f"  {len(records['records'])} reference record{'s' if len(records['records']) != 1 else ''} "
                        f"from {Path(args.references).name} go with this chat ({records['status']})."))
     if args.url:
@@ -2770,12 +2834,14 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("api", help="run models for your own apps, apart from your chat (JSON with --json)",
                        description="Models for your own apps: each runs on a port of its own (OpenAI-compatible API) "
                                    "under a name you choose, and leaves your chat model and its settings as they are. "
-                                   "Details: docs/GUIDE.md, 'Tlav for your own apps'.")
-    s.add_argument("action", choices=["models", "preflight", "start", "status", "stop", "ask"],
+                                   "For programs: docs/API.md (states, JSON fields, error codes and exit codes).")
+    s.add_argument("action", choices=["models", "preflight", "start", "status", "stop", "ask", "version", "resources",
+                                      "refs", "advise"],
                    help="models (what can run), preflight MODEL (will it fit the free memory?), start MODEL, "
-                        "status, stop, ask QUESTION")
+                        "status, stop, ask QUESTION, version (of this interface), resources (this computer, now), "
+                        "refs FILE (check a references file), advise (model size and backend for this computer)")
     s.add_argument("target", nargs="?", help="start/preflight: a model (name from `tlav api models`, or a .gguf path); "
-                                             "ask: the question")
+                                             "ask: the question; refs: the references file")
     s.add_argument("--name", help="the app's name for its model (default: app; status: every app when left out)")
     s.add_argument("--port", type=_port, help="start: the port (default: the first free one from 28800)")
     s.add_argument("--ctx", type=int, default=4096, help="start/preflight: context length in tokens (default 4096)")
@@ -2787,6 +2853,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--references", metavar="FILE", help="ask: reference records (JSON) to answer from, with source and date")
     s.add_argument("--system", help="ask: a system prompt")
     s.add_argument("--max-tokens", type=int, default=512, help="ask: longest answer (default 512)")
+    s.add_argument("--wait", type=int, default=900, metavar="SECONDS",
+                   help="start: how long to wait for the model to answer (default 900)")
+    s.add_argument("--pin", metavar="FINGERPRINT", help="start: refuse unless the model file is this version "
+                                                        "(fingerprints: tlav api models --details)")
+    s.add_argument("--details", action="store_true", help="models: each one's compression, fingerprint and header facts")
+    g = s.add_argument_group("advise: another computer instead of this one")
+    g.add_argument("--ram", type=_number(0.25, 4096, what="number of GB"), help="its RAM in GB")
+    g.add_argument("--cores", type=_number(1, 1024, int, "whole number"), help="its processor cores")
+    g.add_argument("--graphics", choices=["none", "integrated", "discrete", "apple"],
+                   help="its graphics: none, integrated (built into the processor), discrete (a card), apple")
+    g.add_argument("--vram", type=_number(0, 512, what="number of GB"), default=0.0, help="a discrete card's memory in GB")
+    g.add_argument("--bandwidth", type=_number(1, 2000, what="GB/s"), help="its memory speed in GB/s, if measured")
     s.add_argument("--json", action="store_true", help="only JSON, for programs")
     s.set_defaults(func=cmd_api)
 
