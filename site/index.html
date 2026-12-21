@@ -77,7 +77,7 @@ code { font-family: var(--mono); font-size: .92em; }
 .nav.solid { box-shadow: 0 1px 0 var(--line); }
 .nav { transition: box-shadow .3s, background-color .3s, color .3s; }
 .nav.on-dark { --ink: #eef3e8; --muted: #a9b8a3; --line: #2c4433; color: var(--ink); background: color-mix(in srgb, var(--night) 92%, transparent); }
-.nav.on-dark .btn { --edge: #b4471f; background: var(--pixel); color: var(--night); }
+.nav .btn, .nav.on-dark .btn { --edge: #b4471f; background: var(--pixel); color: var(--night); }   /* Get Tlav stays orange over every section */
 .nav .wrap { display: flex; align-items: center; gap: 32px; height: 68px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 20px var(--sans); letter-spacing: -0.04em; }
 .brand svg { width: 16px; height: 16px; }
@@ -2626,7 +2626,7 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
       if (!held) return; const b = held; held = null; b.classList.remove("pressed");
       if (!play) return;
       click(true);
-      if (b.classList.contains("btn")) burst(e.clientX, e.clientY, b.classList.contains("ghost") || !!b.closest(".nav:not(.on-dark)"));
+      if (b.classList.contains("btn")) burst(e.clientX, e.clientY, b.classList.contains("ghost"));
     };
     document.addEventListener("pointerup", (e) => release(e, true));
     document.addEventListener("pointercancel", (e) => release(e, false));
