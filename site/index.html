@@ -537,7 +537,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .cpx-field.tr { top: 0; right: 0; }
 .cpx-field.bl { bottom: 0; left: 0; }
 .cpx-field.br { bottom: 0; right: 0; }
-@media (max-width: 720px) { .cpx-field { width: 70vw; height: 240px; } }
+@media (max-width: 720px) { .cpx-field { width: 70vw; height: 240px; } .cpx-field.tr, .cpx-field.bl { display: none; } }   /* on a phone those two would sit behind a heading and a caption */
 /* fresh tricks: six cards, each with a small animated pixel icon */
 .feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .feat { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 14px; row-gap: 4px; padding: 16px 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); min-width: 0; align-items: start; transition: box-shadow .3s var(--ease); }
@@ -736,6 +736,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: var
 .device button small { font-size: 12px; opacity: .75; }
 .device button[aria-pressed="true"] { color: var(--bg); }
 .chatwrap { grid-column: 6 / span 7; min-width: 0; display: flex; flex-direction: column; }
+.made-note > span { white-space: nowrap; }   /* a line breaks after a dot, never leaving one hanging alone */
 .fine { margin-top: 12px; font-size: 13px; color: var(--muted); }
 
 /* ---------- cluster ---------- */
@@ -957,7 +958,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
     </div>
     <nav class="links" aria-label="Main"><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
     <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
-    <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
+    <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Menu">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
   </div>
@@ -1119,7 +1120,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
           </div>
           <div class="stats">
             <div><b id="speed">5.1</b><span id="speedNote">tokens/s</span></div>
-            <div><b id="mem">3.9 GB</b><span>of RAM used</span></div>
+            <div><b id="mem">3.9 GB</b><span>of RAM for Tlav</span></div>
             <div><b id="onCard">—</b><span>on the graphics card</span></div>
           </div>
           <p class="alts" id="alts"></p>
@@ -1341,7 +1342,7 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
           <li><b>Video</b><span>a 1-second clip in ~9 min (minutes with a graphics card)</span></li>
         </ul>
       </div>
-      <p class="see-note made-note"><code>tlav make pictures</code> · <code>voice</code> · <code>listen</code> · <code>music</code> · <code>video</code></p>
+      <p class="see-note made-note"><span><code>tlav make pictures</code> ·</span> <span><code>voice</code> ·</span> <span><code>listen</code> ·</span> <span><code>music</code> ·</span> <span><code>video</code></span></p>
     </div>
   </section>
   <section class="llib-band" aria-labelledby="llib-band-title">
@@ -2262,8 +2263,8 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     let th = 0, ph = SSA;                                      // swing angle; seesaw tilt (+ lifts its left end)
     let has = { swing: false, slide: false, seesaw: false };
     const lo = () => has.slide ? SLX + 40 : has.swing ? SWX + 40 : 0;          // the free ground between the pieces
-    const hi = () => (has.seesaw ? W - SSW - 14 : W);
-    const clampX = (v) => Math.max(0, Math.min(Math.max(0, W - PW), v));
+    const hi = () => (has.seesaw ? W - SSW - 14 : W - 14);                     // keep clear of the menu button on the right
+    const clampX = (v) => Math.max(0, Math.min(Math.max(0, W - PW - 8), v));
     const freeX = (v) => Math.max(lo() - 6, Math.min(Math.max(lo(), hi() - PW + 6), v));
     const clampB = (v) => Math.max(lo(), Math.min(Math.max(lo(), hi() - BW), v));
     const ssx = () => W - 6 - SSW;                              // seesaw's left edge

@@ -133,6 +133,7 @@ jobs:
         with:
           name: tlav-music-${{ matrix.name }}
           path: tlav-music-${{ matrix.name }}.*
+          retention-days: 1         # only the release job below needs it, minutes later; the release keeps the files
 
   release:
     needs: build

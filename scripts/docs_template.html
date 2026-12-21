@@ -159,6 +159,7 @@ figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
 mark { background: color-mix(in srgb, var(--pixel) 35%, transparent); color: inherit; border-radius: 3px; }
 
 @media (max-width: 960px) {
+  html { scroll-padding-top: 128px; }   /* the menu plus the sticky Contents bar, so a heading you jump to isn't hidden under them */
   .docs { grid-template-columns: minmax(0, 1fr); padding-top: 24px; }
   .toc { position: sticky; top: 68px; z-index: 20; max-height: none; overflow: visible; margin-inline: calc(var(--gl) * -1) calc(var(--gr) * -1); padding: 0; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 1px 0 var(--line); }
   .toc-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px var(--gr) 12px var(--gl); border: 0; background: none; color: var(--ink); font: 500 15px var(--sans); text-align: left; cursor: pointer; }
@@ -190,7 +191,7 @@ footer .footlinks { display: inline-flex; gap: 18px; flex-wrap: wrap; }
       <svg class="px" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" y="0" width="2" height="2" fill="var(--pixel)"/></svg>Tlav <span class="sub">docs</span></a>
     <nav class="links" aria-label="Main"><a href="/#fit">Your machine</a><a href="/#cluster">Cluster</a><a href="/docs" aria-current="page">Docs</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
     <a class="btn" href="/#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
-    <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
+    <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Menu">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
   </div>
