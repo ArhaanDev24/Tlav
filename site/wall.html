@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The wall of old computers · Tlav</title>
+<meta name="description" content="Old PCs that run their own AI now, sent in by the people who own them. Add a photo of yours.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://www.tlav.online/wall">
+<meta name="theme-color" content="#24452f">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.tlav.online/wall">
+<meta property="og:title" content="The wall of old computers">
+<meta property="og:description" content="Old PCs that run their own AI now, sent in by the people who own them. Add a photo of yours.">
+<meta property="og:image" content="https://www.tlav.online/wall-og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The wall of old computers">
+<meta name="twitter:description" content="Old PCs that run their own AI now, sent in by the people who own them. Add a photo of yours.">
+<meta name="twitter:image" content="https://www.tlav.online/wall-og.png">
+<script>
+  /* Vercel Web Analytics: counts visits without cookies. Only on the live site (the script exists only there). */
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  if (/(^|\.)tlav\.online$/.test(location.hostname)) {
+    const va = document.createElement("script"); va.defer = true; va.src = "/_vercel/insights/script.js"; document.head.appendChild(va);
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* A wall of beige monitors on Tlav's forest green; each photo is what's on the screen. The form below it
+   shows your own monitor filling in as you type. */
+:root {
+  --bg: #eaf0e3; --surface: #f6f9f2; --ink: #121811; --muted: #4f5948; --line: #cdd6c4;
+  --night: #24452f; --night-2: #1d3926; --on: #eef3e8; --on-muted: #b4c3ae; --pixel: #ff6d3a; --err: #a8300f;
+  --case: #e6dbbf; --case-hi: #f4eedd; --case-lo: #cdbd96; --recess: #8a7a55; --screen: #0b1810;
+  --display: "Space Grotesk", "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --gl: max(20px, env(safe-area-inset-left, 0px)); --gr: max(20px, env(safe-area-inset-right, 0px));
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--night); scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, h2 { font-family: var(--display); letter-spacing: -0.04em; line-height: 1; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--pixel); outline-offset: 3px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-left: var(--gl); padding-right: var(--gr); }
+.dark { background: var(--night); color: var(--on); }
+.nav .wrap { display: flex; align-items: center; gap: 24px; height: 68px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 600 20px var(--sans); letter-spacing: -0.04em; text-decoration: none; margin-right: auto; }
+.brand svg { width: 16px; height: 16px; }
+.nav a:not(.brand) { font-size: 15px; color: var(--on-muted); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.nav a:not(.brand):hover { color: var(--on); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 10px; background: var(--pixel); color: #1c1008; font: 600 16px var(--sans); text-decoration: none; cursor: pointer; box-shadow: 0 5px 0 #b4471f; transition: transform .12s ease-out, box-shadow .12s ease-out; }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 6px 0 #b4471f; }
+.btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b4471f; }
+.btn:disabled { opacity: .6; cursor: default; transform: none; box-shadow: 0 5px 0 #b4471f; }
+
+.top { padding-top: clamp(36px, 7vw, 88px); padding-bottom: clamp(36px, 5vw, 64px); }
+.top h1 { font-size: clamp(44px, 8vw, 104px); font-weight: 700; max-width: 11ch; }
+.top h1 span { display: inline-block; width: .15em; height: .15em; background: var(--pixel); margin-left: .05em; }
+.top p { max-width: 50ch; margin: 22px 0 30px; font-size: clamp(17px, 1.6vw, 20px); color: var(--on-muted); }
+
+/* ---------- a monitor ---------- */
+.wall { list-style: none; margin: 0; padding: 8px 0 clamp(64px, 9vw, 120px); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 48px 32px; align-items: start; }
+.pc { min-width: 0; }
+.case { position: relative; background: var(--case); padding: 14px 14px 0; box-shadow: inset 4px 4px 0 var(--case-hi), inset -4px -4px 0 var(--case-lo);
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px), 0 6px, 6px 6px); }
+.tube { position: relative; display: block; width: 100%; padding: 0; border: 8px solid var(--recess); aspect-ratio: 4 / 3; background: var(--screen); overflow: hidden; font: inherit; color: #9fd0a6; }
+button.tube { cursor: zoom-in; }
+.tube img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tube .off { position: absolute; inset: 0; padding: 16px; font: 400 14px/1.6 var(--mono); text-align: left; }
+.tube .off i { display: inline-block; width: 9px; height: 16px; background: #9fd0a6; vertical-align: -3px; animation: blink 1.06s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.chin { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px; }
+.chin svg { width: 12px; height: 12px; margin-right: auto; }
+.chin i { width: 14px; height: 5px; background: var(--case-lo); }
+.chin i.on { width: 5px; background: var(--pixel); }
+.foot { width: 34%; height: 12px; margin: 0 auto; background: var(--case-lo); }
+.base { width: 58%; height: 9px; margin: 0 auto 18px; background: var(--case); box-shadow: inset 0 -3px 0 var(--case-lo); }
+.pc h3 { margin: 0; font: 500 15px/1.4 var(--mono); overflow-wrap: anywhere; }
+.pc .story { margin-top: 6px; font-size: 16px; line-height: 1.5; color: var(--on-muted); overflow-wrap: anywhere; }
+.pc .by { margin-top: 6px; font-size: 14px; color: var(--on-muted); }
+.wallnote { padding-bottom: 32px; color: var(--on-muted); }
+
+/* ---------- add yours ---------- */
+.add { padding: clamp(56px, 8vw, 104px) 0; scroll-margin-top: 0; }
+.add h2 { font-size: clamp(34px, 5vw, 60px); font-weight: 700; }
+.add .lead { margin: 14px 0 40px; max-width: 54ch; color: var(--muted); }
+.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: start; }
+.mine { position: sticky; top: 24px; }
+.mine .story, .mine .by { color: var(--muted); }
+.mine .tube { cursor: pointer; }
+.mine .tube.over { border-color: var(--pixel); }
+.mine .pick { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; padding: 16px; text-align: center; font: 500 15px/1.5 var(--mono); }
+.mine .pick small { font: 400 13px var(--mono); opacity: .8; }
+.change { margin-top: 12px; }
+.link { background: none; border: 0; padding: 0; min-height: 44px; font: 500 15px var(--sans); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+label.f { display: block; margin-bottom: 22px; font-weight: 600; font-size: 16px; }
+label.f small { font-weight: 400; font-size: 14px; color: var(--muted); }
+input[type=text], textarea { display: block; width: 100%; margin-top: 7px; padding: 13px 14px; border: 1.5px solid #8b9681; border-radius: 10px; background: var(--surface); color: var(--ink); font: 400 17px/1.45 var(--sans); }
+textarea { min-height: 104px; resize: vertical; }
+input::placeholder, textarea::placeholder { color: #68725f; }
+input[type=text]:focus, textarea:focus { outline: 2px solid var(--pixel); outline-offset: 1px; border-color: var(--ink); }
+.left { float: right; font: 400 13px/1.8 var(--mono); color: var(--muted); }
+.agree { display: grid; grid-template-columns: 24px 1fr; gap: 12px; margin: 4px 0 24px; font-size: 16px; line-height: 1.5; cursor: pointer; }
+.agree input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--ink); }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.err { color: var(--err); font-weight: 500; margin: 0 0 16px; }
+.privacy { margin-top: 26px; font-size: 14px; line-height: 1.55; color: var(--muted); max-width: 58ch; }
+.done { max-width: 62ch; }
+.done p { margin: 16px 0; color: var(--muted); }
+.takelink { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.takelink input { flex: 1 1 260px; margin: 0; font: 400 14px var(--mono); }
+.takelink button { min-height: 48px; padding: 0 18px; border: 1.5px solid var(--ink); border-radius: 10px; background: none; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
+.take { padding-top: 28px; padding-bottom: 28px; }
+.take p { margin-bottom: 14px; }
+dialog { border: 0; padding: 0; background: none; max-width: min(94vw, 1200px); max-height: 94vh; color: var(--on); }
+dialog::backdrop { background: rgba(12, 22, 15, .92); }
+dialog img { display: block; max-width: 100%; max-height: 82vh; }
+dialog .cap { display: flex; gap: 20px; align-items: center; justify-content: space-between; padding-top: 8px; font: 400 15px var(--mono); }
+dialog .link { color: var(--on); }
+footer { padding: 28px 0 36px; font-size: 15px; color: var(--on-muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: center; }
+footer a { min-height: 44px; display: inline-flex; align-items: center; }
+footer span { margin-right: auto; }
+@media (max-width: 800px) { .two { grid-template-columns: 1fr; } .mine { position: static; max-width: 420px; } .nav .wrap { gap: 18px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+</style>
+<body>
+<div class="dark">
+  <header class="nav"><div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 4 4" aria-hidden="true" shape-rendering="crispEdges"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>Tlav</a>
+    <a href="/docs">Docs</a><a href="/#install">Get Tlav</a>
+  </div></header>
+  <main>
+    <section class="wrap take" id="take" hidden aria-live="polite">
+      <p id="takeText">Take your photo off the wall? It's deleted for good.</p>
+      <button class="btn" type="button" id="takeBtn">Delete my photo</button>
+    </section>
+    <section class="wrap top">
+      <h1>The wall of old computers<span></span></h1>
+      <p>These PCs were called too old. They run their own AI now. Photos by the people who own them.</p>
+      <a class="btn" href="#add">Add yours</a>
+    </section>
+    <section class="wrap" aria-label="The wall">
+      <p class="wallnote" id="wallNote" role="status" hidden></p>
+      <ul class="wall" id="wall"></ul>
+    </section>
+  </main>
+</div>
+
+<section class="add" id="add"><div class="wrap">
+  <div id="formPart">
+    <h2>Add your old computer</h2>
+    <p class="lead">Take a photo of it with Tlav on the screen. Dust, stickers and missing keys welcome. No Tlav on it yet? <a href="/#install">Get it here</a>, it's free.</p>
+    <div class="two">
+      <div class="mine pc">
+        <div class="case"><button class="tube" type="button" id="tube" aria-label="Choose a photo"><img id="shot" alt="Your photo" hidden><span class="pick" id="pick">Choose a photo<small>or drop one here</small></span></button>
+          <div class="chin"><svg viewBox="0 0 4 4" aria-hidden="true" shape-rendering="crispEdges"><rect width="4" height="4" fill="#121811"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg><i></i><i></i><i class="on"></i></div></div>
+        <div class="foot"></div><div class="base"></div>
+        <h3 id="pvPc">Your computer</h3><p class="story" id="pvStory"></p><p class="by" id="pvBy"></p>
+        <button class="link change" type="button" id="change" hidden>Choose another photo</button>
+      </div>
+      <form id="form" novalidate>
+        <input type="file" id="file" accept="image/*" hidden>
+        <label class="f">Which computer is it?
+          <input type="text" id="pc" maxlength="80" autocomplete="off" placeholder="ThinkPad T430 from 2012, 8 GB"></label>
+        <label class="f"><span class="left" id="left">280</span>What does it do for you now? <small>(optional)</small>
+          <textarea id="story" maxlength="280" placeholder="It sat in a drawer for six years. Now it helps my son with maths."></textarea></label>
+        <label class="f">Your name <small>(optional, shown with the photo)</small>
+          <input type="text" id="name" maxlength="40" autocomplete="off"></label>
+        <label class="hp" aria-hidden="true">Website<input type="text" id="website" tabindex="-1" autocomplete="off"></label>
+        <label class="agree"><input type="checkbox" id="agree"><span>It's my photo, and Tlav may show it on this website.</span></label>
+        <p class="err" id="err" role="alert" hidden></p>
+        <button class="btn" type="submit" id="send">Send my photo</button>
+        <p class="privacy">I look at every photo before it goes on the wall, and pick the best ones. The place and phone details hidden inside photos are removed before it's sent. You get a private link that deletes it any time. To stop spam, a scrambled form of your internet address is kept for one hour.</p>
+      </form>
+    </div>
+  </div>
+  <div class="done" id="done" hidden tabindex="-1">
+    <h2>Got it. Thank you.</h2>
+    <p>Your photo is waiting for a look. If it's picked, it shows up on this page.</p>
+    <p>Keep this link. It deletes your photo, and it's shown only once.</p>
+    <div class="takelink"><input type="text" id="takeUrl" readonly aria-label="Your private link"><button type="button" id="copy">Copy link</button></div>
+    <button class="link" type="button" id="again">Send another computer</button>
+  </div>
+</div></section>
+<footer class="dark"><div class="wrap"><span>© Tlav · MIT License</span><a href="/">Home</a><a href="/docs">Docs</a><a href="https://github.com/ArhaanDev24/Tlav" target="_blank" rel="noopener">Tlav on GitHub</a></div></footer>
+<dialog id="big" aria-label="Photo"><img id="bigImg" alt=""><div class="cap"><span id="bigCap"></span><button class="link" type="button" id="bigClose">Close</button></div></dialog>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const LOGO = '<svg viewBox="0 0 4 4" aria-hidden="true" shape-rendering="crispEdges"><rect width="4" height="4" fill="#121811"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>';
+
+  // ---------- the wall
+  const monitor = (inside) => {
+    const li = el("li", "pc"), c = el("div", "case"), chin = el("div", "chin");
+    chin.innerHTML = LOGO + '<i></i><i></i><i class="on"></i>';
+    c.append(inside, chin); li.append(c, el("div", "foot"), el("div", "base")); return li;
+  };
+  const card = (it) => {
+    const src = "/api/wall?photo=" + it.id, b = el("button", "tube"), im = el("img");
+    b.type = "button"; b.setAttribute("aria-label", "See the photo of " + it.pc + " bigger");
+    im.src = src; im.alt = it.pc; im.loading = "lazy"; im.width = it.w; im.height = it.h; b.append(im);
+    b.addEventListener("click", () => { $("bigImg").src = src; $("bigImg").alt = it.pc; $("bigCap").textContent = it.pc; $("big").showModal(); });
+    const li = monitor(b); li.append(el("h3", "", it.pc));
+    if (it.story) li.append(el("p", "story", it.story));
+    if (it.name) li.append(el("p", "by", it.name));
+    return li;
+  };
+  const vacant = (first) => {
+    const s = el("div", "tube"), t = el("div", "off", first ? "The first photo goes here. Yours? " : ""); t.append(el("i")); s.append(t); return monitor(s);
+  };
+  async function load(gone) {
+    let list = null;
+    try { const r = await fetch("/api/wall"); if (r.ok) list = (await r.json()).items.filter((it) => it.id !== gone); } catch (e) { list = null; }
+    const w = $("wall"); w.textContent = "";
+    if (!list) { $("wallNote").textContent = "The photos aren't loading right now. Please try again in a few minutes."; $("wallNote").hidden = false; list = []; }
+    else if (!list.length) for (let i = 0; i < 3; i++) w.append(vacant(i === 0));
+    list.forEach((it) => w.append(card(it)));
+  }
+  $("bigClose").addEventListener("click", () => $("big").close());
+  $("big").addEventListener("click", (e) => { if (e.target === $("big")) $("big").close(); });
+
+  // ---------- a photo: made smaller here, which also leaves out everything hidden in the file
+  let photo = "", reading = 0;
+  const say = (t) => { $("err").textContent = t || ""; $("err").hidden = !t; };
+  const picture = (file) => new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); ok(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); no(new Error("This browser can't open that photo. Save it as a JPG or PNG and try again.")); };
+    im.src = u;
+  });
+  const shrink = (im) => {
+    for (const side of [1400, 1100, 850]) {
+      const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      for (const q of [.86, .76, .66, .55]) { const d = c.toDataURL("image/jpeg", q); if (d.length < 520000) return d; }
+    }
+    return "";
+  };
+  async function take(file) {
+    if (!file) return;
+    const me = ++reading; say("");
+    try {
+      if (file.size > 60e6) throw new Error("That file is too big. Use a photo under 60 MB.");
+      const im = await picture(file);
+      if (im.naturalWidth < 200 || im.naturalHeight < 150) throw new Error("That picture is very small. Use a bigger one.");
+      const d = shrink(im);
+      if (!d) throw new Error("That photo couldn't be made small enough. Try another one.");
+      if (me !== reading) return;
+      photo = d; $("shot").src = d; $("shot").hidden = false; $("pick").hidden = true; $("change").hidden = false;
+      $("tube").setAttribute("aria-label", "Choose another photo");
+    } catch (e) { if (me === reading) say(e.message); }
+  }
+  const choose = () => $("file").click();
+  $("tube").addEventListener("click", choose); $("change").addEventListener("click", choose);
+  $("file").addEventListener("change", () => { take($("file").files[0]); $("file").value = ""; });
+  const over = (on) => $("tube").classList.toggle("over", on);
+  $("add").addEventListener("dragover", (e) => { e.preventDefault(); over(true); });
+  $("add").addEventListener("dragleave", () => over(false));
+  $("add").addEventListener("drop", (e) => { e.preventDefault(); over(false); take(e.dataTransfer.files[0]); });
+
+  const preview = () => {
+    $("pvPc").textContent = $("pc").value.trim() || "Your computer"; $("pvStory").textContent = $("story").value.trim();
+    $("pvBy").textContent = $("name").value.trim(); $("left").textContent = 280 - $("story").value.length;
+  };
+  ["pc", "story", "name"].forEach((id) => $(id).addEventListener("input", preview));
+
+  $("form").addEventListener("input", () => say(""));
+
+  const call = async (path, body) => {
+    let r, j = {};
+    try { r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+    catch (e) { throw new Error("No answer. Check your internet connection and try again."); }
+    try { j = await r.json(); } catch (e) { j = {}; }
+    if (!r.ok) throw new Error(j.error || "That didn't work. Please try again in a few minutes.");
+    return j;
+  };
+  let sending = false;
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (sending) return;
+    const pc = $("pc").value.trim(), stop = (text, at) => { say(text); $(at).focus(); };
+    if (!photo) return stop("Add a photo first.", "tube");
+    if (pc.length < 2) return stop("Say which computer it is.", "pc");
+    if (!$("agree").checked) return stop("Tick the box that says we may show it.", "agree");
+    say(""); sending = true; $("send").disabled = true; $("send").textContent = "Sending…";
+    try {
+      const j = await call("/api/wall", { photo, pc, story: $("story").value.trim(), name: $("name").value.trim(), agree: true, website: $("website").value });
+      $("takeUrl").value = j.id ? `${location.origin}/wall#take=${j.id}.${j.take}` : "";
+      $("formPart").hidden = true; $("done").hidden = false; $("done").focus(); $("add").scrollIntoView();
+    } catch (err) { say(err.message); }
+    sending = false; $("send").disabled = false; $("send").textContent = "Send my photo";
+  });
+  $("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("takeUrl").value); $("copy").textContent = "Copied"; }
+    catch (e) { $("takeUrl").select(); $("copy").textContent = "Press Ctrl+C"; }
+    setTimeout(() => { $("copy").textContent = "Copy link"; }, 1800);
+  });
+  $("again").addEventListener("click", () => {
+    photo = ""; $("form").reset(); $("shot").hidden = true; $("shot").removeAttribute("src"); $("pick").hidden = false; $("change").hidden = true;
+    $("tube").setAttribute("aria-label", "Choose a photo"); preview(); $("done").hidden = true; $("formPart").hidden = false; $("tube").focus();
+  });
+
+  // ---------- the private link: takes a photo down (the secret stays after the #, so it is never sent to a log)
+  const showTake = () => {
+    const m = /^#take=([0-9a-f]{16})\.([0-9a-f]{32})$/.exec(location.hash);
+    if (!m) return;
+    $("take").hidden = false; $("take").scrollIntoView();
+    $("takeBtn").onclick = async () => {
+      $("takeBtn").disabled = true;
+      try { await call("/api/wall?do=withdraw", { id: m[1], take: m[2] }); $("takeText").textContent = "Your photo is deleted. It can still show for up to an hour where it was already loaded."; $("takeBtn").hidden = true; history.replaceState(null, "", "/wall"); load(m[1]); }
+      catch (e) { $("takeText").textContent = e.message; $("takeBtn").disabled = false; }
+    };
+  };
+  addEventListener("hashchange", showTake);
+  load(); showTake();
+})();
+</script>
+</body>
+</html>

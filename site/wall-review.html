@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photos for the wall · Tlav</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { --bg: #eaf0e3; --surface: #f6f9f2; --ink: #121811; --muted: #4f5948; --line: #cdd6c4; --pixel: #ff6d3a; --sans: "Inter Tight", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--sans); }
+main { max-width: 1100px; margin: 0 auto; padding: 40px 16px 64px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+header svg { width: 26px; height: 26px; }
+h1 { font: 600 22px/1 var(--sans); letter-spacing: -0.02em; margin: 0; }
+h2 { font: 600 18px var(--sans); margin: 36px 0 14px; }
+header a { margin-left: auto; color: var(--muted); font-size: 14px; }
+form { max-width: 420px; margin: 10vh auto 0; }
+form p { color: var(--muted); margin: 8px 0 16px; }
+input { width: 100%; font: 400 15px var(--mono); padding: 12px 14px; border: 1px solid #8b9681; border-radius: 10px; background: #fff; }
+button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--ink); color: var(--bg); font: 600 15px var(--sans); cursor: pointer; }
+button.plain { background: none; color: #a8300f; box-shadow: inset 0 0 0 1.5px currentColor; }
+button:disabled { opacity: .5; }
+:focus-visible { outline: 2px solid var(--pixel); outline-offset: 2px; }
+form button { margin-top: 12px; }
+.err { color: #a8300f; min-height: 24px; margin: 8px 0 0; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.c { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.c img { width: 100%; height: 260px; object-fit: contain; background: #13170f; display: block; }
+.c div { padding: 14px 16px 16px; display: grid; gap: 6px; flex: 1; align-content: start; overflow-wrap: anywhere; }
+.c b { font: 400 14px var(--mono); }
+.c small { color: var(--muted); font-size: 13px; }
+.c .acts { display: flex; gap: 8px; padding-top: 0; flex: none; }
+.none { color: var(--muted); margin: 0; }
+</style>
+<main>
+  <header><svg viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="#121811"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg><h1>Photos for the wall</h1><a href="/wall">See the wall</a></header>
+  <form id="ask" hidden><h1>Your stats key</h1><p>The same key as the stats page. It stays in this browser.</p>
+    <input id="key" type="password" autocomplete="current-password" spellcheck="false" aria-label="Stats key" required><p class="err" id="askErr" role="alert"></p><button type="submit">Open</button></form>
+  <section id="view" hidden><p class="err" id="err" role="alert"></p>
+    <h2 id="hP"></h2><div class="list" id="pending"></div><h2 id="hL"></h2><div class="list" id="live"></div></section>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id), KEY = "tlav.statskey";
+  const save = (k) => { try { k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY); } catch (e) {} };
+  let key = ""; try { key = localStorage.getItem(KEY) || ""; } catch (e) {}
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const ask = (msg) => { $("view").hidden = true; $("ask").hidden = false; $("askErr").textContent = msg || ""; $("key").focus(); };
+  const call = async (path, body) => {
+    const r = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store", headers: Object.assign({ Authorization: "Bearer " + key }, body ? { "Content-Type": "application/json" } : {}), body: body && JSON.stringify(body) });
+    if (r.status === 401) { save(""); key = ""; ask("That key didn't work."); throw new Error("key"); }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "That didn't work (" + r.status + ").");
+    return r;
+  };
+  let urls = [];
+  const card = (it, waiting) => {
+    const c = el("article", "c"), im = el("img"), d = el("div"), a = el("div", "acts");
+    im.alt = it.pc;
+    call("/api/wall?photo=" + it.id).then((r) => r.blob()).then((b) => { const u = URL.createObjectURL(b); urls.push(u); im.src = u; }).catch(() => { im.alt = "The photo didn't load"; });
+    d.append(el("b", "", it.pc)); if (it.story) d.append(el("span", "", it.story));
+    d.append(el("small", "", (it.name ? it.name + " · " : "") + new Date(it.at).toLocaleString()));
+    const act = (name, what, cls, sure) => { const b = el("button", cls, name); b.type = "button"; b.onclick = async () => {
+      if (sure && !confirm(sure)) return;
+      a.querySelectorAll("button").forEach((x) => { x.disabled = true; }); $("err").textContent = "";
+      try { await call("/api/wall?do=" + what, { id: it.id }); await load(); } catch (e) { $("err").textContent = e.message; a.querySelectorAll("button").forEach((x) => { x.disabled = false; }); } }; a.append(b); };
+    if (waiting) act("Put on the wall", "approve", "");
+    act("Delete", "remove", "plain", "Delete this photo for good?");
+    c.append(im, d, a); return c;
+  };
+  async function load() {
+    const j = await (await call("/api/wall?review")).json();
+    urls.forEach((u) => URL.revokeObjectURL(u)); urls = [];
+    $("ask").hidden = true; $("view").hidden = false;
+    $("hP").textContent = "Waiting for you (" + j.pending.length + ")"; $("hL").textContent = "On the wall (" + j.live.length + ")";
+    for (const [id, list, none] of [["pending", j.pending, "Nothing new."], ["live", j.live, "No photos on the wall yet."]]) {
+      $(id).textContent = ""; list.forEach((it) => $(id).append(card(it, id === "pending"))); if (!list.length) $(id).append(el("p", "none", none));
+    }
+  }
+  const go = () => load().catch((e) => { if (e.message !== "key") ask(e.message); });
+  $("ask").addEventListener("submit", (e) => { e.preventDefault(); key = $("key").value.trim(); if (!key) return; save(key); $("key").value = ""; go(); });
+  if (key) go(); else ask("");
+})();
+</script>
+</html>

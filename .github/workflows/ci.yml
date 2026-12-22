@@ -26,7 +26,7 @@ jobs:
         run: node tests/web_check.js
       - name: npm launcher and install counter checks
         if: matrix.os == 'ubuntu-latest'
-        run: node tests/test_npm_and_stats.js
+        run: node tests/test_npm_and_stats.js && node tests/test_wall.js
       - run: tlav doctor
       - run: tlav recommend --ram 16
       - run: tlav recommend --ram 16 --ram 16

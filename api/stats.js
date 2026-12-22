@@ -250,6 +250,7 @@ async function handler(req, res, deps = {}) {
 module.exports = handler;
 module.exports.handler = handler;
 module.exports.syncAll = syncAll;
+module.exports.allowed = allowed;
 module.exports.syncTraffic = syncTraffic;
 module.exports.LAUNCH = LAUNCH;
 module.exports._reset = () => { publicCache = { at: 0, data: null }; starCache = { at: 0, data: null }; };

@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /stats
+Disallow: /wall-review
 Disallow: /api/
 Sitemap: https://www.tlav.online/sitemap.xml

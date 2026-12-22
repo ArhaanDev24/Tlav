@@ -37,7 +37,7 @@
       ]
     },
     {
-      "source": "/(og.png|favicon.svg)",
+      "source": "/(og.png|wall-og.png|favicon.svg)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -46,7 +46,7 @@
       ]
     },
     {
-      "source": "/stats",
+      "source": "/(stats|wall-review)",
       "headers": [
         {
           "key": "X-Robots-Tag",

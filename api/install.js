@@ -18,11 +18,11 @@ function day(now) {
   return new Date(now).toISOString().slice(0, 10);
 }
 
-async function redis(commands, fetchImpl) {
+async function redis(commands, fetchImpl, wait = WAIT) {
   const s = store();
   if (!s) return null;
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), WAIT);
+  const t = setTimeout(() => ctl.abort(), wait);
   try {
     const r = await fetchImpl(s.url + "/pipeline", {
       method: "POST",
