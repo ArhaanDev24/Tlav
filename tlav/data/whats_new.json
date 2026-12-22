@@ -1,4 +1,9 @@
 [
+ {"version": "0.19.4", "date": "2026-12-22", "changes": [
+  {"type": "Fixed", "text": "Setup's speeds count the RAM that is free now, so a big model is no longer promised at 2.5 tokens/s and then runs at 0.5."},
+  {"type": "Fixed", "text": "Speeds for big models are no longer too high after Tlav measured a small one."},
+  {"type": "Improved", "text": "Setup says when closing other programs would let a better model run."},
+  {"type": "Improved", "text": "Tlav warns before starting a model when too little RAM is free for it."}]},
  {"version": "0.19.3", "date": "2026-12-22", "changes": [
   {"type": "Fixed", "text": "Token counts are exact while an answer is written and after you stop it, also with emoji, Hindi or Chinese."},
   {"type": "Fixed", "text": "Newer models no longer take more RAM with every message; it could grow past 1 GB in a long chat."},

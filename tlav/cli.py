@@ -86,6 +86,47 @@ def _facts(p: planner.Plan) -> dict:
 MORE_SHOWN = 20          # setup's "More models": how many it lists
 
 
+def _say_ram(plan, nodes, args, ranked) -> None:
+    """Setup, when other programs hold much of the RAM: the picked model would be slow until some are closed, or
+    a clearly better one would run without them."""
+    hw = nodes[0].hw
+    if plan.is_cluster or not hw.ram_available_gb:
+        return
+    free = f"{hw.ram_available_gb:.1f} GB of RAM is free now"
+    here = planner.evaluate_nodes(plan.model, plan.quant, nodes[:1], args.task, plan.kv, on_disk=True)
+    if here and here.short_gb:
+        ui.detail(f"{free}: close other programs before you use it (about {here.short_gb:.0f} GB more), or it reads from the "
+                  f"disk for every word (~{here.est_tps:.1f} tokens/s instead of ~{plan.est_tps:.1f})")
+        return
+    if args.model or args.hf or not ranked or len(nodes) > 1:
+        return
+    more = planner.candidates(planner.apps_closed(nodes)[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps or 2.5,
+                              min_quant=_min_quant(args), kv=args.kv)
+    if more and more[0].model.id != ranked[0].model.id and planner.worth(more[0]) >= planner.worth(ranked[0]) + 3:
+        best = planner.evaluate_nodes(more[0].model, more[0].quant, nodes[:1], args.task, more[0].kv, on_disk=True)
+        need = best.short_gb if best else 0
+        if need:
+            ui.detail(f"{free}. With about {max(1, round(need))} GB more, {more[0].model.name} would run too "
+                      f"(~{more[0].est_tps:.1f} tokens/s): close other programs and run tlav setup again")
+
+
+def _warn_low_ram(model_path, s: dict) -> None:
+    """Said before a start: the free RAM is too little for the model, so it would crawl."""
+    if s.get("rpc"):
+        return
+    hw = _local_hw()
+    import dataclasses
+    now = dataclasses.replace(hw, ram_available_gb=hardware._ram()[1])
+    need = Path(model_path).stat().st_size / 1024 ** 3 + 0.4
+    if s.get("gpu_layers") == "auto":
+        need -= planner.gpu_budget_gb(hw)
+    short = 0.0 if hw.gpu == "metal" and not now.ram_available_gb else planner.short_of_ram_gb(need, now)
+    if short:
+        print(ui.c(ui.ORANGE, f"  ! Only {now.ram_available_gb:.1f} GB of RAM is free and this model needs about {need:.1f} GB."))
+        ui.detail("It will be very slow, reading from the disk for every word. Close other programs, or pick a smaller "
+                  "model with tlav setup.")
+
+
 def _choice_row(p: planner.Plan, tag: str = "") -> tuple:
     """One short line per model when setup asks which to download: size, speed, quality."""
     return (p.model.name, f"{p.model.weights_gb(p.quant):.1f} GB · {_feel(p.est_tps)}, "
@@ -555,7 +596,9 @@ def _resolve_plan(args, nodes):
                 sys.exit(f"{args.hf} has no {args.quant.upper()} file. It offers: {', '.join(sorted(offered))}.")
         plan = planner.plan_for_model(model, nodes, args.task, args.min_tps, _min_quant(args), args.kv, quants)
         if not plan:
-            plan = planner.plan_for_model(model, nodes, args.task, 0.5, catalog.AGGRESSIVE_MIN_QUANT, args.kv, quants)
+            plan = (planner.plan_for_model(model, nodes, args.task, 0.5, catalog.AGGRESSIVE_MIN_QUANT, args.kv, quants)
+                    or planner.plan_for_model(model, planner.apps_closed(nodes), args.task, 0.5,
+                                              catalog.AGGRESSIVE_MIN_QUANT, args.kv, quants))
             if plan:
                 print(f"  note: {args.hf} will be slow here (~{plan.est_tps:.1f} tok/s)")
         if not plan:
@@ -577,7 +620,8 @@ def _resolve_plan(args, nodes):
             if not plan:
                 sys.exit(f"{model.name} at {args.quant} does not fit.")
             return plan, None
-        plan = planner.plan_for_model(model, nodes, args.task, 0.5, _min_quant(args), args.kv)
+        plan = (planner.plan_for_model(model, nodes, args.task, 0.5, _min_quant(args), args.kv)
+                or planner.plan_for_model(model, planner.apps_closed(nodes), args.task, 0.5, _min_quant(args), args.kv))
         if not plan:
             roomy = planner.plan_for_model(model, _any_disk(nodes), args.task, 0.5, _min_quant(args), args.kv)
             if roomy and _model_file_present(roomy, None):
@@ -593,6 +637,10 @@ def _resolve_plan(args, nodes):
                                    min_quant=_min_quant(args), kv=args.kv)
         if roomy:
             sys.exit(_disk_words(min(roomy, key=lambda p: p.model.weights_gb(p.quant)), nodes))
+        if planner.candidates(planner.apps_closed(nodes)[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps,
+                              min_quant=_min_quant(args), kv=args.kv):
+            sys.exit(f"Only {nodes[0].hw.ram_available_gb:.1f} GB of RAM is free: other programs use the rest. Close what "
+                     "you can, then run the same command again.")
         sys.exit("No model fits comfortably. Try `tlav setup --aggressive`, `--min-tps 1`, or a cluster.")
     print()
     _print_plans(plans, 3)
@@ -894,6 +942,7 @@ def cmd_setup(args):
         if not choices and others[:2]:
             ui.detail("also considered: " + ", ".join(f"{p.model.name} · {p.quant.name} (quality {_facts(p)['quality']}, "
                                                       f"{p.est_tps:.1f} tokens/s)" for p in others[:2]))
+    _say_ram(plan, nodes, args, ranked)
     if plan.draft:
         ui.detail(f"plus {plan.draft.name} as a helper: same answers, usually faster")
     gpu_note = _gpu_note(plan, hw)
@@ -1425,6 +1474,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         s = dict(s, mtp=_mtp_pays(model_path))       # settings saved before the size rule
     if not s.get("rpc"):
         s = _card_settings(s, model_path)             # follows the graphics-card choice made since setup
+    _warn_low_ram(model_path, s)
     args = tuner.server_args(str(model_path), s, host=host, port=port,
                              draft_path=str(draft) if draft else None, web_path=str(webdir) if webdir else None)
     print(f"  Loading {Path(model_path).name}" + (f" across {len(s['rpc']) + 1} computers" if s.get("rpc") else "") + "...")

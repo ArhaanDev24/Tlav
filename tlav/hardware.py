@@ -167,6 +167,16 @@ def parse_cgroup_limit(limit: str, usage: str = "") -> Optional[tuple]:
     return int(limit) / GB, used / GB
 
 
+def _without_cache(used: str, stat: str) -> str:
+    """What a container uses without the files the system keeps in memory (it drops those when needed: after a
+    download the whole RAM looked full)."""
+    if not (used or "").strip().isdigit():
+        return used
+    vals = dict(re.findall(r"^(\w+) (\d+)$", stat, re.M))
+    cache = sum(int(vals.get("total_" + k, vals.get(k, 0))) for k in ("inactive_file", "active_file"))
+    return str(max(0, int(used) - cache))
+
+
 def _cgroup_dirs(text: str) -> List[tuple]:
     """From /proc/self/cgroup: (limit file, usage file) for this process's memory group and each parent
     up to the root, for cgroup v2 ("0::/path") and v1 (a line naming the memory controller)."""
@@ -210,6 +220,11 @@ def _cgroup_limit() -> Optional[tuple]:
                 used = f.read()
         except OSError:
             used = ""
+        try:
+            with open(os.path.join(os.path.dirname(use), "memory.stat")) as f:
+                used = _without_cache(used, f.read())
+        except OSError:
+            pass
         got = parse_cgroup_limit(text, used)
         if got and (best is None or got[0] - got[1] < best[0] - best[1]):
             best = got
@@ -245,6 +260,10 @@ def _ram() -> tuple:
             m = re.search(k + r":\s+(\d+)", vm)
             if m:
                 free += int(m.group(1)) * page
+        # these pages leave out a lot macOS frees at once (files kept in memory): its own figure counts too
+        level = _int(_run(["sysctl", "-n", "kern.memorystatus_level"]))
+        if 0 < level <= 100:
+            free = max(free, total * level // 100)
         return total / GB, (free or total * 0.5) / GB
     elif system == "Windows":
         class MEMSTAT(ctypes.Structure):
@@ -428,6 +447,21 @@ def _gpu(system: str, arch: str) -> tuple:
     return "none", "", 0.0, ""
 
 
+def _own_model_gb() -> float:
+    """RAM the model Tlav runs now would give back (it stops before another one starts)."""
+    try:
+        from . import config, server
+        st = config.load_state()
+        pid = st.get("server_pid")
+        if not pid or not server.pid_alive(pid) or not server.is_engine(pid):
+            return 0.0
+        mem = server.memory_gb(pid)
+        locked = ((st.get("active") or {}).get("settings") or {}).get("mlock")
+        return (mem.get("used") or 0.0) + ((mem.get("cache") or 0.0) if locked else 0.0)
+    except Exception:  # noqa: BLE001 - only makes the figure more careful
+        return 0.0
+
+
 def detect() -> Hardware:
     system = platform.system()
     arch = platform.machine().lower()
@@ -442,6 +476,7 @@ def detect() -> Hardware:
     else:
         version = platform.release()
     total, avail = _ram()
+    avail = min(total, avail + _own_model_gb())
     model, physical, logical, flags = _cpu()
     gpu, gpu_name, vram, kind = _gpu(system, arch)
     try:

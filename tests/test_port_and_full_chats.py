@@ -148,7 +148,7 @@ def test_the_card_never_lets_an_moe_pick_overfill_the_ram():
     RAM, filling it to 96%. Now it picks a file whose experts fit."""
     import dataclasses
     from tlav import catalog, hardware, planner
-    hw = dataclasses.replace(hardware.detect(), ram_total_gb=31.9, os_name="Windows", arch="x86_64", physical_cores=6,
+    hw = dataclasses.replace(hardware.detect(), ram_total_gb=31.9, ram_available_gb=25.0, os_name="Windows", arch="x86_64", physical_cores=6,
                              logical_cores=12, gpu="cuda", gpu_kind="discrete", gpu_vram_gb=8.0, disk_free_gb=500)
     m = next(x for x in catalog.load() if x.id == "qwen3.6-35b-a3b")
     planner.use_purpose("thinking")

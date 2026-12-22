@@ -95,6 +95,29 @@ def system_ram_budget_gb(hw: Hardware) -> float:
     return max(0.25, hw.ram_total_gb - reserve)
 
 
+DISK_GBPS = 1.5        # a model that doesn't fit in the free RAM is read from the disk again for every word
+
+
+def short_of_ram_gb(ram_part_gb: float, hw: Hardware) -> float:
+    """How much more RAM would have to be free now for this much of a model (0: enough, or not known). A tenth of
+    the RAM is allowed on top of what is free: idle programs give that up."""
+    if not hw.ram_available_gb:
+        return 0.0
+    return max(0.0, ram_part_gb - hw.ram_available_gb - max(0.5, hw.ram_total_gb * 0.1))
+
+
+def apps_closed(nodes: list) -> list:
+    """The same computers without counting what other programs use right now."""
+    import dataclasses
+    return [dataclasses.replace(n, hw=dataclasses.replace(n.hw, ram_available_gb=0.0)) for n in nodes]
+
+
+def size_drag(per_token_gb: float) -> float:
+    """Big models read memory a little slower than small ones (measured on one computer: 14.6 GB/s with a 1 GB model,
+    12.6 with an 11 GB one), so a speed learned from a small model promised too much for a big one."""
+    return 1.0 - 0.15 * min(1.0, max(0.0, (per_token_gb - 2.0) / 8.0))
+
+
 def ram_budget_gb(hw: Hardware) -> float:
     """Memory the model may use: part of the RAM, plus the graphics card's own memory when it's used."""
     return system_ram_budget_gb(hw) + gpu_budget_gb(hw)
@@ -126,6 +149,7 @@ class Plan:
     nodes: List[Node] = field(default_factory=list)
     split: List[int] = field(default_factory=list)   # layers per node, same order as nodes
     draft: Optional[Model] = None
+    short_gb: float = 0.0            # RAM that would have to be freed first (other programs use it now)
     gpu_layers: int = 0              # layers in this PC's graphics card memory (the rest stay in RAM)
 
     @property
@@ -195,6 +219,7 @@ def _cluster_tps(model: Model, quant: Quant, nodes: List[Node], shares: List[flo
         on_gpu = 0.0
         if here > 0 and node.hw.uses_gpu and node.hw.gpu != "metal" and len(nodes) == 1:
             on_gpu = min(1.0, gpu_layers_fit(model, quant, ctx, kv, node.hw) / max(1, model.layers) / share)
+        gbps *= size_drag(per_token_gb * (1 - on_gpu))
         # layers in the graphics card's memory are read at its speed, the rest from RAM
         t += per_token_gb * share * (on_gpu / max(gpu_gbps(node.hw), gbps) + (1 - on_gpu) / gbps)
         if node.endpoint:
@@ -230,6 +255,7 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
     main = nodes[0]
     if not on_disk and weights * 1.1 > main.hw.disk_free_gb > 0:
         return None  # the main machine stores the file; workers receive weights over the network
+    from_disk = None
     for ctx in CONTEXT_CHOICES:
         ctx = min(ctx, model.max_ctx)
         need = weights + model.kv_cache_gb(ctx, KV_BYTES[kv])
@@ -247,8 +273,16 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
                 if mem - on_card > system_ram_budget_gb(main.hw) + 1e-9:
                     continue
                 tps = _cluster_tps(model, quant, nodes, [1.0], ctx, kv)
-                return Plan(model, quant, ctx, mem, tps, model.score(task) * quant.retention, kv,
+                plan = Plan(model, quant, ctx, mem, tps, model.score(task) * quant.retention, kv,
                             nodes=list(nodes), split=[model.layers], gpu_layers=gl)
+                plan.short_gb = short_of_ram_gb(mem - on_card, main.hw)
+                if not plan.short_gb:
+                    return plan
+                # Other programs hold the RAM it needs. Measured: a 24B model promised 1.5 tokens/s and wrote
+                # under 0.1, reading its file again for every word. A shorter chat memory may still fit.
+                in_ram = 1 - on_card / need if need else 1.0
+                plan.est_tps = 1 / (1 / tps + model.active_gb(quant) * 1.074 * in_ram / DISK_GBPS)
+                from_disk = from_disk or plan
             continue
         # a cluster runs from RAM: the layers are split across the computers' memory (llama.cpp's
         # network backend), so graphics cards don't add room here
@@ -266,7 +300,7 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
         mem = need + RUNTIME_OVERHEAD_GB * len(used)
         return Plan(model, quant, ctx, mem, tps, model.score(task) * quant.retention, kv,
                     nodes=used, split=[split[i] for i in keep])
-    return None
+    return from_disk
 
 
 def evaluate(model: Model, quant: Quant, hw: Hardware, effective_gbps: float,
