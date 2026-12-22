@@ -55,6 +55,10 @@ a { color: inherit; }
 .brand svg { width: 16px; height: 16px; }
 .nav a:not(.brand) { font-size: 15px; color: var(--on-muted); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .nav a:not(.brand):hover { color: var(--on); }
+.nav a.home:not(.brand) { gap: 9px; padding: 0 16px; border-radius: 8px; background: #f0e4c4; color: var(--ink); font-weight: 600; box-shadow: 0 3px 0 #a3916a; transition: transform .15s ease-out, box-shadow .15s ease-out; }
+.nav a.home:not(.brand):hover { color: var(--ink); transform: translateY(-1px); box-shadow: 0 4px 0 #a3916a; }
+.nav a.home:not(.brand):active { transform: translateY(2px); box-shadow: 0 1px 0 #a3916a; }
+.home svg { width: 18px; height: 16px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 10px; background: var(--pixel); color: #1c1008; font: 600 16px var(--sans); text-decoration: none; cursor: pointer; box-shadow: 0 5px 0 #b4471f; transition: transform .12s ease-out, box-shadow .12s ease-out; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 0 #b4471f; }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b4471f; }
@@ -171,6 +175,8 @@ footer { padding: 28px 0 36px; font-size: 15px; color: var(--on-muted); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: center; }
 footer a { min-height: 44px; display: inline-flex; align-items: center; }
 footer span { margin-right: auto; }
+.nav a { white-space: nowrap; }
+@media (max-width: 380px) { .nav a[href="/docs"] { display: none !important; } }      /* it is in the footer too */
 @media (max-width: 800px) { .top { min-height: 0; padding-bottom: 268px; } .two { grid-template-columns: 1fr; } .mine { position: static; max-width: 420px; } .nav .wrap { gap: 18px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 </style>
@@ -180,6 +186,7 @@ footer span { margin-right: auto; }
   <header class="nav"><div class="wrap">
     <a class="brand" href="/"><svg viewBox="0 0 4 4" aria-hidden="true" shape-rendering="crispEdges"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>Tlav</a>
     <a href="/docs">Docs</a><a href="/#install">Get Tlav</a>
+    <a class="home" href="/"><svg viewBox="0 0 9 8" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M4 0h1v1h1v1h1v1h1v1h1v1H8v3H5V6H4v2H1V5H0V4h1V3h1V2h1V1h1z"/></svg>Home</a>
   </div></header>
   <main>
     <section class="wrap take" id="take" hidden aria-live="polite">
