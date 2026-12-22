@@ -60,7 +60,22 @@ a { color: inherit; }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b4471f; }
 .btn:disabled { opacity: .6; cursor: default; transform: none; box-shadow: 0 5px 0 #b4471f; }
 
-.top { padding-top: clamp(36px, 7vw, 88px); padding-bottom: clamp(36px, 5vw, 64px); }
+.hero { position: relative; overflow: hidden; background: radial-gradient(90% 120% at 85% 40%, #356344 0, #24452f 46%, #182e1f 100%); }
+.hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.hero .nav, .hero .top, .hero .take { position: relative; z-index: 1; pointer-events: none; }
+.hero .nav a, .hero .top .btn, .hero .take button { pointer-events: auto; }
+.top { padding-top: clamp(36px, 6vw, 80px); padding-bottom: clamp(64px, 8vw, 120px); min-height: min(640px, 82vh); }
+.top h1 .w { display: inline-block; width: auto; height: auto; margin: 0; background: none; animation: rise .8s cubic-bezier(.2, .9, .2, 1) both; animation-delay: calc(var(--w) * 80ms); }
+.top h1 .w.hot { color: var(--pixel); }
+.top h1 .sq { animation: drop .5s cubic-bezier(.3, 1.7, .5, 1) .75s both; }
+@keyframes rise { from { opacity: 0; transform: translateY(.5em); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-1.2em); } }
+.top .btn { animation: nudge 5s ease-in-out 2s infinite; }
+.top .btn:hover { animation: none; }
+@keyframes nudge { 0%, 86%, 100% { transform: none; } 90% { transform: translateY(-5px); } 94% { transform: translateY(1px); } }
+.wallpart { background: #182e1f; padding-top: clamp(44px, 6vw, 80px); }
+.wallpart h2 { font-size: clamp(28px, 3.6vw, 44px); font-weight: 700; margin-bottom: 36px; }
+.wallpart h2 b { color: var(--pixel); font-weight: 700; }
 .top h1 { font-size: clamp(44px, 8vw, 104px); font-weight: 700; max-width: 13ch; }
 .top h1 span { display: inline-block; width: .15em; height: .15em; background: var(--pixel); margin-left: .05em; }
 .top p { max-width: 50ch; margin: 22px 0 30px; font-size: clamp(17px, 1.6vw, 20px); color: var(--on-muted); }
@@ -68,6 +83,19 @@ a { color: inherit; }
 /* ---------- a monitor ---------- */
 .wall { list-style: none; margin: 0; padding: 8px 0 clamp(64px, 9vw, 120px); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 48px 32px; align-items: start; }
 .pc { min-width: 0; }
+.wall .pc { transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+.wall .pc:hover { transform: translateY(-8px) rotate(-.6deg); }
+.wall .pc:nth-child(even):hover { transform: translateY(-8px) rotate(.6deg); }
+/* a screen switches on like a tube: a white line that opens */
+.tube > img, .tube > .off, .tube > .pick { transform-origin: 50% 50%; }
+.anim .wall .pc:not(.lit) .tube > * { opacity: 0; }
+.lit .tube > img, .lit .tube > .off, .flash > img { animation: tubeOn .75s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes tubeOn { 0% { opacity: 1; transform: scale(.02, .008); filter: brightness(9); } 38% { transform: scale(1, .008); filter: brightness(9); } 72% { transform: none; filter: brightness(2.2); } 100% { transform: none; filter: none; } }
+.tube::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .13) 0 1px, transparent 1px 3px), linear-gradient(transparent 42%, rgba(255, 255, 255, .12) 50%, transparent 58%) 0 0 / 100% 300% no-repeat; animation: sweep 6s linear infinite; }
+@keyframes sweep { from { background-position: 0 0, 0 130%; } to { background-position: 0 0, 0 -30%; } }
+.wall .pc:hover .tube { border-color: var(--pixel); }
+.wall .pc:hover .chin i.on { box-shadow: 0 0 12px 3px rgba(255, 109, 58, .8); }
+a.tube { text-decoration: none; }
 .case { position: relative; background: var(--case); padding: 14px 14px 0; box-shadow: inset 4px 4px 0 var(--case-hi), inset -4px -4px 0 var(--case-lo);
   clip-path: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px), 0 6px, 6px 6px); }
 .tube { position: relative; display: block; width: 100%; padding: 0; border: 8px solid var(--recess); aspect-ratio: 4 / 3; background: var(--screen); overflow: hidden; font: inherit; color: #9fd0a6; }
@@ -88,7 +116,17 @@ button.tube { cursor: zoom-in; }
 .wallnote { padding-bottom: 32px; color: var(--on-muted); }
 
 /* ---------- add yours ---------- */
-.add { padding: clamp(56px, 8vw, 104px) 0; scroll-margin-top: 0; }
+.add { position: relative; padding: clamp(56px, 8vw, 104px) 0; background: #2f6b45; color: var(--on); --muted: #d5e3d0; }
+.add input[type=text], .add textarea { background: #fbf6e8; border-color: #17301f; color: var(--ink); }
+.add input[type=text]:focus, .add textarea:focus { outline: 3px solid var(--pixel); }
+.add .link { color: var(--on); }
+.add .takelink button { color: var(--on); border-color: var(--on); }
+.add .agree input { accent-color: var(--pixel); }
+.add .err { background: #fbf6e8; color: #8f2708; border-left: 6px solid var(--pixel); padding: 10px 14px; animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 60% { transform: translateX(5px); } }
+.add .pick { animation: pulse 2.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .55; } }
+.confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .add h2 { font-size: clamp(34px, 5vw, 60px); font-weight: 700; }
 .add .lead { margin: 14px 0 40px; max-width: 54ch; color: var(--muted); }
 .two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: start; }
@@ -128,11 +166,12 @@ footer { padding: 28px 0 36px; font-size: 15px; color: var(--on-muted); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: center; }
 footer a { min-height: 44px; display: inline-flex; align-items: center; }
 footer span { margin-right: auto; }
-@media (max-width: 800px) { .two { grid-template-columns: 1fr; } .mine { position: static; max-width: 420px; } .nav .wrap { gap: 18px; } }
+@media (max-width: 800px) { .top { min-height: 0; padding-bottom: 268px; } .two { grid-template-columns: 1fr; } .mine { position: static; max-width: 420px; } .nav .wrap { gap: 18px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 </style>
 <body>
 <div class="dark">
+ <div class="hero" id="hero"><canvas id="scene" aria-hidden="true"></canvas>
   <header class="nav"><div class="wrap">
     <a class="brand" href="/"><svg viewBox="0 0 4 4" aria-hidden="true" shape-rendering="crispEdges"><rect width="4" height="4" fill="#eef3e8"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>Tlav</a>
     <a href="/docs">Docs</a><a href="/#install">Get Tlav</a>
@@ -143,18 +182,20 @@ footer span { margin-right: auto; }
       <button class="btn" type="button" id="takeBtn">Delete my photo</button>
     </section>
     <section class="wrap top">
-      <h1>Add your computer to the wall<span></span></h1>
+      <h1 aria-label="Add your computer to the wall"><span class="w" style="--w:0">Add</span> <span class="w" style="--w:1">your</span> <span class="w" style="--w:2">computer</span> <span class="w" style="--w:3">to</span> <span class="w" style="--w:4">the</span> <span class="w hot" style="--w:5">wall</span><span class="sq"></span></h1>
       <p>Every computer here runs its own private AI. Photos by the people who own them.</p>
       <a class="btn" href="#add">Add yours</a>
     </section>
-    <section class="wrap" aria-label="The wall">
+ </div>
+    <section class="wallpart" aria-label="The wall"><div class="wrap">
+      <h2 id="wallTitle">The wall</h2>
       <p class="wallnote" id="wallNote" role="status" hidden></p>
       <ul class="wall" id="wall"></ul>
-    </section>
+    </div></section>
   </main>
 </div>
 
-<section class="add" id="add"><div class="wrap">
+<section class="add" id="add"><canvas class="confetti" id="confetti" aria-hidden="true"></canvas><div class="wrap">
   <div id="formPart">
     <h2>Add your computer</h2>
     <p class="lead">Take a photo of it with Tlav on the screen. Dust, stickers and missing keys welcome. No Tlav on it yet? <a href="/#install">Get it here</a>, it's free.</p>
@@ -199,6 +240,74 @@ footer span { margin-right: auto; }
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   const LOGO = '<svg viewBox="0 0 4 4" aria-hidden="true" shape-rendering="crispEdges"><rect width="4" height="4" fill="#121811"/><rect x="2" width="2" height="2" fill="#ff6d3a"/></svg>';
 
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---------- the top: a wall of little monitors, each busy with something. Point at one and it lights up;
+  // click it and it does something else. 20 frames a second, and nothing while it's out of sight.
+  (() => {
+    const cv = $("scene"), g = cv.getContext("2d"), hero = $("hero"), G = "#9fd0a6", D = "#4d7a57", W = "#eef3e8", O = "#ff6d3a", N = "#0b1810";
+    let pcs = [], u = 5, ox = 0, oy = 0, on = true, last = 0, mx = -1, my = -1, born = performance.now(), next = 0;
+    const R = (x, y, w, h, f) => { g.fillStyle = f; g.fillRect(ox + x * u, oy + y * u, w * u, h * u); };
+    const wave = (t, a, b) => (Math.sin(t * a + b) + 1) / 2;
+    const SHOWS = [                                       // each draws on a screen of 20 by 12 pixels
+      (t) => { const n = Math.floor(t * 9) % 52; let left = n; [[5, G], [13, D], [10, D], [12, D]].forEach(([w, c], i) => { const k = Math.max(0, Math.min(w, left)); if (k) R(1, 1 + i * 2, k, 1, c); left -= w; }); if (Math.floor(t * 2) % 2) R(1, 9, 1, 2, O); },
+      (t) => { const [x, y] = [[4, 0], [4, 4], [0, 4], [0, 0]][Math.floor(t * 1.6) % 4]; R(6, 2, 8, 8, W); R(6 + x, 2 + y, 4, 4, O); },
+      (t) => { const k = Math.floor(t * 1.3) % 5; if (k > 0) R(1, 1, 10, 3, D); if (k > 1) R(9, 5, 10, 3, O); if (k > 2) R(1, 9, 8, 2, D); },
+      (t) => { for (let i = 0; i < 6; i++) { const h = 2 + Math.round(8 * wave(t, 2.1 + i * .37, i * 1.7)); R(2 + i * 3, 11 - h, 2, h, i === 3 ? O : G); } },
+      (t) => { const x = Math.floor(t * 3) % 24 - 3; R(Math.max(0, x), 1, Math.min(3, 3 + Math.min(0, x), 20 - Math.max(0, x)), 3, O); R(0, 8, 20, 4, D); R(3, 5, 4, 3, D); R(9, 3, 6, 5, D); },
+      (t) => { const k = Math.floor(t * 4) % 6; R(5, 3, 10, 1, D); R(5, 9, 10, 1, D); R(9, 2, 1, 9, D); [[9, 5], [3, 2], [15, 2], [3, 8], [15, 8], [9, 9]].forEach(([x, y], i) => R(x, y, 2, 2, i === k ? O : G)); },
+      (t) => { const y = Math.floor(t * 4) % 2; R(7, 2 + y, 2, 6, W); R(9, 2 + y, 5, 2, W); R(12, 4 + y, 2, 4, W); R(5, 8 + y, 4, 2, O); R(10, 8 + y, 4, 2, O); },
+      (t) => { const shut = t % 3.2 < .18, l = Math.floor(t * .7) % 3 - 1; R(6, 2, 8, 8, G); R(9, 1, 2, 1, O); R(8 + l, shut ? 5 : 4, 1, shut ? 1 : 2, N); R(11 + l, shut ? 5 : 4, 1, shut ? 1 : 2, N); R(8, 8, 4, 1, N); },
+      (t) => { const x = Math.abs(Math.floor(t * 11) % 34 - 17), y = Math.abs(Math.floor(t * 7) % 20 - 10); R(0, Math.max(0, Math.min(8, y - 1)), 1, 4, G); R(19, Math.max(0, Math.min(8, y - 2)), 1, 4, G); R(1 + x, y, 1, 1, O); },
+      (t) => { for (let i = 0; i < 7; i++) { const p = (Math.floor(t * 7) - i + 60) % 60, a = p < 20 ? [p, 2] : p < 26 ? [19, 2 + p - 20] : p < 46 ? [45 - p, 8] : [0, Math.max(2, 8 - (p - 46) / 2 | 0)]; R(a[0], a[1], 1, 1, i ? G : O); } R(12, 5, 1, 1, W); }];
+    const build = () => {
+      const w = hero.clientWidth, h = hero.clientHeight, k = Math.min(2, devicePixelRatio || 1), small = w < 800;
+      cv.width = w * k; cv.height = h * k; g.setTransform(k, 0, 0, k, 0, 0); g.imageSmoothingEnabled = false;
+      u = small ? 4 : w > 1500 ? 6 : 5; pcs = [];
+      const cw = 31 * u, ch = 29 * u, words = document.querySelector(".top h1").getBoundingClientRect().right - hero.getBoundingClientRect().left;
+      const top = small ? h - 2 * ch : 84, left = small ? -cw / 3 : Math.max(w * .5, Math.min(words + 40, w * .6));
+      for (let r = 0, y = top; y < h; r++, y += ch) for (let x = left + (r % 2 ? cw / 2 : 0) * (small ? -1 : 1); x < w; x += cw)
+        pcs.push({ x: Math.round(x), y: Math.round(y), show: (pcs.length * 7 + r * 3) % SHOWS.length, at: (x - left) / 900 + (y - top) / 700 + Math.random() * .3, off: Math.random() * 40, noise: 0 });
+    };
+    const over = (p) => mx > p.x && mx < p.x + 26 * u && my > p.y && my < p.y + 24 * u;
+    const draw = (now) => {
+      const t = still ? 7 : (now - born) / 1000;
+      g.clearRect(0, 0, hero.clientWidth, hero.clientHeight);
+      if (!still && t > next && pcs.length) { next = t + 1.4; const p = pcs[Math.floor(Math.random() * pcs.length)]; p.show = (p.show + 1 + Math.floor(Math.random() * 4)) % SHOWS.length; p.noise = t + .28; }
+      for (const p of pcs) {
+        const age = t - p.at - .3, hot = over(p); if (age < 0) continue;
+        const pop = Math.min(1, age / .3); ox = p.x; oy = p.y + (1 - pop) * (1 - pop) * 60 - (hot ? u : 0); g.globalAlpha = pop;
+        R(1, 0, 24, 1, "#f4eedd"); R(0, 1, 1, 19, "#f4eedd"); R(1, 1, 24, 19, "#e6dbbf"); R(25, 1, 1, 19, "#cdbd96"); R(1, 20, 24, 1, "#cdbd96");
+        R(2, 2, 22, 14, hot ? O : "#8a7a55"); R(3, 3, 20, 12, N); R(3, 17, 2, 2, "#121811"); R(4, 17, 1, 1, O); R(18, 18, 2, 1, "#cdbd96"); R(21, 18, 2, 1, age > .6 ? O : "#cdbd96");
+        R(9, 21, 8, 1, "#cdbd96"); R(5, 22, 16, 1, "#f0e6cb");
+        if (age > .55 && age < .75) R(3, 8, 20, 1, "#fff"); else if (age >= .75 || still) {
+          ox += 3 * u; oy += 3 * u;
+          if (t < p.noise) for (let i = 0; i < 60; i++) R(Math.floor(Math.random() * 20), Math.floor(Math.random() * 12), 1, 1, i % 3 ? D : W);
+          else SHOWS[p.show](t + p.off);
+        }
+      }
+      g.globalAlpha = 1;
+    };
+    const loop = (now) => { if (!on) return; if (!document.hidden && now - last > 48) { last = now; draw(now); } requestAnimationFrame(loop); };
+    build(); if (still) draw(0); else requestAnimationFrame(loop);
+    const again = () => { build(); born = performance.now() - 6000; next = 0; draw(performance.now()); };
+    if ("ResizeObserver" in window) { let first = true; new ResizeObserver(() => { if (first) { first = false; return; } again(); }).observe(hero); } else addEventListener("resize", again);
+    if (document.fonts) document.fonts.ready.then(build);
+    if (!still && "IntersectionObserver" in window) new IntersectionObserver((e) => { const was = on; on = e[0].isIntersecting; if (on && !was) requestAnimationFrame(loop); }).observe(hero);
+    const point = (e) => { const r = hero.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; };
+    hero.addEventListener("pointermove", point); hero.addEventListener("pointerleave", () => { mx = my = -1; });
+    cv.addEventListener("click", (e) => { point(e); const p = pcs.find(over); if (p && !still) { p.show = (p.show + 1) % SHOWS.length; p.noise = (performance.now() - born) / 1000 + .3; } });
+  })();
+
+  // pixels fly when a photo has been sent
+  const party = () => {
+    if (still) return;
+    const cv = $("confetti"), g = cv.getContext("2d"), W = cv.width = cv.clientWidth, H = cv.height = cv.clientHeight, C = ["#ff6d3a", "#fbf6e8", "#9fd0a6", "#182e1f"];
+    const bits = Array.from({ length: 110 }, () => ({ x: W * (.2 + Math.random() * .6), y: H * .5, vx: (Math.random() - .5) * 15, vy: -6 - Math.random() * 13, s: 6 + Math.floor(Math.random() * 3) * 4, c: C[Math.floor(Math.random() * 4)] }));
+    let n = 0; const step = () => { g.clearRect(0, 0, W, H); for (const b of bits) { b.x += b.vx; b.y += b.vy; b.vy += .45; b.vx *= .99; g.fillStyle = b.c; g.fillRect(Math.round(b.x), Math.round(b.y), b.s, b.s); } if (++n < 130) requestAnimationFrame(step); else g.clearRect(0, 0, W, H); };
+    step();
+  };
+
   // ---------- the wall
   const monitor = (inside) => {
     const li = el("li", "pc"), c = el("div", "case"), chin = el("div", "chin");
@@ -216,15 +325,36 @@ footer span { margin-right: auto; }
     return li;
   };
   const vacant = (first) => {
-    const s = el("div", "tube"), t = el("div", "off", first ? "The first photo goes here. Yours? " : ""); t.append(el("i")); s.append(t); return monitor(s);
+    const s = el("a", "tube"), t = el("div", "off"), words = el("span"); s.href = "#add"; s.setAttribute("aria-label", "Add your computer");
+    t.append(words, el("i")); s.append(t); typing(words, first); return monitor(s);
+  };
+  // an empty screen types its invitation, waits, and types another
+  const SAY = ["Yours goes here. ", "What do you run? ", "Room for one more. ", "Show me your desk. "];
+  const typing = (at, k) => {
+    if (still) { at.textContent = SAY[k % SAY.length]; return; }
+    let n = 0, i = k, back = false;
+    const step = () => {
+      if (at.isConnected === false && n) return;
+      const s = SAY[i % SAY.length]; n += back ? -1 : 1; at.textContent = s.slice(0, n);
+      let wait = back ? 28 : 75; if (!back && n === s.length) { back = true; wait = 3800; } else if (back && n === 0) { back = false; i++; wait = 700; }
+      setTimeout(step, wait);
+    };
+    setTimeout(step, 900 + k * 700);
   };
   async function load(gone) {
     let list = null;
     try { const r = await fetch("/api/wall"); if (r.ok) list = (await r.json()).items.filter((it) => it.id !== gone); } catch (e) { list = null; }
     const w = $("wall"); w.textContent = "";
     if (!list) { $("wallNote").textContent = "The photos aren't loading right now. Please try again in a few minutes."; $("wallNote").hidden = false; list = []; }
-    else if (!list.length) for (let i = 0; i < 3; i++) w.append(vacant(i === 0));
     list.forEach((it) => w.append(card(it)));
+    // empty screens fill the row (there is always at least one waiting)
+    if ($("wallNote").hidden) for (let i = 0, n = Math.max(1, 3 - list.length); i < n; i++) w.append(vacant(i));
+    $("wallTitle").innerHTML = list.length ? `<b>${list.length}</b> computer${list.length === 1 ? "" : "s"} on the wall so far` : "The first spot is open";
+    // each monitor switches on as it comes into view
+    if (still || !("IntersectionObserver" in window)) return;
+    document.documentElement.classList.add("anim");
+    const seen = new IntersectionObserver((es) => es.filter((e) => e.isIntersecting).forEach((e, i) => { seen.unobserve(e.target); setTimeout(() => e.target.classList.add("lit"), i * 220); }), { threshold: .3 });
+    w.querySelectorAll(".pc").forEach((p) => seen.observe(p));
   }
   $("bigClose").addEventListener("click", () => $("big").close());
   $("big").addEventListener("click", (e) => { if (e.target === $("big")) $("big").close(); });
@@ -257,7 +387,7 @@ footer span { margin-right: auto; }
       const d = shrink(im);
       if (!d) throw new Error("That photo couldn't be made small enough. Try another one.");
       if (me !== reading) return;
-      photo = d; $("shot").src = d; $("shot").hidden = false; $("pick").hidden = true; $("change").hidden = false;
+      photo = d; $("shot").src = d; $("shot").hidden = false; $("pick").hidden = true; $("tube").classList.remove("flash"); void $("tube").offsetWidth; $("tube").classList.add("flash"); $("change").hidden = false;
       $("tube").setAttribute("aria-label", "Choose another photo");
     } catch (e) { if (me === reading) say(e.message); }
   }
@@ -297,7 +427,7 @@ footer span { margin-right: auto; }
     try {
       const j = await call("/api/wall", { photo, pc, story: $("story").value.trim(), name: $("name").value.trim(), agree: true, website: $("website").value });
       $("takeUrl").value = j.id ? `${location.origin}/wall#take=${j.id}.${j.take}` : "";
-      $("formPart").hidden = true; $("done").hidden = false; $("done").focus(); $("add").scrollIntoView();
+      $("formPart").hidden = true; $("done").hidden = false; $("done").focus(); $("add").scrollIntoView(); party();
     } catch (err) { say(err.message); }
     sending = false; $("send").disabled = false; $("send").textContent = "Send my photo";
   });
