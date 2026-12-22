@@ -97,9 +97,10 @@ Typical picks for a 2013 iMac (quad-core Haswell, DDR3-1600):
 While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: drive…*, *Counting to 640K…*). After each answer it shows the speed.
 
 ```
-  ■ Tlav  Qwen3.5 9B  Q4_K_M
-    this PC · 8192 tokens of memory · offline · reasoning off
-    Type a message. /help for commands, Ctrl+C stops an answer.
+  ████  Tlav  Qwen3.5 9B  Q4_K_M
+  ████  this PC · offline · 8,192 tokens of memory · reasoning off
+
+  / commands · /search the web · /file add a file · Ctrl+C stops an answer
 
 › Explain RAM like I'm ten
   RAM is your computer's desk...
@@ -109,6 +110,8 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 | Command | |
 |---|---|
 | `/new` | fresh conversation (the previous one is kept as `last`) |
+| `/retry` | ask your last question again (the old answer stays if you stop the new one) |
+| `/models` | switch to another downloaded model and keep the conversation |
 | `/system TEXT` | how the assistant should behave |
 | `/think on\|off` | let reasoning models think first: smarter, slower (on by default only on fast PCs with a 3B+ model) |
 | `/thoughts` | show the reasoning text as it's written (normally only the status line shows progress) |
@@ -118,9 +121,11 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 | `/read ADDRESS` | open one web page and answer from it |
 | `/file PATH` | give it a file: text, code, CSV, JSON, Word, Excel, PowerPoint, a web page, or a picture for models that see. Long files are compressed to what matters for your next question (and Tlav says when a file is too big for the model); Enter alone asks for a summary (PDF: use the web chat) |
 | `/copy` | copy the last answer |
+| `/export PATH` | write the conversation to a Markdown file (never over a file that is there) |
 | `/stats` | speed, memory, context used |
 | `/context` | how full the model's memory is: instructions, conversation, room kept for the answer |
-| `/compact` | the older part of the chat becomes a short summary the model writes (the last two exchanges stay word for word); frees memory |
+| `/compact` | the older part of the chat becomes a short summary the model writes (the last two exchanges stay word for word); frees memory. Ctrl+C cancels it and changes nothing |
+| `/undo` | take back the last `/compact`; what was said since stays |
 | `/web` | open the browser chat |
 | `/stop` | stop the model and free its memory |
 | `"""` | start/end a message with several lines |

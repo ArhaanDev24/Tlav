@@ -305,6 +305,10 @@ class Step:
         text = self.result if self.result is not None else ""
         event("done" if self.ok else "fail", label=self.label, text=text)
         if self.on:
+            left = 2 + 2 + self.LABEL + 1
+            if "\033" not in text and left + len(text) > width() - 1:       # a narrow window: goes on under itself
+                import textwrap
+                text = ("\n" + " " * left).join(textwrap.wrap(text, max(14, width() - 1 - left)))
             self.out.write(f"  {mark} {self.label:<{self.LABEL}} {text}\n")
         else:
             text = "" if text == "failed" and not self.ok else text       # not "failed: X - failed"

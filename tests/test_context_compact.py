@@ -30,7 +30,7 @@ def test_compact_keeps_the_last_two_exchanges_and_a_summary_with_the_instruction
     before = chat.estimate_tokens(c.messages)
     c.command("compact", "")
     out = capsys.readouterr().out
-    assert "Compacted: 8 messages" in out and "tokens freed" in out
+    assert "8 messages summarized" in out and "tokens freed" in out
     assert c.messages[0]["role"] == "system" and c.messages[0]["content"].startswith("Be brief.")
     assert chat.SUMMARY_HEAD in c.messages[0]["content"] and "lil-spark" in c.messages[0]["content"]
     assert [m["role"] for m in c.messages[1:]] == ["user", "assistant", "user", "assistant"]
@@ -47,7 +47,7 @@ def test_compact_falls_back_to_tlavs_own_shortening(monkeypatch, capsys):
     c = _long_chat()
     c.command("compact", "")
     out = capsys.readouterr().out
-    assert "shortened by Tlav" in out and "lil-spark" in c.messages[0]["content"]
+    assert "Tlav shortened them itself" in out and "lil-spark" in c.messages[0]["content"]
 
 
 def test_compact_twice_keeps_the_earlier_summary_and_system_keeps_it_too(monkeypatch, capsys):
@@ -73,7 +73,7 @@ def test_context_shows_the_split_and_notes_come_once(capsys):
     c = _long_chat(ctx=4096)
     c.command("context", "")
     out = capsys.readouterr().out
-    assert "context" in out and "instructions" in out and "conversation" in out and "kept free for the answer" in out
+    assert "used: ~" in out and "instructions" in out and "conversation" in out and "kept free for the answer" in out
     k = c.context()
     assert k["used"] == k["system"] + k["conversation"] and k["room"] == 4096 - k["answer"]
     c._memory_note()

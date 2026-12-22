@@ -163,7 +163,7 @@ Type `tlav`, then pick **terminal** or **browser**. Nothing leaves your computer
 
 **Look things up:** `/search best budget graphics card` finds pages and answers with links to them; `/read https://example.com what does it cost?` answers from one page. Type `/` for every command. The chat stays offline otherwise, and only the words or the address you typed are sent. Old computers use Tlav's own page reader; newer ones get [trafilatura](https://github.com/adbar/trafilatura) and [ddgs](https://github.com/deedy5/ddgs). [More](docs/GUIDE.md#search-the-web-and-read-pages)
 
-Terminal: `/search WORDS` · `/read ADDRESS` · `/file PATH` · `/new` · `/think on` · `/save` · `/stats` · `/context` · `/compact` · `/web`
+Terminal: `/search WORDS` · `/read ADDRESS` · `/file PATH` · `/new` · `/retry` · `/models` · `/think on` · `/save` · `/export` · `/context` · `/compact` · `/undo` · `/web`
 
 Everything else is in [the guide](docs/GUIDE.md#the-tlav-chat).
 

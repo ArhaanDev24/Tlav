@@ -48,48 +48,63 @@ COMMANDS = [
     ("read", "ADDRESS [QUESTION]", "open one web page and answer from it"),
     ("file", "PATH", "give it a file: PDF, Word, Excel, PowerPoint, text, code, CSV (or a picture)"),
     ("new", "", "start a fresh conversation"),
-    ("think", "[on|off]", "let the model reason before answering (slower, smarter)"),
-    ("thoughts", "", "show or hide the reasoning text itself"),
-    ("system", "TEXT", "set how the assistant should behave (empty: clear)"),
-    ("temp", "X", "creativity, 0 = precise, 1 = creative"),
+    ("retry", "", "ask your last question again"),
+    ("copy", "", "copy the last answer"),
     ("save", "[NAME]", "save this conversation"),
     ("load", "NAME", "open a saved conversation (/load last = the previous one)"),
     ("list", "", "list saved conversations"),
-    ("copy", "", "copy the last answer"),
+    ("export", "[PATH]", "write this conversation to a Markdown file"),
+    ("models", "", "switch to another downloaded model"),
+    ("think", "[on|off]", "let the model reason before answering (slower, smarter)"),
+    ("thoughts", "[on|off]", "show or hide the reasoning text itself"),
+    ("system", "TEXT", "set how the assistant should behave (empty: clear)"),
+    ("temp", "X", "creativity, 0 = precise, 1 = creative"),
     ("context", "", "how full the model's memory is"),
     ("compact", "", "turn the older part of this chat into a short summary (frees memory)"),
+    ("undo", "", "take back the last /compact"),
     ("stats", "", "speed, memory and model details"),
     ("web", "", "open the browser chat"),
     ("help", "", "everything you can type"),
     ("stop", "", "stop the model and quit"),
     ("exit", "", "quit (the model keeps running in the background)"),
 ]
+GROUPS = [("Ask with more", ("search", "read", "file")),
+          ("This chat", ("new", "retry", "copy", "save", "load", "list", "export")),
+          ("The model", ("models", "think", "thoughts", "system", "temp")),
+          ("Its memory", ("context", "compact", "undo", "stats")),
+          ("Leave", ("web", "stop", "exit"))]
 
-HELP = """\
-  /new              start a fresh conversation
-  /system TEXT      set how the assistant should behave (empty: clear)
-  /think [on|off]   let the model reason before answering (slower, smarter)
-  /thoughts         show or hide the reasoning text itself
-  /temp X           creativity, 0 = precise, 1 = creative (now {temp})
-  /save [NAME]      save this conversation
-  /load NAME        open a saved conversation (/load last = the previous one)
-  /list             list saved conversations
-  /search WORDS     look something up on the web, with links to the pages used
-  /read ADDRESS     open one web page and answer from it (add a question after the address)
-  /file PATH        give it a file: PDF, Word, Excel, PowerPoint, text, code, CSV (or a picture)
-  /copy             copy the last answer
-  /stats            speed, memory and model details
-  /context          how full the model's memory is
-  /compact          turn the older part of this chat into a short summary (frees memory)
-  /web              open the browser chat
-  /stop             stop the model and quit
-  /                 pick a command from a list (or press Tab after typing its first letters)
-  /exit             quit (the model keeps running in the background)
-  \"\"\"               start/end a message with several lines
-  Ctrl+C stops an answer; Ctrl+D quits. Only /search and /read go online.
-  Outside the chat:  tlav help  lists everything else, e.g.
-    tlav remove      delete models      tlav uninstall   remove Tlav
-    tlav update      update now         tlav stop        free the memory"""
+
+def help_text(temp: float = 0.7, width: int = 100) -> str:
+    """What /help shows: every command by what it is for."""
+    import textwrap
+    about = {n: (arg, what) for n, arg, what in COMMANDS}
+    small = width < 80                         # a narrow window: the descriptions get the room
+    col = 12 if small else 27
+    out = []
+
+    def row(left: str, extra: str, what: str) -> None:
+        lines = textwrap.wrap(what, max(16, width - 5 - col)) or [""]
+        gap = col - len(left) - len(extra)
+        out.append("    " + accent(left) + dim(extra) + " " * max(1, gap) + soft(lines[0]))
+        out.extend(" " * (4 + col) + soft(x) for x in lines[1:])
+
+    for title, names in GROUPS:
+        out.append("  " + white(title))
+        for n in names:
+            arg, what = about[n]
+            row(f"/{n}", f" {arg}" if arg and not small else "", what + (f" (now {temp:g})" if n == "temp" else ""))
+        out.append("")
+    out.append("  " + white("Keys"))
+    for k, v in (("/", "pick a command from a list (Tab finishes one you started)"),
+                 ('"""', "start and end a message with several lines"), ("Ctrl+C", "stop an answer"), ("Ctrl+D", "quit")):
+        row(k, "", v)
+    out.append("")
+    for t in ("Only /search and /read go online.",
+              "Outside the chat: tlav help, tlav update, tlav remove (deletes models), tlav uninstall"):
+        out += ["  " + dim(x) for x in textwrap.wrap(t, max(16, width - 3))]
+    return "\n".join(out)
+
 
 CHARS_PER_TOKEN = 3.5
 
@@ -105,6 +120,96 @@ VERBS = [
     "Waiting for the screensaver to finish", "Adjusting the rabbit ears", "Rebooting the hamster wheel",
     "Asking the paperclip for help", "Compiling, go make some tea", "Tlaving",
 ]
+
+
+def wide(ch: str) -> bool:
+    """Chinese, Japanese and Korean letters and most emoji take two columns."""
+    return ch > "\u1100" and unicodedata.east_asian_width(ch) in "WF"
+
+
+def cells(s: str) -> int:
+    """How many columns of the terminal a text takes."""
+    if s.isascii():
+        return len(s)
+    return sum(0 if unicodedata.combining(c) or c in "\u200b\u200d\ufe0f" else 2 if wide(c) else 1 for c in s)
+
+
+def fits(s: str, room: int) -> int:
+    """How many letters of `s` go into `room` columns."""
+    n = 0
+    for i, c in enumerate(s):
+        n += cells(c)
+        if n > room:
+            return i
+    return len(s)
+
+
+def table_lines(rows: List[str], room: int) -> List[str]:
+    """A Markdown table with its columns lined up, long cells wrapped so it fits the window. What isn't a
+    whole table (no line under the header) comes back as it was."""
+    split = lambda r: [re.sub(r"\*\*|(?<!`)`(?!`)", "", c).replace("\\|", "|").replace("<br>", " ").strip()       # noqa: E731
+                       for c in re.split(r"(?<!\\)\|", r.strip().strip("|"))]
+    under = split(rows[1]) if len(rows) > 1 else []
+    if not under or not all(re.fullmatch(r":?-+:?", c) for c in under):
+        return [r[:room] for r in rows]
+    data = [split(rows[0])] + [split(r) for r in rows[2:]]
+    n = max(len(r) for r in data)
+    data = [r + [""] * (n - len(r)) for r in data]
+    want = [max(1, max(cells(r[i]) for r in data)) for i in range(n)]
+    avail = max(n * 4, room - 3 * (n - 1))
+    while sum(want) > avail:                        # the widest column gives way first
+        k = want.index(max(want))
+        want[k] -= 1
+    right = [i < len(under) and under[i].endswith(":") and not under[i].startswith(":") for i in range(n)]
+
+    def wrap(t: str, w: int) -> List[str]:
+        lines, cur = [], ""
+        for word in t.split():
+            if cur and cells(cur) + 1 + cells(word) > w:
+                lines.append(cur)
+                cur = ""
+            cur = f"{cur} {word}" if cur else word
+            while cells(cur) > w:
+                k = max(1, fits(cur, w))
+                lines.append(cur[:k])
+                cur = cur[k:]
+        return lines + [cur] if cur or not lines else lines
+
+    out = []
+    for r, row in enumerate(data):
+        parts = [wrap(c, want[i]) for i, c in enumerate(row)]
+        for k in range(max(len(p) for p in parts)):
+            line = []
+            for i, p in enumerate(parts):
+                t = p[k] if k < len(p) else ""
+                pad = " " * (want[i] - cells(t))
+                line.append((white(t) if r == 0 and t else _c("38;5;255", t) if t else "") + pad if not right[i]
+                            else pad + (white(t) if r == 0 else _c("38;5;255", t)))
+            out.append(dim(" │ ").join(line).rstrip())
+        if r == 0:
+            out.append(dim("─┼─".join("─" * w for w in want)))
+    return out
+
+
+def width() -> int:
+    return max(20, shutil.get_terminal_size((100, 24)).columns)
+
+
+def note(text: str, indent: str = "  ") -> None:
+    """A quiet line from Tlav, broken between words (never inside them) and kept under its indent."""
+    import textwrap
+    text = text.strip()
+    lines = [text] if not _COLOR else textwrap.wrap(text, width() - 1 - len(indent), break_long_words=False, break_on_hyphens=False)
+    for x in lines or [""]:
+        print(indent + dim(x))
+
+
+def short_path(p) -> str:
+    """~/.tlav/chats/x.json rather than the whole way there."""
+    try:
+        return "~" + os.sep + str(Path(p).relative_to(Path.home()))
+    except ValueError:
+        return str(p)
 
 
 class Mark:
@@ -148,6 +253,11 @@ class Mark:
         self.write_t0 = 0.0
         self.markdown = True     # show **bold**, `code` and headings as styles, not symbols
         self.bold = self.code = self.heading = self.star = False
+        self.bol, self.head = True, ""       # at a line's start: what is held until it says what the line is
+        self.hang = 2                        # where a wrapped line goes on (under a bullet's text)
+        self.table: List[str] = []           # a table's rows, drawn together when it ends
+        self.fence = self.lang = self.chead = self.quote = self.prev = ""       # inside a code block
+        self.cbol, self.comment, self.inset = True, False, 0
         self.t_bold = self.t_code = False   # the style already on screen (vs. still in the pending word)
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True) if enabled else None
@@ -158,6 +268,8 @@ class Mark:
 
     def _restore(self) -> str:
         """The style the text on screen is in right now (base colour, bold, code)."""
+        if self.fence:
+            return self._code_colour()
         base = ANSWER if self.style is None else THINK
         return ("\033[0m" + base + ("\033[1m" if self.t_bold else "")
                 + ("\033[38;5;180m" if self.t_code else "")) if (self.on and _COLOR) else ""
@@ -263,9 +375,10 @@ class Mark:
                 self._draw_status()
             else:
                 self.status_on = False
+
     # Markdown inside a word is kept as invisible markers until the word is printed, so the
     # wrapping math only counts letters people actually see.
-    MARKS = {"\x01": "\033[1m", "\x02": "\033[22m", "\x03": "\033[38;5;180m", "\x04": ""}
+    MARKS = {"\x01": "\033[1m", "\x02": "\033[22m", "\x03": "\033[38;5;180m", "\x04": "", "\x05": "\033[38;5;209m", "\x06": ""}
 
     @classmethod
     def _visible(cls, s: str) -> str:
@@ -284,9 +397,14 @@ class Mark:
             elif ch == "\x04":
                 self.t_code = False
             if ch in self.MARKS:
-                ch = (base if ch == "\x04" else self.MARKS[ch]) if _COLOR else ""
+                ch = (base if ch in "\x04\x06" else self.MARKS[ch]) if _COLOR else ""
             out.append(ch)
         return "".join(out)
+
+    def _new_line(self) -> str:
+        """The rest of a wrapped line starts under the text of its bullet, not under the bullet."""
+        self.col = min(self.hang, self.limit // 2)
+        return "\n" + " " * self.col
 
     def _word_out(self) -> str:
         """Print the pending word, moving to a new indented line first if it doesn't fit."""
@@ -295,17 +413,16 @@ class Mark:
             return ""
         limit = self.limit
         out = []
-        n = len(self._visible(w))
-        if self.col + n > limit and self.col > 2:
-            out.append("\n  ")
-            self.col = 2
+        n = cells(self._visible(w))
+        if self.col + n > limit and self.col > self.hang:
+            out.append(self._new_line())
         if n > limit - self.col:            # a word longer than a whole line: cut it (plain)
             w = self._visible(w)
-            while len(w) > limit - self.col:
-                cut = limit - self.col
-                out.append(self._paint(w[:cut]) + "\n  ")
-                w, self.col = w[cut:], 2
-            n = len(w)
+            while cells(w) > limit - self.col:
+                cut = max(1, fits(w, limit - self.col))
+                out.append(self._paint(w[:cut]) + self._new_line())
+                w = w[cut:]
+            n = cells(w)
         out.append(self._paint(self._ansi(w)))
         self.col += n
         return "".join(out)
@@ -320,41 +437,203 @@ class Mark:
         return self.style(s) if self.style else s
 
     def _flow(self, text: str) -> str:
-        """Word-wrap streamed text to the terminal width, keeping the 2-space indent.
-        Letters wait in `word` until the word ends, so a word is never split."""
+        """Streamed text as it goes on screen: wrapped between words to the terminal's width with a
+        2-space indent, Markdown as styles, code blocks in their own frame exactly as written, tables
+        with their columns lined up. The start of each line is held back until it says what the line is."""
         out = []
         for ch in text:
-            if self.star:                   # a lone '*' before this character
-                self.star = False
-                if ch == "*":               # '**' toggles bold
-                    self.bold = not self.bold
-                    self.word += "\x01" if self.bold else "\x02"
-                    continue
-                at_line_start = not self.word and self.col <= 2
-                self.word += "•" if (ch == " " and at_line_start) else "*"
-            if ch == "*" and self.markdown:
-                self.star = True
-            elif ch == "`" and self.markdown:
-                self.code = not self.code
-                self.word += "\x03" if self.code else "\x04"
-            elif ch == "\n":
-                if self.bold or self.code or self.heading:     # markdown never spans lines
-                    self.word += ("\x02" if self.bold or self.heading else "") + ("\x04" if self.code else "")
-                    self.bold = self.code = self.heading = False
-                out.append(self._word_out() + "\n")
-                self.col = 0
-            elif ch == " ":
-                if (self.markdown and self.word and self.col <= 2 and len(self.word) <= 6
-                        and set(self.word) == {"#"}):           # '## Heading' -> a bold line
-                    self.word, self.heading = "\x01", True
-                    continue
-                out.append(self._word_out())
-                if self.col < self.limit:
-                    out.append(" ")
-                    self.col += 1
+            if ch == "\r":
+                continue
+            if self.fence:
+                out.append(self._code(ch))
+            elif not self.markdown or self.style is not None:
+                out.append(self._inline(ch))
+            elif self.bol:
+                self.head += ch
+                out.append(self._line_start(ch))
             else:
-                self.word += ch
+                out.append(self._inline(ch))
         return "".join(out)
+
+    def _line_start(self, ch: str) -> str:
+        s = self.head.lstrip(" ")
+        if ch != "\n":
+            if not s:
+                return ""
+            k = s[0]
+            if k == "|" or (k in "`~" and s[:3] == (k * 3)[:len(s[:3])]):
+                return ""                          # a table's row, or a code block's fence: the whole line first
+            if k in "-*_+>" and set(s) <= {k, " "}:
+                return ""                          # a line across the page, or a bullet
+            return self._release()
+        line, inset, self.head = s[:-1].rstrip(), len(self.head) - len(s), ""
+        if line.startswith("|") and line.count("|") > 1:
+            self.table.append(line)
+            return ""
+        out = self._table_out()
+        m = re.match(r"(`{3,}|~{3,})\s*([^\s`]*)[^`]*$", line)
+        if m:
+            self.fence, self.lang = m.group(1), m.group(2).strip("{}.").lower()
+            self.inset = inset                              # in a list the whole block is moved right
+            self.cbol, self.chead, self.quote, self.comment, self.prev = True, "", "", False, ""
+            self.col = 2
+            return out + dim("╭─" + (f" {self.lang}" if self.lang else "")) + self._restore() + "\n  "
+        if re.fullmatch(r"([-*_])( ?\1){2,}", line):
+            return out + dim("─" * min(40, self.limit - 2)) + self._restore() + "\n  "
+        self.head = line
+        return out + (self._release() if line else "") + self._inline("\n")
+
+    def _release(self) -> str:
+        """The held start of a line is ordinary text after all: print it."""
+        out, head = self._table_out(), self.head
+        self.head, self.bol = "", False
+        m = re.match(r"( *)([-*+]) (?=.)", head, re.S)
+        if m:                                       # a bullet; what wraps goes under its text
+            self.word = " " * len(m.group(1)) + "\x05•\x06"
+            out += self._word_out() + " "
+            self.col += 1
+            self.hang, head = self.col, head[m.end():]
+        elif head[:1] == ">":
+            self.word = "\x05▎\x06"
+            out += self._word_out() + " "
+            self.col += 1
+            self.hang, head = self.col, head[1:].lstrip(" ")
+        return out + "".join(self._inline(c) for c in head)
+
+    def _inline(self, ch: str) -> str:
+        out = ""
+        if self.star:                   # a lone '*' before this character
+            self.star = False
+            if ch == "*" and not self.code:             # '**' toggles bold
+                self.bold = not self.bold
+                self.word += "\x01" if self.bold else "\x02"
+                return ""
+            self.word += "*"
+        if ch == "*" and self.markdown and not self.code:
+            self.star = True
+        elif ch == "`" and self.markdown:
+            self.code = not self.code
+            self.word += "\x03" if self.code else "\x04"
+        elif ch == "\n":
+            if self.bold or self.code or self.heading:     # markdown never spans lines
+                self.word += ("\x02" if self.bold or self.heading else "") + ("\x04" if self.code else "")
+                self.bold = self.code = self.heading = False
+            out = self._word_out() + "\n  "
+            self.col, self.hang, self.bol, self.head = 2, 2, True, ""
+        elif ch == " ":
+            if self.markdown and self.word and self.col <= 2 and len(self.word) <= 6 and set(self.word) == {"#"}:
+                self.word, self.heading = "\x01", True          # '## Heading' -> a bold line
+                return ""
+            numbered = self.col <= 6 and self.hang == 2 and re.fullmatch(r"\d{1,3}[.)]", self.word)
+            out = self._word_out()
+            if self.col < self.limit:
+                out += " "
+                self.col += 1
+            if numbered:
+                self.hang = self.col
+        else:
+            self.word += ch
+            if wide(ch):                # Chinese, Japanese...: no spaces to wait for
+                out = self._word_out()
+        return out
+
+    # -- code blocks: every character as the model wrote it, in a frame with the language's name
+    HASH = {"py", "python", "python3", "sh", "bash", "shell", "zsh", "console", "rb", "ruby", "yaml", "yml", "toml", "r", "perl",
+            "ps1", "powershell", "dockerfile", "makefile", "make", "conf", "ini", "nim", "elixir", "cmake"}
+    PLAIN = {"", "text", "txt", "plain", "plaintext", "output", "csv", "log", "md", "markdown"}
+
+    def _code_colour(self) -> str:
+        if not _COLOR:
+            return ""
+        return "\033[0m\033[38;5;" + ("245m" if self.comment else "150m" if self.quote else "223m")
+
+    def _code(self, ch: str) -> str:
+        out = ""
+        if self.cbol:
+            self.chead += ch
+            s = self.chead.lstrip(" ")
+            k = self.fence[0]
+            if ch == "\n" and len(s.strip()) >= len(self.fence) and set(s.strip()) == {k}:
+                self.fence, self.bol, self.head, self.col, self.hang = "", True, "", 2, 2
+                return dim("╰─") + self._restore() + "\n  "
+            if ch != "\n" and (not s or set(s) == {k}):
+                return ""
+            text = self.chead[min(self.inset, len(self.chead) - len(s)):]
+            self.chead, self.cbol = "", False
+            out = dim("│ ") + self._code_colour()
+            self.col = 4
+        else:
+            text = ch
+        for c in text:
+            if c == "\n":
+                self.quote, self.comment, self.cbol, self.prev = "", False, True, ""
+                out += "\n  "
+                self.col = 2
+                continue
+            if self.lang not in self.PLAIN:
+                out += self._lex(c)
+            c = "    " if c == "\t" else c
+            if self.col + cells(c) > self.limit:            # longer than the window: goes on under a dotted edge
+                out += "\n  " + dim("┆ ") + self._code_colour()
+                self.col = 4
+            out += c
+            self.col += cells(c)
+            if self.quote == "end":
+                self.quote = ""
+                out += self._code_colour()
+        return out
+
+    def _lex(self, c: str) -> str:
+        """Just enough to colour strings and comments while the code is still arriving."""
+        was, prev, self.prev = (self.quote, self.comment), self.prev, c
+        if self.comment:
+            return ""
+        if self.quote:
+            if c == self.quote and prev != "\\":
+                self.quote = "end"
+            elif prev == "\\" and c == "\\":
+                self.prev = ""
+            return ""
+        if c in "\"'" and not (c == "'" and prev.isalnum()):
+            self.quote = c
+        elif c == "#" and self.lang in self.HASH and (not prev or prev.isspace()):
+            self.comment = True
+        elif c == "/" and prev == "/" and self.lang not in self.HASH or c == "-" and prev == "-" and self.lang == "sql":
+            self.comment = True
+        return self._code_colour() if was != (self.quote, self.comment) else ""
+
+    def _table_out(self, last: bool = False) -> str:
+        rows, self.table = self.table, []
+        if not rows:
+            return ""
+        lines = table_lines(rows, self.limit - 2)
+        return ("\n  ".join(lines) + self._restore()) + ("" if last else "\n  ")
+
+    def _finish(self) -> str:
+        """Whatever was still held back when the answer ended."""
+        out = ""
+        if self.fence:
+            closing = set(self.chead.strip()) == {self.fence[0]} and len(self.chead.strip()) >= len(self.fence)
+            if self.cbol and self.chead.strip() and not closing:
+                self.cbol = False
+                text, self.chead = self.chead, ""
+                self.col = 4
+                out += dim("│ ") + self._code_colour() + text
+            out += ("" if self.cbol else "\n  ") + dim("╰─")
+            self.fence = ""
+            return out
+        line, self.head = self.head.strip(), self.head if self.head.strip() else ""
+        if line.startswith("|") and line.count("|") > 1:
+            self.table.append(line)
+            self.head = ""
+        if self.head:
+            out += self._table_out() + self._release()
+        else:
+            out += self._table_out(last=True)
+        if self.star:
+            self.word += "*"
+            self.star = False
+        return out + self._word_out()
 
     def write(self, text: str, style=None) -> None:
         if not self.on:
@@ -364,8 +643,9 @@ class Mark:
         with self.lock:
             out = ""
             if style is not self.style:     # finish the pending word in its own style
-                out = self._word_out()
+                out = self._finish() if self.style is None else self._word_out()
                 self.style = style
+                self.bol, self.hang = True, 2
                 out += self._restore()
             if not self.writing:            # first words: the header settles into the logo
                 self.writing = True
@@ -390,10 +670,7 @@ class Mark:
             self._thread.join(timeout=1)
         with self.lock:
             if self.writing:
-                if self.star:
-                    self.word += "*"
-                    self.star = False
-                sys.stdout.write("\b \b" + self._word_out() + ("\033[0m" if _COLOR else ""))
+                sys.stdout.write("\b \b" + self._finish() + ("\033[0m" if _COLOR else ""))
                 self._status_end()
             else:
                 sys.stdout.write("\r\033[K")
@@ -1004,9 +1281,11 @@ class TooLong(Exception):
 
 class Chat:
     def __init__(self, url: str, info: Dict, system: Optional[str] = None, think: Optional[bool] = None,
-                 restart=None):
+                 restart=None, switch=None):
         self.url = url
         self.restart = restart               # starts the model again (returns its URL), when Tlav runs it
+        self.switch = switch                 # starts another downloaded model (path -> its URL)
+        self.before_compact: Optional[List[dict]] = None      # what /undo brings back
         self.info = info                      # model, quant, ctx, where, est_tps
         self.messages: List[dict] = [{"role": "system", "content": system}] if system else []
         self.temperature = 0.7
@@ -1079,15 +1358,27 @@ class Chat:
         return max(budget, self.ctx - estimate_tokens(prompt) - 64)
 
     def header(self) -> None:
-        i = self.info
+        """The mark in two rows, and beside it what runs here."""
+        i, room = self.info, width() - 1
+        name, quant = str(i.get("model") or "local model"), str(i.get("quant") or "")
+        facts = " · ".join([str(i.get("where") or "this PC"), "offline", f"{self.ctx:,} tokens of memory"]
+                           + ([f"reasoning {'on' if self.think else 'off'}"] if self.reasons else []))
+        tips = ["/ commands", "/search the web", "/file add a file", "Ctrl+C stops an answer"]
+        while len(tips) > 1 and len(" · ".join(tips)) > room - 2:
+            tips.pop()                                     # whole tips only
+        tips = " · ".join(tips)
         print()
-        print(f"  {accent('■')} {white('Tlav')}  {white(str(i.get('model', 'local model')))}  {soft(i.get('quant', ''))}")
-        extra = f" · reasoning {'on' if self.think else 'off'}" if self.reasons else ""
-        print(soft(f"    {i.get('where', 'this PC')} · {self.ctx} tokens of memory · offline{extra}"))
+        if _COLOR:
+            top, low = _c("38;5;255", "██") + accent("██"), _c("38;5;255", "████")
+            print(f"  {top}  {white('Tlav')}  {white(name[:max(8, room - 24)])}  {soft(quant)}")
+            print(f"  {low}  {soft(facts[:room - 8])}")
+            print("\n" + dim("  " + tips))
+        else:
+            print(f"  Tlav  {name}  {quant}\n  {facts}\n  {tips}")
         if i.get("health"):
             from .planner import HEALTH_NOTE
-            print(soft("    " + HEALTH_NOTE))
-        print(dim("    / commands · /search the web · Ctrl+C stops an answer · tlav help for everything else\n"))
+            note(HEALTH_NOTE)
+        print()
 
     def _fit_files(self, docs: List[dict], question: str) -> List[dict]:
         """Files longer than the model can read at once, compressed to what matters for the question
@@ -1137,9 +1428,9 @@ class Chat:
             self._sees = bool((props.get("modalities") or {}).get("vision"))
         return self._sees
 
-    def ask(self, text: str, _retried: bool = False, _direct: bool = False) -> None:
+    def ask(self, text: str, _retried: bool = False, _direct: bool = False, _again: bool = False) -> None:
         files, self.pending = self.pending, []
-        if not (_retried or _direct):            # asked again after a hiccup: still from the same pages
+        if not (_retried or _direct or _again):            # asked again after a hiccup: still from the same pages
             self._sources = [f for f in files if f.get("url")]
         sources = getattr(self, "_sources", [])
         if files:
@@ -1168,14 +1459,14 @@ class Chat:
         budget = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
         prompt, dropped = trim_history(self.messages, self.ctx, budget)
         if dropped:
-            print(dim(f"  (oldest {dropped} messages left out so the model has room to answer)"))
+            note(f"(oldest {dropped} messages left out so the model has room to answer)")
         room = self.ctx - budget - estimate_tokens(prompt[:-1]) - 16
         if estimate_tokens(prompt[-1:]) > room:
             prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], room))
-            print(dim("  (your message is longer than this model can hold at once; Tlav kept its start and end)"))
+            note("(your message is longer than this model can hold at once; Tlav kept its start and end)")
         if estimate_tokens(prompt[-1:]) > 2500:
-            print(dim("  (a long message: the model reads all of it before the first word, which can take a few "
-                      "minutes on an older PC)"))
+            note("(a long message: the model reads all of it before the first word, which can take a few "
+                      "minutes on an older PC)")
         # from a web page it should repeat facts, not get creative (a small model at 0.7 made up a height)
         temperature = min(self.temperature, 0.2) if sources else self.temperature
         state = {"kind": None}
@@ -1194,11 +1485,11 @@ class Chat:
                 return
             if kind != state["kind"]:
                 if state["kind"] is not None:
-                    mark.write("\n\n  " if state["kind"] == "think" else "\n  ")
+                    mark.write(("\n\n" if state["kind"] == "think" else "\n") + ("" if mark.on else "  "))
                 if kind == "think":
                     mark.write("thinking · ", dim)
                 state["kind"] = kind
-            out = chunk.replace("\n", "\n  ")
+            out = chunk if mark.on else chunk.replace("\n", "\n  ")
             if kind == "answer":
                 mark.count()
             mark.write(out, dim if kind == "think" else None)
@@ -1213,7 +1504,7 @@ class Chat:
                              self.think if self.reasons else None, on_text)
                 rest = maths.flush()
                 if rest:
-                    mark.write(rest.replace("\n", "\n  "))
+                    mark.write(rest if mark.on else rest.replace("\n", "\n  "))
             except urllib.error.HTTPError as e:
                 if e.code != 400:
                     raise
@@ -1237,8 +1528,8 @@ class Chat:
                     eff = max(256, int(ctx / scale))           # the room as our estimate sees it
                     prompt, dropped2 = trim_history(self.messages, eff, int(budget / scale) + 32)
                     if dropped2:
-                        mark.write(dim("\n  (older messages left out: this chat is bigger than the model "
-                                       "can hold at once)\n  "))
+                        gone = "(older messages left out: this chat is bigger than the model can hold at once)\n"
+                        mark.write(gone if mark.on else gone + "  ", dim)
                     left = eff - int(budget / scale) - estimate_tokens(prompt[:-1]) - 16
                     think = self.think if self.reasons else None
                     if estimate_tokens(prompt[-1:]) > left:
@@ -1309,18 +1600,18 @@ class Chat:
                 return
             print("  " + accent("!") + " The answer was cut off: the model stopped responding. " + self._restart_hint())
         elif ans.hit_limit and ans.text:
-            print(dim("  (the answer reached its length limit; ask it to continue)"))
+            note("(the answer reached its length limit; ask it to continue)")
         if ans.text:
             self.messages.append({"role": "assistant", "content": ans.text})
             if PLOT_FENCE.search(ans.text):
-                print(dim("  (the web chat draws this: type  tlav  and choose the browser)"))
+                note("(the web chat draws this: type  tlav  and choose the browser)")
             self.last = ans.text
         else:
             self.messages.pop()
             if ans.reasoning and not ans.stopped and self.think and self.reasons and not _direct:
                 # it thought until it ran out of room (small models go round in circles): ask again
                 # with reasoning off, so there is an answer
-                print(dim("  It thought for too long without an answer: asking again with reasoning off..."))
+                note("It thought for too long without an answer: asking again with reasoning off...")
                 self.pending = [{"name": "picture", "image": x} for x in self._sent_pictures]
                 self.think = False
                 try:
@@ -1329,13 +1620,13 @@ class Chat:
                     self.think = True
                 return
             if ans.reasoning and not ans.stopped:
-                print(dim("  It used all its room thinking and never got to the answer. /think off answers "
-                          "directly; /thoughts shows the reasoning."))
+                note("It used all its room thinking and never got to the answer. /think off answers "
+                          "directly; /thoughts shows the reasoning.")
         if ans.tps:
             self.speeds.append(ans.tps)
         self.read_tps = ans.read_tps or self.read_tps
         if sources and ans.text:
-            print(dim("  Sources" if len(sources) > 1 else "  Source"))
+            note("Sources" if len(sources) > 1 else "Source")
             for f in sources:
                 print("  " + (accent(f"[{f['n']}]") + " " if f.get("n") else "") + soft(f["name"]) + dim("  " + f["url"]))
         stop = " · stopped" if ans.stopped else ""
@@ -1365,22 +1656,32 @@ class Chat:
             if c["pct"] >= level and level not in seen:
                 seen.update(lv for lv in (75, 90) if lv <= level)
                 self._warned = seen
-                print(dim(f"  (this chat fills {min(c['pct'], 99)}% of the model's memory: /compact turns the older "
-                          "part into a short summary, /new starts fresh)\n"))
+                note(f"This chat fills {min(c['pct'], 99)}% of the model's memory: /compact turns the older "
+                     "part into a short summary, /new starts fresh.")
+                print()
                 return
 
     def show_context(self) -> None:
         c = self.context()
-        width = 24
-        fill = min(width, round(width * min(1.0, c["used"] / c["room"])))
-        bar = "\u2588" * fill + "\u2581" * (width - fill)
+        wide_ = min(44, width() - 10)
+        total = max(c["ctx"], c["used"] + c["answer"])
+        parts = [("instructions" + (" and summary" if SUMMARY_HEAD in self._system_text() else ""), c["system"], "110"),
+                 ("conversation", c["conversation"], "209"),
+                 ("kept free for the answer" + (", with thinking" if self.think and self.reasons else ""), c["answer"], "240")]
         pct = "full" if c["pct"] > 100 else f"{c['pct']}%"
-        print(f"  context \u2595{bar}\u258f {pct} · ~{c['used']:,} of {c['room']:,} tokens"
-              + dim(f"  ({self.info.get('model') or 'the model'} holds {c['ctx']:,})"))
-        print(dim(f"    instructions{' and summary' if SUMMARY_HEAD in self._system_text() else ''}  {c['system']:,}"))
-        print(dim(f"    conversation  {c['conversation']:,}"))
-        print(dim(f"    kept free for the answer  {c['answer']:,}" + (" (with thinking)" if self.think and self.reasons else "")))
-        print(dim("    When it's full the oldest messages are left out first; /compact summarizes them instead."))
+        colour = green if c["pct"] < 75 else accent
+        print(f"  {white(str(self.info.get('model') or 'The model'))}{soft(' remembers ')}{white(format(c['ctx'], ','))}{soft(' tokens')}")
+        print(f"  {colour(pct)} " + soft(f"used: ~{c['used']:,} of the {c['room']:,} tokens for this chat"))
+        cellsof = [round(wide_ * n / total) or (1 if n else 0) for _, n, _ in parts]
+        cellsof[2] = max(0, min(cellsof[2], wide_ - cellsof[0] - cellsof[1]))
+        rest = max(0, wide_ - sum(cellsof))
+        blocks = "█" if _COLOR else "#"
+        print("\n  " + _c("38;5;" + parts[0][2], blocks * cellsof[0]) + _c("38;5;" + parts[1][2], blocks * cellsof[1])
+              + _c("38;5;236", ("█" if _COLOR else ".") * rest) + _c("38;5;" + parts[2][2], ("▒" if _COLOR else "-") * cellsof[2]) + "\n")
+        for name, n, col in parts:
+            print(f"  {_c('38;5;' + col, '■')} {soft(name)}{' ' * max(1, 40 - len(name))}{white(f'{n:>7,}')}")
+        print()
+        note("When it's full the oldest messages are left out first. /compact turns them into a short summary instead.")
 
     def _system_text(self) -> str:
         return self.messages[0]["content"] if self.messages and self.messages[0]["role"] == "system" else ""
@@ -1388,42 +1689,71 @@ class Chat:
     def compact(self) -> None:
         """Turn everything but the last two exchanges into a short summary the model writes (Tlav's own
         shortening if it can't), kept with the instructions so the model still knows what came before."""
+        from . import ui
         turns = [m for m in self.messages if m["role"] in ("user", "assistant")]
-        if len(turns) < 6:
-            print(dim("  Nothing to compact yet: the chat is still short."))
-            return
         # the last two exchanges stay word for word, or only the last one when two would fill half the room
         n = 2 if estimate_tokens(turns[-4:]) > self.context()["room"] / 2 else 4
         keep, older = turns[-n:], turns[:-n]
         base, _, prev = self._system_text().partition(SUMMARY_HEAD)
         base = base.rstrip()
+        if len(older) < 2:
+            note("Nothing to compact yet: " + ("the chat is one long exchange. /new starts fresh." if self.context()["pct"] >= 75 else
+                                               "the chat is still short."))
+            return
         before = estimate_tokens(self.messages)
         src = ("Earlier summary: " + prev.strip() + "\n\n" if prev.strip() else "") + "\n\n".join(
             f"{'User' if m['role'] == 'user' else 'Assistant'}: {m['content']}" for m in older)
         limit = int(self.ctx * 0.55 * CHARS_PER_TOKEN)
         if len(src) > limit:
             src = src[:int(limit * 0.4)] + "\n[…]\n" + src[-int(limit * 0.6):]
-        print(dim("  Compacting: the model is writing a short summary of the earlier messages..."))
-        text, local = "", False
-        try:
-            ask = [{"role": "system", "content": "You write short, faithful summaries of conversations."},
-                   {"role": "user", "content": src + "\n\nSummarize the conversation above so you can continue it later: "
-                    "the facts, names, numbers, code and file names, decisions and open questions. Under 200 words, "
-                    "plain sentences or short bullets. Write only the summary."}]
-            ans = stream(self.url, ask, 0.2, 360, False if self.reasons else None, lambda kind, chunk: None)
-            text = re.sub(r"<think>[\s\S]*?</think>", "", ans.text or "").strip()
-        except (urllib.error.URLError, OSError, ValueError, KeyboardInterrupt):
-            text = ""
-        if len(text) < 40:
-            local = True
-            text = "\n".join(f"{'User' if m['role'] == 'user' else 'Assistant'}: "
-                              + shorten(" ".join(m["content"].split()), 60, CHARS_PER_TOKEN) for m in older[-12:])
-        system = (base + "\n\n" if base else "") + SUMMARY_HEAD + text
-        self.messages = [{"role": "system", "content": system}] + keep
+        text, local, stopped = "", False, False
+        with ui.Step("Compacting") as step:
+            step.status("the model is summarizing the earlier messages, Ctrl+C cancels")
+            echo_back = _quiet_keys()
+            try:
+                ask = [{"role": "system", "content": "You write short, faithful summaries of conversations."},
+                       {"role": "user", "content": src + "\n\nSummarize the conversation above so you can continue it later: "
+                        "the facts, names, numbers, decisions and open questions, and any code or file names in it. "
+                        "Write nothing that isn't in the conversation. Under 200 words, "
+                        "plain sentences or short bullets. Write only the summary."}]
+                ans = stream(self.url, ask, 0.2, 360, False if self.reasons else None, lambda kind, chunk: None)
+                stopped = ans.stopped
+                text = re.sub(r"<think>[\s\S]*?</think>", "", ans.text or "").strip()
+                text = "\n".join(dict.fromkeys(x.rstrip() for x in text.split("\n")))      # a small model can repeat itself
+            except KeyboardInterrupt:
+                stopped = True
+            except (urllib.error.URLError, OSError, ValueError):
+                text = ""
+            finally:
+                echo_back()
+            if stopped:                      # half a summary would have replaced the conversation
+                step.fail("stopped, nothing changed")
+                return
+            if len(text) < 40:
+                local = True
+                text = "\n".join(f"{'User' if m['role'] == 'user' else 'Assistant'}: "
+                                  + shorten(" ".join(m["content"].split()), 60, CHARS_PER_TOKEN) for m in older[-12:])
+            new = [{"role": "system", "content": (base + "\n\n" if base else "") + SUMMARY_HEAD + text}] + keep
+            saved = before - estimate_tokens(new)
+            if saved <= 0:
+                step.done("nothing to gain: a summary would be as long as the messages")
+                return
+            self.before_compact, self.messages, self._warned = self.messages, new, set()
+            self._compacted_at = len(new)
+            step.done(f"{len(older)} messages summarized, ~{saved:,} tokens freed")
+        if local:
+            note("The model didn't answer, so Tlav shortened them itself.")
+        note("The model still knows what was said. /undo brings the full messages back.")
+
+    def undo(self) -> None:
+        """Take back the last /compact. What was said since stays."""
+        if not self.before_compact:
+            note("Nothing to undo: /undo takes back a /compact.")
+            return
+        since = self.messages[self._compacted_at:]
+        self.messages, self.before_compact = self.before_compact + since, None
         self._warned = set()
-        saved = max(0, before - estimate_tokens(self.messages))
-        print(dim(f"  Compacted: {len(older)} messages into a short summary"
-                  f"{' (shortened by Tlav: the model did not answer)' if local else ''}, about {saved:,} tokens freed."))
+        note("Undone: the full messages are back.")
 
     def _recover(self, text: str, retried: bool) -> bool:
         """Start the model again and send the message once more (only once: a model that keeps
@@ -1452,65 +1782,80 @@ class Chat:
         """Run a /command. Returns False to leave the chat."""
         if name in ("exit", "quit", "q", "bye"):
             return False
+        on_off = {"on": True, "off": False}
         if name in ("help", "h", "?"):
-            print(HELP.format(temp=self.temperature))
+            print(help_text(self.temperature, width()))
         elif name in ("new", "reset", "clear"):
             self.autosave()
             self.messages = [m for m in self.messages[:1] if m["role"] == "system"]
-            self._warned = set()
-            print(dim("  New conversation."))
+            if self.messages:                              # the instructions stay, the old chat's summary goes
+                self.messages[0]["content"] = self.messages[0]["content"].partition(SUMMARY_HEAD)[0].rstrip()
+                self.messages = [m for m in self.messages if m["content"]]
+            self._fresh()
+            note("New conversation. The last one is kept: /load last")
+        elif name in ("retry", "again"):
+            self.retry()
         elif name == "system":
             _, _, summary = self._system_text().partition(SUMMARY_HEAD)
             self.messages = [m for m in self.messages if m["role"] != "system"]
             text = (arg + "\n\n" if arg else "") + (SUMMARY_HEAD + summary if summary else "")
             if text.strip():
                 self.messages.insert(0, {"role": "system", "content": text.strip()})
-            print(dim("  System prompt " + ("set." if arg else "cleared.")))
-        elif name in ("thoughts", "thought") and self.reasons:
-            self.show_thoughts = {"on": True, "off": False}.get(arg.lower(), not self.show_thoughts)
-            print(dim(f"  Reasoning text {'shown as it is written' if self.show_thoughts else 'hidden (the status line shows progress)'}."))
-        elif name == "think" and not self.reasons:
-            print(dim("  This model answers directly; it has no reasoning mode."))
+            self.before_compact = None
+            note("System prompt " + ("set." if arg else "cleared."))
+        elif name in ("think", "thoughts", "thought") and not self.reasons:
+            note("This model answers directly; it has no reasoning mode.")
+        elif name in ("think", "thoughts", "thought") and arg and arg.lower() not in on_off:
+            note(f"Usage: /{name} on  or  /{name} off  (/{name} alone flips it)")
+        elif name in ("thoughts", "thought"):
+            self.show_thoughts = on_off.get(arg.lower(), not self.show_thoughts)
+            note(f"Reasoning text {'shown as it is written' if self.show_thoughts else 'hidden (the status line shows progress)'}.")
         elif name == "think":
-            self.think = {"on": True, "off": False}.get(arg.lower(), not self.think)
-            print(dim(f"  Reasoning {'on: better answers, slower' if self.think else 'off: faster answers'}."))
+            self.think = on_off.get(arg.lower(), not self.think)
+            note(f"Reasoning {'on: better answers, slower' if self.think else 'off: faster answers'}.")
         elif name in ("temp", "temperature"):
             try:
-                want = float(arg)
+                want = float(arg.replace(",", "."))
                 self.temperature = max(0.0, min(2.0, want)) if want == want else self.temperature
-                note = "" if self.temperature == want else " (it goes from 0 to 2)"
-                print(dim(f"  Temperature {self.temperature}{note}."))
+                more = "" if self.temperature == want else " (it goes from 0 to 2)"
+                note(f"Temperature {self.temperature:g}{more}.")
             except ValueError:
-                print(dim(f"  Usage: /temp 0.7 (now {self.temperature})"))
+                note(f"Usage: /temp 0.7  (now {self.temperature:g})")
         elif name == "save":
-            name_ = arg or time.strftime("chat-%Y%m%d-%H%M")
             try:
-                print(dim(f"  Saved to {self.save(name_)}"))
+                saved = self.save(arg or time.strftime("chat-%Y%m%d-%H%M"))
+                note(f"Saved. Open it again with  /load {saved.stem}")
             except OSError as e:
-                print(dim(f"  Couldn't save the chat ({e.strerror or e}). Is the disk full?"))
+                note(f"Couldn't save the chat ({e.strerror or e}). Is the disk full?")
         elif name in ("load", "open"):
-            try:
-                found = bool(arg) and self.load(arg)
-            except ValueError:
-                print(dim(f"  The saved chat '{arg}' is damaged and can't be opened."))
-                return True
             if not arg:
-                print(dim("  Usage: /load NAME (see /list)"))
-            elif found:
-                n = sum(1 for m in self.messages if m["role"] != "system")
-                print(dim(f"  Loaded '{arg}' ({n} messages). Carry on where you left off."))
-            else:
-                print(dim(f"  No saved chat '{arg}'. See /list."))
+                note("Usage: /load NAME  (/list shows the names)")
+                return True
+            if safe_name(arg) != "last":          # what is open now isn't lost ("last" itself is what's asked for)
+                self.autosave()
+            try:
+                found = self.load(arg)
+            except ValueError:
+                note(f"The saved chat '{arg}' is damaged and can't be opened.")
+                return True
+            if not found:
+                note(f"No saved chat '{arg}'. /list shows them.")
+                return True
+            self._fresh()
+            self.last = next((m["content"] for m in reversed(self.messages) if m["role"] == "assistant"), "")
+            n = sum(1 for m in self.messages if m["role"] != "system")
+            note(f"Loaded '{arg}' ({n} message{'' if n == 1 else 's'}). It ended with:")
+            self._show_end()
         elif name in ("list", "ls"):
             files = sorted(self.chats_dir().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
             for f in files[:20]:
-                print(dim(f"  {f.stem:<30} {time.strftime('%d %b %H:%M', time.localtime(f.stat().st_mtime))}"))
-            if not files:
-                print(dim("  No saved chats yet. /save NAME keeps this one."))
+                print(f"  {soft(f.stem)}{' ' * max(2, 34 - cells(f.stem))}{dim(time.strftime('%d %b %H:%M', time.localtime(f.stat().st_mtime)))}")
+            note("No saved chats yet. /save NAME keeps this one." if not files else
+                 (f"and {len(files) - 20} older. " if len(files) > 20 else "") + "/load NAME opens one.")
         elif name in ("file", "attach", "image", "picture"):
             got, why = read_attachment(arg, self.sees_pictures())
             if not got:
-                print(dim("  " + why))
+                note(why)
             else:
                 if "text" in got:
                     got["cpt"] = chars_per_token(self.url, got["text"])     # measured once, reused when asking
@@ -1518,38 +1863,163 @@ class Chat:
                 what = "picture" if "image" in got else f"~{int(len(got['text']) / got['cpt']):,} tokens"
                 if got.get("cut"):
                     what += ", only its first 12 MB were read"
-                print(dim(f"  Attached {got['name']} ({what}). Now ask about it, or press Enter for a summary."))
+                print(f"  {accent('+')} {soft(got['name'])} {dim('(' + what + ')')}")
+                note("Now ask about it, or press Enter for a summary.")
         elif name in ("read", "url", "search", "google"):
             self.online("read" if name in ("read", "url") else "search", arg)
         elif name == "copy":
-            print(dim("  Copied." if self.last and copy_text(self.last) else
-                      "  Nothing to copy." if not self.last else "  No clipboard tool found."))
+            if not self.last:
+                note("Nothing to copy yet.")
+            elif copy_text(self.last):
+                note("Copied the last answer.")
+            else:
+                note("This computer has no clipboard program Tlav can use. /export writes the chat to a file instead.")
+        elif name == "export":
+            self.export(arg)
+        elif name in ("models", "model"):
+            self.models()
         elif name in ("context", "ctx"):
             self.show_context()
         elif name == "compact":
             self.compact()
+        elif name == "undo":
+            self.undo()
         elif name == "stats":
             st = server.status()
             mem = (st.get("memory") or {}).get("used")
             avg = sum(self.speeds) / len(self.speeds) if self.speeds else 0
-            print(dim(f"  model    {self.info.get('model')} {self.info.get('quant', '')}"))
-            print(dim(f"  runs on  {self.info.get('where', 'this PC')}"))
-            print(dim(f"  memory   {mem:.2f} GB in use" if mem else "  memory   unknown"))
-            print(dim(f"  speed    {avg:.1f} tokens/s average" + (f" (estimated {self.info['est_tps']})"
-                                                                     if self.info.get("est_tps") else "")))
-            print(dim(f"  context  ~{estimate_tokens(self.messages)} of {self.ctx} tokens used (/context for more)"))
+            est = f"  (estimated {self.info['est_tps']})" if self.info.get("est_tps") else ""
+            for k, v in (("model", f"{self.info.get('model')} {self.info.get('quant', '')}"),
+                         ("runs on", str(self.info.get("where", "this PC"))),
+                         ("memory", f"{mem:.2f} GB in use" if mem else "unknown"),
+                         ("speed", (f"{avg:.1f} tokens/s on average" if avg else "not measured yet") + est),
+                         ("chat", f"~{estimate_tokens(self.messages):,} of {self.ctx:,} tokens  (/context for more)")):
+                print(f"  {dim(f'{k:<9}')}{soft(v)}")
         elif name == "web":
-            server.open_browser(self.url)
-            print(dim(f"  Opened {self.url}"))
+            url = server.browser_url(self.url)
+            if server.has_screen():
+                server.open_browser(url)
+                note(f"Opened {self.url} in your browser.")
+            else:
+                note(f"No screen here to open a browser on. The web chat is at {url}")
         elif name == "stop":
             self.autosave()
-            print(dim("  Model stopped, memory freed." if server.stop() else "  The model was not started by Tlav."))
+            note("Model stopped, memory freed." if server.stop() else "The model was not started by Tlav.")
             self.stopped = True
             return False
         else:
-            near = [c for c, _, _ in COMMANDS if name and c.startswith(name)]
-            print(dim(f"  Unknown command /{name}." + (f" Did you mean /{near[0]}?" if len(near) == 1 else " Type / to see them all.")))
+            import difflib
+            names = [c for c, _, _ in COMMANDS]
+            near = [c for c in names if name and c.startswith(name)] or difflib.get_close_matches(name, names, 1, 0.6)
+            note(f"There's no /{name}." + (f" Did you mean /{near[0]}?" if len(near) == 1 else " Type / to see every command."))
         return True
+
+    def _fresh(self) -> None:
+        """Another conversation from here: nothing of the one before goes along (a file waiting to be asked
+        about, the answer /copy takes, the memory notes, what /undo would bring back)."""
+        self.pending, self.last, self.before_compact = [], "", None
+        self._warned, self._sources = set(), []
+
+    def _show_end(self) -> None:
+        """The last question and answer of a chat that was just opened."""
+        user = next((m for m in reversed(self.messages) if m["role"] == "user"), None)
+        if user:
+            q = " ".join(user["content"].split(">>>")[-1].split())
+            print("\n" + accent("›") + " " + (q if len(q) < 300 else q[:300] + "…") + "\n")
+        if self.last:
+            mark = Mark(interval=60)
+            mark.live = False
+            mark.start("  ")
+            mark.write(self.last if mark.on else self.last.replace("\n", "\n  "))
+            mark.stop()
+            print()
+
+    def retry(self) -> None:
+        """/retry: the last question once more; the answer it had comes back if none arrives."""
+        at = next((i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i]["role"] == "user"), None)
+        if at is None:
+            note("There's no question to ask again yet.")
+            return
+        was, m = list(self.messages), self.messages[at]
+        waiting, self.messages = self.pending, self.messages[:at]
+        self.pending = [{"name": "picture", "image": x} for x in m.get("media") or []]
+        self.ask(m["content"], _again=True)
+        self.pending = waiting
+        if len(self.messages) < at + 2:             # stopped, or the model wasn't there
+            self.messages = was
+
+    def export(self, arg: str) -> None:
+        """/export: the chat as a Markdown file, in the folder the person is in unless they say where."""
+        turns = [m for m in self.messages if m["role"] in ("user", "assistant")]
+        if not turns:
+            note("There's nothing to export yet.")
+            return
+        path = Path(arg.strip().strip("\"'")).expanduser() if arg else Path.cwd()
+        if path.is_dir() or arg.endswith(("/", os.sep)):
+            path = path / time.strftime("tlav-chat-%Y%m%d-%H%M.md")
+        elif not path.suffix:
+            path = path.with_suffix(".md")
+        n, first = 1, path
+        while path.exists():                      # never over a file that is there
+            n += 1
+            path = first.with_name(f"{first.stem}-{n}{first.suffix}")
+        text = f"# Chat with {self.info.get('model') or 'Tlav'}\n\n" + "\n\n".join(
+            ("**You**" if m["role"] == "user" else "**Tlav**") + "\n\n" + m["content"].strip() for m in turns) + "\n"
+        try:
+            path.write_text(text, encoding="utf-8")
+            note(f"Wrote {short_path(path.resolve())}")
+        except OSError as e:
+            note(f"Couldn't write {path} ({e.strerror or e}).")
+
+    def models(self) -> None:
+        """/models: another downloaded model, with this conversation kept."""
+        from . import switcher, ui
+        if not self.switch:
+            note("This chat uses a model you started yourself, so Tlav can't switch it here.")
+            return
+        rows = [m for m in switcher.models() if m["kind"] == "chat"]
+        for i, m in enumerate(rows, 1):
+            tag = accent("  in use") if m["active"] else dim("  may be slow here") if m["slow"] else ""
+            print(f"  {dim(f'{i:>2}')}  {white(m['name'])}{' ' * max(2, 44 - cells(m['name']))}{dim(m['size'])}{tag}")
+        if len(rows) < 2:
+            note("Only one model so far. In a terminal,  tlav setup  gets another.")
+            return
+        if not sys.stdin.isatty():
+            return
+        try:
+            pick = input(ui.prompt(dim("  Which one? Its number (Enter keeps this one): "))).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if not pick:
+            return
+        if not (pick.isdecimal() and 1 <= int(pick) <= len(rows)):
+            note(f"That isn't a number from 1 to {len(rows)}.")
+            return
+        m = rows[int(pick) - 1]
+        if m["active"]:
+            note(f"{m['name']} is already in use.")
+            return
+        with ui.Step("Switching") as step:
+            step.status(f"loading {m['name']}")
+            try:
+                with ui.quiet():
+                    self.url, info, why = self.switch(m["path"])
+            except KeyboardInterrupt:
+                step.fail("stopped. Type `tlav` to start a model again")
+                return
+            if why:
+                step.fail(why)
+            else:
+                step.done(f"now chatting with {m['name']}, this conversation goes on")
+        if not info:
+            return
+        self.info, self._sees, self.read_tps, self.speeds = info, None, None, []
+        self.ctx = int(info.get("ctx") or 4096)
+        self.max_tokens = max(256, min(2048, self.ctx // 2))
+        self.reasons, self.think = bool(info.get("reasons", False)), default_think(info)
+        self.check_reasons()
+        self._warned = set()
 
     # -- the web, when asked
     def online(self, kind: str, arg: str) -> None:
@@ -1609,8 +2079,12 @@ class Chat:
         """The list a lone "/" opens. Returns the command line to run, or None."""
         from . import ui
         rows = [c for c in COMMANDS if self.reasons or c[0] not in ("think", "thoughts")]
+        room = max(12, width() - 19)
         for i, (name, arg, what) in enumerate(rows, 1):
-            print(f"  {dim(f'{i:>2}')}  {accent('/' + name)}{' ' * max(1, 10 - len(name))}{soft(what)}")
+            if len(what) > room:
+                what = what[:room - 1].rstrip() + "…"
+            print(f"  {dim(f'{i:>2}')}  {accent('/' + name)}{' ' * max(1, 11 - len(name))}{soft(what)}")
+        print()
         try:
             pick = input(ui.prompt(dim("  Number or name (Enter closes): "))).strip().lstrip("/")
         except (EOFError, KeyboardInterrupt):
@@ -1697,6 +2171,8 @@ class Chat:
                 if name:
                     if not self.command(name, arg):
                         break
+                    if _COLOR and name not in ("read", "url", "search", "google", "retry", "again"):
+                        print()
                     continue
                 self.ask(arg)
             except EOFError:             # hung up mid-answer

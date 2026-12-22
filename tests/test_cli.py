@@ -89,4 +89,4 @@ def test_mistyped_commands_get_a_suggestion(capsys):
 
 def test_chat_help_points_to_uninstall():
     from tlav import chat
-    assert "tlav uninstall" in chat.HELP and "tlav remove" in chat.HELP
+    assert "tlav uninstall" in chat.help_text() and "tlav remove" in chat.help_text()

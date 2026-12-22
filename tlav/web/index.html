@@ -137,6 +137,7 @@ header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px
   max-width: min(300px, calc(100vw - 32px)); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); animation: tipin .25s ease-out; }
 .tip::before { content: ""; position: absolute; top: -6px; right: var(--arrow, 60px); width: 10px; height: 6px; background: var(--deep);
   clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.tip.low { top: auto; right: auto; } .tip.low::before { top: auto; bottom: -6px; right: auto; left: 18px; transform: scaleY(-1); }
 .tip.out { animation: tipout .3s ease-in forwards; }
 @keyframes tipin { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes tipout { to { opacity: 0; transform: translateY(-6px); } }
@@ -2333,11 +2334,19 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // Copy sits inside the answer bubble, top right (pixel icon; "Copied" for a moment after a click)
   const COPY_ICON = '<svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M2 0h6v6H6V5h1V1H3v1H2zM0 2h6v6H0zM1 3v4h4V3z"/></svg>';
   const COPIED_ICON = '<svg class="ok" viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M7 1h1v2H7zM6 3h1v1H6zM5 4h1v1H5zM4 5h1v1H4zM3 6h1v1H3zM2 5h1v1H2zM1 4h1v1H1zM0 3h1v1H0z"/></svg>';
+  const copyText = async (t) => {
+    if (navigator.clipboard) { try { return await navigator.clipboard.writeText(t); } catch (e) {} }
+    const was = document.activeElement, box = el("textarea"); box.value = t; box.readOnly = true; box.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(box); box.select(); box.setSelectionRange(0, t.length);
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    box.remove(); if (was && was.focus) was.focus({ preventScroll: true });
+    if (!ok) throw new Error("copy");
+  };
   const copyBtn = (getText) => {
     const b = el("button", "copy"); b.type = "button"; b.title = "Copy"; b.setAttribute("aria-label", "Copy answer");
     b.innerHTML = COPY_ICON.replace("<svg ", '<svg class="two" ') + COPIED_ICON;
     b.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(getText()); b.classList.add("done"); b.title = "Copied"; }
+      try { await copyText(getText()); b.classList.add("done"); b.title = "Copied"; }
       catch (e) {   // no clipboard (an old browser, or not https): select the answer so Ctrl+C copies it
         const r = document.createRange(); r.selectNodeContents(b.parentElement); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
         b.title = "Selected: press Ctrl+C";
@@ -2491,6 +2500,8 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     b.title = `${c.exact ? "" : "about "}${fmtN(c.used)} of ${fmtN(c.room)} tokens for the conversation (${cfg.model || "the model"} holds ${fmtN(c.ctx)})`;
     if (!$("ctxPop").hidden) ctxCard();
   };
+  const canCompact = () => { const live = inCtx(messages).filter((m) => m.role === "user" || m.role === "assistant");
+    return live.length - (tokens(live.slice(-4)) > ctxParts().room / 2 ? 2 : 4) >= 2; };
   const ctxCard = () => {
     const c = ctxParts(), pop = $("ctxPop"), over = c.used > c.room;
     // over-full: the bar shows the shares of what there is (the model reads only the newest part)
@@ -2505,7 +2516,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         <span style="--k:var(--deep)">Conversation</span><b>${fmtN(c.conv)}</b>
         <span style="--k:var(--line)">Kept free for the answer${think && cfg.reasons ? " (with thinking)" : ""}</span><b>${fmtN(c.answer)}</b></div>
       <p class="note">${esc(cfg.model || "This model")} holds ${fmtN(c.ctx)} tokens. ${c.exact ? "Measured by the model after its last answer." : "An estimate until the next answer."} When the conversation fills its room, the oldest messages are left out first; <b>Compact</b> turns the older part into a short summary instead.</p>
-      <div class="acts"><button type="button" class="main" data-act="compact" ${done < 4 || busy ? "disabled" : ""}>Compact</button><button type="button" data-act="new">New chat</button></div>`;
+      <div class="acts"><button type="button" class="main" data-act="compact" ${done < 4 || busy || !canCompact() ? "disabled" : ""}>Compact</button><button type="button" data-act="new">New chat</button></div>`;
   };
   const ctxOpen = (on) => { const pop = $("ctxPop"); pop.hidden = !on; $("ctxBtn").setAttribute("aria-expanded", String(on)); if (on) ctxCard(); };
   $("ctxBtn").addEventListener("click", (e) => { e.stopPropagation(); ctxOpen($("ctxPop").hidden); });
@@ -2538,20 +2549,20 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const pre = el("pre", null, m.content); pre.hidden = true;
     show.addEventListener("click", () => { pre.hidden = !pre.hidden; show.textContent = pre.hidden ? "show summary" : "hide summary"; });
     row.appendChild(show);
-    if (undoCompact && undoCompact.m === m) { const u = el("button", "undo", "undo"); u.type = "button"; u.addEventListener("click", () => undoCompact && undoCompact.run()); row.appendChild(u); }
+    if (undoCompact && undoCompact.m === m && !m.late) { const u = el("button", "undo", "undo"); u.type = "button"; u.addEventListener("click", () => undoCompact && undoCompact.run()); row.appendChild(u); }
     d.append(row, pre);
     return d;
   };
   const compact = async () => {
     if (busy || switching) return;
     const live = inCtx(messages).filter((m) => m.role === "user" || m.role === "assistant");
-    if (live.length < 4) { pet.say("Nothing to compact yet: the chat is still short.", 5000); return; }
     // the last two exchanges stay word for word, or only the last one when two would fill half the room
     const roomNow = ctxParts().room, n = tokens(live.slice(-4)) > roomNow / 2 ? 2 : 4;
     const keep = live.slice(-n), older = live.slice(0, -n), prev = summaryOf(messages);
+    if (older.length < 2) { tip(ctxParts().pct >= 75 ? "Nothing to compact: the chat is one long exchange. /new starts fresh." : "Nothing to compact yet: the chat is still short."); return; }
     const turns = (prev ? [{ role: "earlier", text: prev.content }] : []).concat(turnsOf(older));
     const before = ctxParts().used;
-    // a divider shows the work; Stop (the send button) cancels and the quick shortening is used
+    // a divider shows the work; Stop (the send button, or Esc) cancels it and the chat stays as it was
     const ctrl = new AbortController(); busy = ctrl; setBusy(true);
     const work = el("div", "cdiv working"); work.innerHTML = "<div class=\"row\"><b>Compacting</b><span>the model is summarizing the older messages</span></div>";
     log.appendChild(work); toBottom(true); pet.think(); pet.status("Compacting: writing a short summary of the earlier messages…");
@@ -2559,23 +2570,29 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     try {
       const src = carryText(turns, Math.max(2000, Math.floor(cfg.ctx * .55 * 2.8))).text.replace(CARRY_HEAD, "").replace(CARRY_TAIL, "");
       const body = { messages: [{ role: "system", content: "You write short, faithful summaries of conversations." },
-        { role: "user", content: src + "\n\nSummarize the conversation above so you can continue it later: the facts, names, numbers, code and file names, decisions and open questions. Under 200 words, plain sentences or short bullets. Write only the summary." }],
+        { role: "user", content: src + "\n\nSummarize the conversation above so you can continue it later: the facts, names, numbers, decisions and open questions, and any code or file names in it. Write nothing that isn't in the conversation. Under 200 words, plain sentences or short bullets. Write only the summary." }],
         stream: false, temperature: 0.2, max_tokens: 360 };
       if (cfg.reasons) body.chat_template_kwargs = { enable_thinking: false };
       const res = await fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
-      if (res.ok) { const j = await res.json(); text = ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); }
+      if (res.ok) { const j = await res.json(); text = ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+        text = [...new Set(text.split("\n").map((x) => x.trimEnd()))].join("\n"); }        // a small model can repeat itself
     } catch (e) {}
     if (text.length < 40) { local = true; text = carryText(turns, Math.max(1200, Math.floor(cfg.ctx * .25 * 2.8))).text.replace(CARRY_HEAD, "").replace(CARRY_TAIL, "").trim(); }
     work.remove(); busy = null; setBusy(false);
+    if (ctrl.signal.aborted) { pet.stopped(); pet.status("Stopped: nothing was compacted.", 4000); return; }
     older.forEach((m) => { m.compacted = true; });
     if (prev) prev.compacted = true;
     const sm = { role: "summary", content: text, n: older.length + (prev ? prev.n || 0 : 0), local, at: Date.now(), saved: 0 };
     messages.splice(messages.indexOf(keep[0]), 0, sm);
     ctxExact = null;
     sm.saved = Math.max(0, before - ctxParts().used);
+    if (!sm.saved) {                   // short messages: the summary came out as long as they are
+      messages = messages.filter((m) => m !== sm); older.concat(prev || []).forEach((m) => { delete m.compacted; });
+      render(); ctxUpdate(); pet.done(true, 0); tip("Nothing to gain yet: a summary would be as long as the messages."); return;
+    }
     undoCompact = { m: sm, run: () => { if (busy) return; messages = messages.filter((m) => m !== sm);       // what was said since stays
       older.concat(prev || []).forEach((m) => { delete m.compacted; }); undoCompact = null; ctxExact = null; save(false); render(); ctxUpdate(); pet.status("Undone: the full chat is back.", 4000); } };
-    setTimeout(() => { if (undoCompact && undoCompact.m === sm) { undoCompact = null; log.querySelectorAll(".cdiv .undo").forEach((x) => x.remove()); } }, 30000);   // (never a redraw: an answer may be being written)
+    setTimeout(() => { if (undoCompact && undoCompact.m === sm) { sm.late = true; log.querySelectorAll(".cdiv .undo").forEach((x) => x.remove()); } }, 30000);   // (never a redraw: an answer may be being written)
     save(false); render(); ctxUpdate();
     pet.done(true, 0);
     pet.status(`Compacted: ${sm.n} messages into a short summary, about <b>${fmtN(sm.saved)}</b> tokens freed${local ? " (shortened by Tlav: the model didn't answer)" : ""}.`, 7000);
@@ -2975,9 +2992,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   $("form").addEventListener("submit", (e) => {
     e.preventDefault();
     const ready = attached.filter((f) => f.text || f.image || f.audio);
-    if (busy || switching || attached.some((f) => f.reading) || (!input.value.trim() && !ready.length)) return;
-    stopVoice(); slashClose();
     const cmd = parseSlash(input.value);
+    if (switching || (busy && !(cmd && SLASH_BUSY.includes(cmd.name))) || (!cmd && attached.some((f) => f.reading)) || (!input.value.trim() && !ready.length)) return;
+    stopVoice(); slashClose();
     if (cmd) { runSlash(cmd, ready); return; }
     const t = input.value; input.value = ""; attached = []; showChips(); grow(); refresh();
     const r = $("compose").getBoundingClientRect(); fxRipple(r.left + r.width / 2, r.top, 1);
@@ -2990,14 +3007,21 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     { name: "read", arg: "address", what: "Open one web page and answer from it", net: true },
     { name: "file", what: "Attach a file: PDF, Word, Excel, text, code" },
     { name: "new", what: "Start a new chat" },
+    { name: "retry", what: "Ask for another answer to your last question" },
     { name: "compact", what: "Turn the older part of this chat into a short summary" },
+    { name: "undo", what: "Take back the last /compact" },
     { name: "context", what: "How full the model's memory is" },
-    { name: "think", what: "Reasoning on or off", reasons: true },
+    { name: "think", what: "Reasoning on or off (/think on, /think off)", reasons: true },
     { name: "models", what: "Switch to another model" },
     { name: "copy", what: "Copy the last answer" },
     { name: "export", what: "Copy this chat, or continue it with another model" },
     { name: "help", what: "This list" },
   ];
+  // other words for them, and the terminal chat's own commands (said so, never sent to the model as a question)
+  const SLASH_ALSO = { clear: "new", reset: "new", again: "retry", ctx: "context", model: "models", url: "read", google: "search", attach: "file", h: "help",
+    save: "chats", load: "chats", list: "chats", chats: "chats", history: "chats" };
+  const SLASH_TERMINAL = ["temp", "system", "thoughts", "stats", "stop", "exit", "quit", "web"];
+  const SLASH_BUSY = ["new", "context", "copy", "help"];          // these don't need the model: they work during an answer too
   // "/se" -> the commands it could be; null when what's typed isn't the start of one
   const slashMatches = (v, reasons) => { const m = /^\/([a-z]*)$/i.exec(v);
     if (!m) return null;
@@ -3005,15 +3029,27 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     return l.length ? l : null; };
   // "/read x.com what is it" -> {name, arg}; null for a message that only looks like one ("/etc/hosts?")
   const parseSlash = (v) => { const m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(v.trim());
-    return m && SLASH.some((c) => c.name === m[1].toLowerCase()) ? { name: m[1].toLowerCase(), arg: (m[2] || "").trim() } : null; };
+    if (!m) return null;
+    const w = m[1].toLowerCase(), name = SLASH_ALSO[w] || w, arg = (m[2] || "").trim();
+    if (name === "chats" || SLASH.some((c) => c.name === name)) return { name, arg };
+    if (SLASH_TERMINAL.includes(w)) return { name: "terminal", arg: w };
+    if (arg) return null;                       // "/foo what is this?" may well be a question
+    // one letter wrong, missing, too many or swapped with the next: "/compat", "/serach"
+    const near = (a, b) => { if (Math.abs(a.length - b.length) > 1 || a.length < 3) return false;
+      let i = 0; while (i < a.length && a[i] === b[i]) i++;
+      return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)
+        || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)); };
+    const like = SLASH.find((c) => c.name.startsWith(w) || near(w, c.name));
+    return { name: "unknown", arg: w, like: like ? like.name : "" }; };
   // ---------- end of slash commands
   const slash = $("slash");
   let slashAt = 0, slashOff = "";
   const slashClose = () => { slash.hidden = true; input.removeAttribute("aria-activedescendant"); };
   const slashDraw = () => {
-    const l = input.value === slashOff ? null : slashMatches(input.value, cfg.reasons);
+    let l = input.value === slashOff ? null : slashMatches(input.value, cfg.reasons);
     if (input.value !== slashOff) slashOff = "";
-    if (!l || busy) return slashClose();
+    if (l && busy) l = l.filter((c) => SLASH_BUSY.includes(c.name));
+    if (!l || !l.length) return slashClose();
     slashAt = Math.min(slash.hidden ? 0 : slashAt, l.length - 1);
     slash.textContent = "";
     l.forEach((c, i) => {
@@ -3025,6 +3061,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       b.addEventListener("click", () => slashPick(c));
       slash.appendChild(b);
     });
+    document.querySelectorAll(".tip.low").forEach((t) => t.remove());      // the list opens where the tip was
     slash.hidden = false; input.setAttribute("aria-activedescendant", "slash-" + l[slashAt].name);
     slash.children[slashAt].scrollIntoView({ block: "nearest" });
   };
@@ -3043,18 +3080,28 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   document.addEventListener("click", (e) => { if (!slash.hidden && !e.target.closest(".compose")) slashClose(); });
   const runSlash = (cmd, files) => {
     if (cmd.name === "search" || cmd.name === "read") return webAsk(cmd.name, cmd.arg, files);
-    input.value = ""; grow(); refresh(); clearNote();
+    if (cmd.name === "unknown") { tip(`There's no /${cmd.arg}.` + (cmd.like ? ` Did you mean /${cmd.like}?` : " Type / to see every command.")); return; }
+    input.value = ""; slashOff = ""; grow(); refresh(); clearNote();
     if (cmd.name === "file") picker.click();
+    else if (cmd.name === "terminal") tip(`/${cmd.arg} works in the terminal chat: type  tlav chat  there.`);
+    else if (cmd.name === "chats") { if (innerWidth <= 900 && !document.body.classList.contains("side-open")) setTimeout(() => $("sideBtn").click(), 0); tip("Chats save themselves: they're all in the list on the left."); }
+    else if (cmd.name === "retry") {
+      const last = [...messages].reverse().find((m) => m.role === "user" || m.role === "assistant");
+      if (!last) tip("There's no question to ask again yet.");
+      else if (last.role === "assistant") retry(last);
+      else { render(last); reply(last, askOf(last), last.files || [], 0); }
+    } else if (cmd.name === "undo") { if (undoCompact) undoCompact.run(); else tip("Nothing to undo: /undo takes back a /compact."); }
     else if (cmd.name === "new") newChat();
     else if (cmd.name === "compact") compact();
     else if (cmd.name === "context") setTimeout(() => ctxOpen(true), 0);
-    else if (cmd.name === "think") { if (cfg.reasons) $("think").click(); else tip("This model answers directly: it has no reasoning mode."); }
+    else if (cmd.name === "think") { const want = { on: true, off: false }[cmd.arg.toLowerCase()];
+      if (cfg.reasons) { if (want === undefined || want !== $("think").checked) $("think").click(); else tip(`Reasoning is already ${want ? "on" : "off"}.`); } else tip("This model answers directly: it has no reasoning mode."); }
     else if (cmd.name === "models") setTimeout(openMenu, 0);
     else if (cmd.name === "export") setTimeout(() => { if (hasTurns()) openExport(); else tip("There's nothing to export yet."); }, 0);
     else if (cmd.name === "copy") {
       const last = [...messages].reverse().find((m) => m.role === "assistant");
       if (!last) tip("There's no answer to copy yet.");
-      else navigator.clipboard.writeText(last.content).then(() => tip("Copied the last answer."), () => tip("Your browser didn't allow copying: use the Copy button on the answer."));
+      else copyText(last.content).then(() => tip("Copied the last answer."), () => tip("Your browser didn't allow copying: use the Copy button on the answer."));
     } else if (cmd.name === "help") { input.value = "/"; refresh(); slashDraw(); input.focus(); }
   };
 
@@ -3111,6 +3158,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       if (ctrl.signal.aborted) pet.stopped(); else pet.done(false, 0);
       pet.status(error || "Stopped.", 6000);
       if (!input.value) { input.value = typed; slashOff = typed; grow(); refresh(); }        // to change a word and try again
+      if (extra && extra.length && !attached.length) { attached = extra; showChips(); }
       return;
     }
     mine.remove(); a.wrap.remove();
@@ -3251,13 +3299,19 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     stopAnswer();
   });
   let tipTimer = 0;
-  const tip = (text) => {
+  // a short line that goes away by itself: above the message box, or under the Reasoning switch it is about
+  const tip = (text, atSwitch) => {
     document.querySelectorAll(".tip").forEach((t) => t.remove());
     const t = el("div", "tip", text); t.setAttribute("role", "status"); document.body.appendChild(t);
-    const sw = $("thinkWrap").querySelector(".sw").getBoundingClientRect();     // the pointer sits under the switch
-    t.style.setProperty("--arrow", Math.max(8, Math.round(innerWidth - 16 - (sw.left + sw.width / 2) - 5)) + "px");
+    if (atSwitch) {
+      const sw = $("thinkWrap").querySelector(".sw").getBoundingClientRect();     // the pointer sits under the switch
+      t.style.setProperty("--arrow", Math.max(8, Math.round(innerWidth - 16 - (sw.left + sw.width / 2) - 5)) + "px");
+    } else {
+      const r = $("compose").getBoundingClientRect();
+      t.classList.add("low"); t.style.left = Math.round(r.left) + "px"; t.style.bottom = Math.round(innerHeight - r.top + 10) + "px"; t.style.maxWidth = Math.round(r.width) + "px";
+    }
     clearTimeout(tipTimer);
-    tipTimer = setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 2600);
+    tipTimer = setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, Math.max(2600, text.length * 65));
   };
   $("think").addEventListener("change", (e) => {
     think = e.target.checked; try { localStorage.setItem("tlav.think", think ? "1" : "0"); } catch (x) {}
@@ -3275,7 +3329,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     }
     setTimeout(() => w.classList.remove("pop", "on-anim"), 950);
     tip(think ? "Reasoning on: it thinks before answering. Slower, better at hard questions."
-              : "Reasoning off: direct answers, faster.");
+              : "Reasoning off: direct answers, faster.", true);
   });
 
   // ---------- Copy and Save on code blocks (one listener for every block, also while it's written)
@@ -3284,7 +3338,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const box = b.closest(".code"), code = box.querySelector("code").textContent, lang = box.dataset.lang || "";
     const flash = (t) => { const was = b.title; b.title = t; b.classList.add("done"); setTimeout(() => { b.title = was; b.classList.remove("done"); }, 1400); };
     if (b.dataset.act === "copy") {
-      try { await navigator.clipboard.writeText(code); flash("Copied"); }
+      try { await copyText(code); flash("Copied"); }
       catch (x) { const r = document.createRange(); r.selectNodeContents(box.querySelector("code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); flash("Selected: press Ctrl+C"); }
       return;
     }
@@ -3771,7 +3825,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const copyForAI = async () => {
     closeExport();
     const text = carryText(turnsOf(messages), 24000).text;   // ~7,000 tokens: fits any AI app
-    try { await navigator.clipboard.writeText(text); pet.status("Copied. Paste it into any AI app, then ask your next question.", 5000); }
+    try { await copyText(text); pet.status("Copied. Paste it into any AI app, then ask your next question.", 5000); }
     catch (e) { saveFile(text, fileFor(chatTitle(), "-short.md")); pet.status("Couldn't copy here, so it was saved as a file instead.", 6000); }
   };
   const downloadChat = () => {

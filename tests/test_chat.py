@@ -301,7 +301,7 @@ def test_files_given_in_the_terminal_go_with_the_next_question(tmp_path, monkeyp
     c.command("file", str(tmp_path / "doc.pdf"))
     c.command("file", str(tmp_path / "missing.txt"))
     out = capsys.readouterr().out
-    assert "Attached notes.csv" in out and "Attached pic.png (picture)" in out
+    assert "+ notes.csv" in out and "+ pic.png (picture)" in out
     assert "web chat" in out and "No file at" in out
     c.ask("")                                                   # Enter alone: a summary of what was given
     parts = sent[-1][-1]["content"]

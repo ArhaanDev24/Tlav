@@ -1,4 +1,12 @@
 [
+ {"version": "0.19.2", "date": "2026-12-22", "changes": [
+  {"type": "New", "text": "The terminal chat has a cleaner look: code in a frame with colours, tables lined up, and /context as a coloured bar."},
+  {"type": "New", "text": "More commands in the terminal: /retry, /undo, /export and /models, which switches model and keeps the conversation."},
+  {"type": "New", "text": "The web chat has /retry and /undo, and says so when a command is mistyped instead of asking the model."},
+  {"type": "Improved", "text": "Compacting keeps a small model from adding things nobody said, and cancelling it leaves your chat as it was."},
+  {"type": "Fixed", "text": "A new or loaded chat starts clean: the last chat's files, summary and answer no longer come along."},
+  {"type": "Fixed", "text": "In the web chat /think on really turns reasoning on, and Copy works on phones and other computers at home."}
+ ]},
  {"version": "0.19.1", "date": "2026-12-22", "changes": [
   {"type": "Improved", "text": "New versions of Tlav only reach you after they passed every test on Windows, Mac and Linux."},
   {"type": "Fixed", "text": "A failed download never deletes the AI engine or the model you already have."},

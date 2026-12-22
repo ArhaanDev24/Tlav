@@ -305,7 +305,7 @@ def test_uninstall_knows_the_web_files(home):
 
 def test_the_slash_list_and_the_help_know_every_command():
     for name, _, _ in chat.COMMANDS:
-        assert name in ("help",) or f"/{name}" in chat.HELP
+        assert name in ("help",) or f"/{name}" in chat.help_text()
         assert f'"{name}"' in open(chat.__file__, encoding="utf-8").read().split("def command(")[1]
 
 

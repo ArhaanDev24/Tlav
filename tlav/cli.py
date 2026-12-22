@@ -1822,7 +1822,25 @@ def _open_chat(url: str, system=None, info=None, think=None, restart="active"):
             return _start_active(port, host)
         managed = bool(config.load_state().get("active")) and bool(_chat_url())
         restart = restart_model if managed else None
-    chat.Chat(url, info, system=system, think=think, restart=restart).loop()
+        switch = _switch_chat if managed else None
+    else:
+        switch = None
+    chat.Chat(url, info, system=system, think=think, restart=restart, switch=switch).loop()
+
+
+def _switch_chat(path: str) -> tuple:
+    """/models in the terminal chat: (address, model details, why it failed or ""). The model that was
+    running comes back when the new one doesn't start. The same steps as the web chat's menu."""
+    from . import switcher
+    sw = switcher.Switch()
+    why = sw.begin(path)
+    if why:
+        return config.load_state().get("server_url"), None, why
+    while sw.busy():
+        time.sleep(0.2)
+    st = server.status()
+    return st.get("url") or config.load_state().get("server_url"), chat.running_info(st) if st["running"] else None, \
+        "" if sw.state["state"] == "ready" else sw.state["message"]
 
 
 def cmd_chat(args):

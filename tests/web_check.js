@@ -501,6 +501,11 @@ console.log("studio memory and MiniMax ok");
   for (const v of ["", "a/", "/etc/hosts", "/read x", "/zzz", "hi /new"]) assert.strictEqual(C.slashMatches(v, true), null, v);
   assert.deepStrictEqual(C.parseSlash(" /read example.com what is it?\nshort "), { name: "read", arg: "example.com what is it?\nshort" });
   assert.deepStrictEqual(C.parseSlash("/NEW"), { name: "new", arg: "" });
+  // a mistyped or terminal-only command is explained, never sent to the model as a question
+  assert.deepStrictEqual(C.parseSlash("/serach"), { name: "unknown", arg: "serach", like: "search" });
+  assert.strictEqual(C.parseSlash("/compat").like, "compact"); assert.strictEqual(C.parseSlash("/qqqq").like, "");
+  assert.deepStrictEqual(C.parseSlash("/temp 0.3"), { name: "terminal", arg: "temp" }); assert.strictEqual(C.parseSlash("/clear").name, "new");
+  assert.deepStrictEqual(C.parseSlash("/think off"), { name: "think", arg: "off" });
   for (const v of ["/etc/hosts is what?", "/foo bar", "//new", "read x.com", "/"]) assert.strictEqual(C.parseSlash(v), null, v);
   // web pages go to the model marked as information, apart from files; the question stays last
   const w0 = page.indexOf("  // web pages (/read and /search) are marked"), w1 = page.indexOf("  // Settings Tlav writes next to this page");

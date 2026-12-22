@@ -185,7 +185,7 @@ def test_a_model_restarted_mid_chat_comes_back_where_it_ran(monkeypatch, tmp_pat
     got = {}
 
     class FakeChat:
-        def __init__(self, url, info, system=None, think=None, restart=None):
+        def __init__(self, url, info, system=None, think=None, restart=None, switch=None):
             got["restart"] = restart
 
         def loop(self):

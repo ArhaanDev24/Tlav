@@ -177,6 +177,8 @@ class Stream:
 
     def __init__(self):
         self.buf = ""
+        self.code = False            # inside a ``` block: "$HOME/$USER" is code, not maths
+        self.ticks = ""              # back ticks at the very end: maybe the start of a fence
 
     def _open_at(self) -> int:
         spots = [self.buf.find(o) for o in self.OPENERS]
@@ -193,6 +195,23 @@ class Stream:
         return len(b) > 1 and (b[1].isspace() or "\n" in b or len(b) > 420)
 
     def feed(self, text: str) -> str:
+        """The same, with everything inside ``` fences passed on untouched."""
+        text = self.ticks + text
+        cut = len(text) - len(text.rstrip("`"))
+        self.ticks = text[len(text) - cut:] if 0 < cut < 3 else ""
+        text = text[:len(text) - len(self.ticks)]
+        out = []
+        for i, part in enumerate(text.split("```")):
+            if i:
+                if not self.code:
+                    out.append(render(self.buf))
+                    self.buf = ""
+                out.append("```")
+                self.code = not self.code
+            out.append(part if self.code else self._feed(part))
+        return "".join(out)
+
+    def _feed(self, text: str) -> str:
         self.buf += text
         out = []
         while True:
@@ -218,5 +237,5 @@ class Stream:
         return "".join(out)
 
     def flush(self) -> str:
-        out, self.buf = render(self.buf), ""
+        out, self.buf, self.ticks = render(self.buf) + self.ticks, "", ""
         return out
