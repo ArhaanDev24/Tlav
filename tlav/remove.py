@@ -20,7 +20,7 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "worker_cache", "chat_key", "service-server.log", "service-worker.log",
                "engine.pid", "engine.exit", "keeper.log",     # the keeper's files
                "llib",                                         # Tlav LLIB: its tools, downloads and work
-               "apps", "apps.json",                            # models your own apps run (tlav api)
+               "apps", "apps.json", "apps.lock",                            # models your own apps run (tlav api)
                "checksums.json")                               # what each download was checked against
 
 

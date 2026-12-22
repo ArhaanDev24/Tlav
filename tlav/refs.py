@@ -18,7 +18,7 @@ the answer: the model is asked to cite them, and `tlav api ask` lists the ones i
 """
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -41,10 +41,27 @@ def _when(value) -> Optional[datetime]:
     for cut in (s, s[:19], s[:10]):
         try:
             d = datetime.fromisoformat(cut.replace(" ", "T") if len(cut) > 10 else cut)
-            return d.replace(tzinfo=None)
+            return d.astimezone(timezone.utc).replace(tzinfo=None) if d.tzinfo else d
         except ValueError:
             continue
     return None
+
+
+def _date(value) -> str:
+    """A record's date as text. Many databases keep seconds (or milliseconds) since 1970: written out,
+    so the model can read it and the newest record can be told."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 1e8 < value < 1e14:
+        try:
+            d = datetime.fromtimestamp(value / 1000 if value > 1e11 else value, timezone.utc)
+            return d.strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (OverflowError, OSError, ValueError):
+            pass
+    return str(value)
+
+
+def _line(value) -> str:
+    """One line of text: a line break in a title or source must not look like a new part of the prompt."""
+    return "" if value is None else re.sub(r"\s+", " ", str(value)).strip()
 
 
 def normalise(data) -> Dict:
@@ -53,6 +70,10 @@ def normalise(data) -> Dict:
         data = {"records": data}
     if not isinstance(data, dict):
         raise ValueError("references must be a list of records or {\"records\": [...]}")
+    if not any(k in data for k in ("records", "status", "guidance", "format")):
+        raise ValueError("references must be a list of records or {\"records\": [...]}")
+    if not isinstance(data.get("records") or [], list):
+        raise ValueError("records must be a list")
     status = str(data.get("status") or "").lower() or None
     if status and status not in STATUSES:
         raise ValueError(f"status must be one of {', '.join(STATUSES)} (got {status!r})")
@@ -72,8 +93,12 @@ def normalise(data) -> Dict:
         if not isinstance(r, dict):
             raise ValueError(f"record {i + 1} isn't an object")
         text = next((r[k] for k in _TEXT_KEYS if isinstance(r.get(k), str) and r[k].strip()), None)
+        if text is None and any(r.get(k) is not None for k in _TEXT_KEYS) and not any(
+                r.get(k) is not None and not isinstance(r[k], str) for k in _TEXT_KEYS):
+            continue                   # its text is blank (an empty note): there's no fact to hand over
         if text is None:
-            text = next((json.dumps(r[k], ensure_ascii=False) for k in _TEXT_KEYS if r.get(k) is not None), None)
+            text = next((json.dumps(r[k], ensure_ascii=False) for k in _TEXT_KEYS
+                         if r.get(k) is not None and not isinstance(r[k], str)), None)
         if text is None:
             raise ValueError(f"record {i + 1} has no text (give \"text\")")
         kind = str(r.get("kind") or "data").lower()
@@ -82,11 +107,11 @@ def normalise(data) -> Dict:
         if kind == "guidance":
             guidance.append(text.strip())
             continue
-        date = next((str(r[k]) for k in _DATE_KEYS if r.get(k)), "")
+        date = next((_date(r[k]) for k in _DATE_KEYS if r.get(k)), "")
         title = next((str(r[k]) for k in _TITLE_KEYS if isinstance(r.get(k), (str, int, float)) and str(r[k]).strip()), "")
-        records.append({"text": text.strip(), "source": str(r.get("source") or "").strip(), "date": date,
-                        "id": str(r.get("id") or "").strip(), "title": title.strip(),
-                        "category": str(r.get("category") or "").strip(), "status": str(r.get("status") or "").strip(),
+        records.append({"text": text.strip(), "source": _line(r.get("source")), "date": _line(date),
+                        "id": _line(r.get("id")), "title": _line(title),
+                        "category": _line(r.get("category")), "status": _line(r.get("status")),
                         "uncertainty": _uncertainty(r, i)})
     if not status:
         status = "ok" if records else "empty"
@@ -113,7 +138,7 @@ def _uncertainty(r: dict, i: int) -> str:
         if not 0 <= v <= 1:
             raise ValueError(f"record {i + 1}: confidence must be between 0 and 1 (got {v})")
         return f"confidence {v:g}"
-    return str(v).strip()
+    return _line(v)
 
 
 def summary(refs: Dict) -> Dict:
@@ -127,8 +152,13 @@ def cited(answer: str, refs: Optional[Dict]) -> List[str]:
     """The record ids an answer mentions, in the records' order (for an app's audit trail)."""
     if not refs or not answer:
         return []
-    return [r["id"] for r in refs.get("records") or []
-            if r.get("id") and re.search(r"(?<![\w-])" + re.escape(r["id"]) + r"(?![\w-])", answer)]
+    def said(rid: str) -> bool:
+        whole = r"(?<![\w-])" + re.escape(rid) + r"(?![\w-])"
+        if rid.isdigit():              # a database's 1, 2, 3: only in brackets, or "1 GB" would cite record 1
+            return bool(re.search(r"\bid:? *" + whole, answer, re.I)) or any(
+                re.search(whole, b) for b in re.findall(r"\[([^\]]*)\]", answer))
+        return bool(re.search(whole, answer))
+    return [r["id"] for r in refs.get("records") or [] if r.get("id") and said(r["id"])]
 
 
 def load(path) -> Dict:
@@ -169,7 +199,8 @@ def block(refs: Dict, max_chars: int = MAX_CHARS) -> str:
                                       f"category: {r['category']}" if r.get("category") else "",
                                       f"status: {r['status']}" if r.get("status") else "",
                                       f"uncertainty: {r['uncertainty']}" if r.get("uncertainty") else "") if x)
-        entry = f"[{i}] {meta}\n    " + re.sub(r"\s*\n\s*", "\n    ", r["text"])
+        # (not "[1]": models are asked for ids in brackets, and a small one answered just "[1]")
+        entry = f"Record {i}: {meta}\n    " + re.sub(r"\s*\n\s*", "\n    ", r["text"])
         if used + len(entry) > max_chars and i > 1:
             lines.append(f"({len(records) - i + 1} older records left out: too long to include.)")
             break

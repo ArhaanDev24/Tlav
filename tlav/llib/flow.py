@@ -376,7 +376,8 @@ def heldout_in_training(examples: List[dict], heldout: Optional[dict]) -> List[s
     hits = []
     for c in heldout.get("cases") or []:
         p = norm(c.get("prompt", ""))
-        if len(p) > 20 and any(p == t or (len(p) > 60 and (p in t or t in p)) for t in seen):
+        # (a short shared line, "You are a helpful assistant.", isn't the prompt: the part shared must be long)
+        if len(p) > 20 and any(p == t or (len(p) > 60 and p in t) or (len(t) > 60 and t in p) for t in seen):
             hits.append(c["id"])
     return hits
 
@@ -727,7 +728,10 @@ def compare(args) -> None:
                 sys.exit(f"No single model matches '{w}'" + (f" ({len(hit)} do)" if hit else "") +
                          ": give the .gguf file's path, or more of its name (`tlav list`).")
             p = hit[0].path
-        models.append((p.stem[:40], p))
+        label, n = p.stem if len(p.stem) <= 40 else p.stem[:19] + "…" + p.stem[-20:], 2   # both ends: names often differ in the last word
+        while label in [x[0] for x in models]:
+            label, n = f"{label.split(' (')[0]} ({n})", n + 1       # the report tells models apart by their label
+        models.append((label, p))
     skills = parse_skills(getattr(args, "skills", None) or "")
     quizzes = check.quiz_for(skills, following=True)
     hw = _local_hw()

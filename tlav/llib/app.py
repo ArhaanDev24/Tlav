@@ -50,13 +50,15 @@ class Job:
     def start(self, action: str, argv: List[str]) -> Optional[str]:
         if self.running():
             return "Something is already running: stop it first, or wait for it to finish."
-        self.events, self.action, self.code, self.done = [], action, None, False
+        self.events, self.action, self.code = [], action, None
         self.add({"ev": "begin", "action": action, "argv": argv})
         kw = {"creationflags": 0x00000200} if os.name == "nt" else {"start_new_session": True}   # its own group: Stop reaches it
+        self.done = True             # (until it has really started: a failed start must not read as running)
         self.proc = subprocess.Popen([sys.executable, "-m", "tlav", "llib", action] + argv + ["--yes"],
                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, encoding="utf-8", errors="replace", bufsize=1,
                                      env=dict(os.environ, TLAV_EVENTS="1", PYTHONUNBUFFERED="1", NO_COLOR="1"), **kw)
+        self.done = False
         threading.Thread(target=self._read, daemon=True).start()
         return None
 

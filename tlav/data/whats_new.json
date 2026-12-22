@@ -1,4 +1,12 @@
 [
+ {"version": "0.18.6", "date": "2026-12-22", "changes": [
+  {"type": "Fixed", "text": "`tlav api ask` answers with one JSON error for a wrong key or a question too long, as the interface promises."},
+  {"type": "Fixed", "text": "Two apps starting a model at the same moment each get their own port, and neither is forgotten."},
+  {"type": "Fixed", "text": "Reference records: dates in other time zones sort right, and database times and ids like 0, 1, 2 work."},
+  {"type": "Fixed", "text": "Held-out checks: a failed answer never counts as right, and a mistake in your file shows before the models run."},
+  {"type": "Fixed", "text": "`tlav llib check` tells models with similar names apart, and Ctrl+C while scoring keeps your marks."},
+  {"type": "Fixed", "text": "LLIB no longer takes \"stable\" for tables or \"claw\" for law when it looks for models, and c++ works as a skill."}
+ ]},
  {"version": "0.18.5", "date": "2026-12-20", "changes": [
   {"type": "New", "text": "`tlav verify` checks your downloaded models are still exactly the files Hugging Face published."},
   {"type": "Improved", "text": "Every downloaded file is checked against Hugging Face's checksum, small files and mirrors too."},

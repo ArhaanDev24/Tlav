@@ -38,6 +38,8 @@ def machine(args) -> tuple:
             if g == "integrated":
                 hw = replace(hw, gpu_kind="integrated", gpu_name="integrated graphics")
         return hw, float(getattr(args, "bandwidth", None) or (60.0 if g == "apple" else 16.0)), True
+    if any(getattr(args, k, None) for k in ("graphics", "cores", "vram", "bandwidth")):
+        raise ValueError("To describe another computer, give its RAM too, e.g. --ram 8 --graphics integrated")
     from . import benchmark
     hw = hardware.detect()
     return hw, float(benchmark.cached_or_run()["effective_gbps"]), False
@@ -120,6 +122,8 @@ def show(r: dict) -> None:
     print(f"  A model may use {mem['model_budget_gb']:.1f} GB: {mem['size_class']}, {mem['means']}.")
     print(f"  Run it on: {run['backend']} · {run['threads']} threads · context {run['ctx']} · chat memory {run['kv_cache']}")
     print(f"    {run['why']}")
+    if not r["models"]["best"]:
+        print("\n  No model Tlav lists runs well in that little memory.")
     for title, key in (("Best here", "best"), ("Least memory", "least_memory"), ("Fastest", "fastest")):
         rows = r["models"][key]
         if rows:

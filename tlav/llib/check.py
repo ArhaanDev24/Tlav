@@ -135,7 +135,9 @@ def _ask(port: int, q: str, tokens: int, system: Optional[str] = None) -> str:
 def served(model: Path, threads: int, ctx: int = 2048):
     """The model running privately on a free port for its check (stopped after). Yields the port."""
     port = _free_port()
-    log = model.parent / (model.stem + ".check.log")
+    from . import env
+    log = env.folder() / "checks" / (model.stem + ".check.log")     # not beside the model: that can be anyone's folder
+    log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "w") as lf:
         p = subprocess.Popen([runtime.require("llama-server"), "-m", str(model), "--port", str(port), "--host", "127.0.0.1",
                               "-t", str(threads), "-c", str(ctx), "-np", "1"], stdout=lf, stderr=subprocess.STDOUT)
@@ -186,7 +188,7 @@ def run(model: Path, quizzes: Dict[str, list], threads: int, tokens: int = 160, 
                 answers.append(_ask(port, c["prompt"], int(c.get("max_tokens") or HELDOUT_TOKENS), system_for(c)))
                 error = None
             except Exception as e:  # noqa: BLE001 - one case that fails (too long for the context...) is reported
-                answers.append(f"[no answer: {str(e)[:200]}]")
+                answers.append(f"{NO_ANSWER} {str(e)[:200]}]")
                 error = str(e)[:200]
             secs = time.time() - t0
             usage, timings = _LAST["usage"] or {}, _LAST["timings"] or {}
@@ -254,6 +256,7 @@ def score(model: Path, quizzes: Dict[str, list], threads: int, tokens: int = 160
 
 # ------------------------------------------------------------------ your own held-out prompts
 
+NO_ANSWER = "[no answer:"      # what stands in for the answer of a case that failed
 HELDOUT_TOKENS = 384          # held-out answers are sentences, not one word: more room than the quiz
 _PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}")
 
@@ -261,7 +264,7 @@ _PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}")
 def _patterns(v) -> List[str]:
     if v is None:
         return []
-    return [v] if isinstance(v, str) else [str(x) for x in v]
+    return [str(x) for x in v] if isinstance(v, (list, tuple)) else [str(v)]      # ("expect": 20 works too)
 
 
 def load_heldout(path) -> dict:
@@ -282,7 +285,11 @@ def load_heldout(path) -> dict:
             data = [json.loads(ln) for ln in text.splitlines() if ln.strip()]
         except ValueError as e:
             raise RuntimeError(f"{path.name} isn't JSON or JSON Lines ({e}).") from None
+    if isinstance(data, dict) and "cases" not in data and "prompt" in data:
+        data = [data]                       # JSON Lines with a single line, or just one case
     suite = data if isinstance(data, dict) else {"cases": data}
+    if not isinstance(suite.get("cases") or [], list):
+        raise RuntimeError(f"{path.name}: the cases must be a list.")
     shared = suite.get("vars") if isinstance(suite.get("vars"), dict) else {}
     cases, missing = [], []
     for i, c in enumerate(suite.get("cases") or []):
@@ -294,7 +301,13 @@ def load_heldout(path) -> dict:
         if gaps:
             missing.append(f"{cid} ({', '.join('{{' + g + '}}' for g in gaps)})")
         prompt = _PLACEHOLDER.sub(lambda m: str(values.get(m.group(1), m.group(0))), c["prompt"])
-        rubric = c.get("rubric") or []
+        rubric = _patterns(c.get("rubric"))
+        # what would only fail once every model had answered is said now
+        if c.get("system") is not None and not isinstance(c["system"], str):
+            raise RuntimeError(f"{path.name}: case {cid}: system must be text.")
+        most = c.get("max_tokens")
+        if most is not None and (isinstance(most, bool) or not isinstance(most, int) or most < 1):
+            raise RuntimeError(f"{path.name}: case {cid}: max_tokens must be a whole number, 1 or more (got {most!r}).")
         for pat in _patterns(c.get("expect")) + _patterns(c.get("avoid")):
             try:
                 re.compile(pat)
@@ -302,7 +315,7 @@ def load_heldout(path) -> dict:
                 raise RuntimeError(f"{path.name}: case {cid} has a pattern that isn't a valid regular expression: "
                                    f"{pat!r} ({e}).") from None
         case = {"id": cid, "prompt": prompt, "system": c.get("system"),
-                "rubric": [rubric] if isinstance(rubric, str) else [str(r) for r in rubric],
+                "rubric": rubric,
                 "expect": _patterns(c.get("expect")), "avoid": _patterns(c.get("avoid")),
                 "max_tokens": c.get("max_tokens")}
         case.update(_fixture(path, cid, c, suite))
@@ -357,6 +370,8 @@ def case_right(case: dict, reply: str) -> Optional[bool]:
     if not case.get("expect") and not case.get("avoid"):
         return None
     text = _answer(reply)
+    if not text or text.startswith(NO_ANSWER):
+        return False                # saying nothing isn't a right answer, whatever it managed to avoid
     return (all(re.search(p, text, re.I) for p in case["expect"])
             and not any(re.search(p, text, re.I) for p in case["avoid"]))
 
@@ -427,15 +442,21 @@ def score_by_hand(path: Path, ask) -> Dict[str, Tuple[int, int]]:
     False or None (skip). The marks and each model's total go into the report's JSON (rubric_marks,
     hand_scores) and a line per model into its .md. Returns {model: (passed, marked)}."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise RuntimeError(f"{Path(path).name} isn't a Tlav held-out report.")
     if data.get("schema", REPORT_SCHEMA) != REPORT_SCHEMA and not str(data.get("schema", "")).startswith("tlav.heldout-report/"):
         raise RuntimeError(f"{Path(path).name} isn't a Tlav held-out report.")
     totals: Dict[str, List[int]] = {}
+    stopped = False
     for c in data.get("cases") or []:
         for label, a in (c.get("answers") or {}).items():
             marks = a.get("rubric_marks") or [None] * len(c.get("rubric") or [])
             for i, line in enumerate(c.get("rubric") or []):
-                if i < len(marks) and marks[i] is None:
-                    marks[i] = ask(c["id"], label, line, _answer(a.get("text") or ""))
+                if i < len(marks) and marks[i] is None and not stopped:
+                    try:
+                        marks[i] = ask(c["id"], label, line, _answer(a.get("text") or ""))
+                    except (KeyboardInterrupt, EOFError):
+                        stopped = True          # enough for now: what was marked so far is kept
                 if i < len(marks) and marks[i] is not None:
                     t = totals.setdefault(label, [0, 0])
                     t[0] += bool(marks[i])
@@ -479,10 +500,15 @@ def _quote(text: str) -> str:
 def table(rows: List[Tuple[str, Dict[str, Tuple[int, int]]]]) -> List[str]:
     """Lines comparing models skill by skill: '  maths      2/6   5/6'."""
     skills = list(rows[0][1]) if rows else []
-    head = "  " + "skill".ljust(12) + "".join(name[:18].ljust(20) for name, _ in rows)
-    lines = [head]
+    first = max([12] + [len(s) + 2 for s in skills])
+    names = [name[:18] for name, _ in rows]
+    if len(set(names)) < len(names):          # long names that only differ further on: whole
+        names = [name for name, _ in rows]
+    wide = [max(20, len(n) + 2) for n in names]
+    lines = ["  " + "skill".ljust(first) + "".join(n.ljust(w) for n, w in zip(names, wide))]
     for s in skills:
-        lines.append("  " + s.ljust(12) + "".join(f"{r[s][0]}/{r[s][1]}".ljust(20) for _, r in rows if s in r))
+        lines.append("  " + s.ljust(first) + "".join((f"{r[s][0]}/{r[s][1]}" if s in r else "-").ljust(w)
+                                                     for (_, r), w in zip(rows, wide)))
     return lines
 
 

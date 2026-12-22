@@ -11,7 +11,9 @@ Every command prints JSON with --json, for programs. That JSON is a stable inter
 one JSON object with an error code from ERRORS and the exit code that goes with it. Nothing here runs
 unless an app asks: setup, the chat and `tlav` itself never touch it.
 """
+import contextlib
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -56,6 +58,8 @@ class ApiError(ValueError, RuntimeError):
 
     def to_dict(self) -> dict:
         return {"api_version": API_VERSION, "ok": False, "error": {"code": self.code, "message": str(self)}}
+
+
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
 
@@ -80,14 +84,14 @@ def _save(data: Dict[str, dict]) -> None:
 
 
 def _check_name(name: str) -> str:
-    if not NAME.match(name or ""):
+    if not NAME.fullmatch(name or ""):
         raise ApiError("bad_request", "An app's name is 1-40 letters, digits, '-', '_' or '.', starting with a letter or digit.")
     return name
 
 
 def pids() -> set:
     """The engines apps started that still run: `tlav stop` must not take them for lost ones of its own."""
-    return {r["pid"] for r in _load().values() if isinstance(r.get("pid"), int) and server.pid_alive(r["pid"])}
+    return {r["pid"] for r in _load().values() if isinstance(r.get("pid"), int) and _alive(r)}
 
 
 # ------------------------------------------------------------------ models and memory
@@ -296,6 +300,32 @@ def version() -> dict:
             "engine_installed": bool(runtime.find("llama-server")), "errors": dict(ERRORS), "states": list(STATES)}
 
 
+@contextlib.contextmanager
+def _one_start():
+    """One start at a time picks its port and writes the record: two apps starting together took the same
+    port, and one failed. A lock left by a start that was killed is ignored after 30 seconds."""
+    lock, mine, t0 = config.home() / "apps.lock", False, time.time()
+    while not mine:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            mine = True
+        except (FileExistsError, PermissionError):       # (Windows: "denied" while the other one deletes it)
+            try:
+                old = time.time() - lock.stat().st_mtime > 30
+            except OSError:
+                old = False
+            if old or time.time() - t0 > 30:
+                break
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
 def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 4096, threads: Optional[int] = None,
           host: str = "127.0.0.1", gpu_layers: Optional[int] = None, api_key: Optional[str] = None,
           force: bool = False, wait: int = 900, pin: Optional[str] = None) -> dict:
@@ -303,6 +333,9 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
     model and settings stay as they are. Returns its status (with the preflight).
     pin: the fingerprint the app expects (from `tlav api models --details`): a different file is refused."""
     _check_name(name)
+    for what, v in (("--ctx", ctx), ("--threads", threads), ("--wait", wait)):
+        if v is not None and v < 1:          # (the engine reads a context of 0 as "all the model has")
+            raise ApiError("bad_request", f"{what} must be 1 or more (got {v}).")
     path = find_model(model)
     fp = fingerprint(path)
     if pin and pin.strip() != fp:
@@ -321,27 +354,12 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
     from .hardware import detect
     from . import runtime
     hw = detect()
-    taken = {r.get("port") for k, r in data.items() if k != name and _alive(r)}
-    chat_port = config.default_port()
-    want = port or FIRST_PORT
-    while not port and (want in taken or want == chat_port):
-        want += 1
-    got = server.pick_port(host, want, strict=True)
-    if port and got != port:
-        raise ApiError("port_busy", f"Port {port} is busy (another program uses it). Pick another, or leave --port out.")
-    args = ["-m", str(path), "--host", host, "--port", str(got), "-c", str(ctx),
+    args = ["-m", str(path), "--host", host, "-c", str(ctx),
             "-t", str(threads or hw.physical_cores or 1)]
     if gpu_layers is not None:
         args += ["-ngl", str(gpu_layers)]
-    key_file = None
+    key_file = config.home() / "apps" / f"{name}.key"
     if api_key:
-        key_file = config.home() / "apps" / f"{name}.key"
-        key_file.parent.mkdir(parents=True, exist_ok=True)
-        key_file.write_text(api_key)
-        try:
-            os.chmod(key_file, 0o600)
-        except OSError:
-            pass
         args += ["--api-key-file", str(key_file)]
     log = config.home() / "apps" / f"{name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -350,32 +368,64 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
         exe = runtime.require("llama-server")
     except runtime.RuntimeMissing as e:
         raise ApiError("engine_missing", str(e)) from None
-    with open(log, "w") as lf:
+    with _one_start():
+        data = _load()                     # again: another app may have started its model meanwhile
+        if data.get(name) and _alive(data[name]):
+            raise ApiError("name_in_use", f"'{name}' was started by another program just now, at {data[name].get('url')}.")
+        taken = {r.get("port") for k, r in data.items() if k != name and _alive(r)}
+        chat_port = config.default_port()
+        want = port or FIRST_PORT
+        while not port and (want in taken or want == chat_port):
+            want += 1
         try:
-            proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT, **kw)
-        except OSError as e:
-            runtime.check_not_blocked(e, exe)
-            raise
-    url = _url(host, got)
-    data[name] = {"pid": proc.pid, "port": got, "host": host, "url": url, "model": path.stem, "path": str(path),
-                  "ctx": ctx, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "started_at": time.time(), "log": str(log),
-                  "keyed": bool(api_key), "fingerprint": fp, "pin": pin.strip() if pin else None,
-                  "threads": threads or hw.physical_cores or 1, "gpu_layers": gpu_layers}
-    _save(data)
+            got = server.pick_port(host, want, strict=True)
+            while not port and (got in taken or got == chat_port):       # one still loading isn't listening yet
+                got = server.pick_port(host, got + 1, strict=True)
+        except RuntimeError as e:
+            raise ApiError("bad_request" if ":" in host and "IPv6" in str(e) else "port_busy", str(e)) from None
+        if port and got != port:
+            raise ApiError("port_busy", f"Port {port} is busy (another program uses it). Pick another, or leave --port out.")
+        if api_key:                    # readable by this person only, from the first moment
+            key_file.unlink(missing_ok=True)
+            with os.fdopen(os.open(key_file, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "w", encoding="utf-8") as kf:
+                kf.write(api_key)
+        with open(log, "w") as lf:
+            try:
+                proc = subprocess.Popen([exe] + args + ["--port", str(got)], stdin=subprocess.DEVNULL, stdout=lf,
+                                        stderr=subprocess.STDOUT, **kw)
+            except OSError as e:
+                _forget(name)
+                runtime.check_not_blocked(e, exe)
+                raise
+        url = _url(host, got)
+        data[name] = {"pid": proc.pid, "port": got, "host": host, "url": url, "model": path.stem, "path": str(path),
+                      "ctx": ctx, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "started_at": time.time(), "log": str(log),
+                      "keyed": bool(api_key), "fingerprint": fp, "pin": pin.strip() if pin else None,
+                      "threads": threads or hw.physical_cores or 1, "gpu_layers": gpu_layers}
+        _save(data)
     t0 = time.time()
-    while time.time() - t0 < wait:
-        if proc.poll() is not None:
-            _forget(name)
-            raise ApiError("engine_failed", server.why_failed(log, proc.returncode))
-        if server.healthy(url):
-            return dict(status(name)[0], preflight=check)
-        time.sleep(0.5)
+    try:
+        while time.time() - t0 < wait:
+            if proc.poll() is not None:
+                _forget(name)
+                raise ApiError("engine_failed", server.why_failed(log, proc.returncode))
+            if server.healthy(url):
+                return dict(status(name)[0], preflight=check)
+            time.sleep(0.5)
+    except KeyboardInterrupt:          # Ctrl+C while it loads: don't leave a half-started model behind
+        server._end(proc.pid)
+        _forget(name)
+        raise
     server._end(proc.pid)
     _forget(name)
     raise ApiError("timeout", f"The model didn't become ready in {wait} seconds. Details: {log}")
 
 
 def _forget(name: str) -> None:
+    try:
+        (config.home() / "apps" / f"{name}.key").unlink()      # its key isn't needed once it has stopped
+    except OSError:
+        pass
     data = _load()
     if data.pop(name, None) is not None:
         _save(data)
@@ -399,11 +449,23 @@ def stop_all() -> int:
     return sum(stop(n) for n in list(_load()))
 
 
+def _engine_words(e) -> str:
+    """What the engine said about a request it refused (a prompt longer than the context, say)."""
+    try:
+        return str(json.loads(e.read().decode("utf-8", "replace"))["error"]["message"])
+    except Exception:  # noqa: BLE001 - no message inside
+        return f"error {e.code}"
+
+
 def ask(name: str, question: str, references: Optional[dict] = None, system: Optional[str] = None,
         max_tokens: int = 512, temperature: float = 0.2, api_key: Optional[str] = None) -> dict:
     """One question to an app's running model, with reference records (refs.py) when given."""
+    import socket
+    import urllib.error
     import urllib.request
     from . import refs
+    if max_tokens < 1:
+        raise ApiError("bad_request", f"--max-tokens must be 1 or more (got {max_tokens}).")
     row = status(name)[0]
     if not row.get("running"):
         raise ApiError("not_running", f"'{name}' isn't running. Start it:  tlav api start MODEL --name {name}")
@@ -414,8 +476,19 @@ def ask(name: str, question: str, references: Optional[dict] = None, system: Opt
         headers["Authorization"] = "Bearer " + api_key
     req = urllib.request.Request(row["url"] + "/v1/chat/completions", body, headers)
     t0 = time.time()
-    with config.local_open(req, timeout=1800) as r:
-        out = json.load(r)
+    try:
+        with config.local_open(req, timeout=1800) as r:
+            out = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            raise ApiError("bad_request", f"'{name}' asks for its key: give the one it was started with (--api-key).") from None
+        raise ApiError("bad_request" if 400 <= e.code < 500 else "internal",
+                       f"The model didn't take the question: {_engine_words(e)}") from None
+    except (socket.timeout, TimeoutError):
+        raise ApiError("timeout", f"'{name}' didn't finish its answer in 30 minutes.") from None
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        raise ApiError("internal", f"The connection to '{name}' was lost while it answered ({e or type(e).__name__}). "
+                                   f"See how it is:  tlav api status --name {name}") from None
     choice = (out.get("choices") or [{}])[0]
     answer = (choice.get("message") or {}).get("content") or ""
     return {"api_version": API_VERSION, "answer": answer, "finish_reason": choice.get("finish_reason"),

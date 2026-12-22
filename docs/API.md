@@ -74,16 +74,16 @@ message's words.
 | code | exit | when |
 |---|---|---|
 | `internal` | 1 | anything without a code of its own (a lost connection...) |
-| `bad_request` | 2 | a missing or malformed argument |
+| `bad_request` | 2 | a missing or malformed argument; `ask`: a wrong `--api-key`, or a question too long for the context |
 | `model_not_found` | 3 | no downloaded model by that name or path |
 | `model_ambiguous` | 3 | the name fits more than one model: give more of it, or the path |
 | `name_in_use` | 4 | the name already runs another model: stop it first |
-| `port_busy` | 5 | the `--port` given is taken |
+| `port_busy` | 5 | the `--port` given is taken (or no free port was found) |
 | `not_enough_memory` | 6 | preflight says too_big (`--force` starts it anyway) |
 | `model_changed` | 7 | the file's fingerprint isn't the one `--pin` asked for |
 | `not_running` | 8 | `ask` on a name that isn't running |
 | `engine_failed` | 9 | the engine stopped while starting; the reason is in the message |
-| `timeout` | 10 | it didn't answer within `--wait` seconds |
+| `timeout` | 10 | it didn't answer within `--wait` seconds; `ask`: no answer in 30 minutes |
 | `engine_missing` | 11 | the AI engine isn't installed (`tlav install-runtime`) |
 | `references_invalid` | 12 | a references file Tlav can't read; the message says what's wrong |
 
@@ -130,7 +130,7 @@ question:
 - **Status.** `"empty"` (the lookup found nothing) and `"unavailable"` (the lookup couldn't run) are told
   apart, and neither is presented as proof. Without `status`, records mean `ok` and none means `empty`.
 - **Dates.** A record's date can be `date`, `modified_at`, `updated_at`, `created_at`, `observed_at` or
-  `timestamp` (and the same without `_at`). `retrieved_at` at the top says when your program searched:
+  `timestamp` (and the same without `_at`), as ISO text or as seconds or milliseconds since 1970. `retrieved_at` at the top says when your program searched:
   the model is told that is not when any record was written, and to keep each date with its own fact.
 - **Older shapes still work.** A plain list of records, or strings, is read as before; `content` or
   `value` work for the text and `subject` for the title.
@@ -142,7 +142,8 @@ for the records). `tlav api ask ... --json` returns, next to the answer:
 "references": {"status": "ok", "count": 2, "ids": ["dev-17", "note-3"], "guidance": 1, "cited": ["dev-17"]}
 ```
 
-`cited` lists the ids the answer mentions, for your audit trail. The same file works in the terminal
+`cited` lists the ids the answer mentions, for your audit trail (an id that is only digits counts in
+brackets or after "id", so "1 GB" doesn't cite record 1). The same file works in the terminal
 chat (`tlav chat --references FILE`), and from Python `tlav.refs.messages(question, records, system)`
 builds the same messages.
 

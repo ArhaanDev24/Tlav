@@ -56,12 +56,12 @@ SKILLS: Dict[str, str] = {
     "code": r"code|coder|coding|program|python|javascript|sql|software",
     "reasoning": r"reason|think|logic|r1|cot|chain-of-thought|grpo",
     "writing": r"writ|story|novel|creative|poet|fiction|essay",
-    "law": r"law|legal|court|contract|lawyer",
+    "law": r"(?<![cf])law|legal|court|contract|lawyer",
     "finance": r"financ|stock|trading|econom|account|fin-",
     "science": r"scien|physic|chemi|biolog|astro|research",
     "languages": r"translat|multilingual|lingu|arabic|hindi|urdu|french|german|spanish|chinese|japanese|korean|turkish",
     "chat": r"chat|assistant|conversation|dialog|companion|empath",
-    "teaching": r"tutor|teach|educat|school|student|exam",
+    "teaching": r"tutor|teach|educat|school|student|exam(?!ple)",
     "tools": r"tool|function-call|agent|json|api",
 }
 SEARCH_WORDS = {"medicine": ["med", "clinical", "health", "bio"], "maths": ["math"], "code": ["code", "coder"],
@@ -109,11 +109,11 @@ SAME_AS = {      # (a narrower subject, like chemistry or python, stays itself: 
 # ... or a skill of its own: (the words that mark a model for it, words to search for, the built-in
 # skills closest to it, used when no model is made for it exactly)
 OWN = {
-    "data analysis": (r"data[-_ ]?(analy|scien|sci\b)|analyst|analytic|pandas|tabular|table|spreadsheet|excel|sql|statist",
+    "data analysis": (r"data[-_ ]?(analy|scien|sci\b)|analyst|analytic|pandas|tabular|(?<![a-z])table|spreadsheet|excel(?!l)|sql|statist",
                       ["data", "analy", "sql", "table"], ["code", "maths", "reasoning"]),
     "statistics": (r"statist|probabil|econometr", ["statist"], ["maths", "reasoning"]),
     "sql": (r"sql|text2sql|text-to-sql|database", ["sql"], ["code"]),
-    "excel": (r"excel|spreadsheet|tabular|table", ["excel", "table"], ["code", "maths"]),
+    "excel": (r"excel(?!l)|spreadsheet|tabular|(?<![a-z])table", ["excel", "table"], ["code", "maths"]),
     "security": (r"secur|cyber|secops|pentest|malware|threat|\bcti\b", ["secur", "cyber"], ["code", "reasoning"]),
     "summarising": (r"summar", ["summar"], ["writing", "reasoning"]),
     "marketing": (r"marketing|seo|advert|copywrit", ["marketing"], ["writing"]),
@@ -167,6 +167,8 @@ def skill_pattern(skill: str) -> re.Pattern:
         return re.compile(SKILLS[s], re.I)
     if s in OWN:
         return re.compile(OWN[s][0], re.I)
+    if len(s) <= 3:             # "r", "c", "art": as a word of its own, not inside "poetry" or "smart"
+        return re.compile(r"(?<![a-z0-9])" + re.escape(s) + r"(?![a-z0-9+#])", re.I)
     # several words: a model's name writes them with - or _ between ("data-analysis")
     return re.compile(r"[-_ ]?".join(re.escape(w) for w in s.split(" ")), re.I)
 

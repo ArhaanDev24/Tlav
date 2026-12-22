@@ -41,7 +41,8 @@ SKIP = re.compile(r"abliterat|obliterat|uncensor|heretic|nsfw|roleplay|-rp\b|mer
                   r"-base\b|-pt\b|guard|embed|rerank|reward|video|"
                   r"ocr|tts|asr|audio|speech|-mtp\b|math|qat|unquantized|-1m\b|"
                   r"svg|sql|translat|[-_]mt\d*\b|"
-                  r"nvfp4|dflash|dspine|solospec|eagle|draft", re.I)   # speed-up helpers and other formats, not models to chat with   # one-job models (drawing SVG, SQL, translating) aren't chats
+                  r"nvfp4|dflash|dspine|solospec|eagle|draft", re.I)
+# (the last two lines: one-job models like drawing SVG, SQL or translating, then speed-up helpers and other formats)
 CHAT_SUFFIX = re.compile(r"[-_](it|instruct|chat)([-_]\d+)?$", re.I)
 
 TEXT_PIPELINES = {None, "text-generation", "image-text-to-text", "conversational"}

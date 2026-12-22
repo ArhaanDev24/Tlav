@@ -39,7 +39,10 @@ def check(progress: Optional[Callable[[Path, int, int], None]] = None) -> List[R
         if progress:
             progress(path, len(out) + 1, len(recs) - len(gone))
         size = entry.get("size")
-        same = (not isinstance(size, int) or path.stat().st_size == size) and hub.file_checksum(path, kind) == want
+        try:
+            same = (not isinstance(size, int) or path.stat().st_size == size) and hub.file_checksum(path, kind) == want
+        except OSError:                 # the disk can't read it all: damaged is just what this looks for
+            same = False
         out.append(Result(path, OK if same else CHANGED, repo, name))
     if gone:
         _forget(gone)
@@ -47,10 +50,11 @@ def check(progress: Optional[Callable[[Path, int, int], None]] = None) -> List[R
 
 
 def unrecorded() -> List[Path]:
-    """Models in Tlav's folder downloaded before Tlav kept this record (0.18.5)."""
+    """Models in Tlav's folder downloaded before Tlav kept this record (0.18.5). The ones made
+    here (compressed by Tlav, or built by LLIB: "-tlav-" in the name) were never downloads."""
     known = {hub.path_of(k).resolve() for k in hub.checksum_records()}
     d = config.models_dir()
-    return sorted(p for p in d.glob("*.gguf") if p.resolve() not in known)
+    return sorted(p for p in d.glob("*.gguf") if p.resolve() not in known and "-tlav-" not in p.name)
 
 
 def _forget(keys: List[str]) -> None:

@@ -1561,6 +1561,10 @@ def cmd_api(args):
         _api_fail(args, code, str(e), apps.ERRORS[code])
     except ValueError as e:
         _api_fail(args, "bad_request", str(e), apps.ERRORS["bad_request"])
+    except OSError as e:               # a full disk, a folder it can't write: JSON for a program here too
+        if _closed_pipe(e):
+            raise
+        _api_fail(args, "internal", friendly_error(e), apps.ERRORS["internal"])
 
 
 def _api_fail(args, code: str, message: str, exit_code: int) -> None:
@@ -1579,6 +1583,10 @@ def _api(args, apps):
 
     def need(what):
         raise apps.ApiError("bad_request", what)
+    for opt in ("ctx", "threads", "wait", "max_tokens"):
+        v = getattr(args, opt)
+        if v is not None and v < 1:
+            need(f"--{opt.replace('_', '-')} must be 1 or more (got {v}).")
     if args.action == "version":
         r = apps.version()
         return out(r) if args.json else print(f"Tlav {r['tlav']} · app interface v{r['api_version']} · engine {r['engine']}"

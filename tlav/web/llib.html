@@ -524,7 +524,7 @@ details[open] summary::before { content: "− "; }
     const start = (list) => { const sk = [...new Set(list.map((x) => x.trim().toLowerCase()).filter(Boolean))];
       if (!sk.length) { $("askIn").focus(); return toast(`Type a skill or two, e.g. ${ideas[1].join(", ")}`); }
       chosen = sk; go("build"); $("findBtn").click(); };
-    $("ask").addEventListener("submit", (e) => { e.preventDefault(); start($("askIn").value.split(/[,+]/)); });
+    $("ask").addEventListener("submit", (e) => { e.preventDefault(); start(splitSkills($("askIn").value)); });
     view.querySelectorAll(".idea").forEach((b) => b.addEventListener("click", () => start(b.dataset.i.split(","))));
     view.querySelectorAll(".fam").forEach((b) => b.addEventListener("click", () => { wantFamily = b.dataset.f; $("askIn").focus();
       pet.speak(`<b>${esc(b.dataset.f)}</b> it is. Now name the skills you want in it; it shows first when it has them.`, 6000); }));
@@ -555,11 +555,13 @@ details[open] summary::before { content: "− "; }
     };
     t = setTimeout(step, 2400);
   }
+  // "maths, code" or "maths + code"; the pluses of "c++" belong to it
+  const splitSkills = (v) => v.split(/,|\s\+|\+(?!\+|\s*(?:$|,))/);
   // as you type a skill: the skills LLIB knows that start like it (the last one after a comma)
   function suggest(inp, box, onPick) {
     const vocab = S.vocab || S.skills || [];
     const draw = () => {
-      const parts = inp.value.split(/[,+]/), last = (parts[parts.length - 1] || "").trim().toLowerCase();
+      const parts = splitSkills(inp.value), last = (parts[parts.length - 1] || "").trim().toLowerCase();
       const have = parts.slice(0, -1).map((x) => x.trim().toLowerCase());
       const m = last.length < 2 ? [] : vocab.filter((v) => v.startsWith(last) && v !== last && !have.includes(v)).slice(0, 5);
       box.hidden = !m.length;
@@ -568,7 +570,7 @@ details[open] summary::before { content: "− "; }
     inp.addEventListener("input", draw);
     box.addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (!b) return;
       if (onPick) { onPick(b.dataset.v); inp.value = ""; }
-      else { const parts = inp.value.split(/[,+]/); parts[parts.length - 1] = " " + b.dataset.v; inp.value = parts.join(",").replace(/^\s+/, "") + ", "; }
+      else { const parts = splitSkills(inp.value); parts[parts.length - 1] = " " + b.dataset.v; inp.value = parts.join(",").replace(/^\s+/, "") + ", "; }
       box.hidden = true; inp.focus(); });
   }
   // two clusters of pixels (two models) drift together into one shape (one model), then part again
@@ -634,7 +636,8 @@ details[open] summary::before { content: "− "; }
     showAll = false;
     let r;
     try { r = await api("/api/find?skills=" + encodeURIComponent(chosen.join(","))); }
-    catch (e) { $("fams").innerHTML = `<p class="err" style="margin-top:20px">${esc(e.message)}</p>`; pet.mood("sad", 1500); return; }
+    catch (e) { if ($("fams")) $("fams").innerHTML = `<p class="err" style="margin-top:20px">${esc(e.message)}</p>`; pet.mood("sad", 1500); return; }
+    if (!$("fams")) { found = r.offline ? null : r.options; closestTo = r.closest || {}; return; }      // they went to another page meanwhile
     if (r.offline) { found = null; $("fams").innerHTML = `<p class="q">Couldn't look<small>Couldn't reach Hugging Face to look for models. Check the internet connection, then try again.</small></p>`; pet.mood("sad", 1500); return; }
     found = r.options; closestTo = r.closest || {};
     if (r.skills && r.skills.length) { chosen = [...new Set(r.skills)]; if ($("sk")) { $("sk").querySelectorAll(".pick").forEach((b) => b.classList.toggle("on", chosen.includes(b.dataset.s)));
