@@ -417,7 +417,8 @@ def cmd_bench(args):
     info = gguf.read(model)
     m = info.to_model("bench")
     q = catalog.quant_from_file(Path(model).stat().st_size, m.params_b)
-    predicted = planner.estimate_tps(m, q, b["effective_gbps"], hw)
+    import dataclasses                      # this test runs on the processor, so it is compared with that
+    predicted = planner.estimate_tps(m, q, b["effective_gbps"], dataclasses.replace(hw, gpu_offload=False))
     cal = benchmark.calibrate(r.get("gen_tps", 0), predicted)
     print(f"  predicted {predicted:.1f} tok/s -> calibration factor now {cal:.2f} (used for future estimates)")
 
@@ -757,6 +758,9 @@ def _decide_gpu(hw, args) -> None:
         config.save_state(gpu_offload=False)
         hw.gpu_offload = False
         return
+    if getattr(args, "_rechecked", False) and (config.load_state().get("gpu_report") or {}).get("no_device"):
+        hw.gpu_offload = False          # the engine couldn't reach it a moment ago, and that was said
+        return
     print(mark + f"{name} · {vram:.0f} GB of its own memory")
     if getattr(args, "no_gpu", False):
         use = False
@@ -768,6 +772,8 @@ def _decide_gpu(hw, args) -> None:
         ui.detail("it can hold all or part of the model: faster answers, and less of your RAM used")
         use = ui.ask("Use your graphics card for the AI?")
     config.save_state(gpu_offload=use, gpu_choice="asked")
+    if use:
+        config.save_state(gpu_report={})
     hw.gpu_offload = use
     print()
 
@@ -931,6 +937,21 @@ def cmd_setup(args):
             finally:
                 runtime.STATUS = None
             st.done("installed" + (f" · {note}" if note else ""))
+    if hw.uses_gpu and hw.gpu != "metal" and not plan.is_cluster and runtime.gpu_devices() == []:
+        # found out before the download: a model picked for the card's memory would overfill the RAM
+        config.save_state(gpu_offload=False, gpu_choice=None, gpu_report={"no_device": True})     # asked again when it works
+        hw.gpu_offload = False
+        _say_no_card()
+        if not (args.model or args.hf) and not getattr(args, "_rechecked", False):
+            ui.detail("Picking again for your RAM alone.")
+            print()
+            args._rechecked = True
+            return cmd_setup(args)
+        fits = planner.evaluate_nodes(plan.model, plan.quant, nodes[:1], args.task, plan.kv, on_disk=True)
+        if fits:
+            plan = fits
+        else:
+            ui.detail("This model may be too big for your RAM alone.")
     if plan.is_cluster and not runtime.can_lead_cluster():
         sys.exit("This computer's AI engine can't lead a cluster: it was made without cluster support"
                  + (" (" + "; ".join(runtime.WHY_NOT) + ")" if runtime.WHY_NOT else "") + ".\n  "
@@ -1007,6 +1028,8 @@ def cmd_setup(args):
             with ui.quiet(show):
                 _launch(path, s, args.host, args.port, False, draft=draft, detach=True, quiet=True)
             st.done(f"{plan.model.name} is running on this computer, offline")
+        if hw.uses_gpu and _card_line(config.load_state().get("gpu_report") or {}):
+            ui.detail("graphics card: " + _card_line(config.load_state()["gpu_report"]))
     _open_where(config.load_state()["server_url"], "web" if args.web else _ask_where())
 
 
@@ -1193,6 +1216,8 @@ def _speed_check(plan, path, hw, nodes):
     measured, predicted = r["gen_tps"], plan.est_tps
     if not card:
         benchmark.calibrate(measured, predicted)   # learns this PC's memory speed (a card would skew it)
+    elif card and plan.gpu_layers >= plan.model.layers:
+        benchmark.calibrate(measured, predicted, "gpu_calibration")      # all on the card: learns the card's
     print(f"  measured {measured:.1f} tokens/s (estimated {predicted:.1f}); future picks use this PC's real speed")
     if not card and hw.gpu != "metal":
         # writing words is limited by memory speed: fewer threads (or the hyper-threads) can be faster
@@ -1267,20 +1292,29 @@ def _local_hw():
     if hw is None:
         hw = hardware.detect()
         config.save_state(hardware=hw.to_dict())
-    return dataclasses.replace(hw, gpu_offload=bool(st.get("gpu_offload")))
+    return dataclasses.replace(hw, gpu_offload=bool(st.get("gpu_offload")),
+                               gpu_factor=float(st.get("gpu_calibration") or 1.0))
 
 
 def _offer_gpu() -> None:
-    """Older Tlav versions could switch the graphics card off without asking. Ask once."""
+    """A graphics card that isn't used yet: switched off by an older Tlav without asking, out of the engine's
+    reach at setup, or there only since (a new card, or its driver installed later). Ask once."""
     import dataclasses
     st = config.load_state()
-    hw = _local_hw()
-    if st.get("gpu_choice") or st.get("gpu_offload") or not hw.offload_capable or not sys.stdin.isatty():
+    if st.get("gpu_choice") or st.get("gpu_offload") or not sys.stdin.isatty():
         return
+    hw = _local_hw()
+    if not hw.offload_capable and hw.gpu != "metal" and time.time() - (st.get("gpu_looked_at") or 0) > 86400:
+        hw = hardware.graphics_again(hw)
+        config.save_state(gpu_looked_at=time.time(), hardware=hw.to_dict())
+    if not hw.offload_capable:
+        return
+    if (st.get("gpu_report") or {}).get("no_device") and not runtime.gpu_devices():
+        return                               # still out of reach: said at setup, no need to ask every time
     print(f"  {ui.c(ui.ORANGE, '?')} Your graphics card ({hw.gpu_name}, {hw.gpu_vram_gb:.0f} GB) can hold "
           "the model's layers: faster answers, and far less of your RAM is used.")
     use = ui.ask("Use it?")
-    config.save_state(gpu_offload=use, gpu_choice="asked")
+    config.save_state(gpu_offload=use, gpu_choice="asked", gpu_report={})
     if use:
         _ensure_gpu_engine(dataclasses.replace(hw, gpu_offload=True))
 
@@ -1299,15 +1333,61 @@ def _ensure_gpu_engine(hw) -> None:
         st.done("installed: it can use your graphics card")
 
 
+def _card_settings(s: dict, model_path) -> dict:
+    """The launch settings for the graphics card as it is today: with it when the engine can reach it, else for
+    the processor (the card's settings would read the whole model into RAM), and why is said."""
+    import dataclasses
+    hw = _local_hw()
+    if s.get("rpc") or hw.gpu == "metal" or not hw.uses_gpu:
+        if (config.load_state().get("gpu_report") or {}).get("layers"):
+            config.save_state(gpu_report={})             # that was a start with the card
+        return tuner.gpu_settings(s, hw)
+    if runtime.needs_gpu_engine(hw) and time.time() - (config.load_state().get("gpu_engine_tried") or 0) > 86400:
+        config.save_state(gpu_engine_tried=time.time())
+        try:
+            _ensure_gpu_engine(hw)
+        except (RuntimeError, OSError) as e:           # no internet...: the one that is here still works
+            ui.detail(f"Couldn't get the graphics-card version of the AI engine ({str(e).splitlines()[0][:90]}).")
+    if runtime.gpu_devices() != []:
+        return tuner.gpu_settings(s, hw)
+    config.save_state(gpu_report={"no_device": True})
+    _say_no_card()
+    if Path(model_path).stat().st_size / 1024 ** 3 > planner.system_ram_budget_gb(hw):
+        ui.detail("This model was picked for the card's memory too. `tlav setup` picks one that fits your RAM.")
+    return tuner.gpu_settings(s, dataclasses.replace(hw, gpu_offload=False))
+
+
+def _say_no_card() -> None:
+    print(ui.c(ui.ORANGE, "  ! The AI engine can't reach your graphics card, so it is using the processor and RAM."))
+    ui.detail("Update the graphics driver (from NVIDIA, AMD or Intel"
+              + ("; on Linux also the package libvulkan1" if sys.platform.startswith("linux") else "") + "), then type tlav again.")
+
+
 def gpu_report(log_text: str) -> dict:
-    """What the engine did with the graphics card, from its start-up log."""
+    """What the engine put in the graphics card's memory, from its start-up log: {"layers": [on the card, all],
+    "gb": of its memory}. The "offloaded" line alone proves nothing (it's there without a card too): what counts
+    is a buffer on a device."""
     out = {}
+    sizes = re.findall(r"\b(?:Vulkan|CUDA|ROCm|SYCL|HIP)\d+\s+(\w+) buffer size\s*=\s*([\d.]+) MiB", log_text)
+    if sizes:
+        out["gb"] = round(sum(float(n) for _, n in sizes) / 1024, 2)
     m = re.findall(r"offloaded (\d+)/(\d+) layers to GPU", log_text)
+    on_card = any(kind == "model" and float(n) > 0 for kind, n in sizes)
     if m:
-        out["layers"] = [int(m[-1][0]), int(m[-1][1])]
+        out["layers"] = [int(m[-1][0]) if on_card else 0, int(m[-1][1])]
     if re.search(r"Found 0 Vulkan devices|no usable GPU found|ggml_vulkan: No devices", log_text):
         out["no_device"] = True
     return out
+
+
+def _card_line(r: dict) -> str:
+    """"26 of 26 layers in its memory (1.4 GB)" from a gpu_report; "" when nothing is known."""
+    if not r.get("layers"):
+        return ""
+    a, b = r["layers"]
+    if a == 0:
+        return "no room for a layer in its memory, the model runs from RAM"
+    return f"{a} of {b} layers in its memory" + (f" ({r['gb']:.1f} GB)" if r.get("gb") else "") + ("" if a == b else ", the rest in RAM")
 
 
 def _check_gpu_use(s, quiet: bool) -> None:
@@ -1315,18 +1395,15 @@ def _check_gpu_use(s, quiet: bool) -> None:
     if s.get("gpu_layers") != "auto":
         return
     try:
-        text = (config.home() / "server.log").read_text(errors="replace")[-400000:]
+        text = (config.home() / "server.log").read_text(errors="replace")[:400000]      # it says so while loading
     except OSError:
         return
     r = gpu_report(text)
     config.save_state(gpu_report=r)
-    if r.get("no_device") or (r.get("layers") and r["layers"][0] == 0):
-        print(ui.c(ui.ORANGE, "  ! The AI engine can't reach your graphics card, so it is using the processor."))
-        ui.detail("Update the graphics driver (from NVIDIA, AMD or Intel), then type tlav again. "
-                  "`tlav setup` lets you switch the card off.")
-    elif r.get("layers") and not quiet:
-        a, b = r["layers"]
-        print(f"  Graphics card: {a} of {b} layers in its memory" + ("" if a == b else ", the rest in RAM"))
+    if r.get("no_device"):
+        _say_no_card()
+    elif _card_line(r) and (not quiet or r["layers"][0] == 0):
+        print("  Graphics card: " + _card_line(r))
 
 
 def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=False, info=None):
@@ -1347,7 +1424,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
     if "mtp" not in s:
         s = dict(s, mtp=_mtp_pays(model_path))       # settings saved before the size rule
     if not s.get("rpc"):
-        s = tuner.gpu_settings(s, _local_hw())        # follows the graphics-card choice made since setup
+        s = _card_settings(s, model_path)             # follows the graphics-card choice made since setup
     args = tuner.server_args(str(model_path), s, host=host, port=port,
                              draft_path=str(draft) if draft else None, web_path=str(webdir) if webdir else None)
     print(f"  Loading {Path(model_path).name}" + (f" across {len(s['rpc']) + 1} computers" if s.get("rpc") else "") + "...")
@@ -1626,9 +1703,10 @@ def cmd_status(args):
         elif st.get("model_path"):
             print(f"  model: {Path(st['model_path']).name}   context: {st.get('ctx')}")
         g = config.load_state().get("gpu_report") or {}
-        if g.get("layers"):
-            a, b = g["layers"]
-            print(f"  graphics card: {a} of {b} layers in its memory" + ("" if a == b else ", the rest in RAM"))
+        if running_studio:
+            pass                               # what was noted is about the chat model
+        elif _card_line(g):
+            print("  graphics card: " + _card_line(g))
         elif g.get("no_device"):
             print("  graphics card: not reachable by the AI engine (update its driver); running on the processor")
     act = st.get("active")

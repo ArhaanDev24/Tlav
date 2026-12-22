@@ -10,6 +10,12 @@ from .planner import Plan
 
 MTP_MIN_PARAMS_B = 7.0
 
+# Newer models (Qwen3.5, Gemma 3 and 4, LFM2...) can't step back in a chat, so the engine keeps copies of
+# their state: up to 32 by default, one per message. Measured with Qwen3.5 2B: 40 MB of RAM more after every
+# message (over 1 GB in the end; bigger models more), where older models stay flat. With 2 or more, the next
+# message and Retry read exactly as little as with 32; only editing a message far back reads more again.
+CHECKPOINTS = 4
+
 
 def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = True) -> dict:
     """fast_kv: on a processor, keep the chat memory uncompressed when there is room for it (False when
@@ -29,6 +35,10 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = Tr
         extra = plan.model.kv_cache_gb(plan.ctx, KV_BYTES["f16"]) - plan.model.kv_cache_gb(plan.ctx, KV_BYTES[plan.kv])
         if headroom - extra >= 1.0:
             plan.kv, plan.memory_gb, headroom = "f16", plan.memory_gb + extra, headroom - extra
+    if hw.uses_gpu and hw.gpu != "metal" and not plan.is_cluster:
+        # room on the card isn't room in RAM: only what stays in RAM, against RAM's own share
+        from .planner import system_ram_budget_gb
+        headroom = min(headroom, system_ram_budget_gb(hw) - max(0.0, plan.memory_gb - plan.gpu_gb))
     small = low_ram or hw.ram_total_gb < 12
     s = {
         "threads": threads,
@@ -51,6 +61,7 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = Tr
         # cache (llama-server defaults to 8 GB!) only gets RAM that is truly spare.
         "parallel": 1,
         "moe": bool(plan.model.is_moe),
+        "checkpoints": 2 if small else 8 if headroom > 4 else CHECKPOINTS,
         "cache_ram_mb": int(max(0, min(1024, (headroom - 1.0) * 1024 * 0.5))),
     }
     if plan.is_cluster:
@@ -135,6 +146,8 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
         args += (["-fa", "on"] if (not known or "on|off" in h) else ["-fa"]) + ["-ctk", kv, "-ctv", kv]
     if s.get("parallel") and has("--parallel"):
         args += ["-np", str(s["parallel"])]
+    if known and "--ctx-checkpoints" in h:
+        args += ["--ctx-checkpoints", str(s.get("checkpoints", CHECKPOINTS))]
     if "cache_ram_mb" in s and known and "--cache-ram" in h:
         args += ["-cram", str(s["cache_ram_mb"])]
     # In a cluster most layers live on the other computers: locking the file in this one's RAM would
@@ -161,6 +174,8 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
         if s.get("tensor_split"):
             args += ["-ts", ",".join(str(x) for x in s["tensor_split"])]
     ngl = s.get("gpu_layers")
+    if ngl == "auto" and "--log-verbosity" in h:
+        args += ["--log-verbosity", "4"]           # the only level that says what went into the card's memory
     if ngl == "auto":
         if known and "--fit" in h and "'auto'" in h:
             args += ["-ngl", "auto", "--fit", "on", "--fit-target", str(s.get("fit_margin_mb", 1024))]

@@ -1,4 +1,11 @@
 [
+ {"version": "0.19.3", "date": "2026-12-22", "changes": [
+  {"type": "Fixed", "text": "Token counts are exact while an answer is written and after you stop it, also with emoji, Hindi or Chinese."},
+  {"type": "Fixed", "text": "Newer models no longer take more RAM with every message; it could grow past 1 GB in a long chat."},
+  {"type": "Fixed", "text": "Tlav checks that the AI engine really reaches your graphics card, says so when it can't, and then uses RAM properly."},
+  {"type": "Improved", "text": "`tlav status` shows how much of the model is in the graphics card's memory, and the RAM used on Windows."},
+  {"type": "Improved", "text": "A graphics card or driver added after setup is noticed, and built-in Intel Arc or Radeon 700M graphics aren't taken for a card."},
+  {"type": "Improved", "text": "The memory meter counts your chat with the model's own tokenizer instead of guessing from its length."}]},
  {"version": "0.19.2", "date": "2026-12-22", "changes": [
   {"type": "New", "text": "The terminal chat has a cleaner look: code in a frame with colours, tables lined up, and /context as a coloured bar."},
   {"type": "New", "text": "More commands in the terminal: /retry, /undo, /export and /models, which switches model and keeps the conversation."},

@@ -250,6 +250,7 @@ class Mark:
         self.status_on = False
         self.resized = False
         self.tokens = 0
+        self.real, self.real_tps = 0, 0.0        # the engine's own count and speed, when it tells them
         self.write_t0 = 0.0
         self.markdown = True     # show **bold**, `code` and headings as styles, not symbols
         self.bold = self.code = self.heading = self.star = False
@@ -315,14 +316,20 @@ class Mark:
                 sys.stdout.flush()
 
     # -- live speed on a status line pinned to the bottom row while the answer is written
+    def counted(self, n: int, tps: float) -> None:
+        """The engine's own count and speed so far: what the finished answer will say too."""
+        self.real, self.real_tps = n, tps
+        if not self.writing:
+            self.thought_chunks = n if self.thought_chunks else 0
+
     def count(self, n: int = 1) -> None:
         """One more token of the answer arrived."""
         self.tokens += n
 
     def _status_text(self) -> str:
         secs = max(0.0, time.time() - (self.write_t0 or time.time()))
-        tps = self.tokens / secs if secs >= 0.5 else 0.0
-        return f"  {self.tokens} tokens · {tps:.1f} tokens/s · {int(secs)}s" + "   Ctrl+C stops"
+        tps = self.real_tps or (self.tokens / secs if secs >= 0.5 else 0.0)
+        return f"  {self.real or self.tokens} tokens · {tps:.1f} tokens/s · {int(secs)}s" + "   Ctrl+C stops"
 
     def _draw_status(self) -> None:
         # save the cursor, write on the reserved last row, come back: the answer is not disturbed
@@ -679,9 +686,18 @@ class Mark:
 
 # ------------------------------------------------------------------ pure helpers (unit tested)
 
+# What the running model's own tokenizer counted for a text (Chat.measure fills it). Characters say little:
+# at 3.5 a token, English came out 40% too high and Chinese or Hindi at a third to a half of the real count.
+COUNTED: Dict[str, int] = {}
+
+
+def text_tokens(text: str) -> int:
+    n = COUNTED.get(text)
+    return n if n is not None else int(len(text) / CHARS_PER_TOKEN)
+
+
 def estimate_tokens(messages: List[dict]) -> int:
-    return sum(int(len(m.get("content") or "") / CHARS_PER_TOKEN) + 4 + 600 * len(m.get("media") or [])
-               for m in messages)
+    return sum(text_tokens(m.get("content") or "") + 4 + 600 * len(m.get("media") or []) for m in messages)
 
 
 # ------------------------------------------------------------------ long files (the web chat's method)
@@ -875,9 +891,9 @@ def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
 
 def count_tokens(url: str, text: str) -> Optional[int]:
     """Tokens in `text` as the running model counts them (None when the engine can't say)."""
-    req = urllib.request.Request(url + "/tokenize", data=json.dumps({"content": text}).encode(),
-                                 headers=server.headers({"Content-Type": "application/json"}))
     try:
+        req = urllib.request.Request(url + "/tokenize", data=json.dumps({"content": text}).encode(),
+                                     headers=server.headers({"Content-Type": "application/json"}))
         with config.local_open(req, timeout=30) as r:
             toks = json.load(r).get("tokens")
         return len(toks) if isinstance(toks, list) else None
@@ -1153,13 +1169,17 @@ class Answer:
 def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, think: Optional[bool],
            on_text: Callable[[str, str], None]) -> Answer:
     """POST a streaming chat request; calls on_text(kind, text) as tokens arrive."""
+    # timings_per_token: the engine says with every piece how many tokens it wrote. Pieces aren't tokens: an
+    # emoji or a Hindi letter takes several (counting pieces showed 62 for 110), and a stopped answer never
+    # gets the final count
     body = {"messages": wire(messages), "stream": True, "max_tokens": max_tokens, "temperature": temperature,
-            "timings_per_token": False}
+            "timings_per_token": True}
+    told = getattr(on_text, "counted", None)
     if think is not None:
         body["chat_template_kwargs"] = {"enable_thinking": think}
     req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers=server.headers({"Content-Type": "application/json"}))
-    ans, split, t0, first = Answer(), ThinkSplitter(), time.time(), None
+    ans, split, t0, first, counted = Answer(), ThinkSplitter(), time.time(), None, False
     # Ctrl+C must never land in the middle of drawing a piece of the answer: Python would drop the
     # text it was writing (the answer's first line vanished). While a piece is drawn, a Ctrl+C is
     # only noted, and it stops the answer right after.
@@ -1192,8 +1212,12 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
                     continue
                 t = chunk.get("timings")
                 if t:
+                    counted = True
                     ans.tokens = int(t.get("predicted_n") or ans.tokens)
-                    ans.tps = float(t.get("predicted_per_second") or ans.tps)
+                    if ans.tokens > 1:            # (the first one takes no time by the engine's clock)
+                        ans.tps = float(t.get("predicted_per_second") or ans.tps)
+                    if told:
+                        told(ans.tokens, ans.tps)
                     if int(t.get("prompt_n") or 0) >= 200:
                         ans.read_tps = float(t.get("prompt_per_second") or 0)
                 choices = chunk.get("choices") or []
@@ -1215,8 +1239,8 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
                         ans.reasoning += text
                     else:
                         ans.text += text
-                    if not ans.tps:
-                        ans.tokens += 1   # rough count until the server reports timings
+                    if not counted:
+                        ans.tokens += 1   # an engine that doesn't say: roughly one per piece
                     guard["busy"] = True
                     try:
                         on_text(kind, text)
@@ -1279,6 +1303,11 @@ class TooLong(Exception):
         self.used, self.ctx = used, ctx
 
 
+def _card_line() -> str:
+    from . import cli
+    return cli._card_line(config.load_state().get("gpu_report") or {})
+
+
 class Chat:
     def __init__(self, url: str, info: Dict, system: Optional[str] = None, think: Optional[bool] = None,
                  restart=None, switch=None):
@@ -1286,6 +1315,8 @@ class Chat:
         self.restart = restart               # starts the model again (returns its URL), when Tlav runs it
         self.switch = switch                 # starts another downloaded model (path -> its URL)
         self.before_compact: Optional[List[dict]] = None      # what /undo brings back
+        self._cant_count = False             # the engine has no tokenizer to ask
+        COUNTED.clear()                      # counts of another model
         self.info = info                      # model, quant, ctx, where, est_tps
         self.messages: List[dict] = [{"role": "system", "content": system}] if system else []
         self.temperature = 0.7
@@ -1351,6 +1382,22 @@ class Chat:
             self.reasons = template_reasons(tpl)
             if not self.reasons:
                 self.think = False
+
+    def measure(self) -> None:
+        """Count this chat's texts with the model's own tokenizer (each once; milliseconds, on this computer)."""
+        if self._cant_count:
+            return
+        for m in self.messages:
+            text = m.get("content") or ""
+            if not text or text in COUNTED:
+                continue
+            n = count_tokens(self.url, text)
+            if n is None:
+                self._cant_count = True          # an engine that can't: the estimate does
+                return
+            if len(COUNTED) > 5000:
+                COUNTED.clear()
+            COUNTED[text] = n
 
     def _answer_room(self, prompt: List[dict], budget: int) -> int:
         """How long the answer may be: all the memory the question leaves free (at least `budget`, which
@@ -1455,6 +1502,7 @@ class Chat:
         else:
             self.messages.append({"role": "user", "content": text})
         self._sent_pictures = self.messages[-1].get("media") or []
+        self.measure()
         # thinking needs room for the reasoning *and* the answer
         budget = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
         prompt, dropped = trim_history(self.messages, self.ctx, budget)
@@ -1494,6 +1542,7 @@ class Chat:
                 mark.count()
             mark.write(out, dim if kind == "think" else None)
 
+        on_text.counted = mark.counted
         if _COLOR:
             print()        # a little air between your message and the answer
         mark.start("  ")   # the square starts moving the moment you press Enter
@@ -1641,6 +1690,7 @@ class Chat:
     def context(self) -> dict:
         """What fills the model's memory now (estimated): instructions (with any summary), the
         conversation, and the room kept free for the answer."""
+        self.measure()
         sys_t = estimate_tokens([m for m in self.messages if m["role"] == "system"])
         conv = estimate_tokens([m for m in self.messages if m["role"] != "system"])
         answer = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
@@ -1700,6 +1750,7 @@ class Chat:
             note("Nothing to compact yet: " + ("the chat is one long exchange. /new starts fresh." if self.context()["pct"] >= 75 else
                                                "the chat is still short."))
             return
+        self.measure()
         before = estimate_tokens(self.messages)
         src = ("Earlier summary: " + prev.strip() + "\n\n" if prev.strip() else "") + "\n\n".join(
             f"{'User' if m['role'] == 'user' else 'Assistant'}: {m['content']}" for m in older)
@@ -1886,6 +1937,7 @@ class Chat:
             self.undo()
         elif name == "stats":
             st = server.status()
+            self.measure()
             mem = (st.get("memory") or {}).get("used")
             avg = sum(self.speeds) / len(self.speeds) if self.speeds else 0
             est = f"  (estimated {self.info['est_tps']})" if self.info.get("est_tps") else ""
@@ -1893,6 +1945,7 @@ class Chat:
                          ("runs on", str(self.info.get("where", "this PC"))),
                          ("memory", f"{mem:.2f} GB in use" if mem else "unknown"),
                          ("speed", (f"{avg:.1f} tokens/s on average" if avg else "not measured yet") + est),
+                         *([("card", _card_line())] if _card_line() else []),
                          ("chat", f"~{estimate_tokens(self.messages):,} of {self.ctx:,} tokens  (/context for more)")):
                 print(f"  {dim(f'{k:<9}')}{soft(v)}")
         elif name == "web":
@@ -2015,6 +2068,8 @@ class Chat:
         if not info:
             return
         self.info, self._sees, self.read_tps, self.speeds = info, None, None, []
+        self._cant_count = False
+        COUNTED.clear()
         self.ctx = int(info.get("ctx") or 4096)
         self.max_tokens = max(256, min(2048, self.ctx // 2))
         self.reasons, self.think = bool(info.get("reasons", False)), default_think(info)

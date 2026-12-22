@@ -60,7 +60,7 @@ def gpu_gbps(hw: Hardware) -> float:
         speed = min(speed, 160.0)
     if _LAPTOP_GPU.search(name):
         speed *= 0.7
-    return max(GPU_GBPS * 0.7, speed)
+    return max(GPU_GBPS * 0.7, speed) * (hw.gpu_factor or 1.0)
 
 
 GPU_BUFFERS_GB = 0.35         # the engine's working buffers on the card

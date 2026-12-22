@@ -35,6 +35,7 @@ class Hardware:
     gpu_vram_gb: float = 0.0
     gpu_kind: str = ""           # "discrete" (its own memory) or "integrated" (built in, shares RAM)
     gpu_offload: bool = False    # the person chose to let Tlav use the graphics card
+    gpu_factor: float = 1.0      # how fast the card really was against the estimate (the speed test)
 
     @property
     def offload_capable(self) -> bool:
@@ -306,7 +307,12 @@ def _cpu() -> tuple:
 # Built-in graphics: shares the computer's RAM and is rarely faster than its processor.
 _INTEGRATED = re.compile(r"intel.*\b(hd|uhd|iris)\b|intel\(r\) graphics|microsoft basic|basic display|"
                          r"radeon\(tm\)\s*graphics|radeon\s+(r[2-7]|vega\s*\d+)\s+graphics|radeon\s+graphics|"
+                         r"radeon\s*(\(tm\)\s*)?\d{3}m\b|\b(renoir|cezanne|lucienne|barcelo|rembrandt|phoenix\d?|hawk point\d?|"
+                         r"raphael|granite ridge|strix( halo)?|krackan|picasso|raven ridge|van gogh|mendocino)\b|"
                          r"mali|adreno|vmware|virtualbox|llvmpipe|parallels", re.I)
+# Intel puts "Arc" on both: a card is called A380, B580, Pro A40...; "Arc(TM) Graphics" and "Arc(TM) 140V"
+# are built into the processor
+_ARC_CARD = re.compile(r"\barc\b.*\b[ab]\d{2,3}m?\b", re.I)
 
 
 _DISCRETE = re.compile(r"geforce|quadro|\brtx\b|\bgtx\b|tesla|radeon\s+(rx|pro)\b|\barc\b|nvidia", re.I)
@@ -315,7 +321,9 @@ _DISCRETE = re.compile(r"geforce|quadro|\brtx\b|\bgtx\b|tesla|radeon\s+(rx|pro)\
 def classify_gpu(name: str, vram_gb: float) -> str:
     if not name:
         return ""
-    if _INTEGRATED.search(name) and "arc" not in name.lower():
+    if re.search(r"\barc\b", name, re.I):
+        return "discrete" if _ARC_CARD.search(name) else "integrated"
+    if _INTEGRATED.search(name):
         return "integrated"
     if _DISCRETE.search(name):
         return "discrete"           # a real card even when its memory couldn't be read
@@ -439,8 +447,9 @@ def detect() -> Hardware:
     try:
         from . import config
         offload = bool(config.load_state().get("gpu_offload"))
+        factor = float(config.load_state().get("gpu_calibration") or 1.0)
     except Exception:  # noqa: BLE001
-        offload = False
+        offload, factor = False, 1.0
     try:
         from . import config
         disk = shutil.disk_usage(str(config.home())).free / GB
@@ -451,7 +460,17 @@ def detect() -> Hardware:
         cpu_model=model, physical_cores=physical, logical_cores=logical, cpu_flags=flags,
         ram_total_gb=round(total, 2), ram_available_gb=round(avail, 2), disk_free_gb=round(disk, 1),
         gpu=gpu, gpu_name=gpu_name, gpu_vram_gb=round(vram, 1), gpu_kind=kind, gpu_offload=offload,
+        gpu_factor=factor,
     )
+
+
+def graphics_again(hw: Hardware) -> Hardware:
+    """The graphics card looked for once more (a driver or a card may have come since setup)."""
+    import dataclasses
+    global _NVIDIA
+    _NVIDIA = None
+    gpu, name, vram, kind = _gpu(platform.system(), hw.arch)
+    return dataclasses.replace(hw, gpu=gpu, gpu_name=name, gpu_vram_gb=round(vram, 1), gpu_kind=kind)
 
 
 def simulated(ram_gb: float, cores: int = 4, simd: str = "avx2", gpu: str = "none",

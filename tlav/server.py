@@ -513,8 +513,48 @@ def memory_gb(pid: int) -> dict:
             m = re.search(key + r":\s+(\d+) kB", text)
             return int(m.group(1)) / 1024 ** 2 if m else 0.0
         return {"used": kb("RssAnon") + kb("RssShmem"), "cache": kb("RssFile")}
+    if os.name == "nt":
+        got = _windows_memory(pid)
+        if got:
+            return windows_split(*got)
     rss = rss_gb(pid)
     return {"used": rss, "cache": None}
+
+
+def windows_split(working_set: int, private: int) -> dict:
+    """Windows counts the model's file, mapped into memory, in the working set: that part is a cache it can drop."""
+    used = min(working_set, private)
+    return {"used": used / 1024 ** 3, "cache": (working_set - used) / 1024 ** 3}
+
+
+def _windows_memory(pid: int):
+    """(working set, private bytes) of a process on Windows, or None."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+            (n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                           "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage",
+                                           "PagefileUsage", "PeakPagefileUsage", "PrivateUsage")]
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)      # type: ignore[attr-defined]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        h = k32.OpenProcess(0x1000, False, int(pid))              # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return None
+        try:
+            c = Counters()
+            c.cb = ctypes.sizeof(Counters)
+            ok = k32.K32GetProcessMemoryInfo(h, ctypes.byref(c), c.cb)
+            return (c.WorkingSetSize, c.PrivateUsage) if ok else None
+        finally:
+            k32.CloseHandle(h)
+    except (OSError, AttributeError, ValueError):
+        return None
 
 
 def rss_gb(pid: int) -> Optional[float]:

@@ -74,14 +74,15 @@ def cached_or_run() -> dict:
     return b
 
 
-def calibrate(measured_tps: float, predicted_tps: float) -> float:
-    """Remember how far predictions were off on this machine (bounded, smoothed)."""
+def calibrate(measured_tps: float, predicted_tps: float, key: str = "calibration") -> float:
+    """Remember how far predictions were off on this machine (bounded, smoothed). `key`: "calibration" for
+    the processor and RAM, "gpu_calibration" for the graphics card, learned apart."""
     if predicted_tps <= 0 or measured_tps <= 0:
-        return config.load_state().get("calibration", 1.0)
+        return config.load_state().get(key, 1.0)
     ratio = max(0.3, min(3.0, measured_tps / predicted_tps))
-    old = config.load_state().get("calibration", 1.0)
+    old = config.load_state().get(key, 1.0)
     new = max(0.3, min(3.0, round(old * ratio ** 0.7, 3)))   # partial step: avoid over-reacting to one noisy run
-    config.save_state(calibration=new)
+    config.save_state(**{key: new})
     return new                           # the value really saved (and used)
 
 

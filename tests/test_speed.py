@@ -41,7 +41,12 @@ def test_the_prediction_layers_are_switched_on(tmp_path):
 
 
 def test_the_engine_log_tells_whether_the_card_is_really_used():
-    assert cli.gpu_report("load_tensors: offloaded 33/33 layers to GPU\n")["layers"] == [33, 33]
+    log = "load_tensors: offloaded 33/33 layers to GPU\n"
+    r = cli.gpu_report(log + "load_tensors:      Vulkan0 model buffer size =  4096.00 MiB\nllama_kv_cache:    Vulkan0 KV buffer size = 512.00 MiB\n"
+                       "llama_context: Vulkan_Host  output buffer size = 9.00 MiB")
+    assert r == {"layers": [33, 33], "gb": 4.5} and cli._card_line(r) == "33 of 33 layers in its memory (4.5 GB)"
+    # the engine writes "offloaded" on a computer without a card too: nothing on a device means nothing on a card
+    assert cli.gpu_report(log + "load_tensors:   CPU model buffer size =  524.31 MiB")["layers"] == [0, 33]
     assert cli.gpu_report("warning: no usable GPU found, --gpu-layers option will be ignored")["no_device"]
     assert cli.gpu_report("ggml_vulkan: Found 0 Vulkan devices")["no_device"]
     assert cli.gpu_report("nothing about cards") == {}

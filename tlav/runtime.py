@@ -428,6 +428,26 @@ def help_text(tool: str) -> str:
     return _HELP_CACHE[tool]
 
 
+def gpu_devices() -> Optional[List[str]]:
+    """The graphics cards the installed engine can really reach (["Vulkan0: GeForce RTX 3060 (12288 MiB...)"]);
+    [] when it sees none, None when this engine can't say. Asked directly: its start-up log claims "offloaded
+    26/26 layers to GPU" even on a computer without any."""
+    exe = find("llama-server")
+    if not exe or "--list-devices" not in help_text("llama-server"):
+        return None
+    try:
+        r = subprocess.run([exe, "--list-devices"], capture_output=True, text=True, errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    return parse_devices(r.stdout + "\n" + r.stderr)
+
+
+def parse_devices(text: str) -> List[str]:
+    return [m.group(0).strip() for m in re.finditer(r"^\s*(Vulkan|CUDA|ROCm|SYCL|HIP)\d+: .+$", text, re.M)]
+
+
 def can_lead_cluster() -> bool:
     """This computer's engine can spread a model over other computers: its llama-server knows --rpc.
     The universal engine and some llama.cpp builds found elsewhere on the system don't."""

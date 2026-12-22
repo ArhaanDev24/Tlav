@@ -341,6 +341,10 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
         exe = runtime.require("llama-server")
     except runtime.RuntimeMissing as e:
         raise ApiError("engine_missing", str(e)) from None
+    from .tuner import CHECKPOINTS
+    known = runtime.help_text("llama-server")          # left alone, both grow for hours: up to 8 GB of saved chats
+    args += (["--ctx-checkpoints", str(CHECKPOINTS)] if "--ctx-checkpoints" in known else []) \
+        + (["--cache-ram", "1024"] if "--cache-ram" in known else [])
     with config.file_lock("apps.lock", wait=30, stale=30):     # one start at a time picks its port and is written down
         data = _load()                     # again: another app may have started its model meanwhile
         if data.get(name) and _alive(data[name]):

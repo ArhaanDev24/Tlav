@@ -2446,7 +2446,20 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // ---------- keep the conversation inside the model's memory
   // a guess at the model's own count: code and symbols take more tokens than prose (about 2.5 characters a
   // token against 3.5), and the guess learns the real ratio from the engine (cfg.tokScale) as the chat goes on
+  // What the model's own tokenizer counted for a text. Characters say little: at 3.5 a token, English came out
+  // 40% too high and Chinese or Hindi at a third to a half of the real count.
+  const counted = new Map();
+  const countAll = async (ms) => {
+    const todo = [...new Set(ms.map((m) => m.content).filter((t) => t && !counted.has(t)))];
+    if (counted.size > 3000) counted.clear();
+    for (let i = 0; i < todo.length; i += 6) {
+      const got = await Promise.all(todo.slice(i, i + 6).map(countTokens));
+      got.forEach((n, k) => { if (n != null) counted.set(todo[i + k], n); });
+      if (got.includes(null)) return;            // the engine is away: the guess does until it's back
+    }
+  };
   const textTokens = (t) => {
+    if (counted.has(t)) return counted.get(t);
     t = t || ""; let code = 0;
     t.replace(/```[\s\S]*?(```|$)/g, (m) => { code += m.length; return ""; });
     return ((t.length - code) / 3.5 + code / 2.5) * (cfg.tokScale || 1);
@@ -2518,7 +2531,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       <p class="note">${esc(cfg.model || "This model")} holds ${fmtN(c.ctx)} tokens. ${c.exact ? "Measured by the model after its last answer." : "An estimate until the next answer."} When the conversation fills its room, the oldest messages are left out first; <b>Compact</b> turns the older part into a short summary instead.</p>
       <div class="acts"><button type="button" class="main" data-act="compact" ${done < 4 || busy || !canCompact() ? "disabled" : ""}>Compact</button><button type="button" data-act="new">New chat</button></div>`;
   };
-  const ctxOpen = (on) => { const pop = $("ctxPop"); pop.hidden = !on; $("ctxBtn").setAttribute("aria-expanded", String(on)); if (on) ctxCard(); };
+  const ctxOpen = (on) => { const pop = $("ctxPop"); pop.hidden = !on; $("ctxBtn").setAttribute("aria-expanded", String(on)); if (on) { ctxCard(); if (!busy) countAll(inCtx(messages)).then(ctxUpdate); } };
   $("ctxBtn").addEventListener("click", (e) => { e.stopPropagation(); ctxOpen($("ctxPop").hidden); });
   document.addEventListener("click", (e) => { if (!$("ctxPop").hidden && !e.target.closest(".ctxbox")) ctxOpen(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("ctxPop").hidden) ctxOpen(false); });
@@ -2699,6 +2712,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       readingWhat = !web ? "the file" : fullText.get(fm).length > 1 ? "the pages" : "the page";
       if (fm === msg || attempt || !fm.packed || aboutFile(text, fullText.get(fm))) pack();
     }
+    await countAll(inCtx(messages).filter((m) => m !== fm));
     let { prompt, dropped } = fit(messages, reserve);
     // count the whole question with the model's own tokenizer; still too big for its memory: compress more
     for (let k = 0; fm && k < 3; k++) {
@@ -2726,11 +2740,15 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     }
 
     let writeAt = 0, liveTimer = null;
+    // the engine's own count and speed so far. Counting the pieces that arrive is not the same: an emoji or a
+    // Hindi letter takes several tokens (62 shown for 110), and a stopped answer never gets a final count
+    const soFar = () => timings && timings.predicted_n > 1 && timings.predicted_per_second > 0 ? [timings.predicted_n, timings.predicted_per_second] : null;
     const live = el("span", "live");
     const showLive = () => {
       const secs = (performance.now() - writeAt) / 1000;
-      live.textContent = `${n} tokens · ${(n / Math.max(secs, .5)).toFixed(1)} tokens/s · ${Math.floor(secs)}s`;
-      pet.status(`Writing · <b>${(n / Math.max(secs, .5)).toFixed(1)}</b> tokens/s`);
+      const [tok, tps] = soFar() || [n, n / Math.max(secs, .5)];
+      live.textContent = `${tok} tokens · ${tps.toFixed(1)} tokens/s · ${Math.floor(secs)}s`;
+      pet.status(`Writing · <b>${tps.toFixed(1)}</b> tokens/s`);
     };
     const startWriting = () => {
       if (phase === "write") return;
@@ -2742,7 +2760,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       pet.write();
     };
     const showThinking = (chunk) => {
-      reasoning += chunk; thoughts++;
+      reasoning += chunk; thoughts = timings ? timings.predicted_n : thoughts + 1;
       if (!thinkBox) {   // collapsed: the status line shows progress, the text is one click away
         thinkBox = el("details", "think live");
         const sm = el("summary"); sm.appendChild(el("span", "lbl", "Thinking…"));
@@ -2766,7 +2784,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       // the answer may use all the memory the question leaves free: long workings and explanations
       // aren't cut at a fixed length (the reserve only decides how much history is kept)
       const room = Math.max(reserve, Math.floor(cfg.ctx - tokens(hinted(prompt)) - 64));
-      const body = { messages: hinted(prompt).map(wire), stream: true, temperature: (msg.files || []).some((f) => f.url) ? Math.min(temperature, .2) : temperature, max_tokens: room, return_progress: true };
+      const body = { messages: hinted(prompt).map(wire), stream: true, temperature: (msg.files || []).some((f) => f.url) ? Math.min(temperature, .2) : temperature, max_tokens: room, return_progress: true, timings_per_token: true };
       if (cfg.reasons) body.chat_template_kwargs = { enable_thinking: think && !direct };
       const post = () => fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
       const down = "Tlav's model isn't running (it was stopped, or the computer restarted). In a terminal, type `tlav` to start it again, then send your message once more.";
@@ -2902,7 +2920,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (answer) {
       const secs = (performance.now() - t0) / 1000;
       const tok = timings ? timings.predicted_n : n;
-      tps = timings && timings.predicted_per_second ? timings.predicted_per_second : (first ? n / Math.max(.01, (performance.now() - first) / 1000) : 0);
+      tps = soFar() ? soFar()[1] : (first ? n / Math.max(.01, (performance.now() - first) / 1000) : 0);
       if (tps > 0 && tps < 3 && n > 8) setCalm(true);           // measured slow: calm from now on
       const stats = `${tok} tokens · ${tps.toFixed(1)} tokens/s · ${secs.toFixed(1)}s${ctrl.signal.aborted ? " · stopped" : ""}`;
       doneNote = `Done in <b>${secs.toFixed(1)}s</b> · ${tok} tokens`;
@@ -3683,7 +3701,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       try { if ((await fetch("health", { cache: "no-store" })).ok) break; } catch (e) {}
       await wait(500);
     }
-    await loadInfo();
+    counted.clear(); await loadInfo();
     switching = false; document.body.classList.remove("switching"); mb.classList.remove("loading"); refresh();
     const ok = st.state === "ready";
     if (st.url) {
@@ -3878,7 +3896,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     ctxExact = null; ctxUpdate();
   };
   const start = async () => {
-    await loadInfo();
+    counted.clear(); await loadInfo();
     migrate();
     const list = readList();
     if (!chatId || !list.some((c) => c.id === chatId)) setChat(list.length ? list[0].id : "");
