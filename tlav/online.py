@@ -638,8 +638,11 @@ def tools_fit() -> Tuple[bool, str]:
 
 
 def _installing() -> bool:
+    f = tools_dir() / "installing"
     try:
-        pid = int((tools_dir() / "installing").read_text())
+        if time.time() - f.stat().st_mtime > 3600:       # left by one that was cut off: its number may be another program's now
+            return False
+        pid = int(f.read_text())
     except (OSError, ValueError):
         return False
     from . import server

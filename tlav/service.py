@@ -50,12 +50,30 @@ def launchd_plist(role: str, cmd: List[str], log_dir: Path) -> str:
   <dict>
 {env}  </dict>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
   <key>StandardOutPath</key><string>{escape(str(log_dir / f'service-{role}.log'))}</string>
   <key>StandardErrorPath</key><string>{escape(str(log_dir / f'service-{role}.log'))}</string>
 </dict>
 </plist>
 """
+
+
+def refresh() -> None:
+    """A login item made by an older Tlav started the model again right after `tlav stop`, for ever: bring
+    its file up to date (macOS reads it at the next login)."""
+    if platform.system() != "Darwin":
+        return
+    for role in ("server", "worker"):
+        path = _paths(role)["Darwin"]
+        try:
+            text = path.read_text(encoding="utf-8")
+            new = text.replace("<key>KeepAlive</key><true/>",
+                               "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>")
+            if new != text:
+                _write_private(path, new)
+        except OSError:
+            continue
 
 
 def _systemd_quote(arg: str) -> str:
@@ -143,7 +161,7 @@ def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] =
 def _write_private(path: Path, text: str) -> None:
     """Write a file only this user can read (it can hold the Hugging Face token), whatever the umask."""
     fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     try:
         os.chmod(str(path), 0o600)         # an existing file keeps its old mode otherwise
@@ -175,18 +193,25 @@ def windows_task_xml(cmd: List[str]) -> str:
 
 def uninstall(role: str = "server") -> str:
     system = platform.system()
+    none = f"Tlav {'worker' if role == 'worker' else 'chat'} isn't set to start with this computer: nothing to remove."
     if system == "Darwin":
         path = _paths(role)["Darwin"]
+        if not path.exists():
+            return none
         subprocess.run(["launchctl", "unload", "-w", str(path)], capture_output=True)
         path.unlink(missing_ok=True)
         return f"Removed {path}"
     if system == "Linux":
         path = _paths(role)["Linux"]
+        if not path.exists():
+            return none
         subprocess.run(["systemctl", "--user", "disable", "--now", path.name], capture_output=True)
         path.unlink(missing_ok=True)
         subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
         return f"Removed {path.name}"
     if system == "Windows":
-        subprocess.run(["schtasks", "/Delete", "/F", "/TN", f"Tlav-{role}"], capture_output=True)
+        r = subprocess.run(["schtasks", "/Delete", "/F", "/TN", f"Tlav-{role}"], capture_output=True)
+        if r.returncode:
+            return none
         return f"Removed scheduled task Tlav-{role}"
     raise RuntimeError(f"Unsupported OS: {system}")

@@ -26,9 +26,11 @@ from typing import List, Optional, Tuple
 
 from . import __version__, config
 
+# `stable` is the newest version that passed every test on Linux, macOS and Windows (CI moves it there): a
+# mistake on the main branch never reaches anyone's computer
 VERSION_URL = os.environ.get("TLAV_VERSION_URL",
-                             "https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/tlav/__init__.py")
-SOURCE = os.environ.get("TLAV_SOURCE", "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip")
+                             "https://raw.githubusercontent.com/ArhaanDev24/Tlav/stable/tlav/__init__.py")
+SOURCE = os.environ.get("TLAV_SOURCE", "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/stable.zip")
 JUST_UPDATED = "TLAV_JUST_UPDATED"      # set for the restarted process: never update twice in a row
 
 
@@ -70,7 +72,7 @@ def latest_version(timeout: float = 5.0) -> Optional[str]:
         except Exception:  # noqa: BLE001 - offline, blocked, slow: just don't know
             return None
     try:
-        sha = json.loads(_fetch(f"{API}/commits/main", timeout, "application/vnd.github+json"))["sha"]
+        sha = json.loads(_fetch(f"{API}/commits/stable", timeout, "application/vnd.github+json"))["sha"]
         v = _version_in(_fetch(f"{API}/contents/tlav/__init__.py?ref={sha}", timeout, "application/vnd.github.raw"))
         if v and re.fullmatch(r"[0-9a-f]{40}", sha):
             _found["sha"] = sha
@@ -86,7 +88,7 @@ def latest_version(timeout: float = 5.0) -> Optional[str]:
 
 
 def source() -> str:
-    """What to install: the exact newest commit when known (a cached main.zip can be minutes old)."""
+    """What to install: the exact newest commit when known (a cached stable.zip can be minutes old)."""
     if os.environ.get("TLAV_SOURCE") or not _found["sha"]:
         return SOURCE
     return f"https://github.com/ArhaanDev24/Tlav/archive/{_found['sha']}.zip"

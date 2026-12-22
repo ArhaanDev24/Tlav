@@ -390,6 +390,7 @@ details[open] summary::before { content: "− "; }
   const toast = (t) => { document.querySelectorAll(".toast").forEach((x) => x.remove()); const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); };
   const fmtT = (s) => s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
   const fmtGB = (b) => b > 1e9 ? (b / 1073741824).toFixed(1) + " GB" : Math.round(b / 1048576) + " MB";
+  const fmtSize = (b) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + " KB" : fmtGB(b);
   const ARROW = '<svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg>';
 
   // ---------------------------------------------------------------- theme
@@ -728,7 +729,8 @@ details[open] summary::before { content: "− "; }
       box.innerHTML = `<div class="drop" id="drop">Drop files here, or <button class="link" id="pick">choose files</button>
         <p class="note" style="margin-top:8px">Documents (.txt, .md) teach facts and style; Q&amp;A or chats (.jsonl, .csv, .json) teach answers. They stay on this computer.</p>
         <input type="file" id="fileIn" multiple hidden accept=".txt,.md,.markdown,.jsonl,.json,.csv,.tsv"></div>
-        <div class="files">${T.files.map((f) => `<div><span>${esc(f.name)}</span><span>${fmtGB(f.size)}</span></div>`).join("")}</div>`;
+        <div class="files">${T.files.map((f) => `<div><span>${esc(f.name)}</span><span>${fmtSize(f.size)}</span></div>`).join("")}</div>${T.files.length ? `<button class="link muted" id="fresh" type="button">Start over with other files</button>` : ""}`;
+      if ($("fresh")) $("fresh").addEventListener("click", () => { T.files = []; T.folder = ""; T.fresh = true; drawSrc(); });
       const drop = $("drop"), inp = $("fileIn");
       $("pick").addEventListener("click", () => inp.click());
       inp.addEventListener("change", () => upload([...inp.files]));
@@ -756,8 +758,8 @@ details[open] summary::before { content: "− "; }
   async function upload(list) {
     for (const f of list) {
       try { pet.mood("eat", 1200);
-        const r = await api("/api/upload?name=" + encodeURIComponent(f.name), { method: "POST", body: f });
-        T.folder = r.folder; T.files.push({ name: f.name, size: f.size });
+        const r = await api("/api/upload?name=" + encodeURIComponent(f.name) + (T.fresh ? "&fresh=1" : ""), { method: "POST", body: f });
+        T.fresh = false; T.folder = r.folder; T.files = T.files.filter((x) => x.name !== r.name).concat({ name: r.name, size: f.size });
       } catch (e) { toast(`${f.name}: ${e.message}`); }
     }
     if (current === "train" && T.src === "files") drawSrc();
@@ -793,11 +795,12 @@ details[open] summary::before { content: "− "; }
       load().catch(() => {}); }
     if (job.running) pet.mood(/Download|getting|Reading/i.test(stage()) ? "eat" : "think");
   }
+  let misses = 0;
   async function poll() {
     try { const r = await api("/api/events?after=" + job.after);
       for (const e of r.events) { job.after = e.id; onEvent(e); }
-      job.running = r.running; if (r.action) job.action = r.action;
-    } catch (e) { /* the app server stopped: try again */ }
+      job.running = r.running; if (r.action) job.action = r.action; misses = 0;
+    } catch (e) { if (++misses === 8) toast("LLIB isn't answering. If you closed its terminal, type  tlav llib  to start it again."); }
     $("live").hidden = !job.running; if (S) status(); liquid.set(job.running);
     if (current === "run") drawRun();
     if (job.running) setTimeout(poll, 650);
@@ -837,7 +840,8 @@ details[open] summary::before { content: "− "; }
     if (log.textContent !== text) { const end = log.scrollHeight - log.scrollTop - log.clientHeight < 24; log.textContent = text; if (end) log.scrollTop = log.scrollHeight; }
     const s = stage();
     const m = job.ready ? "ready" : job.quiz && !job.running ? "quiz" : /Merging/.test(s) ? "merge" : /Teaching/.test(s) ? "train" : /Checking/.test(s) ? (job.quiz ? "quiz" : "check")
-      : job.dl && job.running && job.dl.done < job.dl.total ? "download" : job.loss.length && job.running ? "train" : "wait";
+      : job.dl && job.running && job.dl.done < job.dl.total ? "download" : job.loss.length && job.running ? "train"
+      : !job.running && job.end != null ? "over" : "wait";
     if (m !== mode) { mode = m; clearTimeout(anim); drawTank(); } else readout();
   }
   // the run's picture: a network that fires while it learns, a precise loss chart under it,
@@ -845,7 +849,8 @@ details[open] summary::before { content: "− "; }
   function drawTank() {
     const box = $("tank");
     const caps = { train: ["Learning", "the line is the loss: lower is better"], merge: ["Merging", "each block is a tensor, moved into the new model"],
-      download: ["Downloading", "the original weights"], check: ["The quiz", "the same questions, before and after"], quiz: ["The quiz", "the same questions, before and after"], ready: ["Ready", ""], wait: ["Working", ""] };
+      download: ["Downloading", "the original weights"], check: ["The quiz", "the same questions, before and after"], quiz: ["The quiz", "the same questions, before and after"], ready: ["Ready", ""], wait: ["Working", ""],
+      over: job.end === 130 ? ["Stopped", "the same training started again continues where it was"] : ["It didn't finish", "the reason is under Details"] };
     const [t, sub] = caps[mode];
     const showQuiz = mode === "quiz" || mode === "ready";
     const warn = job.quiz && forgot(job.quiz) ? `<p class="note err" style="max-width:52ch">It lost much of what it knew (general knowledge fell by half or more). ${job.action === "train" ? "Train for fewer steps, or on more varied examples." : "Try other models for these skills, or fewer skills at once."}</p>` : "";
@@ -871,7 +876,7 @@ details[open] summary::before { content: "− "; }
         const target = job.prog ? job.prog.done / job.prog.total : 0;
         mergeShown += (target - mergeShown) * .08;
         drawMerge(ctx, W, H, dpr, C, mergeShown, tm);
-      } else drawWait(ctx, W, H, dpr, C, tm, mode === "download" && job.dl ? job.dl.done / Math.max(1, job.dl.total) : null);
+      } else drawWait(ctx, W, H, dpr, C, tm, mode === "download" && job.dl ? job.dl.done / Math.max(1, job.dl.total) : mode === "over" ? 0 : null);
       if (!still) anim = setTimeout(() => requestAnimationFrame(frame), 33);   // 30 frames a second is smooth and leaves the processor to training
     };
     frame(); readout();

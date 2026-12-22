@@ -150,7 +150,7 @@ def test_a_version_pushed_a_minute_ago_is_seen_at_once(monkeypatch):
 
     def fetch(url, timeout, accept=None):
         seen.append(url)
-        if url.endswith("/commits/main"):
+        if url.endswith("/commits/stable"):
             return '{"sha": "%s"}' % sha
         if "/contents/" in url:
             return '__version__ = "9.9.9"\n'

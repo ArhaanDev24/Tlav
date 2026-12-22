@@ -591,10 +591,6 @@ def download(m: MediaModel, progress=None) -> Path:
     total = sum(f.mb for f in m.files) * 1024 ** 2
     done_before = sum(m.local(f).stat().st_size for f in m.files if m.local(f).exists())
     total = max(total, done_before)
-    keep = {m.local(f).name for f in m.files}
-    for old in folder.glob("*.gguf"):
-        if old.name not in keep:
-            old.unlink()                  # another compression was chosen: the engine must not see two
     for f in m.files:
         dest = m.local(f)
         if dest.exists():
@@ -614,16 +610,23 @@ def download(m: MediaModel, progress=None) -> Path:
         finally:
             hub.PROGRESS = None
         got.replace(dest)
+        hub.moved(got, dest)
         done_before += dest.stat().st_size
+    keep = {m.local(f).name for f in m.files}
+    for old in folder.glob("*.gguf"):
+        if old.name not in keep:
+            old.unlink()                  # another compression was chosen (its files are all here now): the
+                                          # engine must not see two
     shutil.rmtree(folder / ".parts", ignore_errors=True)
     return folder
 
 
 def damaged(m: MediaModel) -> List[File]:
-    """Files that aren't what the hub has (a download cut short, a disk error): their size differs.
-    Offline, only the start of a model file can be checked."""
+    """Files that aren't what arrived from the hub (a download cut short, a disk error): their size differs from
+    the one noted then. Without a note (an older Tlav), from the hub's file: a publisher may have replaced it,
+    so the note counts first. Offline and without one, only the start of a model file can be checked."""
     from . import hub
-    bad = []
+    bad, notes = [], hub.checksum_records()
     for f in m.files:
         p = m.local(f)
         if not p.exists():
@@ -631,7 +634,9 @@ def damaged(m: MediaModel) -> List[File]:
         if p.suffix == ".gguf" and not hub._looks_like_gguf(p):
             bad.append(f)
             continue
-        want = None if f.repo.startswith("https://") else hub.file_size(f.repo, f.path)
+        want = (notes.get(hub._key(p)) or {}).get("size")
+        if not isinstance(want, int):
+            want = None if f.repo.startswith("https://") else hub.file_size(f.repo, f.path)
         if want and p.stat().st_size != want:
             bad.append(f)
     return bad

@@ -194,6 +194,8 @@ def update(lister=None, progress=lambda text: None) -> List[dict]:
     progress(f"  checking {len(todo)} speech and music models on Hugging Face...")
     with ThreadPoolExecutor(max_workers=6) as ex:
         out = [m for m in ex.map(lambda r: inspect(r, anchors), todo) if m]
+    if todo and not out and path().exists():
+        raise ConnectionError("Hugging Face stopped answering")     # keep the list from last time
     seen, keep = set(), []
     for m in sorted(out, key=lambda m: -m["downloads"]):
         key = (m["kind"], m["projector"], round(m["params_b"], 1))

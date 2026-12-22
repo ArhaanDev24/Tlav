@@ -165,7 +165,7 @@ def key(new: bool = False) -> str:
         except OSError:
             pass
     k = secrets.token_urlsafe(18)
-    tmp = path.with_name(".chat_key.tmp")
+    tmp = path.with_name(f".chat_key.{os.getpid()}.tmp")
     try:
         tmp.unlink()
     except OSError:

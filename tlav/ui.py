@@ -353,15 +353,17 @@ def prompt(text: str) -> str:
     return re.sub(r"(\033\[[0-9;]*m)", "\001\\1\002", text) if "readline" in sys.modules else text
 
 
-def ask(question: str, default: str = "y") -> bool:
-    """A yes/no question styled like the steps; Enter takes the default."""
+def ask(question: str, default: str = "y", ended: str = "") -> bool:
+    """A yes/no question styled like the steps; Enter takes the default. ended: the answer when there is nobody to
+    ask (a script, a closed terminal) and the default isn't safe to assume."""
     hint = "[Y/n]" if default == "y" else "[y/N]"
     line = f"  {c(ORANGE, '?')} {question} {c(DIM, hint)} " if ON else f"  ? {question} {hint} "
     while True:
         try:
             ans = input(prompt(line)).strip().lower()
         except EOFError:
-            ans = ""
+            print()
+            return (ended or default) == "y"
         if not ans:
             return default == "y"
         if ans in ("y", "yes"):

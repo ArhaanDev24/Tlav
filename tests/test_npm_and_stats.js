@@ -58,7 +58,7 @@ test("first run makes the venv, installs from GitHub, then runs tlav with the sa
   try { code = L.main(["chat", "--port", "9000"], run); } finally { process.stderr.write = w; }
   assert.strictEqual(code, 7, "exit code passed through");
   const venvCall = run.calls.find(([, a]) => a.includes("venv"));
-  assert.deepStrictEqual(venvCall[1].slice(-3), ["-m", "venv", venv]);
+  assert.deepStrictEqual(venvCall[1].slice(-4), ["-m", "venv", "--clear", venv]);
   const pip = run.calls.find(([, a]) => a.includes("pip"));
   assert.strictEqual(pip[0], L.venvPython(venv));
   assert.ok(pip[1].includes(L.SOURCE) && pip[1].includes("--upgrade"));
@@ -72,6 +72,22 @@ test("later runs go straight to tlav", () => {
   assert.strictEqual(L.main(["--version"], run), 0);
   assert.strictEqual(run.calls.length, 1);
   assert.strictEqual(run.calls[0][0], L.tlavExe(venv));
+});
+
+test("a half-made environment (python3-venv was missing) is made again", () => {
+  fs.rmSync(venv, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(L.venvPython(venv)), { recursive: true });
+  fs.writeFileSync(L.venvPython(venv), "");
+  let made = false;
+  const run = fakeRun((cmd, args) => {
+    if (args.includes("venv")) { made = true; return { status: 0 }; }
+    if (args.includes("pip")) return { status: made ? 0 : 1 };          // no pip in it until it's made again
+    return { status: 0 };
+  });
+  const w = process.stderr.write; process.stderr.write = () => true;
+  let err; try { err = L.setUp(["python3"], venv, run); } finally { process.stderr.write = w; }
+  assert.strictEqual(err, "");
+  assert.ok(run.calls.some(([, a]) => a.includes("--clear") && a.includes("venv")));
 });
 
 test("package ships the launcher, Tlav's full code and the README", () => {

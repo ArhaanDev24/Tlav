@@ -104,19 +104,41 @@ def chunks(text: str, size: int = CHUNK_CHARS) -> List[str]:
 
 
 def from_file(path: Path) -> List[dict]:
+    """A file's examples. RuntimeError names the file (and the line) when it can't be read."""
+    from ..chat import decode_text
     s = path.suffix.lower()
-    text = path.read_text(encoding="utf-8", errors="replace")
+    if s not in DOC_SUFFIXES + CHAT_SUFFIXES:
+        raise RuntimeError(f"{path.name}: LLIB learns from .txt and .md documents and from .jsonl, .json, .csv or .tsv "
+                           "questions and answers. Save a PDF or Word file as text first.")
+    text = decode_text(path.read_bytes())
     if s in DOC_SUFFIXES:
         return [{"text": c} for c in chunks(text)]
     if s == ".jsonl":
-        rows = [json.loads(ln) for ln in text.splitlines() if ln.strip()]
+        rows = []
+        for i, ln in enumerate(text.split("\n"), 1):
+            if ln.strip():
+                try:
+                    rows.append(json.loads(ln))
+                except ValueError as e:
+                    raise RuntimeError(f"{path.name}, line {i}, isn't valid JSON ({e}).") from None
     elif s == ".json":
-        data = json.loads(text)
+        try:
+            data = json.loads(text)
+        except ValueError as e:
+            raise RuntimeError(f"{path.name} isn't valid JSON ({e}).") from None
         if isinstance(data, dict) and isinstance(data.get("messages"), list):      # a chat saved by Tlav
             return chat_examples(data["messages"])
-        rows = data if isinstance(data, list) else data.get("data") or data.get("rows") or []
+        rows = data if isinstance(data, list) else (data.get("data") or data.get("rows") or []) if isinstance(data, dict) else []
+        rows = rows if isinstance(rows, list) else []
     elif s in (".csv", ".tsv"):
-        rows = list(csv.DictReader(io.StringIO(text), delimiter="\t" if s == ".tsv" else ","))
+        first_line = text.lstrip().split("\n", 1)[0]
+        # Excel writes semicolons in many countries, and tabs in its "Unicode text"
+        mark = "\t" if s == ".tsv" else max(",;\t", key=first_line.count) if any(c in first_line for c in ",;\t") else ","
+        csv.field_size_limit(1 << 27)                # (Python's own limit is 131,072 characters a cell)
+        try:
+            rows = list(csv.DictReader(io.StringIO(text, newline=""), delimiter=mark))
+        except csv.Error as e:
+            raise RuntimeError(f"{path.name} can't be read as a table ({e}).") from None
         if rows and not any(to_example(rows[0]) for _ in [0]):
             first, second = list(rows[0])[:2] if len(rows[0]) >= 2 else (None, None)   # any two columns: question, answer
             if first:
@@ -133,12 +155,16 @@ def chat_examples(messages: List[dict]) -> List[dict]:
     return [{"messages": msgs}] if any(m["role"] == "assistant" for m in msgs) else []
 
 
-def from_path(path: Path) -> List[dict]:
+def from_path(path: Path, say=print) -> List[dict]:
     if path.is_dir():
         out = []
+        base = len(path.parts)
         for f in sorted(path.rglob("*")):
-            if f.is_file() and f.suffix.lower() in DOC_SUFFIXES + CHAT_SUFFIXES and not any(p.startswith(".") for p in f.parts):
-                out += from_file(f)
+            if f.is_file() and f.suffix.lower() in DOC_SUFFIXES + CHAT_SUFFIXES and not any(p.startswith(".") for p in f.parts[base:]):
+                try:
+                    out += from_file(f)
+                except (RuntimeError, OSError) as e:      # one bad file doesn't stop the folder
+                    say(f"  Skipping {e}")
         return out
     return from_file(path)
 

@@ -277,8 +277,7 @@ def install_llamafile() -> Path:
         raise RuntimeError("The universal AI engine (llamafile) didn't start on this computer"
                            + (". " + old_mac_help() if needs_llvm_os() else
                               (": " + "; ".join(WHY_NOT) if WHY_NOT else "") + f". Details: run  sh {exe} --version"))
-    _HELP_CACHE.clear()
-    config.save_state(runtime_bin=str(root / "bin"), runtime_source="llamafile:" + tag, runtime_gpu=False)
+    _use_engine(root / "bin", "llamafile:" + tag, False)
     return root / "bin"
 
 
@@ -336,6 +335,31 @@ def is_llamafile() -> bool:
 
 class BuildFailed(RuntimeError):
     pass
+
+
+def fresh_dir(name: str) -> Path:
+    """An empty place for a new engine beside the one in use ("prebuilt", then "prebuilt-2"...). The old one
+    stays until the new one has been unpacked and started: a damaged download, or a program holding a file on
+    Windows, used to leave a computer with no engine at all."""
+    rt, n = config.runtime_dir(), 1
+    while (rt / (name if n == 1 else f"{name}-{n}")).exists():
+        n += 1
+    return rt / (name if n == 1 else f"{name}-{n}")
+
+
+def drop_old(name: str, keep: Path) -> None:
+    """The new engine works and is the one in use: let go of the earlier ones (one still running on Windows
+    can't be deleted now; the next change of engine tries again)."""
+    for d in config.runtime_dir().glob(name + "*"):
+        if d.is_dir() and d != keep and re.fullmatch(re.escape(name) + r"(-\d+)?", d.name):
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def _use_engine(bin_dir: Path, source: str, gpu: bool) -> None:
+    global _ENGINE
+    _HELP_CACHE.clear()
+    _ENGINE = None                   # a cluster compares builds: never the version of the engine before
+    config.save_state(runtime_bin=str(bin_dir), runtime_source=source, runtime_gpu=bool(gpu))
 
 
 def _run_build(cmd: List[str], log: Path, step: str) -> None:
@@ -714,9 +738,11 @@ def build_from_source(hw: Hardware, jobs: Optional[int] = None) -> Path:
     for t in targets:
         for cand in (build / "bin" / (t + EXE), build / "bin" / "Release" / (t + EXE)):
             if cand.exists():
-                shutil.copy2(cand, out / cand.name)
-    config.save_state(runtime_bin=str(out), runtime_source="source:" + llama_tag(),
-                      runtime_gpu="-DGGML_CUDA=ON" in cmake_flags(hw) or (hw.os_name == "macOS" and hw.arch == "arm64"))
+                tmp = out / (cand.name + ".new")       # (a running engine can't be written over, only replaced)
+                shutil.copy2(cand, tmp)
+                os.replace(tmp, out / cand.name)
+    _use_engine(out, "source:" + llama_tag(),
+                "-DGGML_CUDA=ON" in cmake_flags(hw) or (hw.os_name == "macOS" and hw.arch == "arm64"))
     return out
 
 
@@ -791,29 +817,37 @@ def install_prebuilt(hw: Hardware) -> Optional[Path]:
                 raise
             continue
         _say("unpacking the AI engine")
-        target = rt / "prebuilt"
-        shutil.rmtree(target, ignore_errors=True)
-        if dest.name.endswith(".zip"):
-            with zipfile.ZipFile(dest) as z:
-                z.extractall(target)
-        else:
-            with tarfile.open(dest) as t:
-                _untar(t, target)
-        dest.unlink()
+        target = fresh_dir("prebuilt")
+        try:
+            if dest.name.endswith(".zip"):
+                with zipfile.ZipFile(dest) as z:
+                    z.extractall(target)
+            else:
+                with tarfile.open(dest) as t:
+                    _untar(t, target)
+        except BaseException:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
+        finally:
+            dest.unlink(missing_ok=True)
         server = next(target.rglob("llama-server" + EXE), None)
         if not server:
+            shutil.rmtree(target, ignore_errors=True)
             continue
         for p in server.parent.iterdir():
             if p.is_file() and os.name != "nt":
                 p.chmod(p.stat().st_mode | 0o111)
-        why = engine_starts(server)
+        try:
+            why = engine_starts(server)
+        except EngineBlocked:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
         if why:
             WHY_NOT.append(f"the ready-made engine: {why}")
             shutil.rmtree(target, ignore_errors=True)
             continue
-        _HELP_CACHE.clear()
-        config.save_state(runtime_bin=str(server.parent), runtime_source="prebuilt:" + tag,
-                          runtime_gpu=hw.uses_gpu and ("vulkan" in name or "cuda" in name))
+        _use_engine(server.parent, "prebuilt:" + tag, hw.uses_gpu and ("vulkan" in name or "cuda" in name))
+        drop_old("prebuilt", target)
         return server.parent
     return None
 
@@ -843,7 +877,6 @@ def old_mac_build_fits(hw: Hardware) -> bool:
 def install_old_mac(hw: Hardware) -> Optional[Path]:
     """Download Tlav's engine made for this Mac; None (with the reason in WHY_NOT) if it can't be used."""
     import urllib.error
-    global _ENGINE
     tag, level = llama_tag(), old_mac_level(hw)
     rt = config.runtime_dir()
     rt.mkdir(parents=True, exist_ok=True)
@@ -857,13 +890,18 @@ def install_old_mac(hw: Hardware) -> Optional[Path]:
             raise
         WHY_NOT.append(f"the engine made for older Macs: there's none for engine build {tag} yet")
         return None
-    target = rt / "old-mac"
-    shutil.rmtree(target, ignore_errors=True)
-    with tarfile.open(dest) as t:
-        _untar(t, target)
-    dest.unlink()
+    target = fresh_dir("old-mac")
+    try:
+        with tarfile.open(dest) as t:
+            _untar(t, target)
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+    finally:
+        dest.unlink(missing_ok=True)
     server = target / "llama-server"
     if not server.exists():
+        shutil.rmtree(target, ignore_errors=True)
         WHY_NOT.append("the engine made for older Macs: the download was incomplete")
         return None
     for p in target.iterdir():
@@ -875,9 +913,8 @@ def install_old_mac(hw: Hardware) -> Optional[Path]:
         shutil.rmtree(target, ignore_errors=True)
         config.save_state(old_mac_engine_failed=tag)      # not tried again for this build
         return None
-    _HELP_CACHE.clear()
-    _ENGINE = None
-    config.save_state(runtime_bin=str(target), runtime_source="old-mac:" + tag, runtime_gpu=False)
+    _use_engine(target, "old-mac:" + tag, False)
+    drop_old("old-mac", target)
     return target
 
 

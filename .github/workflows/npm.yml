@@ -1,13 +1,15 @@
 name: npm
 
 # Publishes the launcher to npm as `tlav-ai` (the command it installs is `tlav`) with Tlav's version.
-# Runs by hand, and on its own whenever Tlav's version changes on main. It signs in with npm's
+# Runs by hand, and on its own once every check in CI has passed for a push to main (a version already on
+# npm is left alone). It signs in with npm's
 # trusted publishing (set on npmjs.com for this repo and npm.yml), or the NPM_TOKEN secret if set.
 on:
   workflow_dispatch:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths: ["tlav/__init__.py", "npm/**"]
 
 permissions:
   contents: read
@@ -15,9 +17,12 @@ permissions:
 
 jobs:
   publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}      # exactly what was tested
       - uses: actions/setup-node@v4
         with:
           node-version: 20

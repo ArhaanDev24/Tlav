@@ -12,7 +12,7 @@ def test_systemd_unit_runs_tlav():
 def test_launchd_plist_for_worker():
     plist = service.launchd_plist("worker", service._command("worker", "", 0), Path("/tmp/x"))
     assert "<string>worker</string>" in plist and "com.tlav.worker" in plist
-    assert "<key>KeepAlive</key><true/>" in plist
+    assert "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>" in plist     # `tlav stop` stays stopped
 
 
 def test_busy_port_is_skipped():

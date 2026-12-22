@@ -222,12 +222,13 @@ def kv_for(model: Model, kv: str) -> str:
 
 
 def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "chat",
-                   kv: str = DEFAULT_KV) -> Optional[Plan]:
-    """Fit a model on one or more machines. Returns None if it does not fit."""
+                   kv: str = DEFAULT_KV, on_disk: bool = False) -> Optional[Plan]:
+    """Fit a model on one or more machines. Returns None if it does not fit. on_disk: its file is here already,
+    so the free disk space doesn't matter."""
     kv = kv_for(model, kv)
     weights = model.weights_gb(quant)
     main = nodes[0]
-    if weights * 1.1 > main.hw.disk_free_gb > 0:
+    if not on_disk and weights * 1.1 > main.hw.disk_free_gb > 0:
         return None  # the main machine stores the file; workers receive weights over the network
     for ctx in CONTEXT_CHOICES:
         ctx = min(ctx, model.max_ctx)

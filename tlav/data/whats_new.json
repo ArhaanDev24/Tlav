@@ -1,4 +1,15 @@
 [
+ {"version": "0.19.1", "date": "2026-12-22", "changes": [
+  {"type": "Improved", "text": "New versions of Tlav only reach you after they passed every test on Windows, Mac and Linux."},
+  {"type": "Fixed", "text": "A failed download never deletes the AI engine or the model you already have."},
+  {"type": "Fixed", "text": "Setup tells models with similar names apart, and says when the disk is full instead of blaming memory."},
+  {"type": "Fixed", "text": "Building an LLIB model again gives the new model, and training starts over when your examples changed."},
+  {"type": "Fixed", "text": "LLIB reads Excel and Windows files, names the line that is wrong, and Stop in its app says it stopped."},
+  {"type": "Fixed", "text": "Web chat: undo after /compact keeps newer messages, and a question that failed goes back in the box."},
+  {"type": "Fixed", "text": "The picture, voice and music pages fit phone screens, menus included."},
+  {"type": "Fixed", "text": "`tlav remove` never deletes without a yes, and saved chats keep names like été or 日本."},
+  {"type": "Fixed", "text": "On a Mac, `tlav stop` works when Tlav starts by itself, and settings survive two Tlavs saving at once."}
+ ]},
  {"version": "0.19.0", "date": "2026-12-22", "changes": [
   {"type": "New", "text": "`/search` in the chat looks something up on the web and answers with links to the pages it used."},
   {"type": "New", "text": "`/read` opens one web page and answers your question from it. The chat stays offline otherwise."},

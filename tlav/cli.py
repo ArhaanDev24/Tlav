@@ -310,6 +310,19 @@ def _tags(values: List[float], higher_better: bool, word: str) -> List[str]:
     return tags
 
 
+def _any_disk(nodes):
+    """The same computers with the free disk space left out of it (0 means unknown)."""
+    import dataclasses
+    return [dataclasses.replace(nodes[0], hw=dataclasses.replace(nodes[0].hw, disk_free_gb=0.0))] + list(nodes[1:])
+
+
+def _disk_words(plan, nodes) -> str:
+    """It's the disk that's too full, not the memory that's too small: say that."""
+    return (f"Not enough disk space: {plan.model.name} needs about {plan.model.weights_gb(plan.quant) * 1.1:.1f} GB and "
+            f"only {nodes[0].hw.disk_free_gb:.1f} GB is free. Free some space (`tlav remove` deletes models you don't use), "
+            "then run the same command again.")
+
+
 def _choose(args, nodes, show: int = 5):
     """Rank the catalog for these machines, then check the top models against the files that
     really exist on Hugging Face (exact sizes, no weights downloaded). Returns ranked plans."""
@@ -545,6 +558,9 @@ def _resolve_plan(args, nodes):
             if plan:
                 print(f"  note: {args.hf} will be slow here (~{plan.est_tps:.1f} tok/s)")
         if not plan:
+            roomy = planner.plan_for_model(model, _any_disk(nodes), args.task, 0.5, catalog.AGGRESSIVE_MIN_QUANT, args.kv, quants)
+            if roomy:
+                sys.exit(_disk_words(roomy, nodes))
             sys.exit(f"{args.hf} does not fit this {'cluster' if len(nodes) > 1 else 'machine'}.")
         return plan, files
     if args.model:
@@ -562,11 +578,20 @@ def _resolve_plan(args, nodes):
             return plan, None
         plan = planner.plan_for_model(model, nodes, args.task, 0.5, _min_quant(args), args.kv)
         if not plan:
+            roomy = planner.plan_for_model(model, _any_disk(nodes), args.task, 0.5, _min_quant(args), args.kv)
+            if roomy and _model_file_present(roomy, None):
+                return roomy, None                      # downloaded already: the full disk doesn't matter
+            if roomy:
+                sys.exit(_disk_words(roomy, nodes))
             sys.exit(f"{model.name} does not fit even when compressed. Try --cluster with another PC.")
         return plan, None
     plans = _choose(args, nodes)
     args._ranked = plans
     if not plans:
+        roomy = planner.candidates(_any_disk(nodes)[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps,
+                                   min_quant=_min_quant(args), kv=args.kv)
+        if roomy:
+            sys.exit(_disk_words(min(roomy, key=lambda p: p.model.weights_gb(p.quant)), nodes))
         sys.exit("No model fits comfortably. Try `tlav setup --aggressive`, `--min-tps 1`, or a cluster.")
     print()
     _print_plans(plans, 3)
@@ -987,18 +1012,36 @@ def cmd_setup(args):
 
 def _local_model_file(plan, files=None) -> Optional[Path]:
     """The chosen ready-made file, if it's already downloaded (no network needed to answer)."""
-    import re as _re
     if files and plan.quant.name in files:              # --hf: we know the exact file name
         f = config.models_dir() / files[plan.quant.name]
         return f if f.exists() and hub._looks_like_gguf(f) else None
-    model = _re.sub(r"[^a-z0-9.]+", "-", plan.model.name.lower()).strip("-")
-    names = [f.name for f in config.models_dir().glob("*.gguf")
-             if model in f.stem.lower().replace("_", "-") and ".imatrix." not in f.name
-             and ".partial." not in f.name]
+    names = [f.name for f in config.models_dir().glob("*.gguf") if _is_file_of(plan.model, f.name)]
     hit = hub.find_quant_file(names, plan.quant.name)
     if hit and hub._looks_like_gguf(config.models_dir() / hit):
         return config.models_dir() / hit
     return None
+
+
+def _is_file_of(model, filename: str) -> bool:
+    """Is this downloaded file this model? Its name starts with the model's (after the publisher's, "Qwen_"):
+    "DeepSeek-R1-0528-Qwen3-8B" and a model LLIB built from Qwen3 8B only have it inside, or go on differently."""
+    low = filename.lower()
+    if "-tlav-llib-" in low or ".imatrix." in low or ".partial." in low:
+        return False
+    rec = next((r for k, r in hub.checksum_records().items() if isinstance(r, dict) and k.rsplit("/", 1)[-1] == filename), None)
+    if rec and rec.get("repo"):
+        if rec["repo"].lower() == str(model.repo).lower():
+            return True
+    slug = lambda t: re.sub(r"[^a-z0-9.]+", "-", t.lower()).strip("-")      # noqa: E731
+    # the name without what Tlav or the publisher adds for the size: -fit4.10G, -tlav-Q4_K_M, -UD-Q4_K_XL...
+    base = re.sub(r"\.gguf$", "", low)
+    base = re.sub(r"-fit[\d.]+g(-imat)?$", "", base)
+    base = re.sub(r"[-.](tlav-)?(i?q\d[a-z0-9_]*|b?f16|f32)(-imat)?$", "", base)
+    base = re.sub(r"[-.](i?q\d[a-z0-9_]*|b?f16|f32|ud)$", "", base)
+    repo = re.sub(r"-gguf$", "", str(model.repo).rsplit("/", 1)[-1], flags=re.I).lower()
+    have = {slug(base), slug(base.split("_", 1)[-1])}                       # "qwen_qwen3-8b" and "qwen3-8b"
+    mine = {slug(repo), slug(repo.split("_", 1)[-1]), slug(model.name)}
+    return bool(have & (mine | {f"{slug(model.name)}-{w}" for w in ("instruct", "it", "chat")}) - {""})
 
 
 def _obtain_vision(plan, hw, show: bool) -> Optional[Path]:
@@ -1190,9 +1233,9 @@ def _plan_for_file(path: Path, nodes, kv: str, force_split: bool = False) -> Opt
         return None
     model = info.to_model(path.stem)
     q = catalog.quant_from_file(path.stat().st_size, model.params_b)
-    plan = None if force_split else planner.evaluate_nodes(model, q, nodes[:1], kv=kv)
+    plan = None if force_split else planner.evaluate_nodes(model, q, nodes[:1], kv=kv, on_disk=True)
     if not plan and len(nodes) > 1:
-        plan = planner.evaluate_nodes(model, q, nodes, kv=kv)
+        plan = planner.evaluate_nodes(model, q, nodes, kv=kv, on_disk=True)
     return plan
 
 
@@ -1339,7 +1382,7 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
             proc = server.start(args, detach=detach)
         except server.EngineStopped as e:
             failed = e
-        if failed is not None and _refetch_damaged(model_path):
+        if failed is not None and _refetch_damaged(model_path, "damaged or incomplete" in str(failed)):
             try:                                 # a damaged file came down again: the same settings once more
                 proc = server.start(args, detach=detach)
                 failed = None
@@ -1386,10 +1429,35 @@ def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=
         return
     print("Press Ctrl+C to stop.")
     try:
-        proc.wait()
+        code = proc.wait()
     except KeyboardInterrupt:
         proc.terminate()
         print("\nStopped.")
+        return
+    if code and not _stopped_on_purpose(proc.pid, code):
+        # started at login (tlav service install), an error code is what has the system start it again
+        why = server.crash_reason(_log_tail(server.log_path()), code)["text"]
+        sys.exit(f"The model stopped by itself: {why}.\n  Details: {server.log_path()}")
+
+
+def _log_tail(path, size: int = 20000) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")[-size:]
+    except OSError:
+        return ""
+
+
+def _stopped_on_purpose(pid: int, code: int, wait: float = 3.0) -> bool:
+    """Did `tlav stop` (or the system shutting down) end this engine, or did it crash? A stop also takes the
+    engine out of Tlav's settings, a moment after it has ended."""
+    if code in (-15, -2, 143, 130):
+        return True
+    end = time.time() + wait
+    while time.time() < end:
+        if config.load_state().get("server_pid") != pid:
+            return True
+        time.sleep(0.2)
+    return False
 
 
 def chat_hosts(host: str, far: bool = False) -> str:
@@ -1427,9 +1495,13 @@ def _say_links(host: str, port: int) -> None:
                        "A new key (old links stop working): tlav remote-key --new"))
 
 
-def _refetch_damaged(model_path) -> bool:
-    """After a failed start: is the chat model's file not what Hugging Face has (a download cut short,
-    a disk error)? Then download it again. True when a fresh copy is in place."""
+def _refetch_damaged(model_path, engine_says_damaged: bool = True) -> bool:
+    """After a failed start: is the chat model's file damaged (a download cut short, a disk error)? Then
+    download it again. True when a fresh copy is in place.
+
+    Judged by the checksum noted when it arrived. A file from before Tlav noted them is compared with
+    Hugging Face's size, but only when the engine itself couldn't read it: publishers replace files, and a
+    good model was deleted because the newer one has another size (after a start that failed for memory)."""
     path = Path(model_path)
     try:
         rel = path.resolve().relative_to(config.models_dir().resolve()).as_posix()
@@ -1439,12 +1511,32 @@ def _refetch_damaged(model_path) -> bool:
     model = next((m for m in catalog.load() if m.id == plan.get("model")), None)
     if not model or not path.exists():
         return False
-    want = hub.file_size(model.repo, rel)
-    if not want or path.stat().st_size == want and hub._looks_like_gguf(path):
-        return False
+    rec = hub.checksum_records().get(hub._key(path)) or {}
+    if rec.get("checksum") and rec.get("kind") in ("sha256", "git-sha1"):
+        size = rec.get("size")
+        if (not isinstance(size, int) or path.stat().st_size == size) and hub._looks_like_gguf(path):
+            if not engine_says_damaged:
+                return False                  # whole, and the engine gave another reason (memory...)
+            print(ui.c(ui.DIM, f"  Checking {path.name} against its checksum..."))
+            if hub.file_checksum(path, rec["kind"]) == rec["checksum"]:
+                return False
+    else:
+        want = hub.file_size(model.repo, rel)
+        if hub._looks_like_gguf(path) and (not want or path.stat().st_size == want or not engine_says_damaged):
+            return False
     print(ui.c(ui.DIM, f"  {path.name} is damaged or incomplete; downloading it again..."))
-    path.unlink()
-    hub.download(model.repo, rel, dest_dir=config.models_dir())
+    aside = path.with_name(path.name + ".damaged")          # kept until the fresh one is here (no internet?)
+    os.replace(path, aside)
+    try:
+        hub.download(model.repo, rel, dest_dir=config.models_dir())
+    except BaseException as e:
+        if not path.exists():
+            os.replace(aside, path)
+        if isinstance(e, Exception):
+            print(ui.c(ui.DIM, f"  Couldn't download it now ({friendly_error(e).splitlines()[0]})"))
+            return False
+        raise
+    aside.unlink()
     return True
 
 
@@ -1475,7 +1567,12 @@ def safe_settings(s: dict) -> dict:
 
 
 def cmd_run(args):
+    if args.foreground:
+        from . import service
+        service.refresh()
     if server.status()["running"]:
+        if args.foreground:         # the login item: a model runs already, nothing to do (and nothing to retry)
+            return print("Tlav is already running.")
         sys.exit("Tlav is already running (`tlav status`). Stop it first with `tlav stop`.")
     nodes = _nodes(args) if args.cluster else None
     if args.model:
@@ -1536,8 +1633,9 @@ def cmd_status(args):
             print("  graphics card: not reachable by the AI engine (update its driver); running on the processor")
     act = st.get("active")
     if act:
-        p = act["plan"]
-        print(f"Set-up model: {p['model']} @ {p['quant']}, ~{p['memory_gb']} GB, ~{p['est_tps']} tok/s"
+        p = act.get("plan") or {}
+        print(f"Set-up model: {p.get('model') or Path(act['path']).stem}" + (f" @ {p['quant']}" if p.get("quant") else "")
+              + (f", ~{p['memory_gb']} GB" if p.get("memory_gb") else "") + (f", ~{p['est_tps']} tok/s" if p.get("est_tps") else "")
               + (f", cluster {p['nodes']}" if p.get("nodes") else "")
               + (", sees pictures" if (act.get("settings") or {}).get("mmproj") else ""))
     studio = media.by_id((config.load_state().get("studio") or {}).get("id") or "")
@@ -1819,7 +1917,8 @@ def cmd_pack(args):
     what = man["main_model"] or "no model (a cluster helper)"
     print(f"\nPacked in {folder}: Tlav {man['tlav']}, the AI engine for {man['os']} ({man['arch']}), {what}.")
     print("On the computer with no internet (it needs Python 3.8 or newer), run:")
-    print(f"  {'py' if man['os'] == 'Windows' else 'python3'} {Path(args.folder) / 'install.py'}")
+    where = str(Path(args.folder) / "install.py")
+    print(f"  {'py' if man['os'] == 'Windows' else 'python3'} " + (f'"{where}"' if re.search(r"[^\w./\\:~-]", where) else where))
 
 
 def cmd_unpack(args):
@@ -2284,13 +2383,14 @@ def _catalog_model_for(filename: str, size_bytes: Optional[int] = None):
     Any compression level works (Q6_K_L, Q4_K_L, IQ4_XS... as setup downloads them), not only the
     basic ones: with the file's size, its real bits per weight."""
     m = re.search(r"[-.](I?Q\d[A-Z0-9_]*|BF16|F16)\.gguf$", filename, re.I)
-    if not m:
+    if not m or "-tlav-llib-" in filename.lower():       # a model LLIB built from this one is a model of its own
         return None
     name = m.group(1).upper()
     for model in catalog.load():
         base = (model.repo or "").split("/")[-1]
         base = base[:-5] if base.lower().endswith("-gguf") else base
-        if base and filename.lower().startswith(base.lower() + "-"):
+        # the whole name ("Qwen3-8B-abliterated-Q4_K_M.gguf" isn't Qwen3 8B); "-UD" marks unsloth's own mix
+        if base and re.sub(r"-ud$", "", filename[:m.start()].lower()) == base.lower():
             q = catalog.QUANT_BY_NAME.get(name)
             if not q and size_bytes and catalog.retention_for(name) is not None:
                 q = catalog.quant_from_file(size_bytes, model.params_b, name)
@@ -2340,7 +2440,7 @@ def _plan_across(f, workers: List[dict]) -> Optional[planner.Plan]:
     helpers = sorted(cluster.to_nodes(workers, refresh_latency=False), key=lambda n: -n.hw.ram_total_gb)
     best = None
     for n in range(len(helpers) + 1):
-        plan = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers[:n], kv=planner.DEFAULT_KV)
+        plan = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers[:n], kv=planner.DEFAULT_KV, on_disk=True)
         if plan and (best is None or plan.est_tps > best.est_tps * 1.05):
             best = plan
     return best
@@ -2356,7 +2456,7 @@ def _activate_file(f, workers: Optional[List[dict]] = None):
     plan = _plan_across(f, workers) if workers else None
     known = _catalog_model_for(f.path.name, f.size)   # one Tlav knows: its real name, scores and quality
     if known and not plan:
-        plan = planner.evaluate_nodes(known[0], known[1], [node], kv=planner.DEFAULT_KV)
+        plan = planner.evaluate_nodes(known[0], known[1], [node], kv=planner.DEFAULT_KV, on_disk=True)
     plan = plan or _plan_for_file(f.path, [node], planner.DEFAULT_KV)
     if plan:
         s = _with_tuned_threads(tuner.settings(plan, hw), f.path)
@@ -2575,6 +2675,8 @@ def cmd_remove(args):
     print(f"  This deletes {names} and frees {remove.gb(total)}.")
     if in_use:
         print("  It's the model you chat with now: Tlav stops it, and sets up a new one next time you type `tlav`.")
+    if not args.yes and not sys.stdin.isatty():
+        sys.exit("  Nothing deleted. To delete without being asked, add --yes.")
     if not args.yes and not ui.ask("Delete?", default="y"):
         print("  Nothing deleted.")
         return
@@ -3107,6 +3209,13 @@ def friendly_error(e: BaseException) -> str:
         mine = config.load_state().get("server_url") or "-"
         if e.code == 401 and str(e.filename or "").startswith(mine):     # (e.url breaks on Python 3.8 without a body)
             return "The AI engine asked for the chat's key and didn't accept Tlav's. Restart it: `tlav stop`, then `tlav`."
+        at = re.match(r"https?://([^/:]+)", str(e.filename or ""))
+        host = at.group(1) if at else ""
+        if host and not re.search(r"(^|\.)(huggingface\.co|hf\.co)$", host) and "HF_ENDPOINT" not in os.environ:
+            who = "GitHub" if "github" in host else host
+            return (f"{who} is limiting how often this connection may ask. Wait a few minutes and run the same command again."
+                    if e.code in (403, 429) else f"{who} doesn't have that file ({e.code}). Type `tlav update`, then try again."
+                    if e.code == 404 else f"{who} answered with an error ({e.code}). Try again in a minute.")
         if e.code in (401, 403, 404):
             return ("Hugging Face doesn't have that (it may be misspelled, private, or need you to accept its "
                     "license on huggingface.co first).")
@@ -3121,6 +3230,9 @@ def friendly_error(e: BaseException) -> str:
         if e.strerror and e.strerror.startswith("Not enough disk space"):
             return e.strerror
         return "The disk is full. Free some space (or pick a smaller model) and run the same command again."
+    if isinstance(e, OSError) and e.errno == errno.EFBIG:
+        return ("This drive can't hold a file that big: USB sticks formatted as FAT32 stop at 4 GB a file. "
+                "Format it as exFAT (that erases it), or pack a smaller model.")
     if isinstance(e, json.JSONDecodeError):
         return ("Got an answer Tlav couldn't read (often a Wi-Fi login page or a network filter in the way). "
                 "Open any website to check you're online, then run the same command again.")
@@ -3371,10 +3483,19 @@ def _studio_second_try(m, hw, page, host, port, exe, first, say) -> list:
     say("checking the model files")
     bad = media.damaged(m)
     if bad:
-        for f in bad:
-            m.local(f).unlink()
         say("a model file was damaged: downloading it again")
-        media.download(m, lambda d, total, spd: say(ui.bar_line("", d, total, spd).strip()))
+        aside = [(m.local(f), m.local(f).with_name(m.local(f).name + ".damaged")) for f in bad]
+        for f, old in aside:
+            os.replace(f, old)                   # kept until the fresh one is here (no internet?)
+        try:
+            media.download(m, lambda d, total, spd: say(ui.bar_line("", d, total, spd).strip()))
+        except BaseException:
+            for f, old in aside:
+                if not f.exists():
+                    os.replace(old, f)
+            raise
+        for _, old in aside:
+            old.unlink(missing_ok=True)
     elif m.engine in ("llama", "ace", "mm") and hw.uses_gpu and "--device" not in media.engine_args(m, hw, page, host, port):
         keep = config.load_state().get("studio_processor") or []
         config.save_state(studio_processor=keep + [m.id])

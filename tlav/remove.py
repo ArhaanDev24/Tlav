@@ -21,7 +21,7 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "engine.pid", "engine.exit", "keeper.log",     # the keeper's files
                "llib",                                         # Tlav LLIB: its tools, downloads and work
                "webtools", "web_search.json",                  # /read and /search: their tools and the search key
-               "apps", "apps.json", "apps.lock",                            # models your own apps run (tlav api)
+               "state.lock", "apps", "apps.json", "apps.lock",                            # models your own apps run (tlav api)
                "checksums.json")                               # what each download was checked against
 
 
@@ -63,7 +63,7 @@ class ModelFile:
             return
         stem = path.name[:-len(".gguf")] if path.name.endswith(".gguf") else path.name.split(".gguf")[0]
         # importance matrices Tlav built for it, and an unfinished download of it
-        self.extras = [p for pat in (".imatrix*", ".logits*", ".partial.*") for p in path.parent.glob(stem + pat)
+        self.extras = [p for pat in (".imatrix*", ".logits*", ".partial.*", ".new.partial*", ".gguf.damaged") for p in path.parent.glob(stem + pat)
                        if p != path]
         part = path.with_name(path.name + ".part")
         if part.exists() and part != path:
@@ -121,6 +121,8 @@ def match(files: List[ModelFile], wanted: str) -> List[ModelFile]:
     """A number from the list, a file name, or part of one (case and -/_/space don't matter)."""
     if wanted.isdigit() and 1 <= int(wanted) <= len(files):
         return [files[int(wanted) - 1]]
+    if wanted.isdigit():
+        return []                 # a number that isn't in the list: "0" is in nearly every model's name
     norm = lambda s: s.lower().replace("_", "-").replace(" ", "-")
     names = lambda f: [f.name] + f.aliases
     exact = [f for f in files if any(norm(n) == norm(wanted) for n in names(f))]
@@ -238,6 +240,8 @@ def plan() -> List[Tuple[str, List[Path], int]]:
             if (home / n).exists()]
     if data:
         out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))
+    if (home / "llib").exists():
+        out.append(("LLIB: its tools, downloads and training", [home / "llib"], _size(home / "llib")))
     if (home / "webtools").exists():
         out.append(("Web tools (for /read and /search)", [home / "webtools"], _size(home / "webtools")))
     prog = [home / n for n in ("venv", "bin") if (home / n).exists()]     # bin: the Windows tlav.cmd
@@ -308,7 +312,7 @@ def uninstall(keep_models: bool = False) -> List[str]:
         notes.append("Stopped the running model.")
     notes += _remove_services()
 
-    keep = {"models"} if keep_models else set()
+    keep = {"models", "checksums.json"} if keep_models else set()       # (`tlav verify` needs the checksums)
     running_inside = _installed_here()
     later = []  # Windows can't delete the program that is running right now
     for name in OWN_ENTRIES:
@@ -327,9 +331,10 @@ def uninstall(keep_models: bool = False) -> List[str]:
                 pass
 
     link = _launcher()
-    if link:
+    fish = Path.home().joinpath(".config/fish/conf.d/tlav.fish")       # the installer's PATH line for fish
+    for p in ([link] if link else []) + ([fish] if link and fish.is_file() else []):
         try:
-            link.unlink()
+            p.unlink()
         except OSError:
             pass
     if os.name == "nt" and _windows_path_cleanup(home / "venv" / "Scripts", home / "bin"):

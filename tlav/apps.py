@@ -11,7 +11,6 @@ Every command prints JSON with --json, for programs. That JSON is a stable inter
 one JSON object with an error code from ERRORS and the exit code that goes with it. Nothing here runs
 unless an app asks: setup, the chat and `tlav` itself never touch it.
 """
-import contextlib
 import hashlib
 import http.client
 import json
@@ -300,32 +299,6 @@ def version() -> dict:
             "engine_installed": bool(runtime.find("llama-server")), "errors": dict(ERRORS), "states": list(STATES)}
 
 
-@contextlib.contextmanager
-def _one_start():
-    """One start at a time picks its port and writes the record: two apps starting together took the same
-    port, and one failed. A lock left by a start that was killed is ignored after 30 seconds."""
-    lock, mine, t0 = config.home() / "apps.lock", False, time.time()
-    while not mine:
-        try:
-            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-            mine = True
-        except (FileExistsError, PermissionError):       # (Windows: "denied" while the other one deletes it)
-            try:
-                old = time.time() - lock.stat().st_mtime > 30
-            except OSError:
-                old = False
-            if old or time.time() - t0 > 30:
-                break
-            time.sleep(0.05)
-    try:
-        yield
-    finally:
-        try:
-            lock.unlink()
-        except OSError:
-            pass
-
-
 def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 4096, threads: Optional[int] = None,
           host: str = "127.0.0.1", gpu_layers: Optional[int] = None, api_key: Optional[str] = None,
           force: bool = False, wait: int = 900, pin: Optional[str] = None) -> dict:
@@ -368,7 +341,7 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
         exe = runtime.require("llama-server")
     except runtime.RuntimeMissing as e:
         raise ApiError("engine_missing", str(e)) from None
-    with _one_start():
+    with config.file_lock("apps.lock", wait=30, stale=30):     # one start at a time picks its port and is written down
         data = _load()                     # again: another app may have started its model meanwhile
         if data.get(name) and _alive(data[name]):
             raise ApiError("name_in_use", f"'{name}' was started by another program just now, at {data[name].get('url')}.")

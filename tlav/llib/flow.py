@@ -1,4 +1,5 @@
 """`tlav llib`: the steps, asked one at a time (see __init__.py for what LLIB is)."""
+import hashlib
 import json
 import math
 import os
@@ -207,9 +208,8 @@ def run(args) -> None:
     density = float(getattr(args, "density", None) or (1.0 if method == "linear" else 0.5))
     merge(py, base, parts, work, method, density, log)
     f16 = convert(py, work, work.parent / f"{name}-f16.gguf", log)
-    out = config.models_dir() / f"{name}-tlav-llib-{QUANT}.gguf"
     threads = max(1, hw.physical_cores or 1)
-    compress.quantize(f16, QUANT, threads, out=out)
+    out = finished(f16, name, threads)
     recipe = {"name": name, "family": fam.id, "parts": [{k: v for k, v in p.items() if k != "path"} for p in parts],
               "method": method, "density": density, "quant": QUANT, "made": time.strftime("%Y-%m-%d")}
     if not getattr(args, "no_check", False):
@@ -251,6 +251,26 @@ def run(args) -> None:
         _use_file(f)
 
 
+def finished(f16: Path, name: str, threads: int) -> Path:
+    """The compressed model in Tlav's list. Made beside an earlier model of the same name and then put in its
+    place: compressing "to" a file that exists handed back that old model under the new recipe."""
+    from .. import compress
+    out = config.models_dir() / f"{name}-tlav-llib-{QUANT}.gguf"
+    new = out.with_name(out.stem + ".new.partial.gguf")
+    new.unlink(missing_ok=True)
+    compress.quantize(f16, QUANT, threads, out=new)
+    n = 1
+    while True:
+        try:
+            os.replace(new, out)
+            return out
+        except PermissionError:               # Windows: the old one is loaded right now. Hours of work aren't lost for that
+            n += 1
+            if n > 20:
+                raise
+            out = config.models_dir() / f"{name}-{n}-tlav-llib-{QUANT}.gguf"
+
+
 def built_dir(name: str) -> Path:
     return env.folder() / "built" / name
 
@@ -274,7 +294,10 @@ def pick_model(args, interactive: bool) -> dict:
     elif isinstance(want, find.Family):
         return {"name": slug(want.name), "repo": want.id, "params_b": want.params_b, "skills": []}
     else:
-        key = (want or "").lower()
+        key = (want or "").lower().strip()
+        if not key:
+            sys.exit("Which model should learn?  tlav llib train --model NAME  (one from `tlav llib list`, a family like "
+                     "\"Qwen2.5 0.5B\", or a Hugging Face id)")
         d = next((x for x in built if x["name"].lower() == key), None) or next((x for x in built if key and key in x["name"].lower()), None)
         if not d:
             fam = next((f for f in find.FAMILIES if key.replace(" ", "") in f.name.lower().replace(" ", "") or key == f.id.lower()), None)
@@ -399,7 +422,8 @@ def _run_training(py: Path, job: Path, log: Path, steps: int, extra_env: Optiona
     with step, open(log, "a", encoding="utf-8", errors="replace") as lf:
         p = subprocess.Popen([str(py), str(Path(__file__).parent / "train_worker.py"), str(job)],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-                             env=dict(os.environ, PYTHONUNBUFFERED="1", **(extra_env or {})))
+                             encoding="utf-8", errors="replace",
+                             env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", **(extra_env or {})))
         try:
             for ln in p.stdout:
                 lf.write(ln)
@@ -428,7 +452,12 @@ def _run_training(py: Path, job: Path, log: Path, steps: int, extra_env: Optiona
             except (subprocess.TimeoutExpired, KeyboardInterrupt):
                 p.kill()
             step.fail("stopped")
-            sys.exit("  Stopped. Run the same command again to continue from the last saved step.")
+            print("  Stopped. Run the same command again to continue from the last saved step.")
+            sys.exit(130)              # (stopped, not failed: the app tells them apart)
+        if p.returncode == 130:            # only the trainer got the Ctrl+C (this program was started in the background)
+            step.fail("stopped")
+            print("  Stopped. Run the same command again to continue from the last saved step.")
+            sys.exit(130)
         if p.returncode:
             step.fail(f"failed (details in {log})")
             tail = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-4:]
@@ -492,13 +521,14 @@ def train(args) -> None:
     data.save(examples, tdir / "examples.jsonl")
     job = {"model": m["folder"], "data": str(tdir / "examples.jsonl"), "work": str(tdir), "out": str(built_dir(name)),
            "steps": steps, "accum": accum, "lr": float(getattr(args, "lr", None) or 2e-4), "rank": 16,
-           "max_len": 512, "params_b": m["params_b"], "save_every": 25}
-    sig = json.dumps({k: job[k] for k in ("model", "steps", "accum", "lr", "rank", "max_len")}, sort_keys=True)
+           "max_len": 512, "params_b": m["params_b"], "save_every": 25,
+           "examples_id": hashlib.sha256((tdir / "examples.jsonl").read_bytes()).hexdigest()[:16]}
     old = tdir / "job.json"
     if (tdir / "checkpoint").exists():
-        same = old.exists() and json.dumps({k: json.loads(old.read_text()).get(k) for k in ("model", "steps", "accum", "lr", "rank", "max_len")},
-                                           sort_keys=True) == sig
-        if getattr(args, "fresh", False) or not same:
+        why = other_run(old, job)
+        if getattr(args, "fresh", False) or why:
+            if why:
+                print(f"  Starting over: {why} since the run that was stopped.")
             shutil.rmtree(tdir / "checkpoint", ignore_errors=True)
         else:
             print("  Continuing the training that was stopped before.")
@@ -528,9 +558,7 @@ def train(args) -> None:
     report = json.loads((tdir / "report.json").read_text()) if (tdir / "report.json").exists() else {}
     threads = max(1, hw.physical_cores or 1)
     f16 = convert(py, built_dir(name), tdir / f"{name}-f16.gguf", log)
-    out = config.models_dir() / f"{name}-tlav-llib-{QUANT}.gguf"
-    out.unlink(missing_ok=True)
-    compress.quantize(f16, QUANT, threads, out=out)
+    out = finished(f16, name, threads)
     f16.unlink(missing_ok=True)
     recipe = {"name": name, "trained_from": m["name"], "family": m.get("repo") or "", "parts": [], "method": "LoRA training",
               "training": dict(report, data=origin), "folder": str(built_dir(name)), "params_b": m["params_b"],
@@ -564,6 +592,18 @@ def train(args) -> None:
     f = next((x for x in _chat_models() if x.path == out), None)
     if f and interactive and ui.ask("Chat with it now?"):
         _use_file(f)
+
+
+def other_run(old: Path, job: dict) -> str:
+    """'' when the stopped run in this folder is the same as this one, so it can continue; else what changed."""
+    try:
+        was = json.loads(old.read_text(encoding="utf-8"))
+    except (OSError, ValueError, AttributeError):
+        return "its settings can't be read"
+    if any(was.get(k) != job[k] for k in ("model", "steps", "accum", "lr", "rank", "max_len")):
+        return "the settings changed"
+    # (a run started by an older Tlav didn't note its examples: it may continue)
+    return "the examples changed" if was.get("examples_id") not in (None, job["examples_id"]) else ""
 
 
 def _when(seconds: float) -> str:

@@ -367,7 +367,8 @@ def _val(d: str, key: str):
 
 
 def _hex16(h: str) -> str:
-    return "".join(chr(int(h[i:i + 4], 16)) for i in range(0, len(h) - 3, 4))
+    """UTF-16 hex -> text (letters beyond the first 65,536, like 𝑥 or an emoji, are written as two halves)."""
+    return bytes.fromhex(h[:len(h) // 4 * 4]).decode("utf-16-be", "ignore")
 
 
 _TOK = re.compile(r"\((?:\\[\s\S]|[^\\)])*\)|<[0-9a-fA-F\s]*>|<<|>>|\[|\]|-?\d*\.?\d+|/[^\s/<>\[\]()]+|[A-Za-z'\"*]+[01]?")
@@ -611,7 +612,7 @@ def pdf_text(data: bytes) -> str:
                     args = []
             flush()
         out.append("\f")                              # page break: lets Tlav spot running headers later
-    text = "\n".join(out)
+    text = "\n".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "ignore")    # no half letters
     text = re.sub(r"[\u0000-\u0008\u000b\u000e-\u001f\ufffd]", "", text)
     text = re.sub(r"\s*\f\s*$", "", text)
     text = re.sub(r"[ \t]+\n", "\n", text)

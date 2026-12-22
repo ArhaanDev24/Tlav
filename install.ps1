@@ -9,9 +9,10 @@
 $ErrorActionPreference = "Stop"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
+# `stable` is the newest version that passed every test on Linux, macOS and Windows
 $TlavHome = if ($env:TLAV_HOME) { $env:TLAV_HOME } else { Join-Path $HOME ".tlav" }
-$Source = if ($env:TLAV_SOURCE) { $env:TLAV_SOURCE } else { "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip" }
-$VersionUrl = if ($env:TLAV_VERSION_URL) { $env:TLAV_VERSION_URL } else { "https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/tlav/__init__.py" }
+$Source = if ($env:TLAV_SOURCE) { $env:TLAV_SOURCE } else { "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/stable.zip" }
+$VersionUrl = if ($env:TLAV_VERSION_URL) { $env:TLAV_VERSION_URL } else { "https://raw.githubusercontent.com/ArhaanDev24/Tlav/stable/tlav/__init__.py" }
 
 function Say($text, $color = "Gray") { Write-Host $text -ForegroundColor $color }
 function Fail($text) { Write-Host ""; Write-Host "  $text" -ForegroundColor Red; Write-Host ""; throw "Tlav was not installed." }
@@ -215,7 +216,9 @@ function Install-Tlav {
   }
   if ($blocked) {
     New-Item -ItemType Directory -Force -Path $bin | Out-Null
-    Set-Content -Path $shim -Encoding ASCII -Value ("@`"" + $vpy + "`" -m tlav %*")
+    # (the path from the script's own folder, %~dp0: a user folder like C:\Users\José can't be written in ASCII)
+    $fromBin = $vpy.Substring($TlavHome.TrimEnd("\", "/").Length).TrimStart("\", "/")
+    Set-Content -Path $shim -Encoding ASCII -Value ("@`"%~dp0..\" + $fromBin + "`" -m tlav %*")
     # tlav.cmd must be found before the blocked tlav.exe: Tlav's bin folder on PATH, its Scripts folder off it
     try {
       $userPath = [Environment]::GetEnvironmentVariable("Path", "User"); if (-not $userPath) { $userPath = "" }

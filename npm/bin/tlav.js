@@ -11,7 +11,7 @@ const path = require("path");
 // The package carries Tlav's own code (npm/python, filled in when the package is built), so it
 // installs exactly this version. Without it (running from a git checkout), it falls back to GitHub.
 const BUNDLED = path.join(__dirname, "..", "python");
-const GITHUB = "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip";
+const GITHUB = "https://github.com/ArhaanDev24/Tlav/archive/refs/heads/stable.zip";
 const SOURCE = process.env.TLAV_SOURCE || (fs.existsSync(path.join(BUNDLED, "pyproject.toml")) ? BUNDLED : GITHUB);
 const WIN = process.platform === "win32";
 
@@ -43,15 +43,17 @@ const say = (s) => process.stderr.write(`  ■ ${s}\n`);
 
 // First run: make Tlav's private environment and install Tlav into it. Returns an error message or "".
 function setUp(py, venv, run = spawnSync) {
-  if (!fs.existsSync(venvPython(venv))) {
+  // an environment without pip is what a try before python3-venv was installed leaves behind: made again
+  const pip = fs.existsSync(venvPython(venv)) && run(venvPython(venv), ["-m", "pip", "--version"], { stdio: "ignore" });
+  if (!pip || pip.status !== 0) {
     say(`Tlav's space: making a private Python environment in ${venv}`);
     fs.mkdirSync(path.dirname(venv), { recursive: true });
-    const r = run(py[0], py.slice(1).concat(["-m", "venv", venv]), { stdio: "inherit" });
+    const r = run(py[0], py.slice(1).concat(["-m", "venv", "--clear", venv]), { stdio: "inherit" });
     if (!r || r.status !== 0) return WIN ? "Couldn't make Tlav's Python environment." : "Couldn't make Tlav's Python environment. On Ubuntu/Debian:  sudo apt install python3-venv";
   }
   say(SOURCE === BUNDLED ? "Installing Tlav (one time only)" : "Getting Tlav: downloading and installing (one time only)");
   const r = run(venvPython(venv), ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade", SOURCE], { stdio: "inherit" });
-  if (!r || r.status !== 0) return "Couldn't download Tlav. Check your internet connection and run  npx tlav-ai  again.";
+  if (!r || r.status !== 0) return "Couldn't install Tlav (the reason is above). If it's the connection, check it and run  npx tlav-ai  again.";
   return "";
 }
 

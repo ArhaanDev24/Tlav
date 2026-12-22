@@ -89,10 +89,13 @@ def to_text(tex: str) -> str:
                 n = ""
                 if i < len(s) and s[i] == "[":
                     j = s.find("]", i)
+                    if j < 0:                       # never closed: everything left belongs to it (no endless loop)
+                        j = len(s)
                     n, i = s[i + 1:j], j + 1
                 a, i = _group(s, i)
                 a = to_text(a)
-                root = {"3": "∛", "4": "∜"}.get(n, "√")
+                root = {"": "√", "2": "√", "3": "∛", "4": "∜"}.get(n) or \
+                    ("".join(SUP[c] for c in n) if all(c in SUP for c in n) else f"({to_text(n)})") + "√"
                 out.append(root + (a if re.fullmatch(r"[\w.]+", a) else "(" + a + ")"))
             elif name in WORDS:
                 a, i = _group(s, i)

@@ -14,6 +14,7 @@ import threading
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -693,6 +694,19 @@ def office_text(path: Path) -> str:
         return "\n\n".join(out)
 
 
+def decode_text(data: bytes) -> str:
+    """A text file's words, whatever program wrote it: UTF-8, UTF-16 (Excel's "Unicode text"), or Windows' own."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    text = data.decode("utf-8-sig", errors="replace")
+    bad = text.count("\ufffd")
+    # more broken characters than good ones: not UTF-8, most likely Windows' own encoding (a German letter
+    # has only a few such characters in it)
+    if bad and bad > sum(1 for ch in text if ord(ch) > 127) / 2:
+        return data.decode("cp1252", errors="replace")
+    return text
+
+
 def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict], str]:
     """A file given with /file: ({"name", "text"} or {"name", "image"}, "") or (None, why not)."""
     import base64
@@ -748,13 +762,7 @@ def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict]
     data = path.read_bytes()[:limit]
     if b"\0" in data[:8192] and ext not in TEXTLIKE and data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
         return None, "That isn't a file Tlav can read. /file takes PDF, Word, Excel, PowerPoint, text, code, CSV" + (" or a picture." if sees_pictures else ".")
-    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        text = data.decode("utf-16", errors="replace")
-    else:
-        text = data.decode("utf-8-sig", errors="replace")
-        if text.count("\ufffd") > len(text) / 50:          # not UTF-8: most likely Windows' own encoding
-            text = data.decode("cp1252", errors="replace")
-    text = text.replace("\r\n", "\n").strip()
+    text = decode_text(data).replace("\r\n", "\n").strip()
     if ext in (".html", ".htm", ".xhtml"):
         import html as _html
         text = re.sub(r"<(script|style|noscript)\b[\s\S]*?</\1>", " ", text, flags=re.I)
@@ -838,7 +846,8 @@ _WIN_RESERVED = {"con", "prn", "aux", "nul"} | {f"{d}{i}" for d in ("com", "lpt"
 
 
 def safe_name(name: str) -> str:
-    out = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.")[:60] or "chat"
+    # letters of any language stay ("été" used to become "t", and "/save thé" would have replaced it)
+    out = re.sub(r"[^\w.-]+", "-", unicodedata.normalize("NFC", name)).strip("-.")[:60] or "chat"
     # Windows can't create files called CON, NUL, AUX... (even with an extension)
     return "chat-" + out if out.split(".")[0].lower() in _WIN_RESERVED else out
 
@@ -1025,13 +1034,21 @@ class Chat:
     def save(self, name: str) -> Path:
         path = self.chats_dir() / (safe_name(name) + ".json")
         kept = [{k: v for k, v in m.items() if k != "media"} for m in self.messages]
-        path.write_text(json.dumps({"model": self.info.get("model"), "saved": time.time(),
-                                    "messages": kept}, indent=1))
+        tmp = path.with_name(f".{os.getpid()}.tmp")          # a full disk must not cost the chat saved before
+        try:
+            tmp.write_text(json.dumps({"model": self.info.get("model"), "saved": time.time(),
+                                       "messages": kept}, indent=1))
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
         return path
 
     def load(self, name: str) -> bool:
         """False if there's no such chat; ValueError if the file is damaged."""
         path = self.chats_dir() / (safe_name(name) + ".json")
+        if not path.exists():             # saved by an older Tlav, which kept only a-z
+            path = self.chats_dir() / ((re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.")[:60] or "chat") + ".json")
         if not path.exists():
             return False
         try:
@@ -1557,7 +1574,7 @@ class Chat:
                       "/read opens the page you give.\n    Your chat and files are never sent."
                       + (f"\n    Tlav also gets better web tools in the background ({online.TOOLS_SIZE}, in its own folder)." if fit else "")
                       + "\n    Asked only once;  tlav web off  turns it off."))
-            if not ui.ask("Allow it?"):
+            if not ui.ask("Allow it?", ended="n"):
                 print(dim("  Fine, nothing was sent."))
                 return
             online.allow(True)

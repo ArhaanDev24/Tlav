@@ -14,10 +14,12 @@ The main computer measures every PC and the network first, and says plainly whic
 this PC alone or the cluster. Each step, the PCs exchange only the small LoRA gradients (a few MB
 for small models), so a wired home network usually helps and slow Wi-Fi often doesn't.
 """
+import hashlib
 import http.server
 import json
 import math
 import os
+import shutil
 import socket
 import subprocess
 import threading
@@ -52,13 +54,28 @@ def bench(threads: Optional[int] = None) -> float:
     """GFLOPS this PC reaches in LLIB's environment (32-bit matrix multiply, all its cores)."""
     py = env.ensure(say=lambda t: None)
     out = subprocess.run([str(py), "-c", BENCH, str(threads or os.cpu_count() or 1)], capture_output=True, text=True,
-                         timeout=120)
+                         errors="replace", timeout=120)
     return round(float(out.stdout.strip().splitlines()[-1]), 1)
 
 
 def tools_tag() -> str:
     m = env.folder() / "venv" / ".tlav-ready"
     return m.read_text().strip() if m.exists() else ""
+
+
+def sample_id(path: Path, samples: int = 64, piece: int = 1 << 16) -> str:
+    """A file's identity from its size and pieces spread all through it: quick for many GB, and different for
+    two fine-tunes of one model, whose files have exactly the same size."""
+    size = path.stat().st_size
+    h = hashlib.sha256(str(size).encode())
+    with open(path, "rb") as f:
+        if size <= samples * piece:
+            h.update(f.read())
+        else:
+            for i in range(samples):
+                f.seek((size - piece) * i // (samples - 1))
+                h.update(f.read(piece))
+    return h.hexdigest()[:32]
 
 
 # ---------------------------------------------------------------- estimates
@@ -100,11 +117,16 @@ def estimate(params_b: float, tokens: float, accum: int, steps: int, local_gflop
 
 # ---------------------------------------------------------------- the helper's side
 
+class _Halted(Exception):
+    pass
+
+
 class _Helper:
     def __init__(self, host: str, token: Optional[str]):
         self.host, self.token = host, token
         self.state, self.line, self.proc, self.gflops = "idle", "", None, None
         self.lock = threading.Lock()
+        self.halt = threading.Event()            # asked to stop (also while it is still downloading)
 
     def work_dir(self) -> Path:
         p = env.folder() / "helper"
@@ -116,6 +138,7 @@ class _Helper:
             if self.state in ("fetching", "training"):
                 return "busy with another training run"
             self.state, self.line = "fetching", "getting the model and the examples"
+            self.halt.clear()
         threading.Thread(target=self._run, args=(req, peer), daemon=True).start()
         return None
 
@@ -125,6 +148,8 @@ class _Helper:
         tmp = dest.with_suffix(dest.suffix + ".part")
         with urllib.request.urlopen(r, timeout=60) as resp, open(tmp, "wb") as f:
             while True:
+                if self.halt.is_set():
+                    raise _Halted()
                 b = resp.read(1 << 20)
                 if not b:
                     break
@@ -140,29 +165,42 @@ class _Helper:
                 if "/" in name or "\\" in name or name.startswith("."):
                     raise ValueError("bad file name")
                 want = model / name
-                size = int(req.get("sizes", {}).get(name, -1))
-                if not (want.exists() and want.stat().st_size == size):    # kept from a run before: not again
+                size, fid = int(req.get("sizes", {}).get(name, -1)), (req.get("ids") or {}).get(name)
+                # kept from a run before: not again, when it's the same file (not only the same size: two
+                # fine-tunes of one model have files of equal size, and this PC then trained the wrong one)
+                if not (fid and want.exists() and want.stat().st_size == size and sample_id(want) == fid):
                     self._get(base + "model/" + urllib.parse.quote(name), want)
+            for left in list(model.iterdir()) if model.is_dir() else []:       # from another model: they'd be loaded too
+                if left.is_file() and left.name not in req["model_files"]:
+                    left.unlink()
+            shutil.rmtree(work / "run", ignore_errors=True)
             self._get(base + "examples.jsonl", work / "examples.jsonl")
             job = dict(req["job"], model=str(model), data=str(work / "examples.jsonl"), work=str(work / "run"),
                        out=str(work / "out"))
             (work / "job.json").write_text(json.dumps(job))
             py = env.ensure(say=lambda t: None)
-            e = dict(os.environ, PYTHONUNBUFFERED="1", RANK=str(int(req["rank"])), WORLD_SIZE=str(int(req["world"])),
+            e = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", RANK=str(int(req["rank"])), WORLD_SIZE=str(int(req["world"])),
                      MASTER_ADDR=peer, MASTER_PORT=str(int(req["master_port"])), TLAV_TRAIN_IP=self.host)
             with self.lock:
+                if self.halt.is_set():
+                    raise _Halted()
                 self.state, self.line = "training", "joining the other computers"
                 self.proc = subprocess.Popen([str(py), str(Path(__file__).parent / "train_worker.py"), str(work / "job.json")],
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=e)
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                             errors="replace", env=e)
             for ln in self.proc.stdout:
                 if ln.strip():
                     self.line = ln.strip()[-200:]
             code = self.proc.wait()
             self.state = "done" if code == 0 else "stopped" if code == 130 else "failed"
+        except _Halted:
+            self.state, self.line = "stopped", ""
         except Exception as ex:  # noqa: BLE001 - reported through /status
             self.state, self.line = "failed", str(ex)[:200]
 
     def stop(self) -> None:
+        with self.lock:
+            self.halt.set()
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
 
@@ -278,6 +316,8 @@ def find_helpers(token: Optional[str], given: Optional[List[str]] = None, port: 
         out = []
         for g in given:
             host, _, p = g.partition(":")
+            if p and not (p.isdigit() and 0 < int(p) < 65536):
+                raise RuntimeError(f"'{g}' isn't an address. Use the one on the helper's screen, like 192.168.1.20:{TRAIN_PORT}.")
             if remote.is_public(host):
                 raise RuntimeError(f"{host} is an internet address; training helpers must be on your home or private network.")
             out.append({"endpoint": f"{host}:{int(p or TRAIN_PORT)}", "hostname": host})
@@ -357,6 +397,7 @@ def launch(helpers: List[dict], token: Optional[str], job: dict, model_dir: Path
             files["model/" + f.name] = f
             names.append(f.name)
             sizes[f.name] = f.stat().st_size
+    ids = {n: sample_id(model_dir / n) for n in names}
     allowed = [h["endpoint"].rsplit(":", 1)[0] for h in helpers]
     server = FileServer(host, files, token, allowed)
     master_port = free_port(host)
@@ -365,7 +406,7 @@ def launch(helpers: List[dict], token: Optional[str], job: dict, model_dir: Path
     try:
         for rank, h in enumerate(helpers, 1):
             _call(h["endpoint"], "/join", token, body={"job": shared, "rank": rank, "world": world, "master_port": master_port,
-                                                     "files_port": server.port, "model_files": names, "sizes": sizes})
+                                                     "files_port": server.port, "model_files": names, "sizes": sizes, "ids": ids})
     except Exception:
         server.close()
         stop_all(helpers, token)

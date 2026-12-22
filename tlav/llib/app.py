@@ -263,6 +263,8 @@ class App:
                     name = Path(urllib.parse.unquote(urllib.parse.parse_qs(u.query).get("name", [""])[0])).name
                     if not name or name.startswith(".") or n > 200 << 20:
                         return self._send(400, {"error": "a file up to 200 MB, with a name"})
+                    if urllib.parse.parse_qs(u.query).get("fresh"):          # "Start over": a new set of files
+                        app.uploads = env.folder() / "uploads" / secrets.token_hex(4)
                     app.uploads.mkdir(parents=True, exist_ok=True)
                     with open(app.uploads / name, "wb") as f:
                         left = n

@@ -1,5 +1,6 @@
 """Paths and persisted state under ~/.tlav (override with TLAV_HOME)."""
 
+import contextlib
 import json
 import os
 import threading
@@ -33,13 +34,16 @@ def _state_file() -> Path:
 # The type each saved setting has. A value of another type (a file edited by hand, a damaged disk,
 # a setting an older Tlav saved differently) counts as not set, instead of crashing every command.
 _TYPES = {
-    dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "benchmark", "studio_crash", "tuned_threads"),
-    (int, float): ("calibration",),
+    dict: ("active", "hardware", "studio", "media_choice", "hints_seen", "benchmark", "studio_crash", "tuned_threads", "gpu_report", "better_offer",
+           "real_benchmarks",
+           "media_found"),
+    (int, float): ("calibration", "better_checked_at", "discover_failed_at", "media_find_failed_at"),
     list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
-    int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port", "server_starting"),
+    int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port", "home_port", "server_starting"),
     str: ("server_url", "server_host", "chat_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
-          "runtime_bin", "setup_best"),
-    bool: ("llib_hidden",),
+          "runtime_bin", "runtime_source", "setup_best", "online", "switch_host", "switch_version", "web_tools_failed",
+          "sd_bin", "sd_tag", "sd_build", "sd_gpu_tried", "gpu_choice", "old_mac_engine_failed", "music_engines"),
+    bool: ("llib_hidden", "llib_toured", "gpu_offload", "server_keyed"),
 }
 
 
@@ -70,6 +74,9 @@ def default_port() -> int:
     p = st.get("port")
     if isinstance(p, int) and 1 <= p <= 65535:
         return p
+    home_port = st.get("home_port")      # its own, when it last had to move to the next one for once
+    if isinstance(home_port, int) and 1 <= home_port <= 65535:
+        return home_port
     try:
         from urllib.parse import urlsplit
         used = urlsplit(st.get("server_url") or "").port
@@ -91,10 +98,49 @@ def load_state() -> dict:
 _SAVE_LOCK = threading.Lock()
 
 
+@contextlib.contextmanager
+def file_lock(name: str, wait: float = 5.0, stale: float = 10.0):
+    """Only one Tlav program at a time in here (the chat, the web chat's helper, the keeper, your apps...).
+    A lock left by a program that was killed is ignored after `stale` seconds, and nobody waits longer than
+    `wait`: going on without it beats not going on."""
+    path, mine, t0 = home() / name, False, time.time()
+    while not mine:
+        try:
+            os.close(os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            mine = True
+        except (FileExistsError, PermissionError) as e:      # (Windows: "denied" while the other one deletes it)
+            if isinstance(e, PermissionError) and os.name != "nt":
+                break                                        # a folder that can't be written: no lock there
+            try:
+                old = time.time() - path.stat().st_mtime > stale
+            except OSError:
+                old = False
+            if old:
+                try:
+                    path.unlink()
+                except OSError:
+                    break
+            elif time.time() - t0 > wait:
+                break
+            else:
+                time.sleep(0.01)
+        except OSError:                                      # a full disk...
+            break
+    try:
+        yield
+    finally:
+        if mine:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+
 def save_state(**updates) -> dict:
     # one save at a time in this process (background checks and the model menu save from their own
-    # threads), each with its own temporary file: two saves never write into the same file
-    with _SAVE_LOCK:
+    # threads), and one program at a time: two that read, changed and wrote at the same moment lost what
+    # the other one had just saved (the number of a running engine, say)
+    with _SAVE_LOCK, file_lock("state.lock"):
         state = load_state()
         state.update(updates)
         # write a new file and swap it in: a crash or power cut never leaves a half-written state.json

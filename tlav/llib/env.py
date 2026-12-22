@@ -35,7 +35,7 @@ def venv_python() -> Path:
 def _version(exe: str) -> Optional[tuple]:
     try:
         out = subprocess.run([exe, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], capture_output=True,
-                             text=True, timeout=20).stdout.strip()
+                             text=True, errors="replace", timeout=20).stdout.strip()
         return tuple(int(x) for x in out.split("."))
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
@@ -55,7 +55,7 @@ def find_python() -> Optional[str]:
         if len(n) > 1:     # the Windows launcher: ask it where that version lives
             try:
                 exe = subprocess.run(n + ["-c", "import sys; print(sys.executable)"], capture_output=True, text=True,
-                                     timeout=20).stdout.strip() or ""
+                                     errors="replace", timeout=20).stdout.strip() or ""
             except (OSError, subprocess.SubprocessError):
                 continue
         v = _version(exe) if exe else None
@@ -109,7 +109,7 @@ def ensure(say=print) -> Path:
     venv = folder() / "venv"
     if not venv_python().exists():
         say("making LLIB's private Python environment")
-        r = subprocess.run([base, "-m", "venv", str(venv)], capture_output=True, text=True)
+        r = subprocess.run([base, "-m", "venv", str(venv)], capture_output=True, text=True, errors="replace")
         if r.returncode:
             raise RuntimeError("Couldn't make LLIB's Python environment: " + (r.stderr or r.stdout).strip()[-300:]
                                + ("\n  On Debian or Ubuntu: sudo apt install python3-venv" if "ensurepip" in (r.stderr + r.stdout) else ""))

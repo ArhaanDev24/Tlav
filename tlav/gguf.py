@@ -24,6 +24,18 @@ def template_reasons(tpl) -> bool:
     return isinstance(tpl, str) and any(k in tpl for k in ("<think>", "enable_thinking", "<|think|>", "reasoning_content"))
 
 
+class _KeepToken(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, *a):
+        from .hub import same_host_token
+        return same_host_token(req, super().redirect_request(req, *a))
+
+
+def _open(req):
+    if req.has_header("Authorization"):              # the token stays with Hugging Face, not its download servers
+        return urllib.request.build_opener(_KeepToken).open(req, timeout=60)
+    return urllib.request.urlopen(req, timeout=60)
+
+
 class _Source:
     """Byte source that reads lazily from a file or URL."""
 
@@ -50,7 +62,7 @@ class _Source:
                     req.add_header("Authorization", f"Bearer {tok}")
                 if self.whole:
                     raise ValueError("GGUF header larger than limit")
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with _open(req) as r:
                     if getattr(r, "status", 206) == 200:
                         # The server ignored the Range header and is sending the whole model (gigabytes).
                         # Take only what a header can need, then stop.

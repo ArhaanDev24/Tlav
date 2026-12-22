@@ -134,3 +134,22 @@ def test_no_model_yet_says_what_to_do(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError) as e:
         pack.pack(tmp_path / "usb", say=lambda t: None)
     assert "--no-model" in str(e.value)
+
+
+def test_the_models_checksum_travels_with_it_and_a_damaged_stick_is_noticed(tmp_path, monkeypatch):
+    from tlav import hub
+    _online(tmp_path, monkeypatch)
+    f = config.models_dir() / "Qwen3.5-9B-Q4_K_M.gguf"
+    hub.remember(f, "a/b", f.name, ("sha256", hub.file_checksum(f, "sha256")))
+    pack.pack(tmp_path / "usb", say=lambda t: None)
+    monkeypatch.setattr(runtime, "engine_starts", lambda server: "")
+    monkeypatch.setattr(cli, "_activate_file", lambda f: object())
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "offline"))
+    pack.unpack(tmp_path / "usb", say=lambda t: None)
+    assert hub.checksum_records()["models/" + f.name]["checksum"]
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "offline2"))
+    usb = tmp_path / "usb" / "models" / f.name
+    usb.write_bytes(usb.read_bytes()[:-1] + b"x")
+    with pytest.raises(RuntimeError, match="damaged on its way"):
+        pack.unpack(tmp_path / "usb", say=lambda t: None)
+    assert not (config.models_dir() / f.name).exists()

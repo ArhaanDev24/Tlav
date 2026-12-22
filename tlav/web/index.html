@@ -772,7 +772,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
           [a, i] = texGroup(s, i); [b, i] = texGroup(s, i);
           out += `<span class="frac"><span>${texHtml(a)}</span><span>${texHtml(b)}</span></span>`;
         } else if (name === "sqrt") {
-          let n = ""; if (s[i] === "[") { const j = s.indexOf("]", i); n = s.slice(i + 1, j); i = j + 1; }
+          let n = ""; if (s[i] === "[") { let j = s.indexOf("]", i); if (j < 0) j = s.length; n = s.slice(i + 1, j); i = j + 1; }
           [a, i] = texGroup(s, i);
           out += (n ? `<sup class="root">${texHtml(n)}</sup>` : "") + `√<span class="sqrt">${texHtml(a)}</span>`;
         } else if (TEX_WORD.has(name)) {
@@ -2538,7 +2538,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const pre = el("pre", null, m.content); pre.hidden = true;
     show.addEventListener("click", () => { pre.hidden = !pre.hidden; show.textContent = pre.hidden ? "show summary" : "hide summary"; });
     row.appendChild(show);
-    if (undoCompact && undoCompact.m === m) { const u = el("button", null, "undo"); u.type = "button"; u.addEventListener("click", () => undoCompact && undoCompact.run()); row.appendChild(u); }
+    if (undoCompact && undoCompact.m === m) { const u = el("button", "undo", "undo"); u.type = "button"; u.addEventListener("click", () => undoCompact && undoCompact.run()); row.appendChild(u); }
     d.append(row, pre);
     return d;
   };
@@ -2567,15 +2567,15 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     } catch (e) {}
     if (text.length < 40) { local = true; text = carryText(turns, Math.max(1200, Math.floor(cfg.ctx * .25 * 2.8))).text.replace(CARRY_HEAD, "").replace(CARRY_TAIL, "").trim(); }
     work.remove(); busy = null; setBusy(false);
-    const was = messages.slice();
     older.forEach((m) => { m.compacted = true; });
     if (prev) prev.compacted = true;
     const sm = { role: "summary", content: text, n: older.length + (prev ? prev.n || 0 : 0), local, at: Date.now(), saved: 0 };
     messages.splice(messages.indexOf(keep[0]), 0, sm);
     ctxExact = null;
     sm.saved = Math.max(0, before - ctxParts().used);
-    undoCompact = { m: sm, run: () => { messages = was; messages.forEach((m) => { if (older.includes(m) || m === prev) delete m.compacted; }); undoCompact = null; ctxExact = null; save(false); render(); ctxUpdate(); pet.status("Undone: the full chat is back.", 4000); } };
-    setTimeout(() => { if (undoCompact && undoCompact.m === sm) { undoCompact = null; render(); } }, 30000);
+    undoCompact = { m: sm, run: () => { if (busy) return; messages = messages.filter((m) => m !== sm);       // what was said since stays
+      older.concat(prev || []).forEach((m) => { delete m.compacted; }); undoCompact = null; ctxExact = null; save(false); render(); ctxUpdate(); pet.status("Undone: the full chat is back.", 4000); } };
+    setTimeout(() => { if (undoCompact && undoCompact.m === sm) { undoCompact = null; log.querySelectorAll(".cdiv .undo").forEach((x) => x.remove()); } }, 30000);   // (never a redraw: an answer may be being written)
     save(false); render(); ctxUpdate();
     pet.done(true, 0);
     pet.status(`Compacted: ${sm.n} messages into a short summary, about <b>${fmtN(sm.saved)}</b> tokens freed${local ? " (shortened by Tlav: the model didn't answer)" : ""}.`, 7000);
@@ -2915,6 +2915,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       return;
     } else {
       messages.pop();   // nothing came back: keep the question out of the history
+      const asked = a.wrap.previousElementSibling, pencil = asked && asked.classList.contains("me") && asked.querySelector(".edit");
+      if (pencil) pencil.remove();      // (it isn't part of the chat any more)
+      if (error && !input.value && !attached.length && !(msg.files || []).some((f) => f.url)) {      // the question isn't lost: it's back in the box, with its files
+        input.value = text; attached = files.filter((f) => f.text || f.image || f.audio); showChips(); grow(); refresh();
+      }
       if (!error) a.meta.appendChild(el("span", null, reasoning && !ctrl.signal.aborted
         ? "It used all its room thinking and never got to the answer. Turn Reasoning off for a direct answer."
         : ctrl.signal.aborted ? "Stopped."
@@ -3230,7 +3235,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     if (id === chatId) await stopAnswer();
     try { localStorage.removeItem(ONE + id); } catch (e) {}
     writeList(readList().filter((c) => c.id !== id));
-    if (id === chatId) { setChat(newId()); messages = messages.filter((m) => m.role === "system" && !m.carried); fullText.clear(); render(); }
+    if (id === chatId) { setChat(newId()); messages = messages.filter((m) => m.role === "system" && !m.carried); fullText.clear(); attached = []; showChips(); ctxExact = null; undoCompact = null; render(); ctxUpdate(); }
     renderSide();
   };
   $("newChat").addEventListener("click", newChat);

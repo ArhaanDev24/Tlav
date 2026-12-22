@@ -109,10 +109,13 @@ def files_to_get(sizes: Dict[str, int]) -> Dict[str, int]:
 
 def fetch(repo: str, say=print) -> Path:
     """Download a model's original weights (safetensors) and settings into LLIB's folder."""
+    dest = model_dir(repo)
+    if (dest / ".tlav-complete").exists() and any(dest.glob("*.safetensors")) and (dest / "config.json").exists():
+        say(f"{repo} is already downloaded")            # works offline too
+        return dest
     files = files_to_get(hub.list_sizes(repo))
     if not any(f.endswith(".safetensors") for f in files):
         raise RuntimeError(f"{repo} has no weights in safetensors format, so LLIB can't merge it. Pick another model.")
-    dest = model_dir(repo)
     total = sum(files.values())
     say(f"downloading {repo} ({total / 1024 ** 3:.1f} GB)")
     for f in sorted(files, key=lambda x: files[x]):

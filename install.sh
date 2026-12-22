@@ -6,11 +6,13 @@
 # Needs only Python 3.8+ (no git). Creates ~/.tlav/venv and links `tlav` into ~/.local/bin.
 set -euo pipefail
 
-SOURCE="${TLAV_SOURCE:-https://github.com/ArhaanDev24/Tlav/archive/refs/heads/main.zip}"
-VERSION_URL="${TLAV_VERSION_URL:-https://raw.githubusercontent.com/ArhaanDev24/Tlav/main/tlav/__init__.py}"
+# `stable` is the newest version that passed every test on Linux, macOS and Windows
+SOURCE="${TLAV_SOURCE:-https://github.com/ArhaanDev24/Tlav/archive/refs/heads/stable.zip}"
+VERSION_URL="${TLAV_VERSION_URL:-https://raw.githubusercontent.com/ArhaanDev24/Tlav/stable/tlav/__init__.py}"
 TLAV_HOME="${TLAV_HOME:-$HOME/.tlav}"
 BIN_DIR="$HOME/.local/bin"
-LOG="${TMPDIR:-/tmp}/tlav-install.log"
+# a file of its own each time: on a shared computer the first person's log can't be written by the next one
+LOG="$(mktemp "${TMPDIR:-/tmp}/tlav-install.XXXXXX" 2>/dev/null || mktemp -t tlav-install)"
 
 # Tlav's look in the terminal: an orange square that moves while it works, a green one when done.
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != "dumb" ]; then
@@ -43,6 +45,7 @@ step() {
   fail "$label" "didn't finish (details: $LOG)"; tail -n 15 "$LOG" >&2; return 1
 }
 
+trap '[ $? -eq 0 ] && rm -f "$LOG"; true' EXIT      # kept only when something went wrong
 : >"$LOG"
 say ""
 say "  ${O}■${R} ${B}Tlav${R}  ${D}old PCs, new minds${R}"
@@ -93,7 +96,9 @@ fi
 
 mkdir -p "$TLAV_HOME" "$BIN_DIR"
 if [ -z "$UPDATING" ]; then
-  step "Tlav's space" "making a private Python environment" "$PY" -m venv "$TLAV_HOME/venv" || {
+  # (--clear: a try before python3-venv was there leaves an environment without pip)
+  if [ -x "$VPY" ] && "$VPY" -m pip --version >/dev/null 2>&1; then CLEAR=""; else CLEAR="--clear"; fi
+  step "Tlav's space" "making a private Python environment" "$PY" -m venv $CLEAR "$TLAV_HOME/venv" || {
     say "  On Ubuntu/Debian run:  sudo apt install python3-venv   then this command again." >&2; exit 1; }
   done_ "Tlav's space" "$TLAV_HOME"
 fi
@@ -114,12 +119,13 @@ fi
 case ":$PATH:" in
   *":$BIN_DIR:"*) PATH_NOTE="" ;;
   *)
+    LINE="export PATH=\"$BIN_DIR:\$PATH\""
     case "$(basename "${SHELL:-sh}")" in
+      fish) RC="$HOME/.config/fish/conf.d/tlav.fish"; mkdir -p "$(dirname "$RC")"; LINE="set -gx PATH \"$BIN_DIR\" \$PATH" ;;
       zsh) RC="$HOME/.zshrc" ;;
       bash) if [ "$(uname)" = "Darwin" ]; then RC="$HOME/.bash_profile"; else RC="$HOME/.bashrc"; fi ;;
       *) RC="$HOME/.profile" ;;
     esac
-    LINE="export PATH=\"$BIN_DIR:\$PATH\""
     if ! grep -qsF "$LINE" "$RC"; then printf '\n# Added by the Tlav installer\n%s\n' "$LINE" >> "$RC"; fi
     done_ "Command" "tlav added to your PATH in $RC"
     PATH_NOTE="Open a new terminal (or run:  $LINE ), then type  tlav"

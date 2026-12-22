@@ -112,6 +112,18 @@ def _fmt(n: float) -> str:
     return f"{n / 1024 ** 3:.2f} GB" if n > 1024 ** 3 else f"{n / 1024 ** 2:.0f} MB"
 
 
+def _growing(part: Path, wait: float = 1.5) -> bool:
+    """Is another Tlav program writing this unfinished download right now? Two writing one file spoil it."""
+    try:
+        was = part.stat()
+        if time.time() - was.st_mtime > 5:
+            return False
+        time.sleep(wait)
+        return part.stat().st_size > was.st_size
+    except OSError:
+        return False
+
+
 def download(repo: str, filename: str, dest_dir: Optional[Path] = None, quiet: bool = False,
              retries: int = 4, save_as: Optional[str] = None) -> Path:
     """Download with resume. Flaky connections are retried automatically (continuing where they
@@ -127,6 +139,9 @@ def download(repo: str, filename: str, dest_dir: Optional[Path] = None, quiet: b
     import socket
     import urllib.error
     part = dest.with_suffix(dest.suffix + ".part")
+    if _growing(part):
+        raise RuntimeError(f"{dest.name} is already being downloaded by another Tlav window. Wait for that one to "
+                           "finish (or stop it), then run the same command again.")
     for attempt in range(retries + 1):
         try:
             return _download_once(repo, filename, dest, quiet)
@@ -176,6 +191,13 @@ class Damaged(ValueError):
     """The file that arrived isn't the one Hugging Face has (its SHA-256 differs)."""
 
 
+def same_host_token(old, new):
+    """A redirect to another server (the download servers) doesn't get the person's Hugging Face token."""
+    if new is not None and old.host != new.host:
+        new.remove_header("Authorization")
+    return new
+
+
 class _Checksum(urllib.request.HTTPRedirectHandler):
     """Hugging Face sends a model file's SHA-256 (X-Linked-Etag) with its redirect to the download
     server: note it on the way, so the file can be checked once it has arrived. A small file that
@@ -201,7 +223,7 @@ class _Checksum(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         self.note(headers)
         self.redirected = True
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        return same_host_token(req, super().redirect_request(req, fp, code, msg, headers, newurl))
 
     def expected(self) -> Optional[tuple]:
         if self.sha256:
@@ -289,15 +311,33 @@ def path_of(key: str) -> Path:
 def remember(dest: Path, repo: str, filename: str, expected: Optional[tuple]) -> None:
     """Note a kept download. Never stops a download: the record is a bonus."""
     try:
-        recs = checksum_records()
         entry = {"repo": repo, "file": filename, "size": Path(dest).stat().st_size, "at": int(time.time())}
         if expected:
             entry["kind"], entry["checksum"] = expected
-        recs[_key(dest)] = entry
-        f = _record_file()
-        tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(recs, indent=1, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, f)
+        with config.file_lock("state.lock"):             # two downloads finishing together both get noted
+            recs = checksum_records()
+            recs[_key(dest)] = entry
+            f = _record_file()
+            tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(recs, indent=1, sort_keys=True), encoding="utf-8")
+            os.replace(tmp, f)
+    except OSError:
+        pass
+
+
+def moved(old: Path, new: Path) -> None:
+    """A noted download was moved (a media model's file, out of its .parts folder): its note goes with it."""
+    try:
+        with config.file_lock("state.lock"):
+            recs = checksum_records()
+            entry = recs.pop(_key(old), None)
+            if entry is None:
+                return
+            recs[_key(new)] = entry
+            f = _record_file()
+            tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(recs, indent=1, sort_keys=True), encoding="utf-8")
+            os.replace(tmp, f)
     except OSError:
         pass
 
