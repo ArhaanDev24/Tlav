@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, List, Optional
 
-from . import config, server
+from . import __version__, config, server
 
 HOST = "127.0.0.1"
 FIRST_PORT = 8970
@@ -92,8 +92,8 @@ def ensure(chat_host: Optional[str] = None) -> Optional[Dict]:
     if st.get("switch_pid") == os.getpid():
         return info()        # asked from inside the helper itself (it is starting a picture page): it stays as it is
     if _alive(st):
-        if (st.get("switch_host") or HOST) == want:
-            return info()
+        if (st.get("switch_host") or HOST) == want and st.get("switch_version", __version__) == __version__:
+            return info()              # (one an older Tlav started doesn't know what this page asks for)
         stop()                         # the chat was opened to other devices, or closed again
     try:
         port = server.pick_port(want, FIRST_PORT)
@@ -112,7 +112,7 @@ def ensure(chat_host: Optional[str] = None) -> Optional[Dict]:
                                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
     except OSError:
         return None
-    config.save_state(switch_pid=proc.pid, switch_port=port, switch_host=want)
+    config.save_state(switch_pid=proc.pid, switch_port=port, switch_host=want, switch_version=__version__)
     for _ in range(START_WAIT * 10):     # Python can take a while to start on a slow Windows PC
         if _answers(port, want):
             return info()
@@ -302,6 +302,29 @@ def _web_origin(origin: str, host_header: Optional[str] = None) -> bool:
         return False
 
 
+def go_online(what: str, body: dict) -> tuple:
+    """The web chat's /read and /search: (status, answer). A page can't open other sites itself, so the
+    helper does it, with the same rules as the terminal chat (online.py)."""
+    from . import online
+    if what == "allow":
+        online.allow(True)
+        online.install_in_background()
+        return 200, online.status()
+    if not online.allowed():
+        return 403, {"error": online.OFF if online.allowed() is False else "Allow going online first."}
+    try:
+        if what == "read":
+            return 200, online.read(online.clean_url(str(body.get("url") or "")))
+        num = lambda k, low, high, usual: max(low, min(high, int(body.get(k) or usual)))      # noqa: E731
+        return 200, online.search(str(body.get("q") or ""), num("chars", 900, 60000, 6000), num("pages", 1, 5, 3))
+    except online.OnlineError as e:
+        return 422, {"error": str(e)}
+    except (ValueError, TypeError):
+        return 400, {"error": "bad request"}
+    except Exception as e:  # noqa: BLE001 - always an answer the page can show
+        return 500, {"error": f"That didn't work ({type(e).__name__}). Try again, or another page."}
+
+
 def make_handler(switch: Switch, bound: str = HOST):
     with_key = keyed(bound)
 
@@ -384,12 +407,15 @@ def make_handler(switch: Switch, bound: str = HOST):
                 return self._send(200, {"models": rows})
             if self.path == "/switch":
                 return self._send(200, switch.state)
+            if self.path == "/online":
+                from . import online
+                return self._send(200, online.status())
             self._send(404, {"error": "unknown"})
 
         def do_POST(self):
             if not self._allowed():
                 return
-            if self.path != "/switch":
+            if self.path not in ("/switch", "/online/allow", "/online/read", "/online/search"):
                 return self._send(404, {"error": "unknown"})
             try:
                 n = max(0, min(int(self.headers.get("Content-Length") or 0), 65536))   # never read "until the end"
@@ -397,6 +423,8 @@ def make_handler(switch: Switch, bound: str = HOST):
                 path, media_id = str(body.get("path") or ""), str(body.get("media") or "")
             except (ValueError, AttributeError):
                 return self._send(400, {"error": "bad request"})
+            if self.path.startswith("/online/"):
+                return self._send(*go_online(self.path[8:], body))
             err = switch.begin(path, media_id, remote=self._remote())
             if err:
                 return self._send(409, {"error": err})
@@ -413,7 +441,7 @@ def serve(port: int, host: str = HOST) -> None:
     # Its own process number, now that it listens. On Windows, Python in a virtual environment (as the npm
     # launcher makes it) is a small program that starts the real Python as a second process: the number
     # Tlav saved when starting the helper is that small program's, not this one's.
-    config.save_state(switch_pid=me, switch_port=port, switch_host=host)
+    config.save_state(switch_pid=me, switch_port=port, switch_host=host, switch_version=__version__)
 
     def mine(st: dict) -> bool:
         """Still the helper Tlav uses: a newer one always listens on another port (this one holds its own)."""

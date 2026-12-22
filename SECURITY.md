@@ -26,6 +26,7 @@ Only the newest Tlav. It updates itself when you open it, and `tlav update` gets
 Anything in this repository, for example:
 - the install scripts (`install.sh`, `install.ps1`) and the npm package `tlav-ai`
 - downloads of models and AI engines, and the checks on them
+- `/read` and `/search`: getting past the limits on what they open or send
 - the web chat and the app interface (`tlav api`), which listen on your own computer
 - the remote key that lets phones and other computers use the web chat
 - clusters (`tlav worker`, `tlav cluster`) and LLIB

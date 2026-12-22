@@ -41,6 +41,29 @@ green = lambda s: _c("38;5;114", s)  # noqa: E731
 ANSWER = "\033[38;5;255m"            # the model's words: bright and crisp
 THINK = "\033[38;5;246m"
 
+# Every /command: (name, what goes after it, what it does). /help, the list that "/" opens and Tab all use it.
+COMMANDS = [
+    ("search", "WORDS", "look something up on the web, with links to the pages used"),
+    ("read", "ADDRESS [QUESTION]", "open one web page and answer from it"),
+    ("file", "PATH", "give it a file: PDF, Word, Excel, PowerPoint, text, code, CSV (or a picture)"),
+    ("new", "", "start a fresh conversation"),
+    ("think", "[on|off]", "let the model reason before answering (slower, smarter)"),
+    ("thoughts", "", "show or hide the reasoning text itself"),
+    ("system", "TEXT", "set how the assistant should behave (empty: clear)"),
+    ("temp", "X", "creativity, 0 = precise, 1 = creative"),
+    ("save", "[NAME]", "save this conversation"),
+    ("load", "NAME", "open a saved conversation (/load last = the previous one)"),
+    ("list", "", "list saved conversations"),
+    ("copy", "", "copy the last answer"),
+    ("context", "", "how full the model's memory is"),
+    ("compact", "", "turn the older part of this chat into a short summary (frees memory)"),
+    ("stats", "", "speed, memory and model details"),
+    ("web", "", "open the browser chat"),
+    ("help", "", "everything you can type"),
+    ("stop", "", "stop the model and quit"),
+    ("exit", "", "quit (the model keeps running in the background)"),
+]
+
 HELP = """\
   /new              start a fresh conversation
   /system TEXT      set how the assistant should behave (empty: clear)
@@ -50,6 +73,8 @@ HELP = """\
   /save [NAME]      save this conversation
   /load NAME        open a saved conversation (/load last = the previous one)
   /list             list saved conversations
+  /search WORDS     look something up on the web, with links to the pages used
+  /read ADDRESS     open one web page and answer from it (add a question after the address)
   /file PATH        give it a file: PDF, Word, Excel, PowerPoint, text, code, CSV (or a picture)
   /copy             copy the last answer
   /stats            speed, memory and model details
@@ -57,9 +82,10 @@ HELP = """\
   /compact          turn the older part of this chat into a short summary (frees memory)
   /web              open the browser chat
   /stop             stop the model and quit
+  /                 pick a command from a list (or press Tab after typing its first letters)
   /exit             quit (the model keeps running in the background)
   \"\"\"               start/end a message with several lines
-  Ctrl+C stops an answer; Ctrl+D quits.
+  Ctrl+C stops an answer; Ctrl+D quits. Only /search and /read go online.
   Outside the chat:  tlav help  lists everything else, e.g.
     tlav remove      delete models      tlav uninstall   remove Tlav
     tlav update      update now         tlav stop        free the memory"""
@@ -825,6 +851,7 @@ class Answer:
         self.reasoning = ""
         self.tokens = 0
         self.tps = 0.0
+        self.read_tps = 0.0     # how fast the model read the question (0 when it was too short to tell)
         self.seconds = 0.0
         self.stopped = False
         self.finished = False   # the server said the answer is complete
@@ -881,6 +908,8 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
                 if t:
                     ans.tokens = int(t.get("predicted_n") or ans.tokens)
                     ans.tps = float(t.get("predicted_per_second") or ans.tps)
+                    if int(t.get("prompt_n") or 0) >= 200:
+                        ans.read_tps = float(t.get("prompt_per_second") or 0)
                 choices = chunk.get("choices") or []
                 if not choices:
                     continue
@@ -984,6 +1013,7 @@ class Chat:
         self.last = ""
         self.pending: List[dict] = []    # files given with /file, sent with the next question
         self._sees: Optional[bool] = None
+        self.read_tps: Optional[float] = None    # measured on a real question: sizes the next web page
 
     # -- files
     @staticmethod
@@ -1040,7 +1070,7 @@ class Chat:
         if i.get("health"):
             from .planner import HEALTH_NOTE
             print(soft("    " + HEALTH_NOTE))
-        print(dim("    /help commands · Ctrl+C stops an answer · tlav help for everything else\n"))
+        print(dim("    / commands · /search the web · Ctrl+C stops an answer · tlav help for everything else\n"))
 
     def _fit_files(self, docs: List[dict], question: str) -> List[dict]:
         """Files longer than the model can read at once, compressed to what matters for the question
@@ -1051,6 +1081,10 @@ class Chat:
         for f in docs:
             f.setdefault("cpt", chars_per_token(self.url, f["text"]))
         total = sum(len(f["text"]) / f["cpt"] for f in docs)
+        web = all(f.get("url") for f in docs)
+        if web:                      # a web page: also no more than this computer reads in a reasonable time
+            from . import online
+            room = min(room, online.read_tokens(self.info.get("est_tps"), self.read_tps))
         if total <= room:
             return docs
         name = self.info.get("model") or "this model"
@@ -1059,11 +1093,14 @@ class Chat:
         for f in docs:
             want = int(room * (len(f["text"]) / f["cpt"]) / total * f["cpt"] * 0.92)
             text, kept = squeeze(f["text"], question, max(400, want))
-            out.append(dict(f, text=f"[Tlav compressed this file to fit the model's memory: it kept the parts most "
+            out.append(dict(f, text=f"[Tlav compressed this {'page' if web else 'file'} to fit the model's memory: it kept the parts most "
                                     f"related to the question, about {max(1, round(kept * 100))}% of the text. \"[…]\" "
                                     f"marks left-out parts.]\n\n" + text))
         import textwrap
         width = max(40, shutil.get_terminal_size((100, 24)).columns - 2)
+        if web:
+            print(dim(f"  (a long page: Tlav gave the model the ~{max(1, round(share * 100))}% that matters most for your question)"))
+            return out
         wrap = lambda t, first, rest: "\n".join(textwrap.wrap(t, width, initial_indent=first, subsequent_indent=rest))
         if share < .05:
             head = wrap(f"This file is too big for {name}: the model can read about {room:,} tokens at a time and the file "
@@ -1085,16 +1122,24 @@ class Chat:
 
     def ask(self, text: str, _retried: bool = False, _direct: bool = False) -> None:
         files, self.pending = self.pending, []
+        if not (_retried or _direct):            # asked again after a hiccup: still from the same pages
+            self._sources = [f for f in files if f.get("url")]
+        sources = getattr(self, "_sources", [])
         if files:
             docs = [f for f in files if "text" in f]
             pics = [f["image"] for f in files if "image" in f]
             if not text.strip():
                 text = ("Describe this picture." if pics and not docs else
+                        "Summarise this web page briefly." if sources and len(docs) == 1 else
                         "Read the attached file and summarise it briefly." if len(docs) == 1 else
                         "Read the attached files and summarise each one briefly.")
             if docs:
                 docs = self._fit_files(docs, text)
-            text = "".join(f"Attached file: {f['name']}\n<<<\n{f['text']}\n>>>\n\n" for f in docs) + text
+            web = [f for f in docs if f.get("url")]
+            if web:
+                from . import online
+                text = online.block(web) + text
+            text = "".join(f"Attached file: {f['name']}\n<<<\n{f['text']}\n>>>\n\n" for f in docs if not f.get("url")) + text
             msg = {"role": "user", "content": text}
             if pics:
                 msg["media"] = pics
@@ -1114,6 +1159,8 @@ class Chat:
         if estimate_tokens(prompt[-1:]) > 2500:
             print(dim("  (a long message: the model reads all of it before the first word, which can take a few "
                       "minutes on an older PC)"))
+        # from a web page it should repeat facts, not get creative (a small model at 0.7 made up a height)
+        temperature = min(self.temperature, 0.2) if sources else self.temperature
         state = {"kind": None}
         mark = Mark()
 
@@ -1145,7 +1192,7 @@ class Chat:
         echo_back = _quiet_keys()
         try:
             try:
-                ans = stream(self.url, prompt, self.temperature, self._answer_room(prompt, budget),
+                ans = stream(self.url, prompt, temperature, self._answer_room(prompt, budget),
                              self.think if self.reasons else None, on_text)
                 rest = maths.flush()
                 if rest:
@@ -1190,7 +1237,7 @@ class Chat:
                         if estimate_tokens(prompt[-1:]) > left:
                             prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], left))
                     try:
-                        ans = stream(self.url, prompt, self.temperature, budget, think, on_text)   # what was measured to fit
+                        ans = stream(self.url, prompt, temperature, budget, think, on_text)   # what was measured to fit
                         break
                     except urllib.error.HTTPError as e2:
                         if e2.code != 400:
@@ -1269,6 +1316,11 @@ class Chat:
                           "directly; /thoughts shows the reasoning."))
         if ans.tps:
             self.speeds.append(ans.tps)
+        self.read_tps = ans.read_tps or self.read_tps
+        if sources and ans.text:
+            print(dim("  Sources" if len(sources) > 1 else "  Source"))
+            for f in sources:
+                print("  " + (accent(f"[{f['n']}]") + " " if f.get("n") else "") + soft(f["name"]) + dim("  " + f["url"]))
         stop = " · stopped" if ans.stopped else ""
         if ans.stopped and not ans.tokens:
             print("  " + dim("stopped") + "\n")
@@ -1450,6 +1502,8 @@ class Chat:
                 if got.get("cut"):
                     what += ", only its first 12 MB were read"
                 print(dim(f"  Attached {got['name']} ({what}). Now ask about it, or press Enter for a summary."))
+        elif name in ("read", "url", "search", "google"):
+            self.online("read" if name in ("read", "url") else "search", arg)
         elif name == "copy":
             print(dim("  Copied." if self.last and copy_text(self.last) else
                       "  Nothing to copy." if not self.last else "  No clipboard tool found."))
@@ -1476,8 +1530,92 @@ class Chat:
             self.stopped = True
             return False
         else:
-            print(dim(f"  Unknown command /{name}. /help lists them."))
+            near = [c for c, _, _ in COMMANDS if name and c.startswith(name)]
+            print(dim(f"  Unknown command /{name}." + (f" Did you mean /{near[0]}?" if len(near) == 1 else " Type / to see them all.")))
         return True
+
+    # -- the web, when asked
+    def online(self, kind: str, arg: str) -> None:
+        """/read ADDRESS [QUESTION] and /search WORDS: the only two things that leave this computer."""
+        from . import online, ui
+        words = arg.split()
+        if not words:
+            print(dim("  Usage: /read https://example.com what does it cost?" if kind == "read" else
+                      "  Usage: /search best budget graphics card"))
+            return
+        ok = online.allowed()
+        if ok is False:
+            print(dim("  " + online.OFF))
+            return
+        if ok is None:
+            if not sys.stdin.isatty():
+                print(dim("  This goes online. Allow it once with:  tlav web on"))
+                return
+            fit = online.tools_fit()[0] and not online.tools_ready()
+            print(f"  {accent('?')} {white('Go online for this?')}")
+            print(dim("    /search sends the words you type to " + online.ENGINES[online.engine()] + ", and opens the pages it finds. "
+                      "/read opens the page you give.\n    Your chat and files are never sent."
+                      + (f"\n    Tlav also gets better web tools in the background ({online.TOOLS_SIZE}, in its own folder)." if fit else "")
+                      + "\n    Asked only once;  tlav web off  turns it off."))
+            if not ui.ask("Allow it?"):
+                print(dim("  Fine, nothing was sent."))
+                return
+            online.allow(True)
+            online.install_in_background()
+        try:
+            if kind == "read":
+                url = online.clean_url(words[0])
+                question = arg.strip()[len(words[0]):].strip()
+                print(dim(f"  Opening {url}"))
+                p = online.read(url)
+                self.pending.append({"name": p["title"], "url": p["url"], "date": p["date"], "text": p["text"]})
+            else:
+                question = " ".join(words)
+                want = online.read_tokens(self.info.get("est_tps"), self.read_tps)
+                want = min(want, max(300, self.ctx - self.max_tokens - 400))
+                print(dim(f"  Searching {online.ENGINES[online.engine()]}: \"{question[:400]}\""))
+                got = online.search(question, int(want * 3.2), online.pages_for(want))
+                if got["note"]:
+                    print(dim(f"  ({got['note']})"))
+                print(dim("  Reading " + ", ".join(dict.fromkeys(r["site"] for r in got["results"]))))
+                self.pending += [{"name": r["title"], "url": r["url"], "date": r["date"], "n": r["n"], "text": r["text"]}
+                                 for r in got["results"]]
+        except online.OnlineError as e:
+            print("  " + accent("!") + f" {e}")
+            return
+        except KeyboardInterrupt:
+            print(dim("  Stopped."))
+            return
+        self.ask(question)
+
+    def menu(self) -> Optional[str]:
+        """The list a lone "/" opens. Returns the command line to run, or None."""
+        from . import ui
+        rows = [c for c in COMMANDS if self.reasons or c[0] not in ("think", "thoughts")]
+        for i, (name, arg, what) in enumerate(rows, 1):
+            print(f"  {dim(f'{i:>2}')}  {accent('/' + name)}{' ' * max(1, 10 - len(name))}{soft(what)}")
+        try:
+            pick = input(ui.prompt(dim("  Number or name (Enter closes): "))).strip().lstrip("/")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        if not pick:
+            return None
+        head, _, rest = pick.partition(" ")
+        hit = rows[int(head) - 1] if head.isdigit() and 1 <= int(head) <= len(rows) else \
+            next((c for c in rows if c[0] == head.lower()), None) or next((c for c in rows if c[0].startswith(head.lower())), None)
+        if not hit:
+            print(dim(f"  There's no '{head}' in the list."))
+            return None
+        if not rest and hit[1] and not hit[1].startswith("["):
+            try:
+                rest = input(ui.prompt(dim(f"  /{hit[0]} "))).strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return None
+            if not rest and hit[0] != "system":
+                return None
+        return f"/{hit[0]} {rest}".strip()
 
     def autosave(self) -> None:
         if any(m["role"] == "user" for m in self.messages):
@@ -1533,6 +1671,10 @@ class Chat:
                 continue
             if not line and not self.pending:
                 continue
+            if line == "/":
+                line = self.menu()
+                if not line:
+                    continue
             name, arg = parse_command(line)
             try:
                 if name:
@@ -1641,6 +1783,13 @@ def _setup_readline() -> None:
     except OSError:
         pass
     readline.set_history_length(1000)
+    try:                                       # Tab finishes a /command
+        names = [f"/{c} " for c, _, _ in COMMANDS]
+        readline.set_completer_delims(" ")
+        readline.set_completer(lambda text, k: ([n for n in names if text.startswith("/") and n.startswith(text)] + [None])[k])
+        readline.parse_and_bind("bind ^I rl_complete" if "libedit" in (readline.__doc__ or "") else "tab: complete")
+    except Exception:  # noqa: BLE001 - only a convenience
+        pass
     atexit.register(lambda: _write_history(readline, hist))
 
 

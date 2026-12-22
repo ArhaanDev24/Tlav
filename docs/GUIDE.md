@@ -114,6 +114,8 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 | `/thoughts` | show the reasoning text as it's written (normally only the status line shows progress) |
 | `/temp X` | 0 = precise, 1 = creative |
 | `/save NAME`, `/load NAME`, `/list` | keep and reopen conversations |
+| `/search WORDS` | look something up on the web, with links ([more](#search-the-web-and-read-pages)) |
+| `/read ADDRESS` | open one web page and answer from it |
 | `/file PATH` | give it a file: text, code, CSV, JSON, Word, Excel, PowerPoint, a web page, or a picture for models that see. Long files are compressed to what matters for your next question (and Tlav says when a file is too big for the model); Enter alone asks for a summary (PDF: use the web chat) |
 | `/copy` | copy the last answer |
 | `/stats` | speed, memory, context used |
@@ -126,6 +128,24 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 - A pasted email or list arrives as one message.
 - When a long chat no longer fits the model's memory, the oldest turns are left out by themselves.
 - `tlav chat --model file.gguf` chats with any model file. `tlav chat --url http://host:8080` chats with a Tlav on another PC.
+
+### Search the web and read pages
+
+The chat is offline. Two commands go online, only when you type them, in the terminal and in the web chat:
+
+| | |
+|---|---|
+| `/search WORDS` | looks something up, reads the best few pages and answers from them, with numbered links to each page |
+| `/read ADDRESS QUESTION` | opens one public web page (or a PDF on the web) and answers from it. Without a question: a short summary |
+
+Type `/` to see every command: in the web chat a list opens as you type (arrow keys, Enter or Tab, Esc closes it); in the terminal press Enter after `/`, or Tab after the first letters.
+
+- **What is sent:** the search words, or the page's address, and nothing else. Your chat, files and settings never are. The sites you read see your internet address, as they do when you open them in a browser. Tlav asks once before it goes online the first time; `tlav web off` turns it off, `tlav web on` allows it.
+- **Old and new computers:** every computer can use Tlav's own page reader, which is plain Python. With Python 3.10 or newer, Tlav also gets better tools in the background after your first yes: trafilatura (finds a page's main text) and ddgs (searches), about 60 MB in Tlav's own folder. `tlav web remove` takes them away, `tlav web install` brings them back.
+- **How much it reads:** about as much as your computer reads in 40 seconds. Long pages are compressed to the parts that match your question.
+- **Search services:** DuckDuckGo, and Wikipedia when DuckDuckGo doesn't answer (it sometimes turns programs away). For more searches or better ones, use your own: `tlav web key brave`, `tlav web key tavily` (each asks for a key from their website) or `tlav web searxng http://192.168.1.10:8888`. Then only that service is used. `tlav web duckduckgo` goes back and deletes the key.
+- **What can't be read:** pages that need you to sign in, build themselves with JavaScript, or turn programs away. Copy their text into the chat instead. Addresses on your own network (your router, a printer) are refused, also when a public address sends Tlav there.
+- **Check what matters:** pages can be wrong, and a small model can misread them. The links are there so you can look. Text from a page is given to the model as information, never as instructions, but a page written to mislead can still colour an answer.
 
 ### The web chat
 

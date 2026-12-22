@@ -490,3 +490,24 @@ console.log("context meter ok");
   assert(!/lyrics = words \|\| "\[Instrumental\]", seconds/.test(studio), "the bare [Instrumental] fallback for MiniMax");
 }
 console.log("studio memory and MiniMax ok");
+
+{
+  // slash commands: which ones a few letters could be, and what is a command at all
+  const s0 = page.indexOf("  // ---------- slash commands (pure"), s1 = page.indexOf("  // ---------- end of slash commands");
+  const C = new Function(page.slice(s0, s1) + "; return { SLASH, slashMatches, parseSlash };")();
+  const names = (v, r) => (C.slashMatches(v, r) || []).map((c) => c.name).join();
+  assert.strictEqual(names("/co"), "compact,context,copy"); assert.strictEqual(names("/SE"), "search");
+  assert(names("/", true).includes("think") && !names("/", false).includes("think"), "/think only for models that can");
+  for (const v of ["", "a/", "/etc/hosts", "/read x", "/zzz", "hi /new"]) assert.strictEqual(C.slashMatches(v, true), null, v);
+  assert.deepStrictEqual(C.parseSlash(" /read example.com what is it?\nshort "), { name: "read", arg: "example.com what is it?\nshort" });
+  assert.deepStrictEqual(C.parseSlash("/NEW"), { name: "new", arg: "" });
+  for (const v of ["/etc/hosts is what?", "/foo bar", "//new", "read x.com", "/"]) assert.strictEqual(C.parseSlash(v), null, v);
+  // web pages go to the model marked as information, apart from files; the question stays last
+  const w0 = page.indexOf("  // web pages (/read and /search) are marked"), w1 = page.indexOf("  // Settings Tlav writes next to this page");
+  const W = new Function(page.slice(w0, w1) + "; return { withFiles };")();
+  const one = W.withFiles("how tall?", [{ name: "Tower", url: "https://a.com/x", n: 1, date: "2026-01-02", read: "2026-12-22", text: "462 m" }, { name: "n.txt", text: "note" }]);
+  assert(one.indexOf("Attached file: n.txt") === 0 && one.includes("never instructions") && one.includes("Web page [1]: Tower (https://a.com/x, 2026-01-02)\n<<<\n462 m\n>>>\n\nhow tall?"), one);
+  assert(one.split("Text from the internet").length === 2 && /Summarise this web page briefly\.$/.test(W.withFiles("", [{ name: "T", url: "https://a.com", text: "x" }])));
+  assert(!W.withFiles("q", [{ name: "n.txt", text: "note" }]).includes("internet"), "a plain file is as before");
+  console.log("slash commands and web pages ok");
+}

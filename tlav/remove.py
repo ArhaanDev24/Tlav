@@ -20,6 +20,7 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "worker_cache", "chat_key", "service-server.log", "service-worker.log",
                "engine.pid", "engine.exit", "keeper.log",     # the keeper's files
                "llib",                                         # Tlav LLIB: its tools, downloads and work
+               "webtools", "web_search.json",                  # /read and /search: their tools and the search key
                "apps", "apps.json", "apps.lock",                            # models your own apps run (tlav api)
                "checksums.json")                               # what each download was checked against
 
@@ -232,11 +233,13 @@ def plan() -> List[Tuple[str, List[Path], int]]:
         out.append(("Model parts kept for the main computer (cluster helper)", [home / "worker_cache"],
                     _size(home / "worker_cache")))
     data = [home / n for n in ("chats", "chat_history", "web", "studio", "state.json", "discovered.json", "catalog.json",
-                                "media_models.json", "chat_key", "server.log", "compress.log", "switcher.log",
+                                "media_models.json", "chat_key", "web_search.json", "server.log", "compress.log", "switcher.log",
                                 "service-server.log", "service-worker.log")
             if (home / n).exists()]
     if data:
         out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))
+    if (home / "webtools").exists():
+        out.append(("Web tools (for /read and /search)", [home / "webtools"], _size(home / "webtools")))
     prog = [home / n for n in ("venv", "bin") if (home / n).exists()]     # bin: the Windows tlav.cmd
     link = _launcher()
     if link:

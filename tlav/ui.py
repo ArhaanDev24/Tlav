@@ -347,13 +347,19 @@ def detail(text: str) -> None:
         print(c(DIM, indent + line))
 
 
+def prompt(text: str) -> str:
+    """Text for input(), its colour codes marked for the line editor once the chat has loaded one: without
+    the marks it prints them as "[38;5;246m" (libedit: Macs and many Python builds) or miscounts the line."""
+    return re.sub(r"(\033\[[0-9;]*m)", "\001\\1\002", text) if "readline" in sys.modules else text
+
+
 def ask(question: str, default: str = "y") -> bool:
     """A yes/no question styled like the steps; Enter takes the default."""
     hint = "[Y/n]" if default == "y" else "[y/N]"
-    prompt = f"  {c(ORANGE, '?')} {question} {c(DIM, hint)} " if ON else f"  ? {question} {hint} "
+    line = f"  {c(ORANGE, '?')} {question} {c(DIM, hint)} " if ON else f"  ? {question} {hint} "
     while True:
         try:
-            ans = input(prompt).strip().lower()
+            ans = input(prompt(line)).strip().lower()
         except EOFError:
             ans = ""
         if not ans:

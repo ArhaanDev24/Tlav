@@ -2457,6 +2457,67 @@ def cmd_list(args):
         print(f"{mark} {f.name:<60} {f.size / 1024 ** 3:6.2f} GB{extra}{note}")
 
 
+def cmd_web(args):
+    """`tlav web`: going online for /read and /search (on or off, the better tools, your own search service)."""
+    from . import online
+    a, name = args.action, (args.name or "").lower()
+    if a in ("on", "off"):
+        online.allow(a == "on")
+        if a == "on":
+            getting = online.install_in_background()
+            print("  /read and /search may go online now. Your chat and files are never sent."
+                  + (f"\n  Getting better web tools in the background ({online.TOOLS_SIZE}); both work meanwhile." if getting else ""))
+        else:
+            print("  Tlav won't go online for /read and /search.")
+        return
+    try:
+        if a == "install":
+            if online.tools_ready():
+                return print("  The better web tools are here already.")
+            online.install_tools(lambda t: print("  " + t[0].upper() + t[1:] + "..."))
+            return print("  Done: /read uses trafilatura and /search uses ddgs.")
+    except online.OnlineError as e:
+        sys.exit(str(e))
+    if a == "remove":
+        return print("  Removed the web tools. /read and /search work without them (tlav web install brings them back)."
+                     if online.remove_tools() else "  The web tools weren't installed.")
+    if a in ("key", "searxng"):
+        s = online.settings()
+        if a == "key" and name not in ("brave", "tavily"):
+            sys.exit("Which service?  tlav web key brave   or   tlav web key tavily   (it asks for the key)")
+        which = "searxng" if a == "searxng" else name
+        if a == "key":
+            import getpass
+            value = getpass.getpass(f"  Your {online.ENGINES[name]} key (it isn't shown while you type; empty cancels): ") \
+                if sys.stdin.isatty() else sys.stdin.readline()
+            value = value.strip()
+        else:
+            value = (args.name or "").strip()
+            if not re.match(r"^https?://[^\s/]+", value):
+                sys.exit("Give your SearXNG server's address:  tlav web searxng http://192.168.1.10:8888")
+        if not value:
+            sys.exit("Nothing changed.")
+        if re.search(r"\s", value):
+            sys.exit("That has a space or line break in it: paste only the " + ("key." if a == "key" else "address."))
+        s.update({which: value, "engine": which})
+        online.save_settings(s)
+        return print(f"  /search uses {online.ENGINES[which]} now. Back to DuckDuckGo:  tlav web duckduckgo")
+    if a == "duckduckgo":
+        online.save_settings({})
+        return print("  /search uses DuckDuckGo now (any saved key was deleted).")
+    st = online.status()
+    if args.json:
+        return print(json.dumps(st, indent=2))
+    on = {True: "on", False: "off (tlav web on allows it)", None: "asks you the first time"}[st["allowed"]]
+    print(f"  Going online: {on}. Only /read and /search do; your chat and files are never sent.")
+    print(f"  Search:       {st['engine']}" + (" (Wikipedia when it doesn't answer)" if online.engine() == "duckduckgo" else ""))
+    print("  Web tools:    " + ("trafilatura and ddgs" if st["tools"] else "being installed" if st["installing"] else
+                                "Tlav's own, in plain Python" + (f" ({st['tools_why']})" if not st["tools_fit"] else
+                                                                "; `tlav web install` gets better ones")))
+    print()
+    print(ui.c(ui.DIM, "  Your own search service:  tlav web key brave · tlav web key tavily · tlav web searxng ADDRESS"))
+
+
 def cmd_verify(args):
     """Check each downloaded model again against the checksum it was checked against when it arrived."""
     from . import verify
@@ -2587,6 +2648,7 @@ HELP_SECTIONS = [
         ("tlav", "start your model and chat (terminal or browser, you choose)"),
         ("tlav chat", "chat in this terminal"),
         ("tlav stop", "stop the model and free its memory"),
+        ("tlav web", "going online for /read and /search in the chat: on, off, your own search service"),
         ("tlav status", "is it running, and how much memory it uses"),
         ("tlav port [NUMBER]", "the port the chat page uses: show it, or set your own"),
     ]),
@@ -3005,6 +3067,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("list", help="list downloaded models")
     s.set_defaults(func=cmd_list)
+
+    s = sub.add_parser("web", help="going online for /read and /search in the chat: on or off, tools, search service",
+                       description="Tlav's chat is offline. Only /read and /search go online, after you allow it once. "
+                                   "status (the default), on, off, install or remove (better web tools in Tlav's own folder), "
+                                   "key brave|tavily or searxng ADDRESS (your own search service), duckduckgo (back to the default).")
+    s.add_argument("action", nargs="?", default="status",
+                   choices=["status", "on", "off", "install", "remove", "key", "searxng", "duckduckgo"])
+    s.add_argument("name", nargs="?", help="key: brave or tavily; searxng: your server's address")
+    s.add_argument("--json", action="store_true", help="status as JSON")
+    s.set_defaults(func=cmd_web)
 
     s = sub.add_parser("verify", help="check your downloaded models are still exactly the files Hugging Face published")
     s.add_argument("--json", action="store_true", help="the results as JSON")
