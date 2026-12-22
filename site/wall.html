@@ -250,7 +250,8 @@ footer span { margin-right: auto; }
   // ---------- the top: a wall of little monitors, each busy with something. Point at one and it lights up;
   // click it and it does something else. Full speed while they slide in, then 20 frames a second (their pictures are
   // that blocky), and nothing while it's out of sight.
-  (() => {
+  const scene = (() => {
+    let shots = [];             // {it, im}: the real photos, on the monitors that stand whole on the screen
     const cv = $("scene"), g = cv.getContext("2d"), hero = $("hero"), G = "#9fd0a6", D = "#4d7a57", W = "#eef3e8", O = "#ff6d3a", N = "#0b1810";
     let pcs = [], body = null, arrived = 0, u = 5, ox = 0, oy = 0, on = true, last = 0, mx = -1, my = -1, born = performance.now(), next = 0, hotWas = null;
     const R = (x, y, w, h, f) => { g.fillStyle = f; g.fillRect(ox + x * u, oy + y * u, w * u, h * u); };
@@ -266,6 +267,17 @@ footer span { margin-right: auto; }
       (t) => { const shut = t % 3.2 < .18, l = Math.floor(t * .7) % 3 - 1; R(6, 2, 8, 8, G); R(9, 1, 2, 1, O); R(8 + l, shut ? 5 : 4, 1, shut ? 1 : 2, N); R(11 + l, shut ? 5 : 4, 1, shut ? 1 : 2, N); R(8, 8, 4, 1, N); },
       (t) => { const x = Math.abs(Math.floor(t * 11) % 34 - 17), y = Math.abs(Math.floor(t * 7) % 20 - 10); R(0, Math.max(0, Math.min(8, y - 1)), 1, 4, G); R(19, Math.max(0, Math.min(8, y - 2)), 1, 4, G); R(1 + x, y, 1, 1, O); },
       (t) => { for (let i = 0; i < 7; i++) { const p = (Math.floor(t * 7) - i + 60) % 60, a = p < 20 ? [p, 2] : p < 26 ? [19, 2 + p - 20] : p < 46 ? [45 - p, 8] : [0, Math.max(2, 8 - (p - 46) / 2 | 0)]; R(a[0], a[1], 1, 1, i ? G : O); } R(12, 5, 1, 1, W); }];
+    // every other monitor gets a person's photo, cut to the screen's shape once; the rest keep playing
+    const place = () => {
+      const w = hero.clientWidth, h = hero.clientHeight, k = Math.min(2, devicePixelRatio || 1);
+      pcs.forEach((p) => { p.shot = null; });
+      const whole = pcs.filter((p) => p.x >= 0 && p.x + 26 * u <= w && p.y + 23 * u <= h), spots = whole.filter((_, i) => i % 2 === 0);
+      shots.slice(0, spots.length).forEach((s, i) => {
+        const c = s.pic = document.createElement("canvas"), q = c.getContext("2d"), W = c.width = 20 * u * k, H = c.height = 12 * u * k;
+        const z = Math.max(W / s.im.naturalWidth, H / s.im.naturalHeight), iw = s.im.naturalWidth * z, ih = s.im.naturalHeight * z;
+        q.imageSmoothingQuality = "high"; q.drawImage(s.im, (W - iw) / 2, (H - ih) / 2, iw, ih); spots[i].shot = s;
+      });
+    };
     const build = () => {
       const w = hero.clientWidth, h = hero.clientHeight, k = Math.min(2, devicePixelRatio || 1), small = w < 800;
       cv.width = w * k; cv.height = h * k; g.setTransform(k, 0, 0, k, 0, 0); g.imageSmoothingEnabled = false;
@@ -280,13 +292,14 @@ footer span { margin-right: auto; }
       const top = small ? h - 2 * ch : 84, left = small ? -cw / 3 : Math.max(w * .5, Math.min(words + 40, w * .6));
       for (let r = 0, y = top; y < h; r++, y += ch) for (let x = left + (r % 2 ? cw / 2 : 0) * (small ? -1 : 1); x < w; x += cw)
         pcs.push({ x: Math.round(x), y: Math.round(y), show: (pcs.length * 7 + r * 3) % SHOWS.length, at: (x - left) / 900 + (y - top) / 700 + ((pcs.length * 5) % 7) * .03, off: Math.random() * 40, noise: 0 });
+      place();
       arrived = Math.max(0, ...pcs.map((p) => p.at)) + 1.3;
     };
     const over = (p) => mx > p.x && mx < p.x + 26 * u && my > p.y && my < p.y + 24 * u;
     const draw = (now) => {
       const t = still ? 7 : (now - born) / 1000;
       g.clearRect(0, 0, hero.clientWidth, hero.clientHeight);
-      if (!still && t > next && pcs.length) { next = t + 1.4; const p = pcs[Math.floor(Math.random() * pcs.length)]; p.show = (p.show + 1 + Math.floor(Math.random() * 4)) % SHOWS.length; p.noise = t + .28; }
+      if (!still && t > next && pcs.length) { next = t + 1.4; const p = pcs[Math.floor(Math.random() * pcs.length)]; p.show = (p.show + 1 + Math.floor(Math.random() * 4)) % SHOWS.length; if (!p.shot) p.noise = t + .28; }
       for (const p of pcs) {
         const age = t - p.at - .3, hot = over(p); if (age < 0) continue;
         const pop = Math.min(1, age / .5), ease = 1 - Math.pow(1 - pop, 3);
@@ -296,6 +309,7 @@ footer span { margin-right: auto; }
         if (age > .55 && age < .75) R(3, 8, 20, 1, "#fff"); else if (age >= .75 || still) {
           ox += 3 * u; oy += 3 * u;
           if (t < p.noise) for (let i = 0; i < 60; i++) R(Math.floor(Math.random() * 20), Math.floor(Math.random() * 12), 1, 1, i % 3 ? D : W);
+          else if (p.shot) g.drawImage(p.shot.pic, ox, oy, 20 * u, 12 * u);
           else SHOWS[p.show](t + p.off);
         }
       }
@@ -311,7 +325,12 @@ footer span { margin-right: auto; }
     if (!still && "IntersectionObserver" in window) new IntersectionObserver((e) => { const was = on; on = e[0].isIntersecting; if (on && !was && ready) requestAnimationFrame(loop); }).observe(hero);
     const point = (e) => { const r = hero.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; };
     hero.addEventListener("pointermove", point); hero.addEventListener("pointerleave", () => { mx = my = -1; });
-    cv.addEventListener("click", (e) => { point(e); const p = pcs.find(over); if (p && !still) { p.show = (p.show + 1) % SHOWS.length; p.noise = (performance.now() - born) / 1000 + .3; } });
+    cv.addEventListener("click", (e) => { point(e); const p = pcs.find(over); if (p && p.shot) see(p.shot.it); else if (p && !still) { p.show = (p.show + 1) % SHOWS.length; p.noise = (performance.now() - born) / 1000 + .3; } });
+    return { photos: async (list) => {
+      const got = await Promise.all(list.slice(0, 12).map((it) => { const im = new Image(); im.src = "/api/wall?photo=" + it.id; return im.decode().then(() => ({ it, im }), () => null); }));
+      shots = got.filter(Boolean); if (!ready) return;
+      place(); const t = (performance.now() - born) / 1000; pcs.forEach((p) => { if (p.shot && !still) p.noise = t + .35; }); if (still) draw(0);
+    } };
   })();
 
   // pixels fly when a photo has been sent
@@ -329,11 +348,12 @@ footer span { margin-right: auto; }
     chin.innerHTML = LOGO + '<i></i><i></i><i class="on"></i>';
     c.append(inside, chin); li.append(c, el("div", "foot"), el("div", "base")); return li;
   };
-  const card = (it) => {
+  const see = (it) => { $("bigImg").src = "/api/wall?photo=" + it.id; $("bigImg").alt = it.pc; $("bigCap").textContent = it.pc + (it.name ? " · " + it.name : ""); $("big").showModal(); };
+  const card = (it, i) => {
     const src = "/api/wall?photo=" + it.id, b = el("button", "tube"), im = el("img");
     b.type = "button"; b.setAttribute("aria-label", "See the photo of " + it.pc + " bigger");
-    im.src = src; im.alt = it.pc; im.loading = "lazy"; im.width = it.w; im.height = it.h; im.decoding = "async"; b.append(im, el("i", "beam"));
-    b.addEventListener("click", () => { $("bigImg").src = src; $("bigImg").alt = it.pc; $("bigCap").textContent = it.pc; $("big").showModal(); });
+    im.src = src; im.alt = it.pc; im.loading = i < 6 ? "eager" : "lazy"; im.width = it.w; im.height = it.h; im.decoding = "async"; b.append(im, el("i", "beam"));
+    b.addEventListener("click", () => see(it));
     const li = monitor(b); li.append(el("h3", "", it.pc));
     if (it.story) li.append(el("p", "story", it.story));
     if (it.name) li.append(el("p", "by", it.name));
@@ -356,12 +376,18 @@ footer span { margin-right: auto; }
     };
     setTimeout(step, 900 + k * 700);
   };
+  let shownList;
   async function load(gone) {
     let list = null;
-    try { const r = await fetch("/api/wall"); if (r.ok) list = (await r.json()).items.filter((it) => it.id !== gone); } catch (e) { list = null; }
+    try { const r = await fetch("/api/wall", { cache: "no-store" }); if (r.ok) list = (await r.json()).items.filter((it) => it.id !== gone); } catch (e) { list = null; }
+    const sig = list && list.map((it) => it.id).join();
+    if (sig !== null && sig === shownList && !gone) return;          // nothing new: leave the wall as it is
+    shownList = sig;
     const w = $("wall"); w.textContent = "";
+    $("wallNote").hidden = true;
     if (!list) { $("wallNote").textContent = "The photos aren't loading right now. Please try again in a few minutes."; $("wallNote").hidden = false; list = []; }
-    list.forEach((it) => w.append(card(it)));
+    list.forEach((it, i) => w.append(card(it, i)));
+    scene.photos(list);
     // empty screens fill the row (there is always at least one waiting)
     if ($("wallNote").hidden) for (let i = 0, n = Math.max(1, 3 - list.length); i < n; i++) w.append(vacant(i));
     $("wallTitle").innerHTML = list.length ? `<b>${list.length}</b> computer${list.length === 1 ? "" : "s"} on the wall so far` : "The first spot is open";
@@ -370,7 +396,7 @@ footer span { margin-right: auto; }
     document.documentElement.classList.add("anim");
     const seen = new IntersectionObserver((es) => es.filter((e) => e.isIntersecting).forEach((e, i) => { seen.unobserve(e.target); const im = e.target.querySelector("img"), t = i * 160;
       const go = () => requestAnimationFrame(() => e.target.classList.add("lit"));
-      if (im) Promise.race([im.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 5000))]).then(() => setTimeout(go, t)); else setTimeout(go, t); }), { threshold: .3 });
+      if (im) Promise.race([im.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]).then(() => setTimeout(go, t)); else setTimeout(go, t); }), { threshold: .3 });
     w.querySelectorAll(".pc").forEach((p) => seen.observe(p));
   }
   $("bigClose").addEventListener("click", () => $("big").close());
@@ -471,6 +497,8 @@ footer span { margin-right: auto; }
   };
   addEventListener("hashchange", showTake);
   load(); showTake();
+  // a photo that was picked meanwhile shows up when the person comes back to the page
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 })();
 </script>
 </body>

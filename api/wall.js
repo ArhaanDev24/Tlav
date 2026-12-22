@@ -89,7 +89,7 @@ async function handler(req, res, deps = {}) {
         if (!allowed(req)) return no(401, "key");
         return send(200, { pending: await items("wall:pending", fetchImpl, MAX_PENDING), live: await items("wall:live", fetchImpl, 500) });
       }
-      return send(200, { items: await items("wall:live", fetchImpl, 500) }, "public, max-age=30, s-maxage=60");
+      return send(200, { items: await items("wall:live", fetchImpl, 500) }, "public, max-age=0, s-maxage=5");
     }
     if (req.method !== "POST") return no(405, "Not that way.");
     if (head.origin) {
