@@ -1,4 +1,4 @@
-// The wall of old computers (tlav.online/wall): people send a photo of an old PC running Tlav, and the ones
+// The wall of computers (tlav.online/wall): people send a photo of their PC running Tlav, and the ones
 // the owner approves are shown. Kept in the same store as the install counter:
 //   wall:item:ID   {pc, story, name, at, w, h, take}     wall:photo:ID   the JPEG, base64
 //   wall:pending / wall:live                              IDs by time

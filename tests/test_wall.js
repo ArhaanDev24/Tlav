@@ -1,4 +1,4 @@
-// The wall of old computers (api/wall.js): nothing shows without the owner's yes, hidden photo data is cut out,
+// The wall of computers (api/wall.js): nothing shows without the owner's yes, hidden photo data is cut out,
 // the private link deletes a photo, floods are stopped. Run: node tests/test_wall.js
 const assert = require("assert");
 process.env.KV_REST_API_URL = "https://redis.test/";
