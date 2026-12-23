@@ -1,4 +1,14 @@
 [
+ {"version": "0.21.6", "date": "2026-12-23", "changes": [
+  {"type": "New", "text": "A longer chat memory: another helper computer joins when that doubles it at about the same speed."},
+  {"type": "Improved", "text": "`tlav use --cluster` names the helpers it leaves free, and says why."},
+  {"type": "Fixed", "text": "`/save NAME` never replaces another saved chat that has the same name."},
+  {"type": "Fixed", "text": "`tlav pack` never touches a folder that already has your own files under the names it needs."},
+  {"type": "Fixed", "text": "When a helper computer drops out in the middle of an answer, the chat stays open and nothing said is lost."},
+  {"type": "Fixed", "text": "A model that can't start leaves the one you had set up as your model."},
+  {"type": "Fixed", "text": "An empty answer is asked for once more, instead of showing nothing."},
+  {"type": "Fixed", "text": "LLIB training learns every answer in a longer chat, not only the last one."},
+  {"type": "Fixed", "text": "LLIB says why a model couldn't start, and repairs its tools after an interrupted first setup."}]},
  {"version": "0.21.5", "date": "2026-12-23", "changes": [
   {"type": "Fixed", "text": "Deleting one size of a model no longer takes away picture reading from its other size."},
   {"type": "Fixed", "text": "Uninstall never touches a folder that isn't Tlav's, and also stops a model that is still loading."},

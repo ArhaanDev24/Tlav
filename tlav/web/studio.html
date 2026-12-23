@@ -814,7 +814,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         const w = out.querySelector(".work"); if (w) w.remove();
         const sb = out.querySelector(".stopbtn"); if (sb) sb.remove();
         verb.classList.remove("shimmer");
-        verb.textContent = `made in ${secs.textContent || "a moment"}`; secs.textContent = "";
+        verb.textContent = ac.signal.aborted ? "" : `made in ${secs.textContent || "a moment"}`; secs.textContent = "";
         const r = out.getBoundingClientRect(); ripples.push({ x: r.left + 30, y: r.top + 14, t0: performance.now(), k: .7 });
       },
       fail(msg) {

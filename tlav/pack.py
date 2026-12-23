@@ -170,11 +170,23 @@ def _download_engine(target: str, dest: Path, say) -> List[str]:
     raise RuntimeError(f"No ready-made AI engine for {target} in llama.cpp {tag}.")
 
 
+def _not_ours(folder: Path) -> str:
+    """What a pack would replace in a folder that isn't one ("" when it's a pack, or nothing is in the way).
+    Tlav's wheel goes in first, so a pack that was interrupted is known by it."""
+    if (folder / MANIFEST).exists() or any(folder.glob("tlav-*.whl")):
+        return ""
+    return next((n for n in ("engine", "install.py") if (folder / n).exists()), "")
+
+
 def pack(folder: Path, model: Optional[str] = None, target: Optional[str] = None, with_model: bool = True,
          say=print) -> dict:
     """Fill `folder` with Tlav, the engine and a model. Returns the manifest."""
     from . import cli, hardware, remove
     folder.mkdir(parents=True, exist_ok=True)
+    taken = _not_ours(folder)
+    if taken:
+        raise RuntimeError(f"{folder} already has something of yours called {taken}, and a pack needs that name. "
+                           f"Use a new folder:  tlav pack \"{folder / 'tlav-pack'}\"")
     hw = hardware.detect()
     man = {"tlav": __version__, "engine_tag": runtime.llama_tag(), "models": [], "main_model": None}
     say("adding Tlav itself")

@@ -68,7 +68,9 @@ function main(argv = process.argv.slice(2), run = spawnSync) {
   // Ctrl+C belongs to Tlav (it stops an answer); the launcher must not die and leave Tlav behind.
   const keep = () => {};
   process.on("SIGINT", keep);
-  const r = run(tlavExe(venv), argv, { stdio: "inherit" });
+  let r = run(tlavExe(venv), argv, { stdio: "inherit" });
+  // Windows with Smart App Control refuses pip's unsigned tlav.exe; Python is signed, so Tlav starts through it
+  if (r && r.error) r = run(venvPython(venv), ["-m", "tlav"].concat(argv), { stdio: "inherit" });
   process.removeListener("SIGINT", keep);
   if (r && r.error) { process.stderr.write(`Couldn't start Tlav (${r.error.message}).\n`); return 1; }
   return r && typeof r.status === "number" ? r.status : 1;

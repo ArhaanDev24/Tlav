@@ -809,10 +809,21 @@ def ddg_results(page: str) -> List[dict]:
     return out
 
 
+_SCRIPTS = (("ja", "\u3040-\u30ff"), ("ko", "\uac00-\ud7af"), ("zh", "\u4e00-\u9fff"), ("hi", "\u0900-\u097f"), ("bn", "\u0980-\u09ff"),
+            ("ta", "\u0b80-\u0bff"), ("te", "\u0c00-\u0c7f"), ("th", "\u0e00-\u0e7f"), ("ru", "\u0400-\u04ff"), ("ar", "\u0600-\u06ff"),
+            ("he", "\u0590-\u05ff"), ("el", "\u0370-\u03ff"))
+
+
+def _wiki_language(q: str) -> str:
+    """Which Wikipedia to ask, by the letters the question is written in (English for the Latin ones)."""
+    return next((lang for lang, letters in _SCRIPTS if re.search(f"[{letters}]", q)), "en")
+
+
 def _wikipedia(q: str, n: int) -> List[dict]:
-    got = _get_json("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+    wiki = f"https://{_wiki_language(q)}.wikipedia.org"
+    got = _get_json(wiki + "/w/api.php?" + urllib.parse.urlencode(
         {"action": "query", "list": "search", "srsearch": q, "srlimit": n, "format": "json"}))
-    return [{"url": "https://en.wikipedia.org/wiki/" + urllib.parse.quote(r["title"].replace(" ", "_")), "title": r["title"],
+    return [{"url": wiki + "/wiki/" + urllib.parse.quote(r["title"].replace(" ", "_")), "title": r["title"],
              "snippet": html.unescape(re.sub(r"<[^>]+>", "", r.get("snippet") or ""))} for r in got["query"]["search"]]
 
 

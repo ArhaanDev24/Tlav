@@ -48,7 +48,9 @@ def encode(tok, ex: dict, max_len: int):
         u = tok(upto, add_special_tokens=False)["input_ids"]
         if u[:len(b)] != b:
             continue
-        ids, labels = u, [-100] * len(b) + u[len(b):]
+        # the answers before this one are learned too, when the conversation so far is written the same way
+        known = labels if ids and len(b) >= len(ids) and u[:len(ids)] == ids else []
+        ids, labels = u, known + [-100] * (len(b) - len(known)) + u[len(b):]
     if not ids:
         return None
     if len(ids) > max_len:                         # too long: keep the end, where the answer is

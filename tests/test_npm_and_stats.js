@@ -74,6 +74,12 @@ test("later runs go straight to tlav", () => {
   assert.strictEqual(run.calls[0][0], L.tlavExe(venv));
 });
 
+test("a blocked tlav.exe: Tlav starts through Python instead", () => {
+  const run = fakeRun((cmd) => (cmd === L.tlavExe(venv) ? { error: new Error("spawnSync UNKNOWN") } : { status: 5 }));
+  assert.strictEqual(L.main(["list"], run), 5);
+  assert.deepStrictEqual(run.calls[1], [L.venvPython(venv), ["-m", "tlav", "list"]]);
+});
+
 test("a half-made environment (python3-venv was missing) is made again", () => {
   fs.rmSync(venv, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(L.venvPython(venv)), { recursive: true });

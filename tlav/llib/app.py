@@ -326,13 +326,16 @@ def _built(file: str):
 
 def use_model(file: str) -> dict:
     """Make a model LLIB built the one Tlav chats with, start it, and say where the chat is."""
+    import time
     from .. import switcher
-    from ..cli import _activate_file, _start_active
-    f = _built(file)
-    _activate_file(f)
-    st = config.load_state()
-    url = _start_active(switcher.engine_port(), st.get("chat_host") or st.get("server_host") or "127.0.0.1")
-    return {"url": url or config.load_state().get("server_url") or ""}
+    sw = switcher.Switch()                 # the chat page's own switch: when it can't start, the model that ran comes back
+    why = sw.begin(str(_built(file).path))
+    while sw.busy():
+        time.sleep(0.1)
+    if why or sw.state["state"] != "ready":
+        raise RuntimeError(why or sw.state["message"])
+    config.save_state(mode="chat")
+    return {"url": sw.state.get("url") or config.load_state().get("server_url") or ""}
 
 
 def delete_model(file: str) -> dict:

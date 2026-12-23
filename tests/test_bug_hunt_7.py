@@ -1,7 +1,7 @@
 """The deep bug hunt of 0.21.5: each of these failed on the code before it."""
 import os
 import re
-import socket
+import sys
 import threading
 import time
 from pathlib import Path
@@ -219,3 +219,201 @@ def test_uninstall_says_so_when_it_removes_nothing(monkeypatch, tmp_path):
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
     with pytest.raises(SystemExit, match="nothing was removed"):
         cli.cmd_uninstall(SimpleNamespace(yes=True, keep_models=False))
+
+
+# ---------------------------------------------------------------- the chat and going online
+
+def _chat(monkeypatch, answers):
+    from tlav import chat
+    asked = []
+
+    def stream(url, prompt, temperature, budget, think, on_text):
+        asked.append((temperature, [dict(m) for m in prompt]))
+        a = chat.Answer()
+        a.text, a.finished, a.seconds = answers.pop(0), True, 1.0
+        return a
+    monkeypatch.setattr(chat, "stream", stream)
+    return chat.Chat("http://127.0.0.1:9", {"model": "m", "ctx": 8192}), asked
+
+
+def test_an_empty_answer_is_asked_again_and_never_passed_over(monkeypatch, capsys):
+    c, asked = _chat(monkeypatch, ["", "Canberra."])
+    c.temperature = 0.2
+    c.ask("Capital of Australia?")
+    assert len(asked) == 2 and asked[1][0] >= 0.7 and asked[1][1][-1] == asked[0][1][-1]
+    assert [m["content"] for m in c.messages if m["role"] != "system"] == ["Capital of Australia?", "Canberra."]
+    c, asked = _chat(monkeypatch, ["", ""])
+    capsys.readouterr()
+    c.ask("Capital of Australia?")
+    out = capsys.readouterr().out
+    assert len(asked) == 2 and "gave no answer" in out and "0 tokens" not in out
+    assert not [m for m in c.messages if m["role"] != "system"]
+
+
+@pytest.mark.parametrize("q,lang", [("capital of Australia", "en"), ("\u092d\u093e\u0930\u0924 \u0915\u0940 \u0930\u093e\u091c\u0927\u093e\u0928\u0940", "hi"), ("\u6771\u4eac\u30bf\u30ef\u30fc", "ja"),
+                                    ("\u6fb3\u5927\u5229\u4e9a", "zh"), ("caf\u00e9 \u00e0 Paris", "en")])
+def test_wikipedia_is_asked_in_the_questions_language(monkeypatch, q, lang):
+    from tlav import online
+    seen = []
+    monkeypatch.setattr(online, "_get_json", lambda url: seen.append(url) or {"query": {"search": [{"title": "A b"}]}})
+    assert online._wikipedia(q, 3)[0]["url"] == f"https://{lang}.wikipedia.org/wiki/A_b" and f"//{lang}." in seen[0]
+
+
+def test_saving_never_replaces_another_chat(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "t"))
+    c, _ = _chat(monkeypatch, [])
+    say = lambda text: [{"role": "user", "content": text}, {"role": "assistant", "content": "ok"}]  # noqa: E731
+    c.messages = say("Rome")
+    c.command("save", "trip")
+    c.messages += say("and Naples")
+    c.command("save", "trip")                                  # the same chat, further on: updated
+    assert len(list(c.chats_dir().glob("trip*.json"))) == 1
+    c.command("new", "")
+    c.messages = say("Paris")
+    c.command("save", "trip")
+    assert "trip-2" in capsys.readouterr().out
+    assert c.load("trip") and c.messages[2]["content"] == "and Naples"
+    assert c.load("trip-2") and c.messages[0]["content"] == "Paris"
+    c.command("load", "trip")
+    c.messages += say("and Pisa")
+    c.command("save", "")                                      # opened under a name: saved there again
+    assert c.load("trip") and len(c.messages) == 6
+    c.command("save", "last")
+    c.autosave()
+    assert len(list(c.chats_dir().glob("chat-*.json"))) == 1    # not where Tlav's own copy would replace it
+
+
+@pytest.mark.parametrize("why", [RuntimeError("damaged"), KeyboardInterrupt(), SystemExit("no memory")])
+def test_a_model_that_cant_start_leaves_the_old_one_set_up(monkeypatch, two_sizes, capsys, why):
+    old, new = (next(f for f in remove.model_files() if s in f.path.name) for s in ("Q4", "Q8"))
+    config.save_state(active={"path": str(old.path), "settings": {}, "plan": {}}, mode="chat")
+    monkeypatch.setattr(cli, "_activate_file", lambda f: config.save_state(active={"path": str(f.path), "settings": {}, "plan": {}}) and None)
+
+    def start(*a, **k):
+        raise why
+    monkeypatch.setattr(cli, "_start_active", start)
+    with pytest.raises(type(why)):
+        cli._use_file(new)
+    assert config.load_state()["active"]["path"] == str(old.path) and "is your model again" in capsys.readouterr().out
+
+
+def test_a_far_helper_started_at_login_gets_to_wait(monkeypatch):
+    from tlav import remote, runtime
+    ran = []
+    monkeypatch.setattr(remote, "private_ip", lambda *a: None)
+    monkeypatch.setattr(runtime, "find", lambda t: "/x/" + t)
+    monkeypatch.setattr(cluster, "run_worker", lambda **k: ran.append(k["far"]))
+    args = cli.build_parser().parse_args(["worker", "--remote"])
+    monkeypatch.setattr(cli.sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    cli.cmd_worker(args)
+    assert ran == [True]
+    monkeypatch.setattr(cli.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    with pytest.raises(RuntimeError):                      # a person is told what to do
+        cli.cmd_worker(args)
+
+
+def test_a_helper_that_stays_away_doesnt_close_the_chat(monkeypatch, capsys):
+    import urllib.error
+    from tlav import chat
+
+    def gone(*a, **k):
+        raise urllib.error.URLError("refused")
+
+    def restart():
+        sys.exit("Cluster worker(s) not reachable: 192.0.2.2:50052. Start `tlav worker` there first.")
+    monkeypatch.setattr(chat, "stream", gone)
+    monkeypatch.setattr(chat.server, "healthy", lambda url: False)
+    c = chat.Chat("http://127.0.0.1:9", {"model": "m", "ctx": 8192, "where": "2 computers"}, restart=restart)
+    c.messages = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]
+    c.ask("And now?")                                       # (it ended the whole program, conversation and all)
+    out = capsys.readouterr().out
+    assert "192.0.2.2:50052. Start `tlav worker` there first" in out and len(c.messages) == 2
+
+
+# ---------------------------------------------------------------- packing, LLIB
+
+def test_packing_never_touches_a_folder_of_your_own(monkeypatch, tmp_path):
+    from tlav import pack
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "t"))
+    d = tmp_path / "stuff"
+    (d / "engine").mkdir(parents=True)
+    (d / "engine" / "thesis.txt").write_text("mine")
+    with pytest.raises(RuntimeError, match="engine"):
+        pack.pack(d, with_model=False, say=lambda t: None)
+    assert (d / "engine" / "thesis.txt").read_text() == "mine" and len(list(d.iterdir())) == 1      # nothing added either
+    e = tmp_path / "scripts"
+    e.mkdir()
+    (e / "install.py").write_text("my own")
+    with pytest.raises(RuntimeError, match="install.py"):
+        pack.pack(e, with_model=False, say=lambda t: None)
+    assert (e / "install.py").read_text() == "my own"
+
+
+def test_a_pack_that_was_interrupted_can_be_made_again(monkeypatch, tmp_path):
+    from tlav import pack
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "t"))
+    for _ in range(2):                                      # no engine here: it stops halfway, both times for that reason
+        with pytest.raises(RuntimeError, match="no AI engine yet"):
+            pack.pack(tmp_path / "usb", with_model=False, say=lambda t: None)
+
+
+def test_llib_app_says_why_a_model_cant_start(monkeypatch, tmp_path):
+    from tlav.llib import app
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "t"))
+    config.save_state(active={"path": "/old.gguf", "settings": {}, "plan": {}}, mode="chat")
+    f = SimpleNamespace(path=tmp_path / "x-tlav-llib-Q4_K_M.gguf", name="x-tlav-llib-Q4_K_M.gguf", size=1)
+    monkeypatch.setattr(cli, "_chat_models", lambda *a, **k: [f])
+    monkeypatch.setattr(cli, "_usual_helpers", lambda f: [])
+    monkeypatch.setattr(cli, "_activate_file", lambda f, *a: config.save_state(active={"path": str(f.path)}))
+
+    def start(*a):
+        if "old" not in config.load_state()["active"]["path"]:
+            sys.exit("The model couldn't start: not enough memory")
+    monkeypatch.setattr(cli, "_start_active", start)
+    with pytest.raises(RuntimeError, match="not enough memory.*The model you had is back"):     # (the page got no answer at all)
+        app.use_model(f.path.name)
+    assert config.load_state()["active"]["path"] == "/old.gguf"
+
+
+def test_llib_tools_are_repaired_after_an_interrupted_first_setup(monkeypatch, tmp_path):
+    from tlav.llib import env
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "t"))
+    monkeypatch.setattr(env, "llama_source", lambda: tmp_path)
+    monkeypatch.setattr(env, "find_python", lambda: sys.executable)
+    monkeypatch.setattr(env, "_pip", lambda *a: None)
+    py = env.venv_python()
+    py.parent.mkdir(parents=True)
+    py.write_text("")                                       # Ctrl+C while it was made: a Python, but no pip
+    made = []
+    real = env.subprocess.run
+
+    def run(cmd, **k):
+        if "venv" in cmd:
+            made.append(cmd)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return SimpleNamespace(returncode=0 if made else 1, stdout="", stderr="") if "pip" in cmd else real(cmd, **k)
+    monkeypatch.setattr(env.subprocess, "run", run)
+    env.ensure(say=lambda t: None)
+    assert len(made) == 1 and env.ready()
+
+
+def test_training_learns_every_answer_of_a_chat(monkeypatch):
+    import importlib.util
+    from unittest import mock
+    fake = {n: mock.MagicMock() for n in ("torch", "torch.distributed", "peft", "transformers")}
+    with mock.patch.dict(sys.modules, fake):
+        spec = importlib.util.spec_from_file_location("tw", Path(cli.__file__).parent / "llib" / "train_worker.py")
+        tw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tw)
+
+    class Tok:
+        chat_template = None
+
+        def __call__(self, text, add_special_tokens=False):
+            return {"input_ids": [ord(c) for c in text]}
+    msgs = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"},
+            {"role": "user", "content": "Name?"}, {"role": "assistant", "content": "Tlav"}]
+    ids, labels = tw.encode(Tok(), {"messages": msgs}, 512)
+    assert len(ids) == len(labels) and "".join(chr(x) for x in labels if x != -100) == "Hello\nTlav\n"
+    ids, labels = tw.encode(Tok(), {"messages": msgs[:2]}, 512)       # one question, one answer: as before
+    assert "".join(chr(x) for x in labels if x != -100) == "Hello\n" and labels[:4] == [-100] * 4

@@ -180,6 +180,40 @@ def test_a_helper_that_is_left_out_is_named_and_a_tight_fit_is_said(big, monkeyp
     assert "only just" in capsys.readouterr().out
 
 
+def _arno(monkeypatch, server_gb):
+    """The 23.3 GB model on a 16 GB PC with a server, a lenovo and a dell of 8 GB each."""
+    from tlav import hardware
+    monkeypatch.setattr(cli, "_file_model", lambda f: _real_35b())
+    monkeypatch.setattr(cli, "_local_hw", lambda: hardware.simulated(16, os_name="Linux"))
+    monkeypatch.setattr(cli.benchmark, "cached_or_run", lambda: {"effective_gbps": 15.0})
+    return [{"endpoint": f"10.0.0.{i}:50052", "hostname": n, "latency_ms": 0.5, "gbps": 15.0,
+             "hardware": hardware.simulated(gb, os_name="Linux").to_dict()}
+            for i, (n, gb) in enumerate((("server", server_gb), ("lenovo", 8), ("dell", 8)))]
+
+
+def test_another_helper_joins_when_it_doubles_the_chat_memory(monkeypatch, tmp_path):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "h"))
+    seen = set()
+    for gb in (15.6, 15.7, 15.8, 15.9, 16.0, 16.2, 16.4, 16.6, 17, 18, 24):
+        ws = _arno(monkeypatch, gb)
+        few, plan = cli._plan_across(None, ws[:1]), cli._plan_across(None, ws)
+        assert plan.ctx == 8192, gb                                # never half of it with computers standing by
+        if few and few.ctx == 8192 and not few.tight:
+            assert len(plan.nodes) == 2                            # and never more of them than that needs
+        seen.add(len(plan.nodes))
+    assert seen == {2, 3}
+
+
+def test_helpers_left_free_are_named(monkeypatch, tmp_path, capsys, big):
+    ws = _arno(monkeypatch, 24)
+    monkeypatch.setattr(cli, "_start_active", lambda *a, **k: "http://127.0.0.1:1")
+    monkeypatch.setattr(cli, "_ask_where", lambda *a, **k: "web")
+    monkeypatch.setattr(cli, "_open_where", lambda *a: None)
+    cli._use_file(big, ws)
+    out = " ".join(capsys.readouterr().out.split())
+    assert "lenovo and dell stay free" in out and "across 2 computers" in out
+
+
 @pytest.mark.parametrize("all_on", [True, False])
 def test_connecting_doesnt_wait_when_every_helper_is_there(big, monkeypatch, all_on):
     """`tlav cluster` listened for 90 seconds (ten minutes inside setup) unless Enter was pressed."""

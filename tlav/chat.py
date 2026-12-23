@@ -1118,7 +1118,7 @@ def read_attachment(path_text: str, sees_pictures: bool) -> Tuple[Optional[dict]
             return None, "This PDF couldn't be read. It may be damaged; try the web chat (/web)."
         cut = len(text) > 12_000_000
         return {"name": path.name, "text": text[:12_000_000], "cut": cut}, ""
-    if ext in (".doc", ".ppt", ".xls"):
+    if ext in (".doc", ".ppt", ".xls", ".odt", ".ods", ".odp", ".pages", ".key", ".numbers", ".rtfd"):
         return None, "Save it as .docx, .pptx or .xlsx (or PDF), then give it again."
     limit = 12 * 1024 ** 2
     data = path.read_bytes()[:limit]
@@ -1444,6 +1444,18 @@ class Chat:
                 tmp.unlink()
         return path
 
+    def free_name(self, name: str) -> str:
+        """The name to save under: the one asked for, unless another conversation has it (that one is never
+        replaced: "trip" becomes "trip-2"). "last" is where Tlav itself keeps the newest chat."""
+        base = safe_name(name)
+        if base == "last":
+            base = time.strftime("chat-%Y%m%d-%H%M")
+        out, n = base, 1
+        while (self.chats_dir() / (out + ".json")).exists() and out != getattr(self, "_saved_as", None):
+            n += 1
+            out = f"{base}-{n}"
+        return out
+
     def load(self, name: str) -> bool:
         """False if there's no such chat; ValueError if the file is damaged."""
         path = self.chats_dir() / (safe_name(name) + ".json")
@@ -1565,9 +1577,9 @@ class Chat:
             self._sees = bool((props.get("modalities") or {}).get("vision"))
         return self._sees
 
-    def ask(self, text: str, _retried: bool = False, _direct: bool = False, _again: bool = False) -> None:
+    def ask(self, text: str, _retried: bool = False, _direct: bool = False, _again: bool = False, _empty: bool = False) -> None:
         files, self.pending = self.pending, []
-        if not (_retried or _direct or _again):            # asked again after a hiccup: still from the same pages
+        if not (_retried or _direct or _again or _empty):  # asked again after a hiccup: still from the same pages
             self._sources = [f for f in files if f.get("url")]
         sources = getattr(self, "_sources", [])
         if files:
@@ -1607,6 +1619,8 @@ class Chat:
                       "minutes on an older PC)")
         # from a web page it should repeat facts, not get creative (a small model at 0.7 made up a height)
         temperature = min(self.temperature, 0.2) if sources else self.temperature
+        if _empty:
+            temperature = max(temperature, 0.7)            # the same settings would give the same nothing
         state = {"kind": None}
         mark = Mark()
 
@@ -1766,6 +1780,14 @@ class Chat:
             if ans.reasoning and not ans.stopped:
                 note("It used all its room thinking and never got to the answer. /think off answers "
                           "directly; /thoughts shows the reasoning.")
+            elif not ans.stopped and not ans.cut:
+                # it said nothing at all (small models do now and then, after a long page say)
+                if not _empty:
+                    note("The model gave an empty answer: asking once more...")
+                    self.pending = [{"name": "picture", "image": x} for x in self._sent_pictures]
+                    return self.ask(text, _retried=_retried, _direct=_direct, _again=_again, _empty=True)
+                note("The model gave no answer. Ask it in other words, or start fresh with /new.")
+                return
         if ans.tps:
             self.speeds.append(ans.tps)
         self.read_tps = ans.read_tps or self.read_tps
@@ -1938,8 +1960,8 @@ class Chat:
         self._sees = None
         try:
             self.url = self.restart()
-        except Exception as err:  # noqa: BLE001
-            print("  Couldn't restart it (" + str(err)[:80] + "). " + self._restart_hint())
+        except (Exception, SystemExit) as err:  # noqa: BLE001 - sys.exit too: the chat and what was said stay open
+            print("  Couldn't restart it (" + str(err).strip().rstrip(".")[:300] + "). " + self._restart_hint())
             return True
         self.ask(text, _retried=True)
         return True
@@ -1996,8 +2018,11 @@ class Chat:
                 note(f"Usage: /temp 0.7  (now {self.temperature:g})")
         elif name == "save":
             try:
-                saved = self.save(arg or time.strftime("chat-%Y%m%d-%H%M"))
-                note(f"Saved. Open it again with  /load {saved.stem}")
+                wanted = safe_name(arg) if arg else ""
+                saved = self.save(self.free_name(arg or getattr(self, "_saved_as", None) or time.strftime("chat-%Y%m%d-%H%M")))
+                self._saved_as = saved.stem
+                note((f"Another chat is called {wanted}, so this one is {saved.stem}." if wanted and wanted not in ("last", saved.stem) else "Saved.")
+                     + f" Open it again with  /load {saved.stem}")
             except OSError as e:
                 note(f"Couldn't save the chat ({e.strerror or e}). Is the disk full?")
         elif name in ("load", "open"):
@@ -2015,6 +2040,7 @@ class Chat:
                 note(f"No saved chat '{arg}'. /list shows them.")
                 return True
             self._fresh()
+            self._saved_as = safe_name(arg) if safe_name(arg) != "last" else None
             self.last = next((m["content"] for m in reversed(self.messages) if m["role"] == "assistant"), "")
             n = sum(1 for m in self.messages if m["role"] != "system")
             note(f"Loaded '{arg}' ({n} message{'' if n == 1 else 's'}). It ended with:")
@@ -2093,6 +2119,7 @@ class Chat:
         """Another conversation from here: nothing of the one before goes along (a file waiting to be asked
         about, the answer /copy takes, the memory notes, what /undo would bring back)."""
         self.pending, self.last, self.before_compact = [], "", None
+        self._saved_as = None
         self._warned, self._sources = set(), []
 
     def _show_end(self) -> None:

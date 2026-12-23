@@ -82,6 +82,14 @@ def ready() -> bool:
     return marker.exists() and marker.read_text().strip() == f"{runtime.llama_tag()}:{TOOLS}"
 
 
+def _has_pip(py: Path) -> bool:
+    try:
+        return py.exists() and subprocess.run([str(py), "-m", "pip", "--version"], stdout=subprocess.DEVNULL,
+                                              stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
 def _pip(py: Path, args: List[str], log: Path) -> None:
     with open(log, "a", encoding="utf-8") as f:
         r = subprocess.run([str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input"] + args,
@@ -107,9 +115,9 @@ def ensure(say=print) -> Path:
     log.write_text("")
     src = llama_source()
     venv = folder() / "venv"
-    if not venv_python().exists():
+    if not _has_pip(venv_python()):          # none yet, or making it was interrupted (a Python without pip)
         say("making LLIB's private Python environment")
-        r = subprocess.run([base, "-m", "venv", str(venv)], capture_output=True, text=True, errors="replace")
+        r = subprocess.run([base, "-m", "venv", "--clear", str(venv)], capture_output=True, text=True, errors="replace")
         if r.returncode:
             raise RuntimeError("Couldn't make LLIB's Python environment: " + (r.stderr or r.stdout).strip()[-300:]
                                + ("\n  On Debian or Ubuntu: sudo apt install python3-venv" if "ensurepip" in (r.stderr + r.stdout) else ""))

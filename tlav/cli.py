@@ -2274,7 +2274,7 @@ def _start_active(port: Optional[int] = None, host: str = "127.0.0.1") -> str:
     if not active:
         sys.exit("No model set up yet. Run `tlav` (or `tlav setup`) and Tlav picks and installs one.")
     if not Path(active["path"]).exists():
-        sys.exit(f"The model file is missing ({active['path']}). Run `tlav setup` again.")
+        sys.exit(f"The model file is missing ({active['path']}). `tlav use` picks another one you have, `tlav setup` gets a new one.")
     s = active["settings"]
     if s.get("rpc"):
         _reconnect(s)
@@ -2389,7 +2389,8 @@ def cmd_worker(args):
     if hw and runtime.is_llamafile() and not runtime.old_mac_build_fits(hw):
         sys.exit("This computer uses the universal AI engine (llamafile), which can't share its memory with "
                  "other computers. It can still run models on its own: type `tlav`.")
-    cluster.worker_host(args.host, args.remote)     # an internet address, or no private network: say so first
+    if not args.remote or sys.stdin.isatty():       # (started at login, the private network may need a moment: it waits)
+        cluster.worker_host(args.host, args.remote)     # an internet address, or no private network: say so first
     if hw:
         # also on a computer too small to run a model itself: sharing its memory only needs this part
         print("This computer needs the AI engine with cluster support; installing it now.")
@@ -2957,6 +2958,8 @@ def _use_file(f, workers: Optional[List[dict]] = None) -> None:
         off = [w.get("hostname") or w["endpoint"] for w in cluster.saved_workers() if w["endpoint"] not in up]
         if off:
             print(ui.c(ui.DIM, f"  Not answering, so not used: {', '.join(off)} (start `tlav worker` there)"))
+    st = config.load_state()
+    before = {"active": st.get("active"), "mode": st.get("mode") or "chat"}
     plan = _activate_file(f, workers) if workers else _activate_file(f)
     if plan and plan.tight:
         ui.warn("It fits, but only just: close other programs on all these computers while you use it.")
@@ -2966,8 +2969,21 @@ def _use_file(f, workers: Optional[List[dict]] = None) -> None:
              " on this computer alone (it fits here, which is faster than splitting it)" if workers and plan else "")
     print(f"  {ui.c(ui.GREEN, '■')} Now using {ui.c(ui.BOLD, f.name)}{where}"
           + (f" · ~{plan.est_tps:.1f} tokens/s" if plan else ""))
+    used = {n.endpoint for n in plan.nodes} if plan and workers else set()
+    spare = [w.get("hostname") or w["endpoint"] for w in workers or [] if w["endpoint"] not in used] if used else []
+    if spare and plan.is_cluster:
+        names = " and ".join(filter(None, [", ".join(spare[:-1]), spare[-1]]))
+        print(chat.dim(f"  {names} {'stays' if len(spare) == 1 else 'stay'} free: the model fits without, and each extra "
+                       "computer adds a trip over the network for every word."))
     print(chat.dim("  Starting it (the first start can take a minute on old disks)..."))
-    url = _start_active()
+    try:
+        url = _start_active()
+    except BaseException:                   # it can't start, or Ctrl+C: the model there was stays the one `tlav` opens
+        old = (before["active"] or {}).get("path")
+        if old and old != str(f.path) and os.path.exists(old):
+            config.save_state(**before)
+            print(f"\n  {Path(old).name} is your model again: type `tlav` to start it.")
+        raise
     _open_where(url, _ask_where())
 
 
@@ -2998,7 +3014,9 @@ def _plan_across(f, workers: List[dict]) -> Optional[planner.Plan]:
     best = None
     for n in range(len(helpers) + 1):
         plan = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers[:n], kv=planner.DEFAULT_KV, on_disk=True)
-        if plan and (best is None or plan.est_tps > best.est_tps * 1.05):
+        # one more computer: when it makes answers faster, or leaves room for a longer chat at about the same speed
+        if plan and (best is None or plan.est_tps > best.est_tps * 1.05
+                     or plan.ctx > best.ctx and plan.est_tps >= best.est_tps * 0.85):
             best = plan
     if not best and helpers:           # asked for by name: with nearly all the RAM of all of them, rather than not at all
         best = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers, kv=planner.DEFAULT_KV, on_disk=True, tight=True)
