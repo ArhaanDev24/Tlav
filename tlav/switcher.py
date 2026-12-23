@@ -239,7 +239,8 @@ class Switch:
                 self.state = {"state": "ready", "message": f"{name} is ready.", "model": name, "url": url,
                               "open": True}
                 return
-            cli._activate_file(f)
+            helpers = cli._usual_helpers(f)
+            cli._activate_file(f, helpers) if helpers else cli._activate_file(f)
             cli._start_active(port, host)
             self.state = {"state": "ready", "message": f"Now chatting with {name}.", "model": name,
                           "url": config.load_state().get("server_url"), "open": bool(before_studio)}

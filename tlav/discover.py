@@ -14,9 +14,10 @@ import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import catalog, config, finder, gguf
+from . import catalog, config, finder, gguf, runtime
 from .hub import HF, _request
 
 # GGUF publishers, best first (when two publish the same model, the first wins).
@@ -62,6 +63,11 @@ FORMAT = 7     # 2: helper files skipped, MoE speed-up layers counted right; 3: 
                # 6: each publisher's newest releases too, and more labs (Meta's Muse, MiniCPM, Inkling...)
 
 
+MEASURED_SINCE = 6     # the oldest FORMAT whose readings of a model's file still hold: those aren't read again
+SHIPPED = Path(__file__).parent / "data" / "models_seen.json"      # what was known when this Tlav was made
+READ_FOR = 90          # seconds to spend on reading new models' files; the rest waits for the next day
+
+
 def _get(url: str):
     with urllib.request.urlopen(_request(url), timeout=15) as r:
         return json.load(r)
@@ -102,21 +108,31 @@ def acceptable(repo: dict, trusted: bool = True) -> Optional[str]:
     return base if (author == org or (trusted and popular)) and (repo.get("downloads") or 0) >= POPULAR // 5 else None
 
 
-def list_candidates(per_publisher: int = 200, newest: int = 100, lister=None) -> Dict[str, dict]:
+def list_candidates(per_publisher: int = 200, newest: int = 100, lister=None, known=frozenset()) -> Dict[str, dict]:
     """base model -> best GGUF repo listing, across the trusted publishers: their most downloaded
-    models, and their newest (a model released last week has few downloads yet)."""
+    models, and their newest (a model released last week has few downloads yet). known: models (in small letters)
+    whose own page was looked at before."""
     lister = lister or _get
     found: Dict[str, dict] = {}
     reached = 0
     queries = [({"author": a, "sort": "downloads", "limit": per_publisher}, True) for a in QUANTIZERS]
     queries += [({"author": a, "sort": "createdAt", "limit": newest}, True) for a in QUANTIZERS]
     queries += [({"sort": s, "limit": n}, False) for s, n in GLOBAL_SORTS]
-    for params, trusted in queries:
+
+    def ask(params):
         q = urllib.parse.urlencode(dict(params, filter="gguf", direction="-1"))
-        try:
-            repos = lister(f"{HF}/api/models?{q}&expand[]=tags&expand[]=createdAt&expand[]=downloads"
-                           f"&expand[]=pipeline_tag")
-        except Exception:
+        for go in range(2):
+            try:
+                return lister(f"{HF}/api/models?{q}&expand[]=tags&expand[]=createdAt&expand[]=downloads"
+                              f"&expand[]=pipeline_tag")
+            except Exception as e:  # noqa: BLE001 - one list that didn't come: the others count
+                if go or getattr(e, "code", 0) != 429:         # (too many at once: a moment, then again)
+                    return None
+                time.sleep(3)
+    with ThreadPoolExecutor(max_workers=4) as ex:              # (together: a dead connection waits once, not ten times)
+        answers = list(ex.map(ask, [p for p, _ in queries]))
+    for (_, trusted), repos in zip(queries, answers):
+        if repos is None:
             continue
         reached += 1
         for r in repos:
@@ -130,7 +146,7 @@ def list_candidates(per_publisher: int = 200, newest: int = 100, lister=None) ->
     # else's (an original's page names no base model; a changed copy names the one it came from)
     # A known lab's page is read too: it also releases models made for one job out of someone else's.
     with ThreadPoolExecutor(max_workers=8) as ex:
-        fine = list(ex.map(lambda c: _general(c["base"], lister) if c["base"].split("/")[0].lower() in LABS
+        fine = list(ex.map(lambda c: True if c["base"].lower() in known else _general(c["base"], lister) if c["base"].split("/")[0].lower() in LABS
                            else _original(c["base"], lister), found.values()))
     found = {b: c for (b, c), ok in zip(found.items(), fine) if ok}
     # A base (pre-chat) model whose chat version is also listed: keep only the chat version.
@@ -193,11 +209,18 @@ def _pretty(base: str) -> str:
     return name.replace("-", " ").replace("_", " ")
 
 
+class _NotOffered(Exception):
+    """Read, and it isn't a model Tlav can offer (with this engine)."""
+
+
 def measure(entry: dict) -> Optional[dict]:
-    """Read the real file header of one candidate and build a catalog entry (None: not offered).
-    One odd model never stops the search for the others."""
+    """Read the real file header of one candidate and build a catalog entry (None: not offered; entry["no"] says it
+    was read and never will be). One odd model never stops the search for the others."""
     try:
         return _measure(entry)
+    except _NotOffered:
+        entry["no"] = True
+        return None
     except Exception:  # noqa: BLE001
         return None
 
@@ -206,17 +229,22 @@ def _measure(entry: dict) -> Optional[dict]:
     try:
         files = finder.repo_files(entry["repo"])
         if not any(q in files for q in ("Q4_K_M", "Q4_K_S", "IQ4_XS", "Q5_K_M", "Q8_0")):
+            # split over many files: far too big. (one from the last weeks may still be uploading: look again)
+            if (entry.get("created") or "9") < time.strftime("%Y-%m", time.gmtime(time.time() - 45 * 86400)):
+                raise _NotOffered
             return None
         fn = min(files.values(), key=lambda x: x[1])[0]
         info = gguf.read_remote(entry["repo"], fn)
+    except _NotOffered:
+        raise
     except Exception:
         return None
     from . import support
     if not support.runs_arch(info.arch):
-        return None          # the engine Tlav ships can't load this kind of model yet
+        raise _NotOffered    # the engine Tlav ships can't load this kind of model yet
     pb = info.n_params / 1e9
     if pb > MAX_PARAMS_B or info.layers < 8 or info.stream_params < 0.05e9:
-        return None          # not a whole model (a helper file or one part of a split model)
+        raise _NotOffered    # not a whole model (a helper file or one part of a split model)
     moe = bool(info.expert_count)
     ab = info.active_params / 1e9 if moe else None
     q = catalog.estimate_quality(ab if moe else pb, moe_total_b=pb if moe else None, released=entry["created"])
@@ -236,11 +264,28 @@ def _measure(entry: dict) -> Optional[dict]:
 def update(progress=print) -> List[dict]:
     """Find, measure and save new models. Returns the discovered entries."""
     known = {(m.base or "").lower() for m in catalog.load(include_discovered=False)}
-    cands = [c for b, c in list_candidates().items() if b not in known]
-    progress(f"  {len(cands)} new original models from trusted publishers; reading their file headers...")
+    seen, no = seen_before()
+    cands = {b: c for b, c in list_candidates(known=set(seen) | no).items() if b not in known}
+    # Reading one model's file header is about 5 MB, all of them over 1 GB (ten minutes on an ordinary connection):
+    # only those never read before are read
+    # (one of the lists may not have come, or a model slipped off its end: what was fine stays)
+    kept = [dict(m, downloads=cands[b]["downloads"]) if b in cands else m for b, m in seen.items()
+            if b not in known and (b in cands or not (SKIP.search(m["base"]) or SKIP.search(str(m.get("repo")))))]
+    new = [c for b, c in cands.items() if b not in seen and b not in no]
+    if new:
+        progress(f"  {len(new)} new original models from trusted publishers; reading their file headers...")
+    end = time.time() + READ_FOR
+
+    def read(c):
+        if time.time() > end:
+            return None
+        c["read"] = True
+        return measure(c)
     with ThreadPoolExecutor(max_workers=8) as ex:
-        found = [m for m in ex.map(measure, cands) if m]
-    if cands and not found:
+        got = [m for m in ex.map(read, new) if m]
+    later = [c for c in new if not c.get("read")]
+    found = kept + got
+    if new and not found:
         # Every header read failed (a flaky connection): keep the models already found
         # rather than saving an empty list for the next week.
         raise ConnectionError("couldn't read any model files from Hugging Face")
@@ -250,24 +295,59 @@ def update(progress=print) -> List[dict]:
         if m["id"] not in ids:
             ids.add(m["id"])
             out.append(m)
+        else:
+            no.add(m["base"].lower())            # the same model under a second name: read, and not needed again
     path = config.home() / "discovered.json"
     tmp = path.with_name(".discovered.json.tmp")
-    tmp.write_text(json.dumps({"updated": time.time(), "version": FORMAT, "models": out}, indent=1))
+    no |= {c["base"].lower() for c in new if c.get("no")}
+    when = time.time() - (REFRESH_DAYS - 1) * 86400 if later or (new and not got and not any(c.get("no") for c in new)) else time.time()
+    tmp.write_text(json.dumps({"updated": when, "version": FORMAT, "engine": runtime.llama_tag(), "models": out,
+                               "no": sorted(no)}, indent=1))
     os.replace(tmp, path)
     return out
 
 
-def age_days() -> Optional[float]:
-    path = config.home() / "discovered.json"
-    if not path.exists():
-        return None
+def _read(path: Path) -> dict:
+    """A saved list, or {} when it is missing, damaged or in an unknown shape."""
     try:
-        data = json.loads(path.read_text())
-        if data.get("version", 1) < FORMAT:
-            return None          # made by an older Tlav that could misread some models: find them again
-        return (time.time() - data.get("updated", 0)) / 86400
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ok = isinstance(data, dict) and isinstance(data.get("models"), list) and isinstance(data.get("updated", 0), (int, float))
+        return data if ok else {}
     except (OSError, ValueError):
-        return None
+        return {}
+
+
+def seen_before() -> tuple:
+    """({base: entry}, {base that isn't offered}) of every model whose file was read before, by this computer or for
+    this version of Tlav: none of them has to be downloaded again."""
+    seen: Dict[str, dict] = {}
+    no = set()
+    for path in (SHIPPED, config.home() / "discovered.json"):
+        data = _read(path)
+        if (data.get("version") or 1) < MEASURED_SINCE:
+            continue
+        seen.update({str(m["base"]).lower(): m for m in data["models"] if isinstance(m, dict) and m.get("base")})
+        if data.get("engine") == runtime.llama_tag():           # (a newer engine may run it)
+            no |= {str(b).lower() for b in data.get("no") or []}
+    return seen, no - set(seen)
+
+
+def newest() -> Optional[Path]:
+    """The list to use: this computer's own, or the one that came with Tlav when that is newer (or the only one)."""
+    own, ours = config.home() / "discovered.json", _read(SHIPPED)
+    data = _read(own)
+    mine = data.get("updated", 0) if data.get("version", 1) >= FORMAT else 0
+    if ours and ours.get("version", 1) >= FORMAT and ours.get("updated", 0) > mine:
+        return SHIPPED
+    return own if own.exists() else None
+
+
+def age_days() -> Optional[float]:
+    path = newest()
+    data = _read(path) if path else {}
+    if data.get("version", 1) < FORMAT:
+        return None              # none, or made by an older Tlav that could misread some models: find them again
+    return (time.time() - data.get("updated", 0)) / 86400
 
 
 def refresh_if_stale(progress=print) -> None:

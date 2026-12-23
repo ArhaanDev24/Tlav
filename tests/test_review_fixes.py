@@ -195,7 +195,7 @@ def test_a_flaky_connection_doesnt_wipe_discovered_models(tmp_path, monkeypatch)
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
     saved = {"updated": 1, "models": [{"id": "found-last-week"}]}
     (tmp_path / "discovered.json").write_text(json.dumps(saved))
-    monkeypatch.setattr(discover, "list_candidates", lambda: {"x": {"repo": "a/b", "base": "qwen/x",
+    monkeypatch.setattr(discover, "list_candidates", lambda known=(): {"x": {"repo": "a/b", "base": "qwen/x",
                                                                  "created": "", "downloads": 1}})
     monkeypatch.setattr(discover, "measure", lambda entry: None)        # every header read fails
     with pytest.raises(ConnectionError):

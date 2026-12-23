@@ -306,7 +306,7 @@ tlav cluster
 ```
 Helpers appear by themselves as they join, with their RAM and connection quality, and are saved. Press Enter when they're all there: Tlav tells you what the computers can run together (for example *Qwen3.6 35B instead of Qwen3.5 9B on this PC alone*) and offers to set it up. Plain `tlav` setup also notices helpers on your network, and asks only when they'd get you a clearly better model.
 
-**A model you already downloaded:** `tlav cluster` offers it first (the one you chat with, else the most capable that runs), with no new download; a bigger model stays one choice away. `tlav use NAME --cluster` does the same directly. Tlav runs it on this PC alone when it fits, otherwise on the fewest computers that hold it, the biggest first: more computers than a model needs don't make it answer faster, they only add trips over the network. In setup's list of models, the ones already downloaded say so, and picking one sets it up without asking to install it.
+**A model you already downloaded:** `tlav cluster` lists every one that runs on your computers, best first, with no new download, and `tlav use` asks whether to use your helpers when the model runs better with them; a bigger model stays one choice away. `tlav use NAME --cluster` does the same directly. Tlav runs it on this PC alone when it fits, otherwise on the fewest computers that hold it, the biggest first: more computers than a model needs don't make it answer faster, they only add trips over the network. In setup's list of models, the ones already downloaded say so, and picking one sets it up without asking to install it.
 
 If a helper is found but can't be used, Tlav says why in plain words, with the exact fix for that computer's system (usually its firewall: on Windows, click "Allow access" the first time).
 
@@ -502,7 +502,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav cluster scan/add/list/remove/clear` | Manage workers by hand |
 | `tlav service install [--worker]` | Start at login (launchd / systemd / Task Scheduler): an always-on AI box |
 | `tlav install-runtime` | Install/rebuild llama.cpp tuned for this CPU |
-| `tlav use [NAME]` | Switch to another downloaded model (it lists them; pick a number), or choose "Get a new model"; `--cluster` runs it across your helper computers, no download |
+| `tlav use [NAME]` | Switch to another downloaded model (it lists them; pick a number), or choose "Get a new model"; it asks about your helper computers when they help this model (`--cluster` uses them without asking), no download |
 | `tlav api models\|preflight\|start\|status\|stop\|ask\|version\|resources\|refs\|advise` | Models for your own apps, apart from your chat (see [Tlav for your own apps](#tlav-for-your-own-apps) and [docs/API.md](API.md)); `--json` for programs |
 | `tlav chat --references FILE` | Chat with reference records from your own app (source and date with each) |
 | `tlav setup --model ID` | Get a specific model (ids from `tlav models`); `tlav search NAME` and `tlav setup --hf REPO` for any model on Hugging Face |

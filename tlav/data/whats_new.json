@@ -1,4 +1,9 @@
 [
+ {"version": "0.21.3", "date": "2026-12-23", "changes": [
+  {"type": "New", "text": "`tlav use` offers your helper computers by itself, when the model you pick runs better with them. Nothing is downloaded again."},
+  {"type": "Improved", "text": "`tlav cluster` lists every model you already have that runs on your computers, not only the one in use."},
+  {"type": "Improved", "text": "Setup finds its models in seconds: it downloaded over 1 GB of model details first, now only what is really new."},
+  {"type": "Fixed", "text": "`tlav cluster` carries on by itself when all your helpers are there, and finds a helper whose address changed."}]},
  {"version": "0.21.2", "date": "2026-12-23", "changes": [
   {"type": "Fixed", "text": "A quiz or a table with the same answer in several rows is no longer taken for a model stuck repeating itself."},
   {"type": "Fixed", "text": "Asking for something to be written many times works in other languages too, not only in English."},

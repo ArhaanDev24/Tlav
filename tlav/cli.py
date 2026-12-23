@@ -2550,54 +2550,88 @@ def _quick_helpers(timeout: float = 1.5) -> List[dict]:
     return out
 
 
-def _downloaded_for(workers: List[dict]):
-    """(file, plan): the downloaded chat model to run on these computers without a new download (the one in
-    use when it runs here, else the most capable that does), or None when none runs well enough."""
-    from . import remove
-    active, _ = remove._active_paths()
-    best = None
+def _awake_helpers() -> List[dict]:
+    """The saved helper computers that answer now. One whose address changed (routers hand out new ones) is looked
+    for by its name; with none saved, whoever answers on the network."""
+    from concurrent.futures import ThreadPoolExecutor
+    saved = cluster.saved_workers()
+    if not saved:
+        found = _quick_helpers()
+        if found:
+            cluster.save_workers(found)
+        return found
+
+    def up(ws):
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            return [w for w, ms in zip(ws, ex.map(lambda w: cluster.ping(w["endpoint"], tries=1), ws)) if ms is not None]
+    awake = up(saved)
+    if len(awake) < len(saved):
+        try:
+            moved = cluster.relocate([w for w in saved if w not in awake])
+        except OSError:
+            moved = {}
+        if moved:
+            awake = up(cluster.saved_workers())
+    return awake
+
+
+def _downloaded_for(workers: List[dict]) -> List[tuple]:
+    """[(file, plan)]: the downloaded chat models these computers can run without a new download, best first (how
+    good it is and how fast it runs here)."""
+    out = []
     for f in _chat_models():
         try:
             plan = _plan_across(f, workers)
         except Exception:  # noqa: BLE001 - one unreadable file must not stop the offer
             plan = None
-        if not plan or plan.est_tps < 0.5:          # slower than that is no way to chat
-            continue
-        rank = (str(f.path) == active, plan.quality, plan.est_tps)
-        if best is None or rank > best[0]:
-            best = (rank, f, plan)
-    return (best[1], best[2]) if best else None
+        if plan and plan.est_tps >= 0.5:            # slower than that is no way to chat
+            out.append((f, plan))
+    return sorted(out, key=lambda x: -planner.worth(x[1]))
 
 
 def _offer_cluster_setup(workers: List[dict]) -> None:
-    have = _downloaded_for(workers)
     from . import remove
-    if have and str(have[0].path) == remove._active_paths()[0] and not have[1].is_cluster:
-        have = None                    # the model in use already runs best on this PC alone: nothing to change
-    if have:
-        f, plan = have
+    ready, active = _downloaded_for(workers), remove._active_paths()[0]
+    if not any(p.is_cluster for _, p in ready) and any(str(f.path) == active for f, _ in ready):
+        ready = []                     # the model in use already runs best on this PC alone: nothing to change
+    if ready:
+        f, plan = ready[0]
         n = len(workers) + 1
         used = len(plan.nodes)
-        how = (f"on {used} of these {n} computers" if plan.is_cluster and used < n else
-               f"across {used} computers" if plan.is_cluster else "on this PC alone (it fits, and that's fastest)")
+
+        def how(p, short=False):
+            if not p.is_cluster:
+                return "this PC" if short else "on this PC alone (it fits, and that's fastest)"
+            if short:
+                return f"{len(p.nodes)} computers"
+            return (f"on {len(p.nodes)} of these {n} computers" if len(p.nodes) < n else f"across {n} computers")
         print()
-        print(f"  {ui.c(ui.BOLD, f.path.stem)} is already downloaded: it runs {how}, ~{plan.est_tps:.1f} tokens/s.")
+        if len(ready) == 1:
+            print(f"  {ui.c(ui.BOLD, f.path.stem)} is already downloaded: it runs {how(plan)}, ~{plan.est_tps:.1f} tokens/s.")
+        else:
+            print(f"  {len(ready)} models you already have run on these computers.")
         if plan.is_cluster and used < n:
             print(ui.c(ui.DIM, "  More computers than a model needs only add trips over the network, so the others "
                                "stay free (one model doesn't get faster on more computers)."))
         if not sys.stdin.isatty():
-            print(ui.c(ui.DIM, f"  To use it:  tlav use {f.path.stem} --cluster    For a bigger model:  tlav setup --cluster"))
+            for g, _ in ready[:6]:
+                print(ui.c(ui.DIM, f"  To use it:  tlav use {g.path.stem} --cluster"))
+            print(ui.c(ui.DIM, "  For a bigger model:  tlav setup --cluster"))
             return
         together, _ = _together_vs_alone(workers)
         bigger = together and together.model.name.lower() not in f.path.stem.lower().replace("-", " ") \
             and together.quality >= plan.quality + 4
-        rows = [(f"Use {f.path.stem}", f"no download · ~{plan.est_tps:.1f} tokens/s", "recommended")]
+        shown = ready[:6]
+        rows = [(f"Use {g.path.stem}", f"no download · ~{p.est_tps:.1f} tokens/s" + (f" · {how(p, True)}" if len(ready) > 1 else ""),
+                 " · ".join(t for t in ("recommended" if k == 0 else "", "in use" if str(g.path) == active else "") if t))
+                for k, (g, p) in enumerate(shown)]
         rows.append(("Look for another model", (f"e.g. {together.model.name}, ~{together.est_tps:.1f} tokens/s, "
                                                 f"a new download" if bigger else "Tlav ranks every model for these computers"), ""))
         print()
-        if _pick_one("What should these computers run?", rows) == 0:
+        k = _pick_one("What should these computers run?", rows)
+        if k < len(shown):
             print()
-            return _use_file(f, workers)
+            return _use_file(shown[k][0], workers)
         print()
         sub = build_parser().parse_args(["setup", "--cluster"])
         return sub.func(sub)
@@ -2637,6 +2671,9 @@ FAR_NOT_FOUND = """No helper computers answered. Check that on each one:
 Still nothing? Add a helper by its name on your private network:  tlav cluster add office-pc"""
 
 
+ALL_HERE = 5.0      # seconds to look for a new helper too, when all the known ones have answered
+
+
 def _connect_helpers(args, far: bool = False):
     """Find the helper computers live (home network, and the private network when this PC is on
     one), show them as they join, and save the ones that accept work. Returns ({endpoint: worker}, notes)."""
@@ -2672,7 +2709,8 @@ def _connect_helpers(args, far: bool = False):
             links.done(i, "saved, not answering yet (start `tlav worker` there)", ok=False)
             if w.get("hostname") and names.count(w["hostname"]) == 1:
                 by_name[w["hostname"]] = i            # it may come back at a new address
-    deadline = _time.time() + (args.wait if interactive else args.timeout)
+    began = _time.time()
+    deadline = began + (args.wait if interactive else args.timeout)
     tried = set()                                 # helpers already checked (firewalled ones aren't re-tried)
     first_seen = []                               # line index -> (computer name, port) of found helpers
     while True:
@@ -2706,6 +2744,9 @@ def _connect_helpers(args, far: bool = False):
                 online[w["endpoint"]] = w
         if not interactive or _time.time() > deadline:
             break
+        here = set(online) | {w.get("hostname") for w in online.values()}
+        if saved and _time.time() - began > ALL_HERE and all(w["endpoint"] in here or w.get("hostname") in here for w in saved):
+            break                              # every helper of last time is here: no need to wait for an Enter
         if ui.enter_pressed():
             if os.name != "nt":
                 links.cursor_moved()          # the terminal echoed the Enter as a new line
@@ -2952,6 +2993,56 @@ def _plan_across(f, workers: List[dict]) -> Optional[planner.Plan]:
     return best
 
 
+def _offer_helpers(f) -> Optional[List[dict]]:
+    """`tlav use` without --cluster: the helper computers to run it with, when they help this model (it doesn't fit
+    here, or is faster with them), they are on, and the person says yes. None: on this computer alone."""
+    try:
+        saved = cluster.saved_workers()
+        plan = _plan_across(f, saved) if saved else None
+        if not plan or not plan.is_cluster:
+            return None                             # no helpers, or it runs best here
+        if not sys.stdin.isatty():
+            print(ui.c(ui.DIM, f"  With your helper computers too:  tlav use {f.path.stem} --cluster"))
+            return None
+        print(ui.c(ui.DIM, "  Looking for your helper computers..."))
+        up = _awake_helpers()
+        plan = _plan_across(f, up) if up else None
+        if not plan or not plan.is_cluster:
+            print("  Your helper computers don't answer, so it runs on this computer alone. To use them, start "
+                  "`tlav worker` on each.")
+            return None
+        alone = _plan_across(f, [])
+    except (OSError, ValueError, KeyError, TypeError):      # a damaged saved list never stops a switch
+        return None
+    n = len(plan.nodes) - 1
+    print()
+    k = _pick_one("Where should it run?", [
+        (f"With {'a helper computer' if n == 1 else f'{n} helper computers'}", f"~{plan.est_tps:.1f} tokens/s", "recommended"),
+        ("On this computer alone", f"~{alone.est_tps:.1f} tokens/s" if alone else "too big for its memory: very slow, or it won't start", "")])
+    print()
+    if k:
+        _remember_across(f, False)
+    return up if k == 0 else None
+
+
+def _remember_across(f, yes: bool) -> None:
+    """Which models were run with helpers: the chat's model menu, which can't ask, does the same again."""
+    was = [p for p in config.load_state().get("across") or [] if p != str(f.path)]
+    config.save_state(across=(was + [str(f.path)] if yes else was)[-20:])
+
+
+def _usual_helpers(f) -> Optional[List[dict]]:
+    """For the chat's model menu: the helpers this model was last run with, or needs to fit, when they are on."""
+    try:
+        saved = cluster.saved_workers()
+        if not saved or not (str(f.path) in (config.load_state().get("across") or []) or not _plan_across(f, [])):
+            return None
+        plan = _plan_across(f, saved)
+        return (_awake_helpers() or None) if plan and plan.is_cluster else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _activate_file(f, workers: Optional[List[dict]] = None):
     """Make this downloaded model the set-up one, with settings fitted to this computer (no printing,
     no starting: `tlav use` and the web chat's model menu both use it). Returns its plan, or None
@@ -2975,6 +3066,8 @@ def _activate_file(f, workers: Optional[List[dict]] = None):
     if proj and not s.get("rpc"):
         s["mmproj"] = str(proj)                    # it keeps its picture part (not across a cluster: setup doesn't either)
     config.save_state(mode="chat", active={"path": str(f.path), "draft_path": None, "plan": p, "settings": s})
+    if plan and plan.is_cluster:
+        _remember_across(f, True)
     return plan
 
 
@@ -2997,7 +3090,7 @@ def cmd_use(args):
     files = _chat_models()
     workers = None
     if getattr(args, "cluster", False):
-        workers = [w for w in cluster.saved_workers() if cluster.ping(w["endpoint"], tries=1) is not None]
+        workers = _awake_helpers()
         if not workers:
             sys.exit("No helper computer answers. Start `tlav worker` on each, then `tlav cluster` (or leave out --cluster).")
         if not args.name and not files:
@@ -3019,6 +3112,7 @@ def cmd_use(args):
         if not hit:
             sys.exit(f"No downloaded model matches '{args.name}'. `tlav use` lists them; `tlav models` shows every "
                      "model Tlav can get.")
+        workers = workers or _offer_helpers(hit[0])
         return _use_file(hit[0], workers) if workers else _use_file(hit[0])
     ui.heading("Choose your model")
     if studio:
@@ -3046,6 +3140,7 @@ def cmd_use(args):
         return sub.func(sub)
     if k > len(files):
         return _use_media(found[k - len(files) - 1])
+    workers = workers or _offer_helpers(files[k - 1])
     _use_file(files[k - 1], workers) if workers else _use_file(files[k - 1])
 
 

@@ -20,6 +20,13 @@ def _everyday_purpose():
 
 
 @pytest.fixture(autouse=True)
+def _only_the_scored_models(monkeypatch, tmp_path):
+    """The list of found models that ships with Tlav grows with every release: tests don't depend on it."""
+    from tlav import discover
+    monkeypatch.setattr(discover, "SHIPPED", tmp_path / "no-models-seen.json")
+
+
+@pytest.fixture(autouse=True)
 def _no_real_menu_helper(monkeypatch):
     """Tests never start the model menu's real helper program (web.prepare would, with a model file
     present). Tests of the helper itself run its handler in-process."""

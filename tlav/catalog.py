@@ -244,9 +244,8 @@ def _catalog_path() -> Path:
 
 def _discovered_path() -> Optional[Path]:
     try:
-        from . import config
-        p = config.home() / "discovered.json"
-        return p if p.exists() else None
+        from . import discover
+        return discover.newest()
     except OSError:
         return None
 
@@ -279,7 +278,7 @@ def load(include_discovered: bool = True) -> List[Model]:
     path = _discovered_path() if include_discovered else None
     if path:
         try:
-            extra = json.loads(path.read_text()).get("models", [])
+            extra = json.loads(path.read_text(encoding="utf-8")).get("models", [])
         except (OSError, ValueError):
             extra = []
         ids = {m.id for m in models}

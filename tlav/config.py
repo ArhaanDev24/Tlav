@@ -39,7 +39,7 @@ _TYPES = {
            "media_found"),
     (int, float): ("calibration", "better_checked_at", "discover_failed_at", "media_find_failed_at",
                    "gpu_calibration", "gpu_looked_at", "gpu_engine_tried"),
-    list: ("cluster", "studio_processor", "studio_args", "server_rpc"),
+    list: ("cluster", "across", "studio_processor", "studio_args", "server_rpc"),
     int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port", "home_port", "server_starting"),
     str: ("server_url", "server_host", "chat_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
           "runtime_bin", "runtime_source", "setup_best", "online", "switch_host", "switch_version", "web_tools_failed",
