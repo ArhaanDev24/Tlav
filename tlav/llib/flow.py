@@ -646,7 +646,7 @@ def plan_cluster(args, m: dict, examples: List[dict], job: dict, tdir: Path, acc
                                                        for r in measured))
     if not measured:
         return None, None, None
-    cfg = json.loads((Path(m["folder"]) / "config.json").read_text())
+    cfg = json.loads((Path(m["folder"]) / "config.json").read_text(encoding="utf-8"))
     model_gb = sum(f.stat().st_size for f in Path(m["folder"]).glob("*.safetensors")) / 1024 ** 3
     est = ct.estimate(m["params_b"], ct.avg_tokens(examples), accum, steps, local, measured,
                       ct.lora_params(cfg, int(job.get("rank", 16))), model_gb)

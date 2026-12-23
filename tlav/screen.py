@@ -236,6 +236,8 @@ class Item:
             title = self.title.ljust(22) if about else self.title
             if self.right:                         # a long list: the name, and its facts at the right
                 right = self.right + (f" · {self.tag}" if self.tag else "")
+                if len(title) > w - 6 - len(right):                # the name matters more than how fast or marked it is
+                    right = " · ".join(x for x in (self.right.split(" · ")[0], self.tag.split(" · ")[0]) if x)
                 title = title if len(title) <= w - 6 - len(right) else title[:w - 7 - len(right)].rstrip() + "…"
                 gap = " " * max(2, w - 4 - len(title) - len(right))
                 line = (paint("ink" if chosen else "soft", title, chosen, chosen) + paint("text", gap, on_card=chosen)

@@ -1,4 +1,10 @@
 [
+ {"version": "0.21.2", "date": "2026-12-23", "changes": [
+  {"type": "Fixed", "text": "A quiz or a table with the same answer in several rows is no longer taken for a model stuck repeating itself."},
+  {"type": "Fixed", "text": "Asking for something to be written many times works in other languages too, not only in English."},
+  {"type": "Fixed", "text": "The web chat should now also open on older iPhones, before iOS 16.4: a pattern they can't read is gone."},
+  {"type": "Improved", "text": "Finding the right part of a very big file is as quick as before 0.21.1 again."},
+  {"type": "Improved", "text": "`tlav search` says so when nothing matches, and setup keeps a model's whole name in a narrow window."}]},
  {"version": "0.21.1", "date": "2026-12-23", "changes": [
   {"type": "Fixed", "text": "Long files in Hindi, Chinese, Japanese, Korean, Thai and similar scripts: Tlav now finds the part that answers your question."},
   {"type": "Improved", "text": "If no word of your question is in a long file, the model now sees parts from the whole file, not only the beginning."}]},

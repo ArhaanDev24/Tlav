@@ -54,6 +54,11 @@
    "name": "emoji",
    "text": "Fun! 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time ",
    "kept": "Fun! 😀 party time"
+  },
+  {
+   "name": "one short word for ever",
+   "text": "Animals that start with a D, as you asked, one on each line and with a number in front of every one of them all:\n1. Dog\n2. Dog\n3. Dog\n4. Dog\n5. Dog\n6. Dog\n7. Dog\n8. Dog\n9. Dog\n10. Dog\n11. Dog\n12. Dog\n13. Dog\n14. Dog\n15. Dog\n16. Dog\n17. Dog\n18. Dog\n19. Dog\n20. Dog\n21. Dog\n22. Dog\n23. Dog\n24. Dog\n25. Dog\n26. Dog\n27. Dog\n28. Dog\n29. Dog\n30. Dog\n31. Dog\n32. Dog\n33. Dog\n34. Dog\n35. Dog\n36. Dog\n37. Dog\n38. Dog\n39. Dog\n40. Dog\n",
+   "kept": "Animals that start with a D, as you asked, one on each line and with a number in front of every one of them all:\n1. Dog\n"
   }
  ],
  "fine": [
@@ -108,6 +113,36 @@
   {
    "name": "twelve days",
    "text": "On day 1 my true love gave to me\n1 gifts of kind 1\n\nOn day 2 my true love gave to me\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 3 my true love gave to me\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 4 my true love gave to me\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 5 my true love gave to me\n5 gifts of kind 5\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 6 my true love gave to me\n6 gifts of kind 6\n5 gifts of kind 5\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 7 my true love gave to me\n7 gifts of kind 7\n6 gifts of kind 6\n5 gifts of kind 5\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\n"
+  },
+  {
+   "name": "quiz answers",
+   "text": "Here are the answers to the quiz you asked me about. I went through each of the statements one by one to check it:\n\n1. True\n2. True\n3. True\n4. True\n5. True\n6. True\n7. True\n8. True\n9. True\n10. True\n"
+  },
+  {
+   "name": "a table where all passed",
+   "text": "| No | Test | Result |\n|---|---|---|\n| 1 | Pass |\n| 2 | Pass |\n| 3 | Pass |\n| 4 | Pass |\n| 5 | Pass |\n| 6 | Pass |\n| 7 | Pass |\n| 8 | Pass |\n| 9 | Pass |\n| 10 | Pass |\n| 11 | Pass |\n| 12 | Pass |\n\n"
+  },
+  {
+   "name": "true and false in turn",
+   "text": "These are the answers to the quiz, in the order in which the questions were asked on the sheet that you sent to me:\n\n1. True\n2. False\n3. True\n4. False\n5. True\n6. False\n7. True\n8. False\n9. True\n10. False\n11. True\n12. False\n13. True\n14. False\n"
+  },
+  {
+   "name": "empty seats",
+   "text": "Bus seats and who has them, from the front to the back of the bus, as you asked me to write them down for you here:\n1. Empty\n2. Empty\n3. Empty\n4. Empty\n5. Empty\n6. Empty\n7. Empty\n8. Empty\n9. Empty\n10. Empty\n11. Empty\n12. Empty\n13. Empty\n14. Empty\n15. Empty\n"
   }
+ ],
+ "asked": [
+  "Write hello 50 times",
+  "hello 50 बार लिखो",
+  "escribe hola 50 veces",
+  "把你好写50次",
+  "write hello fifty times",
+  "écris bonjour 20 fois",
+  "schreib es 10 mal"
+ ],
+ "not_asked": [
+  "What are the train times?",
+  "Solve 3x + 2 = 11",
+  "List 60 animals"
  ]
 }

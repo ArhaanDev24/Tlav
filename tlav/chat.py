@@ -753,25 +753,33 @@ _ASK = re.compile("请|請|帮我|幫我|总结|總結|概括|概述|归纳|歸�
 def _word():
     """A word with its vowel signs and accents: Python's own letters leave those out ("पानी" fell apart)."""
     marks = "".join(re.escape(c) for c in map(chr, range(0x300, 0x1f000)) if unicodedata.category(c)[0] == "M")
-    one = f"[^\\W_](?:[^\\W_]|[{marks}])*"
+    one = f"\\w[\\w{marks}]*"                       # ("_" is taken out before)
     return re.compile(f"{one}(?:[.,:/-]{one})*"), re.compile(f"[{marks}]")
+
+
+@functools.lru_cache(None)
+def _special(c: str) -> bool:
+    """A letter the quick way of finding words would get wrong: a vowel sign, or a script without spaces."""
+    return c > "\u02ff" and (unicodedata.category(c)[0] == "M" or c in "\u200c\u200d"
+                             or bool(re.match(f"[{_UNSPACED}]|[\u0900-\u109f\u1200-\u137f]", c)))
 
 
 def _terms(s: str) -> List[str]:
     out = []
     s = s.lower()
-    if s.isascii():
+    if s.isascii() or not any(_special(c) for c in set(s)):      # (curly quotes and é alone: the quick way)
         words, bare = re.findall(r"[^\W_]+(?:[.,:/-][^\W_]+)*", s), len
     else:
         find, marks = _word()
         # one spelling for each letter; vowel points of Arabic and Hebrew and invisible joiners are optional
         s = re.sub("[\u064b-\u065f\u0670\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u200d\ufe00-\ufe0f]|(?<=[\u0900-\u0dff])\u200c", "",
-                   unicodedata.normalize("NFC", s))
-        words, bare = find.findall(s), lambda w: len(marks.sub("", w))
+                   unicodedata.normalize("NFC", s.replace("_", " ")))
+        words, bare = find.findall(s), lambda w: len(w) if len(w) > 8 else len(marks.sub("", w))
+    glued = not s.isascii() and re.search(f"[{_UNSPACED}]", s)
     for w in words:
-        runs = _RUNS.findall(w) if not w.isascii() else [w]
+        runs = _RUNS.findall(w) if glued and not w.isascii() else [w]
         for r in runs:
-            if len(r) and re.match(f"[{_UNSPACED}]", r):
+            if glued and re.match(f"[{_UNSPACED}]", r):
                 out += [r[i:i + 2] for i in range(len(r) - 1)] or [r]
                 continue
             r = r.strip(".,:/-") if len(runs) > 1 else r

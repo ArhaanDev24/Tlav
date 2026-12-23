@@ -810,7 +810,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     return out;
   };
   // $$..$$, \[..\], \(..\), and $..$ (not money: no space just inside the dollars, and it looks like math)
-  const MATH_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]{1,400}?)(?<![\s\\])\$(?![\w$])/g;
+  // (an iPhone older than iOS 16.4 can't read (?<!…), and one such pattern written out would stop the whole page there)
+  const MATH_RE = (() => {
+    const start = String.raw`\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|`, inline = String.raw`\$(?![\s$])([^$\n]{0,399}?[^$\s\\])\$(?![\w$])`;
+    try { return new RegExp(start + String.raw`(?<![\\$\w])()` + inline, "g"); } catch (e) { return new RegExp(start + String.raw`(^|[^\\$\w])` + inline, "g"); }
+  })();
   const looksMath = (t) => /\\[A-Za-z]|[\^_=]|^[A-Za-z]$|^[A-Za-z0-9]+[+\-*/][A-Za-z0-9]+$|^-?\d+\.\d+$/.test(t);
   // ---------- graphs (pure; checked by tests/web_check.js). A model writes the function and the page
   // draws it, offline. The formula is read by Tlav's own small reader (numbers, x, + - * / ^, brackets and
@@ -1043,7 +1047,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         continue;
       }
       let cells;
-      if (/[|,\t]/.test(line) && !/^[^,|\t]+:\s*[-+$€£¥₹.\d]/.test(line)) cells = line.replace(/^\||\|$/g, "").split(/\s*[|\t]\s*|\s*,\s+|\s*,(?=\D)|(?<=\D),\s*/).map((c) => c.trim().replace(/\*\*/g, ""));
+      if (/[|,\t]/.test(line) && !/^[^,|\t]+:\s*[-+$€£¥₹.\d]/.test(line)) cells = line.replace(/^\||\|$/g, "").replace(/(\D),\s*/g, "$1|").replace(/(\D),\s*/g, "$1|").split(/\s*[|\t]\s*|\s*,\s+|\s*,(?=\D)/).map((c) => c.trim().replace(/\*\*/g, ""));
       else { const m = /^[-*•]?\s*(.+)\s*[:=]\s*(.+)$/.exec(line); if (!m) continue; cells = [m[1].trim().replace(/\*\*/g, ""), m[2]]; }   // "9:00: 12": the label is 9:00
       if (cells.length < 2) continue;
       const nums = cells.slice(1).map(chartNum);
@@ -1182,11 +1186,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     s = String(s ?? "").replace(/[\u0000\u0001]/g, "");
     const f = fences(s); s = f.text;
     const boxes = [];
-    s = s.replace(MATH_RE, (whole, d1, d2, d3, inl) => {
+    s = s.replace(MATH_RE, (whole, d1, d2, d3, pre, inl) => {
       const body = d1 ?? d2 ?? d3 ?? inl;
       if (inl !== undefined && !looksMath(body)) return whole;        // $5 and $10: money
       boxes.push(`<span class="math${inl !== undefined || d3 !== undefined ? "" : " block"}">${texHtml(body.trim())}</span>`);
-      return "\u0000" + (boxes.length - 1) + "\u0000";
+      return (pre || "") + "\u0000" + (boxes.length - 1) + "\u0000";
     });
     return esc(s)
       .replace(/^#{1,6} +(.+)$/gm, "<b>$1</b>")
@@ -2677,9 +2681,11 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // is a follow-up question about the attached file? (then it is compressed again for it; otherwise
   // it stays exactly as the model already read it, and the engine reuses that reading: fast)
   const aboutFile = (question, docs) => {
-    const q = terms(question);
+    const q = terms(question.replace(ASK, " "));
     if (!q.length) return false;
-    return docs.some((d) => { if (!d.terms) d.terms = new Set(terms(d.text.slice(0, 600000))); return q.some((w) => d.terms.has(w)); });
+    // pairs of characters (Chinese, Japanese, Thai...) turn up anywhere: one in three has to be in the file
+    const least = q.some((w) => IS_UNSPACED.test(w)) ? Math.ceil(q.length / 3) : 1;
+    return docs.some((d) => { if (!d.terms) d.terms = new Set(terms(d.text.slice(0, 600000))); return q.filter((w) => d.terms.has(w)).length >= least; });
   };
 
   const reply = async (msg, text, files, attempt, direct = false) => {
@@ -2996,7 +3002,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       const last = log.lastElementChild && log.lastElementChild.querySelector(".meta");
       if (last) last.appendChild(el("span", error ? "error" : null, note));
       if (ctrl.signal.aborted) pet.stopped(); else pet.done(false, 0);
-      pet.status(ctrl.signal.aborted ? "Stopped. The earlier answer is kept." : error ? esc(error.split(/(?<=\.)\s/)[0]) : "No new answer came, so I kept the earlier one.", 6000);
+      pet.status(ctrl.signal.aborted ? "Stopped. The earlier answer is kept." : error ? esc(error.replace(/\.\s[\s\S]*$/, ".")) : "No new answer came, so I kept the earlier one.", 6000);
       return;
     } else {
       messages.pop();   // nothing came back: keep the question out of the history
@@ -3012,7 +3018,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         : "The model ended without an answer. Ask again in other words, or start a New chat."));
     }
     if (ctrl.signal.aborted) pet.stopped(); else pet.done(!!answer && !error, tps);
-    pet.status(ctrl.signal.aborted ? "Stopped." : error ? esc(error.split(/(?<=\.)\s/)[0]) : doneNote || "No answer came back this time.", error ? 8000 : 4000);
+    pet.status(ctrl.signal.aborted ? "Stopped." : error ? esc(error.replace(/\.\s[\s\S]*$/, ".")) : doneNote || "No answer came back this time.", error ? 8000 : 4000);
     save();
     // the engine counted it exactly: what it read plus what it wrote is what the next question carries
     if (timings && answer && !dropped) ctxExact = { total: (timings.prompt_n || 0) + (timings.cache_n || 0) + (timings.predicted_n || 0), sig: ctxSig() };
@@ -3082,11 +3088,14 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     }
     const keys = rows.map((r) => r[0]), n = keys.length;
     for (let size = 1; size <= Math.min(40, Math.floor(n / 3)); size++) {
-      const times = (size === 1 ? 6 : size < 4 ? 4 : 3) + (code ? 4 : 0);
+      let times = (size === 1 ? 6 : size < 4 ? 4 : 3) + (code ? 4 : 0);
+      if (n < size * times) continue;
+      const letters = keys.slice(-size).reduce((k, x) => k + loopLetters(x), 0);
+      if (letters < 12 * size) times = Math.max(times, Math.ceil(16 / size));   // "1. True 2. True", a table's "Pass": alike by nature, up to a point
       if (n < size * times) continue;
       let same = true;
       for (let i = n - size * times; same && i < n - size; i++) same = keys[i] === keys[i + size];
-      if (!same || keys.slice(-size).reduce((k, x) => k + loopLetters(x), 0) < 2 * size) continue;
+      if (!same || letters < 2 * size) continue;
       let start = n - size * times;
       while (start > 0 && keys[start - 1] === keys[start - 1 + size]) start--;
       return rows[start + size - 1][1];
@@ -3115,7 +3124,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const cut = Math.min(...cuts), c = text.charCodeAt(cut);
     return c >= 0xDC00 && c <= 0xDFFF ? cut + 1 : cut;           // never through the middle of an emoji
   };
-  const askedToRepeat = (q) => /\brepeat|\brepetition|\b\d+ (?:times|copies)\b|\bover and over\b|\btimes in a row\b|\bchant\b|\bmantra\b/i.test(q || "");
+  const askedToRepeat = (q) => /\brepeat|\brepetition|\b\d+ ?(?:times|copies|veces|fois|mal|volte|vezes|kali|kez|raz[ay]?|раза?|lần)\b|\b(?:ten|twenty|thirty|forty|fifty|sixty|hundred|thousand) times\b|\d ?(?:बार|次|遍|回|번|ครั้ง|مرة)|\bover and over\b|\btimes in a row\b|\bchant\b|\bmantra\b/i.test(q || "");
   // from the place where it got stuck, and only from there, the model is asked to vary (measured: see loops.py)
   const UNSTICK = { temperature: 1.0, dry_multiplier: 1.5, dry_base: 1.75, dry_allowed_length: 2, dry_penalty_last_n: 2048, repeat_penalty: 1.15, repeat_last_n: 512 };
   // ---------- end of loops

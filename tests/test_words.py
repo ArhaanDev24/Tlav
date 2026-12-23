@@ -46,3 +46,30 @@ def test_long_paragraphs_split_at_the_sentence_end():
     for c in SHARED["files"][:2]:
         parts = chat._chunks((c["filler"] * 60).strip())
         assert len(parts) > 1 and all(p.rstrip()[-1] in "\u3002\u0964" for p in parts)
+
+
+def test_curly_quotes_take_the_quick_way_with_the_same_words():
+    text = "The tenant\u2019s deposit \u2014 750 \u20ac \u2014 is in caf\u00e9 No\u00ebl, ref TXN-001"
+    assert not any(chat._special(c) for c in set(text))
+    quick = chat._terms(text)
+    assert quick == chat._terms(text + " \u0928\u0926\u0940")[:-1] and "tenant" in quick and "txn-001" in quick
+
+
+def test_a_search_that_finds_nothing_says_so(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from tlav import cli, finder
+    monkeypatch.setattr(cli, "_nodes", lambda a: [None])
+    monkeypatch.setattr(cli, "_apply_purpose", lambda a: None)
+    monkeypatch.setattr(cli, "_min_quant", lambda a: None)
+    monkeypatch.setattr(finder, "search", lambda *a, **k: [])
+    cli.cmd_search(SimpleNamespace(query="zzzz", top=5, task="chat", min_tps=0))
+    out = capsys.readouterr().out
+    assert "Nothing on Hugging Face matches" in out and "Repository" not in out
+
+
+def test_a_narrow_window_keeps_the_models_name():
+    from tlav import screen, ui
+    item = screen.Item("Qwen3 0.6B", "", "~48.5 tokens/s \u00b7 0.7 GB", "In use \u00b7 Downloaded")
+    for chosen in (True, False):
+        line = ui.re.sub(r"\x1b\[[0-9;]*m", "", item.lines(chosen, 57, False, False, True)[0])
+        assert "Qwen3 0.6B" in line and "In use" in line and len(line) <= 58

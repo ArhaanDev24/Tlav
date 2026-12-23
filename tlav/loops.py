@@ -10,7 +10,8 @@ import re
 from typing import Optional
 
 LOOK_BACK = 6000                 # letters at the end that are looked at
-ASKED = re.compile(r"\brepeat|\brepetition|\b\d+ (?:times|copies)\b|\bover and over\b|\btimes in a row\b|\bchant\b|\bmantra\b", re.I)
+ASKED = re.compile(r"\brepeat|\brepetition|\b\d+ ?(?:times|copies|veces|fois|mal|volte|vezes|kali|kez|raz[ay]?|раза?|lần)\b|\b(?:ten|twenty|thirty|forty|fifty|sixty|hundred|thousand) times\b"
+                   r"|\d ?(?:बार|次|遍|回|번|ครั้ง|مرة)|\bover and over\b|\btimes in a row\b|\bchant\b|\bmantra\b", re.I)
 _LEAD = re.compile(r"^\s*(?:[-*+•]\s+|\(?\d{1,4}[.):]\s*|\|\s*\d{1,4}\s*\|)?\s*")
 
 
@@ -31,12 +32,15 @@ def _lines(text: str, base: int, code: bool) -> Optional[int]:
     for size in range(1, min(40, n // 3) + 1):
         times = 6 if size == 1 else 4 if size < 4 else 3
         times += 4 if code else 0
+        letters = sum(len(re.sub(r"[\W\d_]+", "", k)) for k in keys[-size:])
+        if letters < 12 * size:                       # "1. True 2. True", a table's "Pass": alike by nature, up to a point
+            times = max(times, -(-16 // size))
         if n < size * times:
             continue
         cycle = keys[-size:]
         if any(keys[-size * (t + 1):n - size * t] != cycle for t in range(1, times)):
             continue
-        if sum(len(re.sub(r"[\W\d_]+", "", k)) for k in cycle) < 2 * size:      # rules, brackets, numbers: not words
+        if letters < 2 * size:                        # rules, brackets, numbers: not words
             continue
         start = n - size * times
         while start >= size and keys[start - size:start] == cycle:

@@ -156,3 +156,13 @@ def test_the_note_doesnt_break_the_code_frame(capsys):
         shown.pop() if ch == "\b" else shown.append(ch)
     out = "".join(shown)
     assert "a note" in out and out.count("╭─ python") == 2 and "│ y = 2" in out and "Done now" in out and "```" not in out
+
+
+@pytest.mark.parametrize("question", CASES["asked"])
+def test_a_repetition_that_was_asked_for_in_any_language(question):
+    assert loops.asked_for(question)
+
+
+@pytest.mark.parametrize("question", CASES["not_asked"])
+def test_an_ordinary_question_keeps_the_guard(question):
+    assert not loops.asked_for(question)

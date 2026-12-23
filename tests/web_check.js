@@ -545,3 +545,22 @@ console.log("studio memory and MiniMax ok");
   for (const c of words.files.slice(0, 2)) assert(chunksOf(c.filler.repeat(60).trim()).every((p) => /[\u3002\u0964]\s*$/.test(p)), c.name + ": whole sentences");
   console.log("words ok");
 }
+
+// an iPhone older than iOS 16.4 can't read (?<=…) or (?<!…): written out anywhere, it stops the whole page
+{
+  for (const f of ["index", "studio", "llib"]) {
+    const src = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", f + ".html"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l) && !/catch \(e\) \{ return new RegExp/.test(l)).join("\n");
+    assert(!/\(\?<[=!]/.test(src), f + ".html uses a pattern old iPhones can't read");
+  }
+  const L = JSON.parse(fs.readFileSync(path.join(__dirname, "loops.json"), "utf8"));
+  const { askedToRepeat } = new Function(page.slice(page.indexOf("  // ---------- loops (pure"), page.indexOf("  // ---------- end of loops")) + "; return { askedToRepeat };")();
+  for (const q of L.asked) assert(askedToRepeat(q), q);
+  for (const q of L.not_asked) assert(!askedToRepeat(q), q);
+  // a follow-up in Chinese reads the file again only when it is about it
+  const i = page.indexOf("  const aboutFile = "), k = page.indexOf("\n  };", i) + 5;
+  const about = new Function(page.slice(a, b) + page.slice(i, k) + "; return aboutFile;")();
+  const docs = () => [{ text: "图书馆是由王建国在山上建立的。这是一个很大的市场，人们可以买东西。" }];
+  assert(about("图书馆是谁建立的？", docs()) && !about("谢谢，请再写得短一点，用一个例子", docs()) && !about("总结一下这个文件", docs()));
+  assert(about("How much is the deposit?", [{ text: "The deposit is 750 euros." }]) && !about("Thanks, make it shorter", [{ text: "The deposit is 750 euros." }]));
+  console.log("old phones and follow-ups ok");
+}

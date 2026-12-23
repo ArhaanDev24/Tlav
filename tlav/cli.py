@@ -597,6 +597,9 @@ def cmd_search(args):
           f"{'cluster' if len(nodes) > 1 else 'machine'}...\n")
     results = finder.search(args.query, nodes, limit=args.top, task=args.task, min_tps=args.min_tps,
                             min_quant=_min_quant(args))
+    if not results:
+        print(f"Nothing on Hugging Face matches '{args.query}'. Try fewer or shorter words, for example:  tlav search qwen")
+        return
     print(f"{'Repository':<46}{'Params':>8}  {'Best fit':<12}{'Kept':>7}{'Quality':>13}{'RAM':>8}{'Speed':>11}"
           f"{'100 words':>11}  Downloads")
     for r in results:
