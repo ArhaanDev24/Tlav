@@ -1,4 +1,7 @@
 [
+ {"version": "0.21.0", "date": "2026-12-23", "changes": [
+  {"type": "New", "text": "When a model gets stuck repeating itself, Tlav notices, takes the repeats back and lets it carry on from there."},
+  {"type": "Improved", "text": "A model that goes round in circles while thinking is stopped early and asked for a direct answer."}]},
  {"version": "0.20.1", "date": "2026-12-23", "changes": [
   {"type": "Fixed", "text": "Setup recommends the best model for your computer again, also while other programs are open. It could show much smaller ones."},
   {"type": "Improved", "text": "When memory is busy, setup says how much to free, and offers one model that fits right now. The one you use stays listed."},

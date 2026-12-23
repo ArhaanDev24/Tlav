@@ -131,6 +131,7 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 | `"""` | start/end a message with several lines |
 
 - A pasted email or list arrives as one message.
+- A small model can get stuck repeating itself. Tlav notices, takes the repeats back and lets it carry on from before them, in the terminal and the web chat. Answers from a file or a web page just end there, so nothing is made up. Ask for something to be repeated ("write it 50 times") and it is left alone.
 - When a long chat no longer fits the model's memory, the oldest turns are left out by themselves.
 - `tlav chat --model file.gguf` chats with any model file. `tlav chat --url http://host:8080` chats with a Tlav on another PC.
 

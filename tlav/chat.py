@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import config, server
+from . import config, loops, server
 
 # ------------------------------------------------------------------ look
 
@@ -667,6 +667,26 @@ class Mark:
             sys.stdout.write(out + self._flow(text) + self._frame())
             sys.stdout.flush()
 
+    def aside(self, text: str) -> None:
+        """A quiet line from Tlav in the middle of an answer; what comes after it starts on a new line."""
+        if not self.on:
+            sys.stdout.write(f"\n  ({text})\n  ")
+            sys.stdout.flush()
+            return
+        with self.lock:
+            fence, lang = self.fence, self.lang
+            out = ("\b \b" if self.writing else "") + self._finish()
+            self.bol, self.head, self.col, self.hang, self.word = True, "", 2, 2, ""
+            self.bold = self.code = self.heading = self.star = self.t_bold = self.t_code = False
+            room = self.width - 4
+            out += "\n  " + dim(text if len(text) <= room else text[:room - 1] + "…") + "\n  "
+            if fence:                                # still inside a code block: its frame opens again
+                self.fence, self.lang, self.cbol, self.chead = fence, lang, True, ""
+                self.quote, self.comment, self.prev = "", False, ""
+                out += dim("╭─" + (f" {lang}" if lang else "")) + "\n  "
+            sys.stdout.write(out + self._restore() + (self._frame() if self.writing else ""))
+            sys.stdout.flush()
+
     def stop(self) -> None:
         if not self.on or self._stop.is_set():
             return
@@ -1158,6 +1178,7 @@ class Answer:
         self.stopped = False
         self.finished = False   # the server said the answer is complete
         self.hit_limit = False  # ...because it reached the length limit
+        self.looped = False     # it went round in circles and was stopped there (loops.py); text ends before that
 
     @property
     def cut(self) -> bool:
@@ -1177,6 +1198,8 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
     told = getattr(on_text, "counted", None)
     if think is not None:
         body["chat_template_kwargs"] = {"enable_thinking": think}
+    body.update(getattr(on_text, "settings", None) or {})
+    watch, before, pieces = getattr(on_text, "watch", False), getattr(on_text, "before", ""), 0
     req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers=server.headers({"Content-Type": "application/json"}))
     ans, split, t0, first, counted = Answer(), ThinkSplitter(), time.time(), None, False
@@ -1248,6 +1271,10 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
                         guard["busy"] = False
                     if guard["pending"]:
                         raise KeyboardInterrupt
+                if watch and parts:
+                    pieces += 1
+                    if pieces % loops.EVERY == 0 and _stuck(ans, before):
+                        break            # (leaving closes the connection, which stops the engine too)
     except KeyboardInterrupt:
         ans.stopped = True
     finally:
@@ -1256,8 +1283,22 @@ def stream(url: str, messages: List[dict], temperature: float, max_tokens: int, 
     ans.seconds = time.time() - t0
     if not ans.tps and first and ans.tokens:
         ans.tps = ans.tokens / max(0.01, time.time() - first)
-    ans.text = ans.text.strip()
+    if not ans.looped and watch and ans.finished:
+        _stuck(ans, before)              # the last few words weren't looked at yet
+    if not ans.looped:                   # (cut at a loop: the line break it ends on stays, more is coming)
+        ans.text = ans.text.strip() if not before else ans.text.rstrip()
     return ans
+
+
+def _stuck(ans: "Answer", before: str) -> bool:
+    """Is it repeating itself? Then the answer is cut to where that began. `before`: what it wrote before this part."""
+    if ans.text.strip():
+        cut = loops.find(before + ans.text)
+        if cut is not None:
+            ans.text, ans.looped, ans.finished = ans.text[:max(0, cut - len(before))], True, True
+    elif ans.reasoning and loops.find(ans.reasoning) is not None:
+        ans.looped = ans.finished = True                 # round in circles while thinking: no answer will come of it
+    return ans.looped
 
 
 # ------------------------------------------------------------------ the chat session
@@ -1543,6 +1584,7 @@ class Chat:
             mark.write(out, dim if kind == "think" else None)
 
         on_text.counted = mark.counted
+        on_text.watch = not loops.asked_for(text)
         if _COLOR:
             print()        # a little air between your message and the answer
         mark.start("  ")   # the square starts moving the moment you press Enter
@@ -1554,6 +1596,8 @@ class Chat:
                 rest = maths.flush()
                 if rest:
                     mark.write(rest if mark.on else rest.replace("\n", "\n  "))
+                self._unstick(ans, prompt, budget, on_text, mark, maths, factual=bool(sources or files))
+                ans.text = ans.text.strip()
             except urllib.error.HTTPError as e:
                 if e.code != 400:
                     raise
@@ -1595,6 +1639,7 @@ class Chat:
                             prompt[-1] = dict(prompt[-1], content=shorten(prompt[-1]["content"], left))
                     try:
                         ans = stream(self.url, prompt, temperature, budget, think, on_text)   # what was measured to fit
+                        ans.text = ans.text.strip()
                         break
                     except urllib.error.HTTPError as e2:
                         if e2.code != 400:
@@ -1660,7 +1705,8 @@ class Chat:
             if ans.reasoning and not ans.stopped and self.think and self.reasons and not _direct:
                 # it thought until it ran out of room (small models go round in circles): ask again
                 # with reasoning off, so there is an answer
-                note("It thought for too long without an answer: asking again with reasoning off...")
+                note("It went round in circles while thinking: asking again with reasoning off..." if ans.looped else
+                     "It thought for too long without an answer: asking again with reasoning off...")
                 self.pending = [{"name": "picture", "image": x} for x in self._sent_pictures]
                 self.think = False
                 try:
@@ -1685,6 +1731,33 @@ class Chat:
         print("  " + dim(f"{ans.tokens} tokens · ") + accent(f"{ans.tps:.1f} tokens/s")
               + dim(f" · {ans.seconds:.1f}s{stop}") + "\n")
         self._memory_note()
+
+    def _unstick(self, ans: Answer, prompt: List[dict], budget: int, on_text, mark: Mark, maths, factual: bool) -> None:
+        """The model got stuck repeating itself (loops.py): carry on from just before that, with settings that make it vary,
+        and add what it writes to `ans`. Whatever goes wrong here, the clean part it has stays the answer. factual: it
+        answers from a page or a file, where varied words would mean made-up ones: the answer just ends there."""
+        for go in range(loops.TRIES + 1):
+            if not ans.looped or not ans.text.strip() or ans.stopped:
+                return
+            last = factual or go == loops.TRIES
+            mark.aside("It began to repeat itself, so Tlav ended the answer there." if last else
+                       "It began to repeat itself: Tlav takes it back and carries on.")
+            if last:
+                return
+            done, written, seconds = ans.text, ans.tokens, ans.seconds
+            on_text.settings, on_text.before = dict(loops.UNSTICK, seed=go + 1), done
+            on_text.counted = lambda n, tps, written=written: mark.counted(written + n, tps)
+            try:
+                more = stream(self.url, prompt + [{"role": "assistant", "content": done}], loops.UNSTICK["temperature"],
+                              max(64, self._answer_room(prompt, budget) - written), False if self.reasons else None, on_text)
+                rest = maths.flush()
+                if rest:
+                    mark.write(rest if mark.on else rest.replace("\n", "\n  "))
+            except (urllib.error.URLError, OSError, ValueError):      # an engine that can't carry on from a half answer
+                return
+            ans.text, ans.tokens, ans.seconds = done + more.text, written + more.tokens, seconds + more.seconds
+            ans.tps, ans.looped, ans.stopped = more.tps or ans.tps, more.looped, more.stopped
+            ans.hit_limit = more.hit_limit
 
     # -- the model's memory (context window) ------------------------------------------------
     def context(self) -> dict:

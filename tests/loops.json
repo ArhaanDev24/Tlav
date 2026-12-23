@@ -1,0 +1,113 @@
+{
+ "loops": [
+  {
+   "name": "list",
+   "text": "Here are animals:\n1. Dog\n2. Cat\n3. Cow\n4. Lion\n5. Fox\n6. Dog\n7. Cat\n8. Cow\n9. Lion\n10. Fox\n11. Dog\n12. Cat\n13. Cow\n14. Lion\n15. Fox\n16. Dog\n17. Cat\n18. Cow\n19. Lion\n20. Fox\n21. Dog\n22. Cat\n",
+   "kept": "Here are animals:\n1. Dog\n2. Cat\n3. Cow\n4. Lion\n5. Fox\n"
+  },
+  {
+   "name": "one entry",
+   "text": "Animals:\n1. Lion\n2. Whale\n3. Zebra\n4. Zucchini\n5. Zucchini\n6. Zucchini\n7. Zucchini\n8. Zucchini\n9. Zucchini\n10. Zucchini\n11. Zucchini\n12. Zucchini\n13. Zucchini\n14. Zucchini\n15. Zucchini\n16. Zucchini\n17. Zucchini\n18. Zucchini\n19. Zucchini\n20. Zucchini\n21. Zucchini\n22. Zucchini\n23. Zucchini\n24. Zucchini\n25. Zucchini\n26. Zucchini\n27. Zucchini\n28. Zucchini\n29. Zucchini\n30. Zucchini\n31. Zucchini\n32. Zucchini\n33. Zucchini\n34. Zucchini\n35. Zucchini\n36. Zucchini\n37. Zucchini\n38. Zucchini\n39. Zucchini\n",
+   "kept": "Animals:\n1. Lion\n2. Whale\n3. Zebra\n4. Zucchini\n"
+  },
+  {
+   "name": "sentence",
+   "text": "Rain falls. The rain is gone and the sky is dry. The rain is gone and the sky is dry. The rain is gone and the sky is dry. The rain is gone and the sky is dry. The rain is gone and the sky is dry. The rain is gone and the sky is dry. The rain is gone and the sky is dry. The rain is gone and the sky is dry. The rain is gone and the sky is dry. ",
+   "kept": "Rain falls. The rain is gone and the sky is dry"
+  },
+  {
+   "name": "word",
+   "text": "It was very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very ",
+   "kept": "It was very"
+  },
+  {
+   "name": "poem",
+   "text": "A poem\n\nA quiet, dry and dry.\nA quiet, dry and dry.\nA quiet, dry and dry.\nA quiet, dry and dry.\nA quiet, dry and dry.\nA quiet, dry and dry.\nA quiet, dry and dry.\nA quiet, dry and dry.\n",
+   "kept": "A poem\n\nA quiet, dry and dry.\n"
+  },
+  {
+   "name": "paragraphs",
+   "text": "Intro.\nThe keeper climbed the stairs to the lamp and looked at the sea. He sighed.\n\nThen he went down again.\n\nThe keeper climbed the stairs to the lamp and looked at the sea. He sighed.\n\nThen he went down again.\n\nThe keeper climbed the stairs to the lamp and looked at the sea. He sighed.\n\nThen he went down again.\n\nThe keeper climbed the stairs to the lamp and looked at the sea. He sighed.\n\nThen he went down again.\n\n",
+   "kept": "Intro.\nThe keeper climbed the stairs to the lamp and looked at the sea. He sighed.\n\nThen he went down again.\n"
+  },
+  {
+   "name": "hindi",
+   "text": "बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। बारिश हो रही है। ",
+   "kept": "बारिश हो रही है। "
+  },
+  {
+   "name": "chinese",
+   "text": "天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。天空是蓝色的，大海也是蓝色的。",
+   "kept": "天空是蓝色的，大海也是蓝色的。"
+  },
+  {
+   "name": "two lines",
+   "text": "Song\nWe sail the sea\nWe sail for free\nWe sail the sea\nWe sail for free\nWe sail the sea\nWe sail for free\nWe sail the sea\nWe sail for free\nWe sail the sea\nWe sail for free\nWe sail the sea\nWe sail for free\n",
+   "kept": "Song\nWe sail the sea\nWe sail for free\n"
+  },
+  {
+   "name": "code",
+   "text": "```python\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\nprint('hello world again')\n",
+   "kept": "```python\nprint('hello world again')\n"
+  },
+  {
+   "name": "emoji",
+   "text": "Fun! 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time 😀 party time ",
+   "kept": "Fun! 😀 party time"
+  }
+ ],
+ "fine": [
+  {
+   "name": "times table",
+   "text": "7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70\n7 x 11 = 77\n7 x 12 = 84\n7 x 13 = 91\n7 x 14 = 98\n7 x 15 = 105\n7 x 16 = 112\n7 x 17 = 119\n7 x 18 = 126\n7 x 19 = 133\n7 x 20 = 140\n7 x 21 = 147\n7 x 22 = 154\n7 x 23 = 161\n7 x 24 = 168\n7 x 25 = 175\n7 x 26 = 182\n7 x 27 = 189\n7 x 28 = 196\n7 x 29 = 203\n7 x 30 = 210\n"
+  },
+  {
+   "name": "rule",
+   "text": "----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------"
+  },
+  {
+   "name": "table",
+   "text": "| a | b |\n|---|---|\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n| 1 | 1 |\n"
+  },
+  {
+   "name": "csv",
+   "text": "0,0,0,0\n1,0,0,0\n2,0,0,0\n3,0,0,0\n4,0,0,0\n5,0,0,0\n6,0,0,0\n7,0,0,0\n8,0,0,0\n9,0,0,0\n10,0,0,0\n11,0,0,0\n12,0,0,0\n13,0,0,0\n14,0,0,0\n15,0,0,0\n16,0,0,0\n17,0,0,0\n18,0,0,0\n19,0,0,0\n20,0,0,0\n21,0,0,0\n22,0,0,0\n23,0,0,0\n24,0,0,0\n25,0,0,0\n26,0,0,0\n27,0,0,0\n28,0,0,0\n29,0,0,0\n30,0,0,0\n31,0,0,0\n32,0,0,0\n33,0,0,0\n34,0,0,0\n35,0,0,0\n36,0,0,0\n37,0,0,0\n38,0,0,0\n39,0,0,0\n40,0,0,0\n41,0,0,0\n42,0,0,0\n43,0,0,0\n44,0,0,0\n45,0,0,0\n46,0,0,0\n47,0,0,0\n48,0,0,0\n49,0,0,0\n50,0,0,0\n51,0,0,0\n52,0,0,0\n53,0,0,0\n54,0,0,0\n55,0,0,0\n56,0,0,0\n57,0,0,0\n58,0,0,0\n59,0,0,0\n"
+  },
+  {
+   "name": "chorus",
+   "text": "Verse one goes here my friend\nLa la we sing the song\nAll day long\n\nVerse one goes here my friend\nLa la we sing the song\nAll day long\n\nVerse three is new\nLa la we sing the song\nAll day long\n"
+  },
+  {
+   "name": "numbered",
+   "text": "1. Item number 1\n2. Item number 2\n3. Item number 3\n4. Item number 4\n5. Item number 5\n6. Item number 6\n7. Item number 7\n8. Item number 8\n9. Item number 9\n10. Item number 10\n11. Item number 11\n12. Item number 12\n13. Item number 13\n14. Item number 14\n15. Item number 15\n16. Item number 16\n17. Item number 17\n18. Item number 18\n19. Item number 19\n20. Item number 20\n21. Item number 21\n22. Item number 22\n23. Item number 23\n24. Item number 24\n25. Item number 25\n26. Item number 26\n27. Item number 27\n28. Item number 28\n29. Item number 29\n30. Item number 30\n31. Item number 31\n32. Item number 32\n33. Item number 33\n34. Item number 34\n35. Item number 35\n36. Item number 36\n37. Item number 37\n38. Item number 38\n39. Item number 39\n40. Item number 40\n41. Item number 41\n42. Item number 42\n43. Item number 43\n44. Item number 44\n45. Item number 45\n46. Item number 46\n47. Item number 47\n48. Item number 48\n49. Item number 49\n50. Item number 50\n51. Item number 51\n52. Item number 52\n53. Item number 53\n54. Item number 54\n55. Item number 55\n56. Item number 56\n57. Item number 57\n58. Item number 58\n59. Item number 59\n60. Item number 60\n61. Item number 61\n62. Item number 62\n63. Item number 63\n64. Item number 64\n65. Item number 65\n66. Item number 66\n67. Item number 67\n68. Item number 68\n69. Item number 69\n70. Item number 70\n71. Item number 71\n72. Item number 72\n73. Item number 73\n74. Item number 74\n75. Item number 75\n76. Item number 76\n77. Item number 77\n78. Item number 78\n79. Item number 79\n80. Item number 80\n81. Item number 81\n82. Item number 82\n83. Item number 83\n84. Item number 84\n85. Item number 85\n86. Item number 86\n87. Item number 87\n88. Item number 88\n89. Item number 89\n"
+  },
+  {
+   "name": "json",
+   "text": "```json\n[\n  {\n    \"id\": 1\n  },\n  {\n    \"id\": 1\n  },\n  {\n    \"id\": 1\n  },\n  {\n    \"id\": 1\n  },\n  {\n    \"id\": 1\n  },\n  {\n    \"id\": 1\n  },"
+  },
+  {
+   "name": "code",
+   "text": "```js\n  case 0:\n    return 0;\n    break;\n  case 1:\n    return 1;\n    break;\n  case 2:\n    return 2;\n    break;\n  case 3:\n    return 3;\n    break;\n  case 4:\n    return 4;\n    break;\n"
+  },
+  {
+   "name": "laugh",
+   "text": "ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha "
+  },
+  {
+   "name": "short",
+   "text": "Yes. Yes. Yes."
+  },
+  {
+   "name": "countdown",
+   "text": "100\n99\n98\n97\n96\n95\n94\n93\n92\n91\n90\n89\n88\n87\n86\n85\n84\n83\n82\n81\n80\n79\n78\n77\n76\n75\n74\n73\n72\n71\n70\n69\n68\n67\n66\n65\n64\n63\n62\n61\n60\n59\n58\n57\n56\n55\n54\n53\n52\n51\n50\n49\n48\n47\n46\n45\n44\n43\n42\n41\n40\n39\n38\n37\n36\n35\n34\n33\n32\n31\n30\n29\n28\n27\n26\n25\n24\n23\n22\n21\n20\n19\n18\n17\n16\n15\n14\n13\n12\n11\n10\n9\n8\n7\n6\n5\n4\n3\n2\n1\n"
+  },
+  {
+   "name": "plan",
+   "text": "Day 1\nRun 1 km\nStretch\nRest\n\nDay 2\nRun 2 km\nStretch\nRest\n\nDay 3\nRun 3 km\nStretch\nRest\n\nDay 4\nRun 4 km\nStretch\nRest\n\nDay 5\nRun 5 km\nStretch\nRest\n\nDay 6\nRun 6 km\nStretch\nRest\n\nDay 7\nRun 7 km\nStretch\nRest\n\nDay 8\nRun 8 km\nStretch\nRest\n\nDay 9\nRun 9 km\nStretch\nRest\n\nDay 10\nRun 10 km\nStretch\nRest\n\nDay 11\nRun 11 km\nStretch\nRest\n\n"
+  },
+  {
+   "name": "twelve days",
+   "text": "On day 1 my true love gave to me\n1 gifts of kind 1\n\nOn day 2 my true love gave to me\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 3 my true love gave to me\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 4 my true love gave to me\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 5 my true love gave to me\n5 gifts of kind 5\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 6 my true love gave to me\n6 gifts of kind 6\n5 gifts of kind 5\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\nOn day 7 my true love gave to me\n7 gifts of kind 7\n6 gifts of kind 6\n5 gifts of kind 5\n4 gifts of kind 4\n3 gifts of kind 3\n2 gifts of kind 2\n1 gifts of kind 1\n\n"
+  }
+ ]
+}

@@ -2742,7 +2742,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     let writeAt = 0, liveTimer = null;
     // the engine's own count and speed so far. Counting the pieces that arrive is not the same: an emoji or a
     // Hindi letter takes several tokens (62 shown for 110), and a stopped answer never gets a final count
-    const soFar = () => timings && timings.predicted_n > 1 && timings.predicted_per_second > 0 ? [timings.predicted_n, timings.predicted_per_second] : null;
+    const soFar = () => timings && timings.predicted_n > 1 && timings.predicted_per_second > 0 ? [spent + timings.predicted_n, timings.predicted_per_second] : null;
     const live = el("span", "live");
     const showLive = () => {
       const secs = (performance.now() - writeAt) / 1000;
@@ -2771,7 +2771,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       }
       thinkText.textContent = reasoning;
     };
-    const feed = splitter();
+    let feed = splitter(), spent = 0, loopNote = "";      // spent: tokens written before a loop was taken back
     let error = "", finished = false, hitLimit = false;
     try {
       const wire = (m) => !m.media ? m : { role: m.role, content: [{ type: "text", text: m.content }].concat(m.media.map((x) => x.image
@@ -2837,6 +2837,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         let why = ""; try { const j = await res.json(); why = (j.error && (j.error.message || j.error)) || ""; } catch (e) {}
         throw new Error(`error ${res.status}${why ? ": " + String(why).slice(0, 160) : ""}`);
       }
+      const watch = !askedToRepeat(text), factual = files.length > 0;
+      for (let go = 0; ; go++) {
+      let stuck = false, pieces = 0;
       const reader = res.body.getReader(), dec = new TextDecoder();
       let rest = "";
       for (;;) {
@@ -2869,7 +2872,31 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
             a.text.firstChild.innerHTML = md(answer);
           }
           toBottom();
+          if (watch && !stuck && (++pieces % 12 === 0 || finished)) {
+            // stuck repeating itself? Take the repeats back (or, still thinking: no answer will come of it)
+            const cut = answer ? findLoop(answer) : reasoning && findLoop(reasoning);
+            if (cut !== null && cut !== "" && cut !== undefined) {
+              stuck = finished = true; hitLimit = false;
+              if (answer) { answer = answer.slice(0, cut); a.text.firstChild.innerHTML = md(answer); }
+              break;
+            }
+          }
         }
+        if (stuck) { reader.cancel().catch(() => {}); break; }
+      }
+      if (!stuck || !answer.trim() || ctrl.signal.aborted) break;
+      loopNote = "It began to repeat itself, so Tlav " + (factual || go >= 2 ? "ended the answer there" : "took that back and carried on");
+      if (factual || go >= 2) break;
+      // carry on from just before that. Whatever goes wrong here, the clean part stays the answer
+      let more = null;
+      const kept = answer, wrote = timings ? timings.predicted_n || 0 : 0;
+      try {
+        more = await fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal,
+          body: JSON.stringify(Object.assign({}, body, UNSTICK, { seed: go + 1, messages: body.messages.concat({ role: "assistant", content: kept }),
+            max_tokens: Math.max(64, body.max_tokens - spent - wrote) }, cfg.reasons ? { chat_template_kwargs: { enable_thinking: false } } : {})) });
+      } catch (e) { if (e.name === "AbortError") throw e; }
+      if (!more || !more.ok || !more.body) break;
+      spent += wrote; timings = null; res = more; rest = ""; finished = false; feed = splitter();
       }
     } catch (e) {
       if (e.name !== "AbortError") error = e.refused ? `The model couldn't take that request: ${e.message}. If it keeps happening, start a New chat.`
@@ -2877,7 +2904,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         : /^(Tlav's model|The model is still)/.test(e.message || "") ? e.message
         : "The model ran into a problem (" + (e.message || e) + "). " + restartHint;
     }
-    if (!error && timings) learnCount(prompt, timings);
+    if (!error && timings && !spent) learnCount(prompt, timings);
     if (timings && timings.prompt_n >= 200 && timings.prompt_per_second > 0) readTps = timings.prompt_per_second;
     const empty = !answer.trim() && !reasoning && !ctrl.signal.aborted;
     if (fm && attempt < 2 && empty && (!error || /too long/.test(error))) {
@@ -2919,12 +2946,13 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     let tps = 0, doneNote = "";
     if (answer) {
       const secs = (performance.now() - t0) / 1000;
-      const tok = timings ? timings.predicted_n : n;
+      const tok = timings ? spent + timings.predicted_n : n;
       tps = soFar() ? soFar()[1] : (first ? n / Math.max(.01, (performance.now() - first) / 1000) : 0);
       if (tps > 0 && tps < 3 && n > 8) setCalm(true);           // measured slow: calm from now on
       const stats = `${tok} tokens · ${tps.toFixed(1)} tokens/s · ${secs.toFixed(1)}s${ctrl.signal.aborted ? " · stopped" : ""}`;
       doneNote = `Done in <b>${secs.toFixed(1)}s</b> · ${tok} tokens`;
       a.meta.prepend(el("span", null, stats));
+      if (loopNote) a.meta.appendChild(el("span", null, loopNote));
       if (direct && think) a.meta.appendChild(el("span", null, "it thought for too long without an answer, so this one is direct"));
       const sources = (msg.files || []).filter((f) => f.url).map((f) => ({ n: f.n, name: f.name, url: f.url }));
       showSources(a, sources);
@@ -3018,6 +3046,57 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     const r = $("compose").getBoundingClientRect(); fxRipple(r.left + r.width / 2, r.top, 1);
     send(t, ready);
   });
+
+  // ---------- loops (pure; the same rules as loops.py, both checked against tests/loops.json)
+  // Where to cut a text when its end goes round in circles: after the first time round. null: it doesn't.
+  const LOOP_LEAD = /^\s*(?:[-*+•]\s+|\(?\d{1,4}[.):]\s*|\|\s*\d{1,4}\s*\|)?\s*/;
+  const loopLetters = (t) => t.replace(/[^\p{L}]+/gu, "").length;
+  const loopLines = (text, base, code) => {
+    const rows = []; let at = base;
+    for (const raw of text.split("\n").slice(0, -1)) {          // (the last line isn't finished yet)
+      const key = raw.replace(LOOP_LEAD, "").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+      at += raw.length + 1;
+      if (key) rows.push([key, at]);
+    }
+    const keys = rows.map((r) => r[0]), n = keys.length;
+    for (let size = 1; size <= Math.min(40, Math.floor(n / 3)); size++) {
+      const times = (size === 1 ? 6 : size < 4 ? 4 : 3) + (code ? 4 : 0);
+      if (n < size * times) continue;
+      let same = true;
+      for (let i = n - size * times; same && i < n - size; i++) same = keys[i] === keys[i + size];
+      if (!same || keys.slice(-size).reduce((k, x) => k + loopLetters(x), 0) < 2 * size) continue;
+      let start = n - size * times;
+      while (start > 0 && keys[start - 1] === keys[start - 1 + size]) start--;
+      return rows[start + size - 1][1];
+    }
+    return null;
+  };
+  const loopRun = (text, base, code) => {
+    const n = text.length, need = code ? 900 : 240;
+    for (let size = 2; size <= Math.min(600, Math.floor(n / 3)); size++) {
+      if (text[n - 1] !== text[n - 1 - size] || text.slice(-size) !== text.slice(-2 * size, -size)) continue;
+      const part = text.slice(-size);
+      if (loopLetters(part) < Math.max(2, Math.floor(size / 4))) continue;
+      const times = Math.max(3, Math.ceil(need / size));
+      if (n < size * times || part.repeat(times) !== text.slice(-size * times)) continue;
+      let start = n - size * times;
+      while (start > 0 && text[start - 1] === text[start - 1 + size]) start--;
+      return base + start + size;
+    }
+    return null;
+  };
+  const findLoop = (text) => {
+    if (text.length < 120) return null;
+    const base = Math.max(0, text.length - 6000), tail = text.slice(base), code = text.split("```").length % 2 === 0;
+    const cuts = [loopLines(tail, base, code), loopRun(tail, base, code)].filter((c) => c !== null);
+    if (!cuts.length) return null;
+    const cut = Math.min(...cuts), c = text.charCodeAt(cut);
+    return c >= 0xDC00 && c <= 0xDFFF ? cut + 1 : cut;           // never through the middle of an emoji
+  };
+  const askedToRepeat = (q) => /\brepeat|\brepetition|\b\d+ (?:times|copies)\b|\bover and over\b|\btimes in a row\b|\bchant\b|\bmantra\b/i.test(q || "");
+  // from the place where it got stuck, and only from there, the model is asked to vary (measured: see loops.py)
+  const UNSTICK = { temperature: 1.0, dry_multiplier: 1.5, dry_base: 1.75, dry_allowed_length: 2, dry_penalty_last_n: 2048, repeat_penalty: 1.15, repeat_last_n: 512 };
+  // ---------- end of loops
 
   // ---------- slash commands (pure; checked by tests/web_check.js)
   const SLASH = [

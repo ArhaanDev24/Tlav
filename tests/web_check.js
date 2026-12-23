@@ -492,6 +492,19 @@ console.log("context meter ok");
 console.log("studio memory and MiniMax ok");
 
 {
+  // a model stuck repeating itself: the page and the terminal chat (loops.py) cut at the same place, or not at all
+  const s0 = page.indexOf("  // ---------- loops (pure"), s1 = page.indexOf("  // ---------- end of loops");
+  const L = new Function(page.slice(s0, s1) + "; return { findLoop, askedToRepeat, UNSTICK };")();
+  const cases = JSON.parse(fs.readFileSync(__dirname + "/loops.json", "utf8"));
+  for (const c of cases.loops) assert.strictEqual(c.text.slice(0, L.findLoop(c.text)), c.kept, c.name);
+  for (const c of cases.fine) assert.strictEqual(L.findLoop(c.text), null, c.name);
+  assert(L.askedToRepeat("Write hello 50 times") && !L.askedToRepeat("What time is it?"));
+  const py = fs.readFileSync(__dirname + "/../tlav/loops.py", "utf8").split("UNSTICK = {")[1].split("}")[0];
+  for (const [k, v] of Object.entries(L.UNSTICK)) assert(new RegExp(`"${k}": ${v}(\\.0)?[,\\s]|"${k}": ${v}(\\.0)?$`).test(py), k);
+  console.log("loops ok");
+}
+
+{
   // slash commands: which ones a few letters could be, and what is a command at all
   const s0 = page.indexOf("  // ---------- slash commands (pure"), s1 = page.indexOf("  // ---------- end of slash commands");
   const C = new Function(page.slice(s0, s1) + "; return { SLASH, slashMatches, parseSlash };")();
