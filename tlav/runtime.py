@@ -448,6 +448,20 @@ def parse_devices(text: str) -> List[str]:
     return [m.group(0).strip() for m in re.finditer(r"^\s*(Vulkan|CUDA|ROCm|SYCL|HIP)\d+: .+$", text, re.M)]
 
 
+def device_memory(devices: Optional[List[str]], name: str = "") -> Optional[tuple]:
+    """(total GB, free GB) of the graphics card among the engine's devices: the one called `name` when there are
+    several (a laptop's built-in graphics are listed too, with a share of the RAM). None when it isn't told."""
+    from .hardware import classify_gpu
+    rows = []
+    for d in devices or []:
+        m = re.match(r"\w+: (.*) \((\d+) MiB, (\d+) MiB free\)$", d)
+        if m:
+            total, free = int(m.group(2)) / 1024, int(m.group(3)) / 1024
+            rows.append((bool(name) and name.lower() in m.group(1).lower(), classify_gpu(m.group(1), total) == "discrete",
+                         total, min(free, total)))
+    return max(rows)[2:] if rows else None
+
+
 def can_lead_cluster() -> bool:
     """This computer's engine can spread a model over other computers: its llama-server knows --rpc.
     The universal engine and some llama.cpp builds found elsewhere on the system don't."""

@@ -9,7 +9,7 @@ import os
 import struct
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 GGUF_MAGIC = b"GGUF"
 
@@ -121,6 +121,8 @@ class GGUFInfo:
     tensor_types: Dict[str, int] = field(default_factory=dict)
     n_lookup_params: int = 0     # embedding tables: only one row is read per token
     n_mtp_params: int = 0        # built-in multi-token prediction layers (a free speculative draft)
+    block_bytes: Dict[int, int] = field(default_factory=dict)      # each layer's size in the file (read() fills it)
+    output_bytes: int = 0        # the output layer's: the first one the engine puts on a graphics card
     n_mtp_expert_params: int = 0  # ...of which mixture-of-experts weights (only a few are read per word)
 
     @property
@@ -232,6 +234,25 @@ class GGUFInfo:
                      stream_params_b=round(self.stream_params / 1e9, 4))
 
 
+def _layer_bytes(spots: List[tuple], end: Optional[int]) -> tuple:
+    """({layer: bytes}, output bytes, embedding bytes) from where each tensor starts in the file (`end`: where the
+    last one stops; None when that isn't known)."""
+    spots = sorted(spots)
+    blocks: Dict[int, int] = {}
+    output = embed = 0
+    for i, (at, name) in enumerate(spots):
+        stop = spots[i + 1][0] if i + 1 < len(spots) else end
+        size = max(0, (stop if stop is not None else at) - at)
+        part = name.split(".")
+        if part[0] == "blk" and len(part) > 1 and part[1].isdigit():
+            blocks[int(part[1])] = blocks.get(int(part[1]), 0) + size
+        elif name.startswith("output"):
+            output += size if name != "output_norm.weight" else 0
+        elif name == "token_embd.weight":
+            embed = size
+    return blocks, output, embed
+
+
 def read(path_or_url: str) -> GGUFInfo:
     s = _Source(path_or_url)
     try:
@@ -253,11 +274,12 @@ def read(path_or_url: str) -> GGUFInfo:
         types: Dict[str, int] = {}
         embed = per_layer = 0
         has_output = False
+        spots: List[tuple] = []
         for _ in range(n_tensors):
             tname = _str(s)
             dims = [_u64(s) for _ in range(_u32(s))]
             ttype = _u32(s)
-            _u64(s)  # offset
+            spots.append((_u64(s), tname))
             count = 1
             for d in dims:
                 count *= d
@@ -276,12 +298,18 @@ def read(path_or_url: str) -> GGUFInfo:
             elif tname == "output.weight":
                 has_output = True
             types[str(ttype)] = types.get(str(ttype), 0) + count
+        header_end = s.pos
     finally:
         s.close()
     arch = meta.get("general.architecture", "unknown")
     # Without a separate output matrix the embedding table doubles as it and is read every token.
     lookup = per_layer + (embed if has_output else 0)
-    return GGUFInfo(arch=arch, name=meta.get("general.name", ""), metadata=meta, n_params=n_params,
+    align = int(meta.get("general.alignment", 32) or 32)
+    end = None
+    if not str(path_or_url).startswith(("http://", "https://")):
+        end = os.path.getsize(path_or_url) - (header_end + align - 1) // align * align
+    blocks, out_bytes, embed_bytes = _layer_bytes(spots, end)
+    return GGUFInfo(block_bytes=blocks, output_bytes=out_bytes or embed_bytes, arch=arch, name=meta.get("general.name", ""), metadata=meta, n_params=n_params,
                     n_expert_params=n_expert, tensor_types=types, n_lookup_params=lookup,
                     n_mtp_params=n_mtp, n_mtp_expert_params=n_mtp_exp)
 

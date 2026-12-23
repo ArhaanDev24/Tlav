@@ -1341,7 +1341,7 @@ def _local_hw():
     if hw is None:
         hw = hardware.detect()
         config.save_state(hardware=hw.to_dict())
-    return dataclasses.replace(hw, gpu_offload=bool(st.get("gpu_offload")),
+    return dataclasses.replace(hw, gpu_offload=bool(st.get("gpu_offload")), gpu_vram_free_gb=0.0,     # (it was free then)
                                gpu_factor=float(st.get("gpu_calibration") or 1.0))
 
 
@@ -1842,7 +1842,7 @@ def _api(args, apps):
     if args.action == "preflight":
         if not args.target:
             need("Which model?  tlav api preflight MODEL")
-        r = dict(apps.preflight(apps.find_model(args.target), args.ctx), api_version=apps.API_VERSION)
+        r = dict(apps.preflight(apps.find_model(args.target), args.ctx, gpu_layers=args.gpu_layers), api_version=apps.API_VERSION)
         return out(r) if args.json else print(("OK: " if r["ok"] else "Careful: ") + r["message"])
     if args.action == "start":
         if not args.target:
@@ -3171,7 +3171,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--port", type=_port, help="start: the port (default: the first free one from 28800)")
     s.add_argument("--ctx", type=int, default=4096, help="start/preflight: context length in tokens (default 4096)")
     s.add_argument("--threads", type=int, help="start: processor threads (default: this computer's cores)")
-    s.add_argument("--gpu-layers", type=int, help="start: layers on the graphics card (default: the engine decides)")
+    s.add_argument("--gpu-layers", type=int, help="start/preflight: layers on the graphics card (default: the engine decides)")
     s.add_argument("--host", default="127.0.0.1", help="start: the address to listen on (default: this computer only)")
     s.add_argument("--api-key", help="start: a key apps must send (Authorization: Bearer KEY); ask: the key to send")
     s.add_argument("--force", action="store_true", help="start: even when preflight says it won't fit")

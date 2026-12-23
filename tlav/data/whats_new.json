@@ -1,4 +1,8 @@
 [
+ {"version": "0.19.5", "date": "2026-12-23", "changes": [
+  {"type": "Fixed", "text": "`tlav api` counts the graphics card for the layers you ask for and its free memory, not for its whole size."},
+  {"type": "New", "text": "`tlav api preflight --gpu-layers N` shows what those layers put on the card and what stays in RAM."},
+  {"type": "Improved", "text": "Setup plans with the graphics memory other programs leave free, on NVIDIA cards and on AMD cards under Linux."}]},
  {"version": "0.19.4", "date": "2026-12-22", "changes": [
   {"type": "Fixed", "text": "Setup's speeds count the RAM that is free now, so a big model is no longer promised at 2.5 tokens/s and then runs at 0.5."},
   {"type": "Fixed", "text": "Speeds for big models are no longer too high after Tlav measured a small one."},

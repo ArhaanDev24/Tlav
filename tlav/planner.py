@@ -67,7 +67,11 @@ GPU_BUFFERS_GB = 0.35         # the engine's working buffers on the card
 
 
 def gpu_budget_gb(hw: Hardware) -> float:
-    return hw.gpu_vram_gb * GPU_VRAM_USE if hw.uses_gpu else 0.0
+    if not hw.uses_gpu:
+        return 0.0
+    most = hw.gpu_vram_gb * GPU_VRAM_USE
+    # other programs (a game, a browser, another model) may hold part of the card
+    return min(most, hw.gpu_vram_free_gb * 0.95) if hw.gpu_vram_free_gb else most
 
 
 def gpu_layers_fit(model: Model, quant: Quant, ctx: int, kv: str, hw: Hardware) -> int:

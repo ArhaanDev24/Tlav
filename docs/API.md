@@ -16,6 +16,7 @@ tlav api version --json                                   # interface, Tlav and 
 tlav api resources --json                                 # memory free now, the model budget, processor, graphics, apps running
 tlav api models --details --json                          # downloaded models, each with its fingerprint (for pinning)
 tlav api preflight qwen2.5-7b --ctx 8192 --json           # will it fit the memory free right now? ok, tight or too_big
+tlav api preflight qwen2.5-7b --gpu-layers 7 --json       # the same with 7 layers on the graphics card
 tlav api start qwen2.5-7b --name watson --pin gguf1:... --json   # start it under a name, on a port of its own
 tlav api status --name watson --json                      # its state, address, memory in use, uptime
 tlav api ask "QUESTION" --name watson --references records.json --json
@@ -30,6 +31,18 @@ program can call that API directly; `tlav api ask` is a convenience that adds re
 `preflight`: `level` is `ok`, `tight` (it needs more than is free, or would leave under 1 GB free: `headroom_gb`
 says how much) or `too_big`. If the same name already runs the same model with the same context, it prints that
 model's status with `"already": true` and starts nothing.
+
+Memory in `preflight` (since 0.19.5 the graphics card counts for what will really be on it, not for its whole size):
+
+| field | |
+|---|---|
+| `need_gb` | the whole model with its chat memory and the engine |
+| `ram_need_gb` | the part that stays in RAM; `headroom_gb` is `ram_available_gb` minus this, and can be negative |
+| `gpu_layers` | the layers asked for, or null: the engine then fills the card's free memory itself, leaving about 1 GB |
+| `gpu_need_gb` | what those layers put on the card, buffers included. As the engine counts, the output layer is the first of them |
+| `gpu_gb`, `gpu_free_gb` | the card's memory, and what is free now as the engine sees it (null: not known). 0: no card in reach |
+
+`level` is also `tight` when the layers asked for need more than the card has free.
 
 ## States
 
@@ -99,7 +112,7 @@ has them.
 ## Resources
 
 `tlav api resources --json`: `ram_total_gb`, `ram_available_gb`, `ram_budget_gb` (what a model may use
-from RAM), `cores`, `threads`, `cpu`, `simd`, `os`, `arch`, `gpu` (`kind`, `name`, `vram_gb`, `memory`:
+from RAM), `cores`, `threads`, `cpu`, `simd`, `os`, `arch`, `gpu` (`kind`, `name`, `vram_gb`, `vram_free_gb`, `memory`:
 `integrated` or `discrete`, `used_by_tlav`), and `apps` with each running model's state and memory,
 and `apps_memory_gb` in all.
 

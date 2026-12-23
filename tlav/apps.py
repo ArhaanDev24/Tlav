@@ -194,38 +194,97 @@ HEADROOM_GB = 1.0   # less than this left free after loading is tight: a pilot r
                     # at 3.3 words a second where a smaller file managed 7.8 (not proof of the cause, but a risk)
 
 
-def preflight(path: Path, ctx: int = 4096, need_gb: Optional[float] = None, what: str = "run") -> dict:
+def card_memory(hw) -> dict:
+    """The graphics card as the engine sees it now: {"total", "free"} in GB, both 0 when it can't reach one. The
+    free part is what other programs (and other models) leave; None when nobody can say."""
+    from . import runtime
+    if hw.gpu == "metal":
+        return {"total": 0.0, "free": 0.0}              # Apple: one memory, counted as RAM
+    devices = runtime.gpu_devices()
+    if devices == []:
+        return {"total": 0.0, "free": 0.0}
+    got = runtime.device_memory(devices, hw.gpu_name)
+    if got:
+        return {"total": got[0], "free": got[1]}
+    return {"total": hw.gpu_vram_gb if hw.uses_gpu else 0.0, "free": None}      # an engine that doesn't list its devices
+
+
+def on_card_gb(path: Path, layers: int, kv: float) -> float:
+    """What `--gpu-layers N` really puts on the card: the output layer first, then the last N-1 layers, each with
+    its part of the chat memory, and the engine's working buffers (checked against the engine's own log)."""
+    from .planner import GPU_BUFFERS_GB
+    if layers <= 0:
+        return 0.0
+    size = path.stat().st_size / 1024 ** 3
+    try:
+        from . import gguf
+        info = gguf.read(str(path))
+        blocks = info.block_bytes
+        if not blocks or not sum(blocks.values()):
+            raise ValueError("no layer sizes")
+        last = sorted(blocks)[max(0, len(blocks) - (layers - 1)):] if layers > 1 else []
+        gb = (info.output_bytes + sum(blocks[i] for i in last)) / 1024 ** 3
+        return min(size, gb) + kv * len(last) / len(blocks) + GPU_BUFFERS_GB
+    except Exception:  # noqa: BLE001 - an unreadable header: as if it had 32 equal layers
+        return (size + kv) * min(1.0, layers / 33) + GPU_BUFFERS_GB
+
+
+ENGINE_KEEPS_FREE_GB = 1.0      # without --gpu-layers the engine fills the card itself, up to this much
+
+
+def preflight(path: Path, ctx: int = 4096, need_gb: Optional[float] = None, what: str = "run",
+              gpu_layers: Optional[int] = None) -> dict:
     """Will this fit in the memory that is free right now? {level: ok | tight | too_big, message, numbers}.
     tight: it fits only by pushing other programs out (the computer slows down, swaps); too_big: more than
-    the whole RAM Tlav lets a model use. A graphics card takes part of a model, so with one this is cautious."""
+    the whole RAM Tlav lets a model use. A graphics card counts for what will really be on it: the layers asked
+    for (gpu_layers), or what the engine fits in the card's free memory by itself."""
     from .hardware import detect
-    from .planner import system_ram_budget_gb
+    from .planner import GPU_BUFFERS_GB, system_ram_budget_gb
     size = path.stat().st_size / 1024 ** 3 if path and path.exists() else 0.0
     kv = kv_gb(path, ctx) if size else 0.0
     need = need_gb if need_gb is not None else size + kv + 0.4          # + the engine itself
     total, avail = free_ram_gb()
     hw = detect()
     budget = system_ram_budget_gb(hw)
-    gpu = hw.gpu_vram_gb if hw.uses_gpu else 0.0
+    card = {"total": 0.0, "free": 0.0} if gpu_layers == 0 else card_memory(hw)
+    room = card["free"] if card["free"] is not None else card["total"] * 0.85
+    wanted, over = 0.0, 0.0
+    if card["total"] and gpu_layers is not None and size:
+        wanted = on_card_gb(path, gpu_layers, kv)
+        over = max(0.0, wanted - room)                 # the engine doesn't start with more than the card takes
+    elif card["total"]:
+        wanted = min(need + GPU_BUFFERS_GB, max(0.0, room - ENGINE_KEEPS_FREE_GB))
+    held = max(0.0, min(wanted, room) - (GPU_BUFFERS_GB if wanted else 0.0))      # of the model, out of the RAM
+    ram = max(0.0, need - held)
     out = {"what": what, "model": path.name if path else "", "model_gb": round(size, 2), "kv_gb": round(kv, 2),
            "need_gb": round(need, 2), "ram_total_gb": total, "ram_available_gb": avail,
-           "ram_budget_gb": round(budget, 2), "gpu_gb": round(gpu, 1), "ctx": ctx}
-    if need > budget + gpu:
+           "ram_budget_gb": round(budget, 2), "gpu_gb": round(card["total"], 1), "ctx": ctx,
+           "gpu_layers": gpu_layers, "gpu_free_gb": None if card["free"] is None else round(card["free"], 2),
+           "gpu_need_gb": round(wanted, 2), "ram_need_gb": round(ram, 2)}
+    split = f" ({held:.1f} GB more goes on the graphics card)" if held else ""
+    if need > budget + card["total"]:
         level = "too_big"
         msg = (f"It needs about {need:.1f} GB, more than the {budget:.1f} GB of RAM a model may use on this computer"
-               + (f" plus its {gpu:.0f} GB graphics card" if gpu else "") + ". Pick a smaller model or a shorter context.")
-    elif need > avail * 0.9 + gpu:
+               + (f" plus its {card['total']:.0f} GB graphics card" if card["total"] else "")
+               + ". Pick a smaller model or a shorter context.")
+    elif over:
         level = "tight"
-        msg = (f"It needs about {need:.1f} GB and {avail:.1f} GB is free right now: other programs would be pushed "
-               "out and the computer may slow down or swap. Close what you can first.")
-    elif avail + gpu - need < HEADROOM_GB:
+        msg = (f"{gpu_layers} layers need about {wanted:.1f} GB on the graphics card and {room:.1f} GB of it is free: the "
+               "engine may not start. Ask for fewer layers, or leave --gpu-layers out and the engine fits them itself.")
+    elif ram > avail * 0.9:
         level = "tight"
-        msg = (f"It fits, but leaves under {HEADROOM_GB:g} GB free (it needs about {need:.1f} GB of {avail:.1f} GB): with "
+        msg = (f"It needs about {ram:.1f} GB of RAM{split} and {avail:.1f} GB is free right now: other programs would be "
+               "pushed out and the computer may slow down or swap. Close what you can first.")
+    elif avail - ram < HEADROOM_GB:
+        level = "tight"
+        msg = (f"It fits, but leaves under {HEADROOM_GB:g} GB free (it needs about {ram:.1f} GB of {avail:.1f} GB{split}): with "
                "so little room it can run much slower. Close what you can, or pick a smaller file.")
     else:
         level = "ok"
-        msg = f"It needs about {need:.1f} GB; {avail:.1f} GB is free."
-    out.update(level=level, ok=level == "ok", message=msg, headroom_gb=round(avail + gpu - need, 2))
+        msg = f"It needs about {ram:.1f} GB of RAM{split}; {avail:.1f} GB is free."
+    if gpu_layers and not card["total"] and hw.gpu != "metal":
+        msg += " The AI engine can't reach a graphics card, so all of it runs from RAM."
+    out.update(level=level, ok=level == "ok", message=msg, headroom_gb=round(avail - ram, 2))
     return out
 
 
@@ -281,11 +340,13 @@ def resources() -> dict:
     hw = detect()
     total, avail = free_ram_gb()
     rows = [r for r in status() if r.get("pid")]
+    card = card_memory(hw)
     used = sum(((r.get("memory_gb") or {}).get("used") or 0.0) for r in rows)
     return {"api_version": API_VERSION, "ram_total_gb": total, "ram_available_gb": avail,
             "ram_budget_gb": round(system_ram_budget_gb(hw), 2), "cores": hw.physical_cores, "threads": hw.logical_cores,
             "cpu": hw.cpu_model, "simd": hw.simd, "os": hw.os_name, "arch": hw.arch,
-            "gpu": {"kind": hw.gpu, "name": hw.gpu_name, "vram_gb": hw.gpu_vram_gb, "memory": hw.gpu_kind or None,
+            "gpu": {"kind": hw.gpu, "name": hw.gpu_name, "vram_gb": hw.gpu_vram_gb,
+                    "vram_free_gb": None if card["free"] is None or not card["total"] else round(card["free"], 2), "memory": hw.gpu_kind or None,
                     "used_by_tlav": hw.uses_gpu or hw.gpu == "metal"},
             "apps": [{"name": r["name"], "state": r["state"], "model": r["model"], "memory_gb": r.get("memory_gb"),
                       "port": r.get("port")} for r in rows],
@@ -321,7 +382,7 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
             return dict(status(name)[0], already=True)
         raise ApiError("name_in_use", f"'{name}' already runs {old.get('model')} at {old.get('url')}. Stop it first: "
                                       f"tlav api stop --name {name}")
-    check = preflight(path, ctx)
+    check = preflight(path, ctx) if gpu_layers is None else preflight(path, ctx, gpu_layers=gpu_layers)
     if check["level"] == "too_big" and not force:
         raise ApiError("not_enough_memory", check["message"] + " (--force starts it anyway.)")
     from .hardware import detect

@@ -35,6 +35,7 @@ class Hardware:
     gpu_vram_gb: float = 0.0
     gpu_kind: str = ""           # "discrete" (its own memory) or "integrated" (built in, shares RAM)
     gpu_offload: bool = False    # the person chose to let Tlav use the graphics card
+    gpu_vram_free_gb: float = 0.0   # of the card's memory, what other programs leave now (0: not known)
     gpu_factor: float = 1.0      # how fast the card really was against the estimate (the speed test)
 
     @property
@@ -424,6 +425,47 @@ def _nvidia_cards() -> list:
     return _NVIDIA
 
 
+def parse_vram_free(text: str, name: str) -> float:
+    """GB free on the card called `name`, from nvidia-smi's "name, free MiB" lines; 0 when it isn't there."""
+    for line in text.splitlines():
+        n, _, mem = line.rpartition(",")
+        if n.strip() == name:
+            try:
+                return float(mem) / 1024
+            except ValueError:
+                return 0.0
+    return 0.0
+
+
+def _vram_free(name: str, vram_gb: float) -> float:
+    """What other programs leave of the card's memory, in GB: NVIDIA everywhere, AMD on Linux; 0 when not known.
+    The model Tlav runs now gives its part back, so it counts as free."""
+    if vram_gb <= 0:
+        return 0.0
+    free = 0.0
+    if shutil.which("nvidia-smi"):
+        free = parse_vram_free(_run(["nvidia-smi", "--query-gpu=name,memory.free", "--format=csv,noheader,nounits"]), name)
+    if not free and platform.system() == "Linux":
+        import glob
+        for f in glob.glob("/sys/class/drm/card[0-9]*/device/mem_info_vram_used"):
+            try:
+                total = int(open(f.replace("_used", "_total")).read()) / GB
+                if abs(total - vram_gb) < 0.1:
+                    free = total - int(open(f).read()) / GB
+            except (OSError, ValueError):
+                continue
+    if not free:
+        return 0.0
+    try:
+        from . import config, server
+        st = config.load_state()
+        if server.pid_alive(st.get("server_pid")) and server.is_engine(st["server_pid"]):
+            free += float((st.get("gpu_report") or {}).get("gb") or 0)
+    except Exception:  # noqa: BLE001 - only makes the figure more careful
+        pass
+    return min(vram_gb, free)
+
+
 def _gpu(system: str, arch: str) -> tuple:
     """(kind, name, VRAM GB, discrete/integrated) for the best graphics card in this computer."""
     cards = list(_nvidia_cards())
@@ -495,7 +537,7 @@ def detect() -> Hardware:
         cpu_model=model, physical_cores=physical, logical_cores=logical, cpu_flags=flags,
         ram_total_gb=round(total, 2), ram_available_gb=round(avail, 2), disk_free_gb=round(disk, 1),
         gpu=gpu, gpu_name=gpu_name, gpu_vram_gb=round(vram, 1), gpu_kind=kind, gpu_offload=offload,
-        gpu_factor=factor,
+        gpu_factor=factor, gpu_vram_free_gb=round(_vram_free(gpu_name, vram), 2) if kind == "discrete" else 0.0,
     )
 
 

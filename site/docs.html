@@ -207,7 +207,7 @@ footer .footlinks { display: inline-flex; gap: 18px; flex-wrap: wrap; }
       <p class="lead">How to install, use and check Tlav, from the first command to clusters and your own apps. Built from the guide in Tlav's repository, so it matches the version you install.</p>
       <label class="search"><svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M1 0h3v1H1zM0 1h1v3H0zM4 1h1v3H4zM1 4h3v1H1zM5 5h1v1H5zM6 6h1v1H6z"/></svg><input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
       <p class="found" id="found" aria-live="polite"></p>
-      <ul class="meta"><li>Tlav 0.19.4</li><li><a href="https://github.com/ArhaanDev24/Tlav/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">The guide on GitHub</a></li></ul>
+      <ul class="meta"><li>Tlav 0.19.5</li><li><a href="https://github.com/ArhaanDev24/Tlav/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">The guide on GitHub</a></li></ul>
     </div>
   </section>
 
@@ -524,12 +524,16 @@ tlav llib remove        # delete LLIB&#x27;s tools and work (add --models for th
 tlav api resources --json                                 # memory free now, the model budget, processor, graphics, apps running
 tlav api models --details --json                          # downloaded models, each with its fingerprint (for pinning)
 tlav api preflight qwen2.5-7b --ctx 8192 --json           # will it fit the memory free right now? ok, tight or too_big
+tlav api preflight qwen2.5-7b --gpu-layers 7 --json       # the same with 7 layers on the graphics card
 tlav api start qwen2.5-7b --name watson --pin gguf1:... --json   # start it under a name, on a port of its own
 tlav api status --name watson --json                      # its state, address, memory in use, uptime
 tlav api ask &quot;QUESTION&quot; --name watson --references records.json --json
 tlav api stop --name watson --json</code></pre><button class="copy" type="button">Copy</button></div>
 <p>A started model runs llama.cpp's OpenAI-compatible API at <code>api</code> (<code>/v1/chat/completions</code>), on this computer only unless <code>--host</code> says otherwise. <code>--api-key KEY</code> makes it ask for a bearer token. Your program can call that API directly; <code>tlav api ask</code> is a convenience that adds reference records.</p>
 <p><code>start</code> waits until the model answers (up to <code>--wait</code>), then prints the same object as <code>status</code>, plus <code>preflight</code>: <code>level</code> is <code>ok</code>, <code>tight</code> (it needs more than is free, or would leave under 1 GB free: <code>headroom_gb</code> says how much) or <code>too_big</code>. If the same name already runs the same model with the same context, it prints that model's status with <code>&quot;already&quot;: true</code> and starts nothing.</p>
+<p>Memory in <code>preflight</code> (since 0.19.5 the graphics card counts for what will really be on it, not for its whole size):</p>
+<div class="table"><table><thead><tr><th>field</th><th></th></tr></thead><tbody><tr><td><code>need_gb</code></td><td>the whole model with its chat memory and the engine</td></tr><tr><td><code>ram_need_gb</code></td><td>the part that stays in RAM; <code>headroom_gb</code> is <code>ram_available_gb</code> minus this, and can be negative</td></tr><tr><td><code>gpu_layers</code></td><td>the layers asked for, or null: the engine then fills the card's free memory itself, leaving about 1 GB</td></tr><tr><td><code>gpu_need_gb</code></td><td>what those layers put on the card, buffers included. As the engine counts, the output layer is the first of them</td></tr><tr><td><code>gpu_gb</code>, <code>gpu_free_gb</code></td><td>the card's memory, and what is free now as the engine sees it (null: not known). 0: no card in reach</td></tr></tbody></table></div>
+<p><code>level</code> is also <code>tight</code> when the layers asked for need more than the card has free.</p>
 <h2 id="api-states"><a class="hl" href="#api-states">States</a></h2>
 <p><code>status</code> gives every app model a <code>state</code>:</p>
 <div class="table"><table><thead><tr><th>state</th><th>meaning</th></tr></thead><tbody><tr><td><code>running</code></td><td>the model answers</td></tr><tr><td><code>loading</code></td><td>its process runs, but it doesn't answer yet (reading the model into memory)</td></tr><tr><td><code>stopped</code></td><td>it was started and its process has ended (it crashed, or the computer restarted)</td></tr><tr><td><code>unknown</code></td><td>no app model by that name</td></tr></tbody></table></div>
@@ -545,7 +549,7 @@ tlav api stop --name watson --json</code></pre><button class="copy" type="button
 <h2 id="api-pinning-a-model-version"><a class="hl" href="#api-pinning-a-model-version">Pinning a model version</a></h2>
 <p><code>tlav api models --details --json</code> gives each model a <code>fingerprint</code> like <code>gguf1:3f9a...</code> (24 hex digits): a hash of the file's size and its first and last 4 MB. It takes moments even for a 30 GB file, and any re-download, re-quantization or edit changes it. Store it with your program, and start with <code>--pin FINGERPRINT</code>: a different file is refused with <code>model_changed</code> before anything starts. <code>--details</code> also gives <code>quant</code>, <code>arch</code>, <code>params_b</code>, <code>layers</code> and <code>context_length</code> when the file's header has them.</p>
 <h2 id="api-resources"><a class="hl" href="#api-resources">Resources</a></h2>
-<p><code>tlav api resources --json</code>: <code>ram_total_gb</code>, <code>ram_available_gb</code>, <code>ram_budget_gb</code> (what a model may use from RAM), <code>cores</code>, <code>threads</code>, <code>cpu</code>, <code>simd</code>, <code>os</code>, <code>arch</code>, <code>gpu</code> (<code>kind</code>, <code>name</code>, <code>vram_gb</code>, <code>memory</code>: <code>integrated</code> or <code>discrete</code>, <code>used_by_tlav</code>), and <code>apps</code> with each running model's state and memory, and <code>apps_memory_gb</code> in all.</p>
+<p><code>tlav api resources --json</code>: <code>ram_total_gb</code>, <code>ram_available_gb</code>, <code>ram_budget_gb</code> (what a model may use from RAM), <code>cores</code>, <code>threads</code>, <code>cpu</code>, <code>simd</code>, <code>os</code>, <code>arch</code>, <code>gpu</code> (<code>kind</code>, <code>name</code>, <code>vram_gb</code>, <code>vram_free_gb</code>, <code>memory</code>: <code>integrated</code> or <code>discrete</code>, <code>used_by_tlav</code>), and <code>apps</code> with each running model's state and memory, and <code>apps_memory_gb</code> in all.</p>
 <h2 id="api-reference-records-format-tlavreferences1"><a class="hl" href="#api-reference-records-format-tlavreferences1">Reference records (format <code>tlav.references/1</code>)</a></h2>
 <p>Facts that change belong in your program's own store, not in a model's weights. Pass them with each question:</p>
 <div class="code" data-lang="json"><pre><code>{&quot;format&quot;: &quot;tlav.references/1&quot;,
@@ -605,7 +609,7 @@ tlav api advise --ram 16 --graphics apple --json</code></pre><button class="copy
 
 <footer>
   <div class="wrap">
-    <span>© Tlav · MIT License · version 0.19.4</span>
+    <span>© Tlav · MIT License · version 0.19.5</span>
     <span class="footlinks"><a href="/">tlav.online</a><a href="/llib">Tlav LLIB</a><a href="https://github.com/ArhaanDev24/Tlav" target="_blank" rel="noopener">Tlav on GitHub</a></span>
   </div>
 </footer>
