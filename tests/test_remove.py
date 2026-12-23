@@ -81,6 +81,7 @@ def test_uninstall_can_keep_models(home, monkeypatch):
     monkeypatch.setattr(remove, "_remove_services", lambda: [])
     _touch(home / "models" / "A.gguf")
     _touch(home / "runtime" / "bin" / "llama-server")
+    (home / "state.json").write_text("{}")
     notes = remove.uninstall(keep_models=True)
     assert (home / "models" / "A.gguf").exists() and not (home / "runtime").exists()
     assert any("kept" in n for n in notes)

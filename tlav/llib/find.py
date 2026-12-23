@@ -349,7 +349,7 @@ def _tensor_file(repo: str, name: str) -> str:
 
 
 def _range(repo: str, filename: str, start: int, end: int) -> bytes:
-    req = _request(f"{HF}/{repo}/resolve/main/{filename}")
+    req = _request(f"{HF}/{repo}/resolve/main/{urllib.parse.quote(filename)}")
     req.add_header("Range", f"bytes={start}-{end}")
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read()

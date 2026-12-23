@@ -118,7 +118,25 @@ def release_digest(url: str) -> Optional[str]:
 
 
 def _fetch(url: str, dest: Path, what: str) -> None:
-    """Download with a live progress bar in the step line, checked against the SHA-256 GitHub lists."""
+    """Download, trying again when the connection drops: giving up at the first hiccup made Tlav build the engine
+    from source instead, hours of work on an old computer."""
+    import http.client
+    import time
+    for wait in (2, 5, None):
+        try:
+            return _fetch_once(url, dest, what)
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or wait is None:
+                raise
+        except (OSError, http.client.HTTPException) as e:
+            if wait is None or getattr(e, "errno", None) == 28:          # 28: the disk is full
+                raise
+        _say(f"the download of the {what} stopped; trying again")
+        time.sleep(wait)
+
+
+def _fetch_once(url: str, dest: Path, what: str) -> None:
+    """One try, with a live progress bar in the step line, checked against the SHA-256 GitHub lists."""
     import hashlib
     import time
     from . import ui

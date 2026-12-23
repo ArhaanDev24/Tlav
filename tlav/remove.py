@@ -27,7 +27,19 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
 
 def _home() -> Path:
     """Tlav's folder, without creating it (config.home() would make it again)."""
-    return Path(os.environ.get("TLAV_HOME", Path.home() / ".tlav")).expanduser()
+    return Path(os.environ.get("TLAV_HOME") or Path.home() / ".tlav").expanduser()
+
+
+_ANYONES = ("models", "venv", "bin", "web", "studio", "chats", "apps", "runtime", "server.log")     # names a person's folder may have too
+
+
+def _ours() -> bool:
+    """Is that folder really Tlav's? TLAV_HOME can point anywhere, and names like "models" or "bin" in a folder Tlav
+    never used are someone's own work."""
+    home = _home()
+    return home == Path.home() / ".tlav" or _installed_here() \
+        or any((home / n).exists() for n in OWN_ENTRIES if n not in _ANYONES) \
+        or any((home / n).exists() for n in ("bin/tlav.cmd", "venv/bin/tlav", "venv/Scripts/tlav.exe", "studio/index.html", "web/tlav.json"))
 
 
 def _size(p: Path) -> int:
@@ -77,15 +89,27 @@ class ModelFile:
             return self.label
         return self.path.name[:-len(".part")] if self.unfinished else self.path.name
 
-    def attach(self, extra: Path) -> None:
+    def attach(self, extra: Path, count: bool = True) -> None:
         self.extras.append(extra)
-        self.size += _size(extra)
+        self.size += _size(extra) if count else 0
 
 
 def _projector_base(p: Path) -> str:
     """'mmproj-Qwen_Qwen3.5-9B-f16.gguf' -> 'Qwen_Qwen3.5-9B' (the model it lets look at pictures)."""
     import re
     return re.sub(r"[-_.](f16|bf16|f32|q8_0)$", "", p.name[len("mmproj-"):-len(".gguf")], flags=re.I)
+
+
+def _without_size(p: Path) -> str:
+    """'Qwen_Qwen3.5-9B-Q4_K_M.gguf' -> 'qwen_qwen3.5-9b': the model, whatever its compression."""
+    import re
+    return re.sub(r"[-_.](?:ud-)?(?:i?q\d\w*|b?f16|f32)$", "", p.name.split(".gguf")[0], flags=re.I).lower()
+
+
+def _changed_copy(name: str) -> bool:
+    """Someone's changed copy by its name: the original's picture part isn't its own."""
+    import re
+    return bool(re.search(r"abliterat|uncensor|heretic|merge|distill|finetune", name, re.I))
 
 
 def model_files() -> List[ModelFile]:
@@ -101,10 +125,12 @@ def model_files() -> List[ModelFile]:
     # a chat model's picture part goes with it (listed and deleted together)
     for proj in sorted(d.glob("mmproj*.gguf"), key=by_name):
         base = _projector_base(proj)
-        owner = next((f for f in files if base and f.path.name.startswith(base)), None)
-        if owner:
-            owner.attach(proj)
-        else:
+        # every size of that model uses the one picture part (its size is counted once)
+        owners = [f for f in files if base and _without_size(f.path) == base.lower()] or \
+            [f for f in files if base and f.path.name.startswith(base) and not _changed_copy(f.path.name[len(base):])][:1]
+        for k, f in enumerate(owners):
+            f.attach(proj, count=k == 0)
+        if not owners:
             files.append(ModelFile(proj))
     made = d / "media"
     if made.is_dir():
@@ -159,12 +185,13 @@ def delete_models(chosen: List[ModelFile]) -> int:
     state = config.load_state()
     studio = (state.get("studio") or {}).get("id")
     gone_studio = any(f.label and f.path.name == studio for f in chosen)
-    if (active in paths and state.get("mode") != "studio" or gone_studio and state.get("mode") == "studio") \
-            and server.status().get("running"):
-        server.stop()
+    if active in paths and state.get("mode") != "studio" or gone_studio and state.get("mode") == "studio":
+        server.stop()                  # also one that is still loading
+    # a picture part another size of the model uses stays
+    needed = {str(p) for f in model_files() if str(f.path) not in paths for p in f.extras}
     freed, busy = 0, []
     for f in chosen:
-        for p in [f.path] + f.extras:
+        for p in [f.path] + [e for e in f.extras if str(e) not in needed]:
             n = _size(p)
             try:
                 if p.is_dir():
@@ -224,6 +251,8 @@ def plan() -> List[Tuple[str, List[Path], int]]:
     """What `tlav uninstall` would remove: (label, paths, bytes)."""
     home = _home()
     out = []
+    if not _ours():
+        return out
     models = home / "models"
     if models.exists():
         # the downloads' checksums go (or stay) with the models
@@ -295,6 +324,8 @@ def _windows_path_cleanup(*folders: Path) -> bool:
 def uninstall(keep_models: bool = False) -> List[str]:
     """Remove Tlav. Returns notes for the user."""
     home = _home()
+    if not _ours():
+        return [f"{home} isn't Tlav's folder (TLAV_HOME points there): nothing in it was touched."]
     notes = []
     try:
         from . import switcher
@@ -307,8 +338,7 @@ def uninstall(keep_models: bool = False) -> List[str]:
             notes.append("Stopped the models your apps were running (tlav api).")
     except Exception:  # noqa: BLE001
         pass
-    if server.status().get("running"):
-        server.stop()
+    if server.stop():                      # also one that is still loading, or doesn't answer
         notes.append("Stopped the running model.")
     notes += _remove_services()
 

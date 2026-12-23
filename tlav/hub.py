@@ -7,6 +7,7 @@ import re
 import shutil
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import List, Optional
@@ -22,6 +23,11 @@ def _request(url: str) -> urllib.request.Request:
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     return req
+
+
+def file_url(repo: str, filename: str) -> str:
+    """Where a file is fetched. Names can have spaces, accents, # or %."""
+    return f"{HF}/{repo}/resolve/main/{urllib.parse.quote(filename)}"
 
 
 def list_files(repo: str) -> List[str]:
@@ -74,7 +80,7 @@ def list_sizes(repo: str) -> dict:
 
 def file_size(repo: str, filename: str) -> Optional[int]:
     """Bytes of a file on the hub (no download)."""
-    req = _request(f"{HF}/{repo}/resolve/main/{filename}")
+    req = _request(file_url(repo, filename))
     req.get_method = lambda: "HEAD"
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -246,7 +252,7 @@ def published(repo: str, filename: str) -> Optional[tuple]:
     file, else the file's git checksum. For when the download itself didn't carry it (a proxy that drops
     headers, a mirror). None when it can't say."""
     folder = filename.rsplit("/", 1)[0] if "/" in filename else ""
-    url = f"{HF}/api/models/{repo}/tree/main" + (f"/{folder}" if folder else "")
+    url = f"{HF}/api/models/{repo}/tree/main" + (f"/{urllib.parse.quote(folder)}" if folder else "")
     try:
         with urllib.request.urlopen(_request(url), timeout=15) as r:
             items = json.load(r)
@@ -351,7 +357,7 @@ def _hash_file(path: Path, h) -> None:
 def _download_once(repo: str, filename: str, dest: Path, quiet: bool) -> Path:
     part = dest.with_suffix(dest.suffix + ".part")
     have = part.stat().st_size if part.exists() else 0
-    req = _request(f"{HF}/{repo}/resolve/main/{filename}")
+    req = _request(file_url(repo, filename))
     if have:
         req.add_header("Range", f"bytes={have}-")
     r, expected = _open(req, 60)

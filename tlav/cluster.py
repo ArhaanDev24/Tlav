@@ -224,12 +224,63 @@ def worker_host(host: Optional[str], far: bool = False) -> str:
     return host or lan_ip()
 
 
+def _mine(ip: str) -> bool:
+    """Does this computer (still) have this address?"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.bind((ip, 0))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def _new_address(host: str) -> Optional[str]:
+    """Where a helper should listen from now on: another address when its own is gone (the router gave a new one,
+    the Wi-Fi came up only now), else None. A second network that appears (a VPN) changes nothing."""
+    ip = lan_ip()
+    if ip.startswith("127.") or ip == host or (not host.startswith("127.") and _mine(host)):
+        return None
+    return ip
+
+
+def _wait_for_network(host: Optional[str], far: bool) -> str:
+    """Where to listen. Started by itself at login, Tlav is often quicker than the Wi-Fi: wait for it, or the helper
+    would listen where nobody can reach it."""
+    said = False
+    while True:
+        try:
+            ip = worker_host(host, far)
+            if host or not ip.startswith("127."):
+                return ip
+        except RuntimeError:
+            if not far:
+                raise
+            ip = None
+        if sys.stdin and sys.stdin.isatty():
+            return ip or worker_host(host, far)          # someone is there to read what is wrong
+        if not said:
+            print("  Waiting for the " + ("private network" if far else "network") + "...", flush=True)
+            said = True
+        time.sleep(5)
+
+
 def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional[str] = None,
                discovery_port: int = DISCOVERY_PORT, cache: bool = True, threads: Optional[int] = None,
                mem_mb: Optional[int] = None, far: bool = False) -> None:
+    """Share this computer until it is stopped; when its address changes, on the new one."""
+    while _share(host, port, token, discovery_port, cache, threads, mem_mb, far):
+        print("  This computer has a new address on the network: sharing it there.")
+
+
+def _share(host: Optional[str] = None, port: int = RPC_PORT, token: Optional[str] = None,
+               discovery_port: int = DISCOVERY_PORT, cache: bool = True, threads: Optional[int] = None,
+               mem_mb: Optional[int] = None, far: bool = False) -> bool:
+    """One helper at one address. True: that address is gone, begin again at the new one."""
     from . import ui
     chosen = host or far
-    host = worker_host(host, far)
+    host = _wait_for_network(host, far)
     exe = runtime.require("rpc-server")
     hw = hardware.detect()
     gbps = benchmark.cached_or_run()["effective_gbps"]
@@ -264,7 +315,7 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
         "If it isn't found:   tlav cluster add " + addr])
     if not chosen and host.startswith("127."):
         print(ui.c(ui.ORANGE, "  ! This computer isn't connected to a network, so no other computer can reach it.")
-              + "\n    Connect it to Wi-Fi or Ethernet, then run `tlav worker` again.\n")
+              + "\n    Connect it to Wi-Fi or Ethernet: it goes on by itself.\n")
     if far:
         print(ui.c(ui.DIM, f"  On your private network ({host}): only your own computers can reach it. Ctrl+C stops sharing."))
     else:
@@ -294,10 +345,15 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
     for name in ("SIGTERM", "SIGHUP"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), _quit)
-    last, frame, stopping = None, 0, False
+    last, frame, stopping, moved, looked = None, 0, False, False, time.time()
     try:
         while proc.poll() is None:
             busy = act.busy_for()
+            if not chosen and not busy and time.time() - looked > 10:
+                looked = time.time()
+                if _new_address(host):
+                    moved = stopping = True
+                    break
             if busy:
                 text = f"helping your main computer · holding its share of the model · {_ago(busy)}"
             else:
@@ -326,6 +382,8 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
         responder.stop()
     code = proc.returncode
     reader.join(timeout=1)
+    if moved:
+        return True
     text = "\n".join(tail)
     if not stopping or ("bind" in text.lower() and "fail" in text.lower()):
         if "address already in use" in text.lower() or "bind" in text.lower():
@@ -339,6 +397,7 @@ def run_worker(host: Optional[str] = None, port: int = RPC_PORT, token: Optional
                            + ("\n  " + "\n  ".join(words[-6:]) if words else "")
                            + "\n  Type `tlav worker` to share this computer again.")
     print("  Stopped sharing this computer.")
+    return False
 
 
 # ------------------------------------------------------------------ main side

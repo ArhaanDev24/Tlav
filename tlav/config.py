@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 def home() -> Path:
-    p = Path(os.environ.get("TLAV_HOME", Path.home() / ".tlav")).expanduser()
+    p = Path(os.environ.get("TLAV_HOME") or Path.home() / ".tlav").expanduser()
     p.mkdir(parents=True, exist_ok=True)
     return p
 

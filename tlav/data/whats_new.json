@@ -1,4 +1,11 @@
 [
+ {"version": "0.21.5", "date": "2026-12-23", "changes": [
+  {"type": "Fixed", "text": "Deleting one size of a model no longer takes away picture reading from its other size."},
+  {"type": "Fixed", "text": "Uninstall never touches a folder that isn't Tlav's, and also stops a model that is still loading."},
+  {"type": "Fixed", "text": "A helper computer that starts before its Wi-Fi waits for it, and follows when it gets a new address."},
+  {"type": "Fixed", "text": "A short internet hiccup no longer makes Tlav build its AI engine itself, which took hours on old computers."},
+  {"type": "Fixed", "text": "Models whose file names have spaces or accents can be downloaded."},
+  {"type": "Fixed", "text": "Setting up the start at login again, with another port, works at once."}]},
  {"version": "0.21.4", "date": "2026-12-23", "changes": [
   {"type": "Fixed", "text": "`tlav use NAME --cluster` never loads a big model on one computer alone: it uses your helpers, or says what is missing."},
   {"type": "Improved", "text": "A model that only just fits your computers together now runs, with a note to close other programs."},

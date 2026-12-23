@@ -331,8 +331,8 @@ def read(path_or_url: str) -> GGUFInfo:
 
 
 def hf_url(repo: str, filename: str) -> str:
-    from .hub import HF
-    return f"{HF}/{repo}/resolve/main/{filename}"
+    from .hub import file_url
+    return file_url(repo, filename)
 
 
 def read_remote(repo: str, filename: str) -> GGUFInfo:

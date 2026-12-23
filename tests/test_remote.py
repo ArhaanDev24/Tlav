@@ -156,7 +156,7 @@ def test_switching_models_keeps_the_chat_reachable(home, monkeypatch):
 
 
 def test_service_from_far_looks_up_the_address_at_each_start():
-    assert service._command("worker", "0.0.0.0", 8080, far=True)[-2:] == ["worker", "--remote"]
+    assert service._command("worker", None, None, far=True)[-2:] == ["worker", "--remote"]
     cmd = service._command("server", "0.0.0.0", 8080, far=True)
     assert "--remote" in cmd and "--host" not in cmd
 

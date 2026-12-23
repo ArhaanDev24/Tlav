@@ -2858,6 +2858,8 @@ def cmd_remote_key(args):
 
 def cmd_service(args):
     role = "worker" if args.worker else "server"
+    if role == "server":
+        args.port = args.port or config.default_port()
     if args.action == "install":
         if role == "server" and not config.load_state().get("active"):
             sys.exit("Run `tlav setup --no-run` first so the service knows which model to start.")
@@ -3318,6 +3320,9 @@ def cmd_remove(args):
 def cmd_uninstall(args):
     """Remove Tlav from this computer: models, AI engine, chats, settings, services and the program."""
     from . import remove
+    if not remove._ours():
+        sys.exit(f"{remove._home()} isn't Tlav's folder (TLAV_HOME points there), so nothing was removed. Unset TLAV_HOME, "
+                 "or point it to the folder Tlav uses, and run this again.")
     items = [i for i in remove.plan() if not (args.keep_models and i[0] == "Models")]
     total = sum(i[2] for i in items)
     ui.heading("Remove Tlav from this computer")
@@ -3777,7 +3782,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--worker", action="store_true", help="run as a cluster worker instead of the server")
     s.add_argument("--remote", action="store_true", help="reachable from far away over your private network (Tailscale)")
     s.add_argument("--host", default="0.0.0.0")
-    s.add_argument("--port", type=_port, default=config.default_port(), help="the port for the chat page (remembered; see tlav port)")
+    s.add_argument("--port", type=_port, help="the port for the chat page (remembered; see tlav port), or with --worker the helper's")
     s.set_defaults(func=cmd_service)
 
     s = sub.add_parser("whats-new", aliases=["news", "changes"], help="what the recent updates added")

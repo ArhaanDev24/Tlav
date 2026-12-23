@@ -11,6 +11,7 @@ Every command prints JSON with --json, for programs. That JSON is a stable inter
 one JSON object with an error code from ERRORS and the exit code that goes with it. Nothing here runs
 unless an app asks: setup, the chat and `tlav` itself never touch it.
 """
+import contextlib
 import hashlib
 import http.client
 import json
@@ -432,7 +433,7 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
                 proc = subprocess.Popen([exe] + args + ["--port", str(got)], stdin=subprocess.DEVNULL, stdout=lf,
                                         stderr=subprocess.STDOUT, **kw)
             except OSError as e:
-                _forget(name)
+                _forget(name, locked=True)
                 runtime.check_not_blocked(e, exe)
                 raise
         url = _url(host, got)
@@ -445,28 +446,33 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
     try:
         while time.time() - t0 < wait:
             if proc.poll() is not None:
-                _forget(name)
+                _forget(name, proc.pid)
                 raise ApiError("engine_failed", server.why_failed(log, proc.returncode))
             if server.healthy(url):
                 return dict(status(name)[0], preflight=check)
             time.sleep(0.5)
     except KeyboardInterrupt:          # Ctrl+C while it loads: don't leave a half-started model behind
         server._end(proc.pid)
-        _forget(name)
+        _forget(name, proc.pid)
         raise
     server._end(proc.pid)
-    _forget(name)
+    _forget(name, proc.pid)
     raise ApiError("timeout", f"The model didn't become ready in {wait} seconds. Details: {log}")
 
 
-def _forget(name: str) -> None:
-    try:
-        (config.home() / "apps" / f"{name}.key").unlink()      # its key isn't needed once it has stopped
-    except OSError:
-        pass
-    data = _load()
-    if data.pop(name, None) is not None:
-        _save(data)
+def _forget(name: str, pid: Optional[int] = None, locked: bool = False) -> None:
+    """Take an app's model off the record. pid: only when it is still that one (the app may have started it again
+    meanwhile). locked: the caller holds apps.lock."""
+    with contextlib.nullcontext() if locked else config.file_lock("apps.lock", wait=30, stale=30):
+        data = _load()
+        if pid is not None and (data.get(name) or {}).get("pid") not in (None, pid):
+            return
+        try:
+            (config.home() / "apps" / f"{name}.key").unlink()      # its key isn't needed once it has stopped
+        except OSError:
+            pass
+        if data.pop(name, None) is not None:
+            _save(data)
 
 
 def stop(name: str) -> bool:
@@ -478,7 +484,7 @@ def stop(name: str) -> bool:
     running = _alive(rec)
     if running:
         server._end(rec["pid"])
-    _forget(name)
+    _forget(name, rec.get("pid"))
     return running
 
 

@@ -15,10 +15,10 @@ from typing import List, Optional
 LABEL = "com.tlav.{role}"
 
 
-def _command(role: str, host: str, port: int, far: bool = False) -> List[str]:
+def _command(role: str, host: Optional[str], port: Optional[int], far: bool = False) -> List[str]:
     base = [sys.executable, "-m", "tlav"]
     if role == "worker":
-        return base + ["worker"] + (["--remote"] if far else [])
+        return base + ["worker"] + (["--remote"] if far else []) + (["--port", str(port)] if port else [])
     if far:       # the private network's address is looked up at each start
         return base + ["run", "--no-browser", "--foreground", "--remote", "--port", str(port)]
     return base + ["run", "--no-browser", "--foreground", "--host", host, "--port", str(port)]
@@ -36,7 +36,7 @@ def launchd_plist(role: str, cmd: List[str], log_dir: Path) -> str:
     from xml.sax.saxutils import escape   # a path with & or < would make the file unreadable
     args = "\n".join(f"    <string>{escape(a)}</string>" for a in cmd)
     env = "".join(f"    <key>{k}</key><string>{escape(v)}</string>\n" for k, v in os.environ.items()
-                  if k in ("TLAV_HOME", "HF_TOKEN", "PATH"))
+                  if v and k in ("TLAV_HOME", "HF_TOKEN", "PATH"))
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -77,7 +77,9 @@ def refresh() -> None:
 
 
 def _systemd_quote(arg: str) -> str:
-    """systemd splits ExecStart on spaces: quote paths like '/home/me/My Files/...'."""
+    """systemd splits ExecStart on spaces: quote paths like '/home/me/My Files/...'. A % is written twice (one
+    alone means something to systemd)."""
+    arg = arg.replace("%", "%%")
     if arg and not any(c in arg for c in ' "\\\t'):
         return arg
     return '"' + arg.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -86,13 +88,13 @@ def _systemd_quote(arg: str) -> str:
 def systemd_unit(role: str, cmd: List[str]) -> str:
     # quoted, so a folder like "/home/me/My Files" stays one value
     env = "".join(f"Environment={_systemd_quote(f'{k}={v}')}\n" for k, v in os.environ.items()
-                  if k in ("TLAV_HOME", "HF_TOKEN"))
+                  if v and k in ("TLAV_HOME", "HF_TOKEN"))
     return f"""[Unit]
 Description=Tlav local AI ({role})
 After=network-online.target
 
 [Service]
-ExecStart={' '.join(_systemd_quote(a) for a in cmd)}
+ExecStart={' '.join(_systemd_quote(a.replace('$', '$$')) for a in cmd)}
 {env}Restart=on-failure
 RestartSec=10
 
@@ -103,7 +105,8 @@ WantedBy=default.target
 
 def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] = None, far: bool = False) -> str:
     from . import config
-    port = port or config.default_port()
+    if role == "server":
+        port = port or config.default_port()
     cmd = _command(role, host, port, far)
     system = platform.system()
     if system == "Darwin":
@@ -122,7 +125,8 @@ def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] =
         path.parent.mkdir(parents=True, exist_ok=True)
         _write_private(path, systemd_unit(role, cmd))     # it can hold HF_TOKEN: this user only
         try:
-            for step in (["daemon-reload"], ["enable", "--now", path.name]):
+            # restart: one installed before (another port, --remote) would go on running as it was
+            for step in (["daemon-reload"], ["enable", path.name], ["restart", path.name]):
                 subprocess.run(["systemctl", "--user"] + step, check=True, capture_output=True, text=True, errors="replace")
         except (subprocess.CalledProcessError, FileNotFoundError):
             raise RuntimeError(
