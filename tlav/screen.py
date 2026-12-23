@@ -194,11 +194,10 @@ def logo() -> List[str]:
 
 
 def meter(share: float, cells: int = 12, strong: bool = True, on_card: bool = False) -> str:
-    """A thin bar, exact to half a cell."""
-    half = round(max(0.0, min(1.0, share)) * cells * 2)
-    full, odd = half // 2, half % 2
-    return (paint("ok" if strong else "ok2", "━" * full + ("╸" if odd else ""), on_card=on_card)
-            + paint("line" if not on_card else "mute", "─" * (cells - full - odd), on_card=on_card))
+    """A thin bar without a gap where its two parts meet."""
+    full = round(max(0.0, min(1.0, share)) * cells)
+    return (paint("ok" if strong else "ok2", "━" * full, on_card=on_card)
+            + paint("line" if not on_card else "mute", "─" * (cells - full), on_card=on_card))
 
 
 def pad(text: str, n: int) -> str:
@@ -213,7 +212,9 @@ class Item:
 
     def lines(self, chosen: bool, width: int, roomy: bool, bars: bool, single: bool) -> List[str]:
         w = width - 1                             # beside the edge
-        edge = paint("now", "▌", on_card=True) if chosen else " "
+        # a coloured space, not a "▌": letters leave thin dark seams between rows in terminals with extra line
+        # spacing, a background fills them. Everything on the card is one white, so it reads as one thing.
+        edge = f"\033[48;5;{_palette['now']}m \033[0m" if chosen else " "
 
         def row(left: str, left_colour: str, right: str = "", right_colour: str = "mute", bold=False) -> str:
             room = w - 4 - (len(right) + 2 if right else 0)
@@ -232,20 +233,20 @@ class Item:
                 title = title if len(title) <= w - 6 - len(right) else title[:w - 7 - len(right)].rstrip() + "…"
                 gap = " " * max(2, w - 4 - len(title) - len(right))
                 line = (paint("ink" if chosen else "soft", title, chosen, chosen) + paint("text", gap, on_card=chosen)
-                        + paint("ok" if chosen else "ok2", right, on_card=chosen))
+                        + paint("ink" if chosen else "ok2", right, on_card=chosen))
                 return [edge + (paint("text", "  ", on_card=True) + line + paint("text", "  ", on_card=True) if chosen else "  " + line)]
             room = max(0, w - 4 - len(title))
             about = about if len(about) <= room else about[:max(0, room - 1)].rstrip() + "…"
-            body = paint("ink" if chosen else "soft", title, chosen, chosen) + paint("soft" if chosen else "mute", about, on_card=chosen)
+            body = paint("ink" if chosen else "soft", title, chosen, chosen) + paint("ink" if chosen else "mute", about, on_card=chosen)
             return [edge + (paint("text", "  ", on_card=True) + body + paint("text", " " * max(0, w - 2 - len(title) - len(about)), on_card=True)
                             if chosen else "  " + body)]
         out = [row(self.title, "ink" if chosen else "soft", self.tag, "now", chosen)]
         if self.about or self.right:
-            out.append(row(self.about, "soft" if chosen else "mute", self.right, "ok" if chosen else "ok2"))
+            out.append(row(self.about, "ink" if chosen else "mute", self.right, "ink" if chosen else "ok2"))
         if bars and self.bars:
             text = sep = ""
             for name, share in self.bars:
-                text += paint("mute", sep + name + " ", on_card=chosen) + meter(share, strong=chosen, on_card=chosen)
+                text += paint("ink" if chosen else "mute", sep + name + " ", on_card=chosen) + meter(share, strong=chosen, on_card=chosen)
                 sep = "    "
             out.append(edge + (paint("text", "  ", on_card=True) + text
                                + paint("text", " " * max(0, w - 2 - ui.visible_len(text)), on_card=True) if chosen else "  " + text))

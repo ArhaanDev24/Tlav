@@ -2,6 +2,7 @@
 resources, the reference format, held-out reports and the machine advice. All of it is opt-in: the
 last tests check that `tlav setup` and the chat are as they were without it."""
 import json
+import re
 import subprocess
 import sys
 import textwrap
@@ -355,8 +356,7 @@ def test_setup_doesnt_offer_or_need_the_new_options():
 def test_the_setup_code_doesnt_call_the_app_interface():
     import inspect
     src = inspect.getsource(cli._setup)
-    for name in ("apps.", "advise.", "refs.", "ApiError"):
-        assert name not in src, name
+    assert not re.findall(r"\b(?:apps|advise|refs)\.\w+|ApiError", src)            # ("for your apps." is just a sentence)
 
 
 # ------------------------------------------------------------------ from a pilot's test package (Dec 20)

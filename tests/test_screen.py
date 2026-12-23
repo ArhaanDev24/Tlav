@@ -79,6 +79,8 @@ def test_every_page_fits_its_window(term, capsys, size, n, single):
         term["keys"] = [None, "enter"]
         assert screen.choose(_items(n), at, back=True, single=single) == at
         frame = capsys.readouterr().out.split("\x1b[H")[1]
+        assert "▌" not in frame
+        frame = frame.replace(f"\x1b[48;5;{screen.DARK['now']}m \x1b[0m", "▌")           # the edge is a coloured space
         lines = plain(frame).replace("\r", "").split("\n")
         assert len(lines) <= size[1] and max(map(len, lines)) <= size[0] - 1
         assert any("▌" in x and f"Model {at}" in x for x in lines)         # the chosen one is always in sight
@@ -184,3 +186,14 @@ def test_a_vocabulary_is_stepped_over(tmp_path):
     (tmp_path / "v.gguf").write_bytes(body + b"\0" * 64)
     g = gguf.read(str(tmp_path / "v.gguf"))
     assert g.layers == 7 and g.metadata["tokenizer.ggml.tokens"] is None                      # what comes after is still right
+
+
+def test_the_chosen_card_is_one_solid_block_in_one_white(monkeypatch):
+    monkeypatch.setattr(ui, "ON", True)
+    card, ink = f"48;5;{screen.DARK['card']}", f"38;5;{screen.DARK['ink']}"
+    lines = _items(1)[0].lines(True, 70, True, True, False) + _items(1)[0].lines(True, 70, False, False, True)
+    for x in lines:
+        assert len(plain(x)) == 70                                                          # every row is filled to the end
+        for colour, text in re.findall(r"\x1b\[([0-9;]+)m([^\x1b]+)", x)[1:]:
+            assert card in colour
+            assert ink in colour or not text.strip(" ━─╸"), (text, colour)                  # no greyer or greener words
