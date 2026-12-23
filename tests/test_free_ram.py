@@ -60,7 +60,19 @@ def test_the_model_running_now_counts_as_free(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "pid_alive", lambda pid: True)
     monkeypatch.setattr(server, "is_engine", lambda pid: True)
     monkeypatch.setattr(server, "memory_gb", lambda pid: {"used": 3.0, "cache": 9.0})
-    assert hardware._own_model_gb() == 3.0                             # its mapped file already counts as free...
+    import os
+    import sys
+    if os.name == "nt" or sys.platform == "darwin":                    # there a mapped file in use isn't counted as free
+        assert hardware._own_model_gb() == 12.0
+    else:
+        assert hardware._own_model_gb() == 3.0                         # Linux: it already is...
+    monkeypatch.setattr(hardware.sys, "platform", "darwin")            # (the Mac's rule, checked everywhere)
+    assert hardware._own_model_gb() == 12.0
+    monkeypatch.undo()
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    monkeypatch.setattr(server, "pid_alive", lambda pid: True)
+    monkeypatch.setattr(server, "is_engine", lambda pid: True)
+    monkeypatch.setattr(server, "memory_gb", lambda pid: {"used": 3.0, "cache": 9.0})
     config.save_state(active={"path": "m", "settings": {"mlock": True}})
     assert hardware._own_model_gb() == 12.0                            # ...unless it was locked in RAM
 
