@@ -156,9 +156,15 @@ def light_background(answer: str) -> Optional[bool]:
     return 0.299 * r + 0.587 * g + 0.114 * b > 0.55
 
 
+_asked = False
+
+
 def _pick_palette() -> None:
-    """Light greys can't be read on a white window (the Mac's Terminal is white by default): ask the terminal."""
-    global _palette
+    """Light greys can't be read on a white window (the Mac's Terminal is white by default): ask the terminal, once."""
+    global _palette, _asked
+    if _asked:
+        return
+    _asked = True
     light = None
     if has_keys() and os.name != "nt":
         try:
@@ -337,6 +343,34 @@ def end() -> None:
     _flow = None
 
 
+def sheet(title: str, sub: str = "", rows: Optional[List[tuple]] = None, notes: Optional[List[str]] = None, dot: str = "",
+          tag: str = "") -> List[str]:
+    """The same look for a command that shows something and is done (status, update): lines to print where the
+    cursor is. rows: [(name, value)], a value may already carry colours. dot: the colour of a light before the title."""
+    import textwrap
+    _pick_palette()
+    w = min(size()[0] - 4, WIDE)
+    out = ["", paint("ink", "██") + ui.c(ui.ORANGE, "██") + "  " + (paint(dot, "● ") if dot else "") + paint("ink", title, True)
+           + (paint("mute", "  " + tag) if tag else ""),
+           paint("ink", "████") + ("  " + paint("mute", sub if len(sub) <= w - 6 else sub[:w - 7] + "…") if sub else "")]
+    if rows:
+        col = max(len(k) for k, _ in rows) + 3
+        out.append("")
+        for k, v in rows:
+            if ui.visible_len(v) == len(v):
+                first, *more = textwrap.wrap(v, max(20, w - col), break_long_words=False) or [""]
+                out += [paint("mute", k.ljust(col)) + paint("text", first)] + [" " * col + paint("text", x) for x in more]
+            else:
+                out.append(paint("mute", k.ljust(col)) + v)
+    for n in notes or []:
+        out += [""] + [paint("mute", x) for x in textwrap.wrap(n, w)]
+    return out + [""]
+
+
+def show(lines: List[str]) -> None:
+    print("\n".join("  " + x if x else "" for x in lines))
+
+
 # ------------------------------------------------------------------ choosing
 
 HINTS = "↑ ↓ choose    enter continue"
@@ -381,9 +415,10 @@ def _layout(items: List[Item], at: int, room: int, width: int, single: bool) -> 
 
 
 def choose(items: List[Item], at: int = 0, back: bool = False, match: Optional[Callable[[str], Optional[int]]] = None,
-           single: bool = False, title: str = "") -> Optional[int]:
+           single: bool = False, title: str = "", above: Optional[List[str]] = None) -> Optional[int]:
     """The index picked with the arrow keys and Enter; a typed number (or a word `match` knows) moves there too.
-    None: Esc, when `back` allows it. Ctrl+C leaves Tlav. Outside a flow it draws where the cursor is."""
+    None: Esc, when `back` allows it. Ctrl+C leaves Tlav. Outside a flow it draws where the cursor is, with the lines
+    of `above` over the question when there is room, and clears it all once something is chosen."""
     typed, typed_at, drawn, last = "", 0.0, 0, None
     out = sys.stdout
     page = _flow
@@ -399,7 +434,10 @@ def choose(items: List[Item], at: int = 0, back: bool = False, match: Optional[C
             if len(head) + least + foot > h - 1:
                 head = page.head(small=True)
         elif title:
+            _pick_palette()
             head = ["", paint("ink", title, True), ""]
+            if above and len(above) + len(head) + len(items) * (1 if single else 3) + 4 <= h:
+                head = above + head[1:]
         hint = HINTS + ("    esc back" if back else "") + (f"    {typed}" if typed and not typed.isdigit() else "")
         return head + _layout(items, at, max(3, h - 1 - len(head) - 3), width, single) + ["", paint("mute", hint)]
 
@@ -465,7 +503,7 @@ def choose(items: List[Item], at: int = 0, back: bool = False, match: Optional[C
 
 
 def yes_no(question: str, default: str = "y", sub: str = "", yes: str = "Yes", no: str = "No",
-           notes: Optional[List[str]] = None) -> bool:
+           notes: Optional[List[str]] = None, above: Optional[List[str]] = None) -> bool:
     """A yes/no question on its own page of the flow; y and n work too, and Esc means no."""
     page = _flow
     if page:
@@ -474,5 +512,5 @@ def yes_no(question: str, default: str = "y", sub: str = "", yes: str = "Yes", n
     def by_letter(t: str) -> Optional[int]:
         return 0 if t[-1:] == "y" else 1 if t[-1:] == "n" else None
     got = choose([Item(yes), Item(no)], 0 if default == "y" else 1, back=True, match=by_letter, single=True,
-                 title="" if page else question)
+                 title="" if page else question, above=above)
     return got == 0

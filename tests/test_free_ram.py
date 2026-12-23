@@ -17,8 +17,9 @@ def test_a_model_the_free_ram_cant_hold_gets_its_real_slow_speed():
     ok, short = (planner.evaluate(M24, Q4, _pc(f), 37.0) for f in (22.0, 6.0))
     assert ok.est_tps > 2 and ok.short_gb == 0
     assert short.est_tps < 0.2 and 4 < short.short_gb < 6            # 14.4 GB needed, 6 free, 3 more from idle programs
-    assert planner.plan_for_model(M24, [planner.Node(_pc(6.0), 37.0)], min_tps=2.0) is None      # so it isn't offered
-    assert planner.plan_for_model(M24, [planner.Node(_pc(22.0), 37.0)], min_tps=2.0) is not None
+    busy, free = (planner.plan_for_model(M24, [planner.Node(_pc(f), 37.0)], min_tps=2.0) for f in (6.0, 22.0))
+    assert busy.short_gb > 4 and free.short_gb == 0 and busy.quant == free.quant and busy.est_tps == free.est_tps
+    assert planner.plan_for_model(M24, [planner.Node(_pc(6.0), 37.0)], min_tps=2.0, now=True) is None    # nor said to run now
 
 
 def test_a_card_that_holds_the_model_needs_no_free_ram():
@@ -68,21 +69,70 @@ def _args(**kw):
     return cli.build_parser().parse_args(["setup"] + [x for k, v in kw.items() for x in ("--" + k, v)])
 
 
-def test_setup_says_what_closing_programs_would_give(monkeypatch, capsys):
+@pytest.mark.parametrize("ram,gbps,card", [(8, 20, 0), (16, 35, 0), (24, 45, 0), (32, 25, 0), (32, 68, 0), (64, 60, 0), (16, 35, 8), (32, 45, 8), (32, 45, 12)])
+def test_what_is_open_never_changes_what_is_recommended(ram, gbps, card):
+    """A 32 GB PC that ran a 35B model was offered a 9B, because a browser was open (0.19.4 to 0.20.0)."""
+    extra = dict(gpu="vulkan", gpu_name="GeForce RTX 3060", gpu_vram_gb=float(card), gpu_kind="discrete", gpu_offload=True) if card else {}
+    want = None
+    for free in (0.9, 0.6, 0.3, 0.1):
+        hw = _pc(ram * free, float(ram), **extra, **({"gpu_vram_free_gb": card * free} if card else {}))
+        got = [(p.model.id, p.quant.name, p.ctx, round(p.est_tps, 2)) for p in planner.candidates(hw, gbps)]
+        want = want or got
+        assert got == want, free
+    assert planner.candidates(hw, gbps)[0].short_gb > 0                                   # but it is said
+
+
+def test_the_photo_of_the_small_models():
+    """32 GB, fast memory, 8 GB free: it showed Qwen3.5 9B, Gemma 4 12B and Qwen3 14B."""
+    best = planner.candidates(_pc(8.0), 68.0)[0]
+    assert best.model.id == "qwen3.6-35b-a3b" and best.est_tps > 25 and best.short_gb > 5
+
+
+def test_setup_keeps_the_model_in_use_and_one_that_fits_right_now(monkeypatch, tmp_path):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
     args = _args()
     args.min_tps, args.task = 2.5, "chat"
-    small = catalog.get("qwen2.5-1.5b")
-    big = dataclasses.replace(M24, quality={"chat": 95})
-    monkeypatch.setattr(planner.catalog, "load", lambda *a, **k: [small, big])
-    nodes = [planner.Node(_pc(6.0), 60.0)]
-    ranked = planner.candidates(nodes[0].hw, 60.0)
-    assert [p.model.id for p in ranked] == [small.id]
-    cli._say_ram(ranked[0], nodes, args, ranked)
-    out = " ".join(capsys.readouterr().out.split())
-    assert "6.0 GB of RAM is free now" in out and "Model 24B would run too" in out
-    nodes = [planner.Node(_pc(24.0), 60.0)]
-    cli._say_ram(ranked[0], nodes, args, planner.candidates(nodes[0].hw, 60.0))
-    assert capsys.readouterr().out == ""
+    nodes = [planner.Node(_pc(8.0), 68.0)]
+    ranked = planner.candidates(nodes[0].hw, 68.0)
+    old = ranked[9]
+    config.save_state(active={"path": "m.gguf", "plan": {"model": old.model.id}, "settings": {}})
+    choices, extra = cli._with_todays_choices(args, nodes, ranked, ranked[:3])
+    assert choices[0] is ranked[0] and choices[-1] is old is extra["mine"] and len(choices) == 4
+    assert not extra["now"].short_gb and extra["now"] in choices
+    assert "Close other programs first" in cli._model_card(ranked[0], "x", "").about
+    nodes = [planner.Node(_pc(28.0), 68.0)]
+    ranked = planner.candidates(nodes[0].hw, 68.0)
+    choices, extra = cli._with_todays_choices(args, nodes, ranked, ranked[:3])
+    assert "now" not in extra and choices[:3] == ranked[:3]                               # nothing to say with room to spare
+
+
+def test_a_speed_test_in_a_crowded_memory_isnt_learned(monkeypatch, tmp_path, capsys):
+    from tlav import benchmark, runtime
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    monkeypatch.setattr(benchmark, "real_benchmark", lambda *a, **k: {"gen_tps": 0.4})
+    monkeypatch.setattr(benchmark, "fastest_threads", lambda *a, **k: None)
+    monkeypatch.setattr(runtime, "require", lambda t: t)
+    hw = _pc(6.0)
+    for free, learned in ((6.0, False), (28.0, True)):
+        plan = planner.plan_for_model(M24, [planner.Node(hw, 37.0)], min_tps=2.0)
+        monkeypatch.setattr(hardware, "_ram", lambda: (32.0, free))
+        assert cli._speed_check(plan, "m.gguf", hw, []) == 0.4
+        assert (config.load_state().get("calibration", 1.0) < 0.9) is learned
+
+
+# What Tlav recommended on these computers, and how good it is (score after compression). An update may find something
+# better; it must never quietly go down. Lower a number here only on purpose, and say so in the release notes.
+FLOOR = {(4, 12, 0): 65.3, (8, 20, 0): 78.0, (16, 35, 0): 79.2, (24, 45, 0): 82.2, (32, 25, 0): 84.2, (32, 68, 0): 84.2, (64, 60, 0): 84.9,
+         (8, 20, 4): 79.2, (16, 35, 8): 79.9, (32, 45, 12): 84.2, (32, 45, 24): 85.7}
+
+
+@pytest.mark.parametrize("pc", FLOOR)
+def test_an_update_never_recommends_a_worse_model(pc, monkeypatch, tmp_path):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))                                         # the built-in list only
+    ram, gbps, card = pc
+    extra = dict(gpu="vulkan", gpu_name="GeForce RTX 3060", gpu_vram_gb=float(card), gpu_kind="discrete", gpu_offload=True) if card else {}
+    best = planner.candidates(_pc(ram * 0.3, float(ram), **extra), gbps)[0]
+    assert best.quality >= FLOOR[pc] - 0.5, best.label
 
 
 def test_a_model_asked_for_by_name_is_set_up_with_a_warning(capsys):

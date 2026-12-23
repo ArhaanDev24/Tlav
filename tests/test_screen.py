@@ -197,3 +197,55 @@ def test_the_chosen_card_is_one_solid_block_in_one_white(monkeypatch):
         for colour, text in re.findall(r"\x1b\[([0-9;]+)m([^\x1b]+)", x)[1:]:
             assert card in colour
             assert ink in colour or not text.strip(" ━─╸"), (text, colour)                  # no greyer or greener words
+
+
+def test_only_families_made_for_chatting_are_recommended():
+    """FineRich reads documents, yet its guessed score made it a top pick. A name nobody knows is never put forward."""
+    import dataclasses
+    from tlav import catalog, hardware, planner
+    yes = ("Qwen/Qwen3.8-27B", "Qwen/Qwen5-9B-Instruct", "Qwen/Qwen3-30B-A3B-Thinking-2507", "google/gemma-4-31B-it", "google/gemma-5-12b-it",
+           "mistralai/Mistral-Small-3.2-24B-Instruct-2506", "mistralai/Mixtral-8x7B-Instruct-v0.1", "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16",
+           "openbmb/MiniCPM5-15B-A2.5B", "ibm-granite/granite-4.2-8b", "LiquidAI/LFM3-1.7B", "openai/gpt-oss-20b", "meta-llama/Llama-3.3-70B-Instruct",
+           "allenai/Olmo-3-7B-Think", "deepseek-ai/DeepSeek-R2-8B", "microsoft/Phi-4-reasoning-plus", "Qwen/QwQ-32B")
+    no = ("inclusionAI/finerich_27B", "microsoft/Sico-GUI-9B", "Qwen/Qwen-AgentWorld-35B", "Qwen/Qwen5-GUI-9B", "Qwen/Qwen3Guard-8B", "Qwen/Qwen3-OCR-4B",
+          "ibm-granite/granite-docling-258M", "google/gemma-4-translate-9b-it", "google/medgemma-9-4b-it", "allenai/Olmo-3-1025-7B", "meta-llama/Llama-3.1-8B",
+          "allenai/specter3-large", "SomeLab/BrandNew-30B-Instruct", "nvidia/Halos-Safety-Reasoner", "")
+    assert [n for n in yes if not catalog.known_family(n)] == [] and [n for n in no if catalog.known_family(n)] == []
+    assert all(m.proven for m in catalog.load(include_discovered=False))
+    hw = hardware.simulated(32, os_name="Linux")
+    odd = dataclasses.replace(catalog.get("qwen3.5-9b"), id="odd", name="Odd", base="SomeLab/Odd-9B", estimated=True, quality={"chat": 99})
+    plans = planner.candidates(hw, 40.0, models=catalog.load(include_discovered=False) + [odd])
+    assert plans[-1].model.id == "odd"                                       # can be found, is never put forward
+
+
+def test_status_and_news_in_the_calm_look(term, monkeypatch, tmp_path, capsys):
+    from tlav import cli, config, update
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    monkeypatch.setattr(screen, "_asked", True)
+    text = plain("\n".join(cli._status_page({"running": False, "active": None})))
+    assert "Tlav is resting" in text and "sets up your first model" in text
+    act = {"path": "/m/x.gguf", "plan": {"model": "qwen3.5-9b", "quant": "Q6_K", "est_tps": 7.6, "memory_gb": 9.1}, "settings": {"mmproj": "p"}}
+    config.save_state(active=act, gpu_report={"layers": [33, 33], "gb": 7.0})
+    st = {"running": True, "active": act, "model_path": "/m/x.gguf", "memory": {"used": 2.0}, "ctx": 8192, "url": "http://127.0.0.1:8080", "pid": 1}
+    lines = [plain(x) for x in cli._status_page(st)]
+    text = "\n".join(lines)
+    for want in ("Tlav is running", "Qwen3.5 9B Q6_K", "2.0 of", "33 of 33 layers", "8,192 tokens", "7.6 tokens a second", "text and pictures", "127.0.0.1:8080"):
+        assert want in text, want
+    assert max(map(len, lines)) <= 86
+    assert update.show_whats_new(limit=2)
+    news = plain(capsys.readouterr().out).split("\n")
+    assert any(x.strip().startswith(("New", "Fixed")) for x in news) and max(map(len, news)) <= 88
+
+
+def test_a_person_once_given_an_odd_model_is_told_once(monkeypatch, tmp_path):
+    from tlav import cli, config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    config.save_state(setup_best="finerich-27b", active={"path": "m", "plan": {"model": "finerich-27b"}, "settings": {}})
+    for want in (1, 0):
+        with ui.notes() as said:
+            cli._tell_unproven()
+        assert len(said) == want
+    config.save_state(setup_best="qwen3.5-9b", active={"path": "m", "plan": {"model": "qwen3.5-9b"}, "settings": {}})
+    with ui.notes() as said:
+        cli._tell_unproven()
+    assert said == []

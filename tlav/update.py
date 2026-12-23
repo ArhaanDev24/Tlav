@@ -200,7 +200,7 @@ def install_latest(quiet: bool = True) -> bool:
         _restore_windows_launchers(moved)
         return False
     # the new version may pin another AI engine build; this prints only when it changes something
-    subprocess.run(_engine_cmd())
+    subprocess.run(_engine_cmd(), stdout=out, stderr=out)
     return True
 
 
@@ -249,6 +249,9 @@ def show_whats_new(since: Optional[str] = None, limit: int = SHOWN, title: Optio
     if not news:
         return False
     import textwrap
+    from . import screen
+    if screen.usable():
+        return _news_page(news, limit, title or f"What's new in Tlav {__version__}")
     col = max(len(k) for k in KINDS) + 2
     width = max(50, min(ui.width(), 110)) - 6 - col
     print()
@@ -263,6 +266,25 @@ def show_whats_new(since: Optional[str] = None, limit: int = SHOWN, title: Optio
     if len(news) > limit:
         print(ui.c(ui.DIM, f"  Earlier releases:  tlav whats-new --count {len(news)}"))
     print()
+    return True
+
+
+def _news_page(news: list, limit: int, title: str) -> bool:
+    """The release notes in the calm look: a coloured word, then the note, with air between versions."""
+    import textwrap
+    from . import screen
+    screen._pick_palette()
+    p, col = screen.paint, max(len(k) for k in KINDS) + 3
+    w = min(screen.size()[0] - 4, screen.WIDE + 8) - col
+    out = ["", p("ink", title, True)]
+    for v, date, changes in news[:limit]:
+        out += ["", p("mute", f"{v}  ·  {_date(date)}" if date else v)]
+        for kind, text in changes:
+            first, *more = textwrap.wrap(text.replace("`", ""), w) or [""]
+            out += [p({"New": "now", "Improved": "ok"}.get(kind, "mute"), kind.ljust(col)) + p("text", first)] + [" " * col + p("text", x) for x in more]
+    if len(news) > limit:
+        out += ["", p("mute", f"Earlier releases:  tlav whats-new --count {len(news)}")]
+    screen.show(out + [""])
     return True
 
 
@@ -334,6 +356,14 @@ def auto_update(argv: List[str]) -> None:
     with _Lock() as lock:
         if lock.fd is None:
             return                               # another Tlav window is updating right now
+        if ui.ON:
+            with ui.Step("Updating Tlav") as st:
+                st.status(f"{__version__} to {latest}, about a minute")
+                ok = install_latest()
+                st.done(f"{latest} is ready") if ok else st.fail(f"not now, carrying on with {__version__}")
+            if ok:
+                restart(argv, old=__version__)
+            return
         print(ui.c(ui.DIM, f"  Updating Tlav {__version__} to {latest}..."))
         if not install_latest():
             print(ui.c(ui.DIM, f"  Couldn't update right now; carrying on with Tlav {__version__}."))
@@ -367,10 +397,11 @@ def windows_script(python: str, source: str) -> str:
     ])
 
 
-def run_update() -> bool:
+def run_update(quiet: bool = False) -> bool:
     """`tlav update`: install now. True when it finished here."""
-    print("  Getting the newest Tlav...")
-    if install_latest(quiet=False):
+    if not quiet:
+        print("  Getting the newest Tlav...")
+    if install_latest(quiet=quiet):
         return True
     if os.name == "nt":
         # couldn't replace the files while Tlav runs: finish in a small window after it exits

@@ -89,8 +89,7 @@ MORE_SHOWN = 20          # setup's "More models": how many it lists
 
 
 def _say_ram(plan, nodes, args, ranked) -> None:
-    """Setup, when other programs hold much of the RAM: the picked model would be slow until some are closed, or
-    a clearly better one would run without them."""
+    """Setup, when other programs hold much of the RAM: the picked model would be slow until some are closed."""
     hw = nodes[0].hw
     if plan.is_cluster or not hw.ram_available_gb:
         return
@@ -100,16 +99,6 @@ def _say_ram(plan, nodes, args, ranked) -> None:
         ui.detail(f"{free}: close other programs before you use it (about {here.short_gb:.0f} GB more), or it reads from the "
                   f"disk for every word (~{here.est_tps:.1f} tokens/s instead of ~{plan.est_tps:.1f})")
         return
-    if args.model or args.hf or not ranked or len(nodes) > 1:
-        return
-    more = planner.candidates(planner.apps_closed(nodes)[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps or 2.5,
-                              min_quant=_min_quant(args), kv=args.kv)
-    if more and more[0].model.id != ranked[0].model.id and planner.worth(more[0]) >= planner.worth(ranked[0]) + 3:
-        best = planner.evaluate_nodes(more[0].model, more[0].quant, nodes[:1], args.task, more[0].kv, on_disk=True)
-        need = best.short_gb if best else 0
-        if need:
-            ui.detail(f"{free}. With about {max(1, round(need))} GB more, {more[0].model.name} would run too "
-                      f"(~{more[0].est_tps:.1f} tokens/s): close other programs and run tlav setup again")
 
 
 def _warn_low_ram(model_path, s: dict) -> None:
@@ -124,7 +113,7 @@ def _warn_low_ram(model_path, s: dict) -> None:
         need -= planner.gpu_budget_gb(hw)
     short = 0.0 if hw.gpu == "metal" and not now.ram_available_gb else planner.short_of_ram_gb(need, now)
     if short:
-        print(ui.c(ui.ORANGE, f"  ! Only {now.ram_available_gb:.1f} GB of RAM is free and this model needs about {need:.1f} GB."))
+        ui.warn(f"Only {now.ram_available_gb:.1f} GB of RAM is free and this model needs about {need:.1f} GB.")
         ui.detail("It will be very slow, reading from the disk for every word. Close other programs, or pick a smaller "
                   "model with tlav setup.")
 
@@ -141,6 +130,8 @@ def _about(p: planner.Plan, shown: List[planner.Plan], first: bool) -> str:
     quick = p.est_tps == max(x.est_tps for x in shown)
     light = p.memory_gb == min(x.memory_gb for x in shown)
     slow = p.est_tps < 5
+    if not p.model.proven:
+        return "Not known to be a chat model"
     if smart:
         return "The most capable of these" + (", takes its time" if slow else ", and quick" if p.est_tps >= 10 else "")
     if first:
@@ -156,6 +147,8 @@ def _model_card(p: planner.Plan, about: str, tag: str) -> "screen.Item":
     """A model on setup's page: speed and size at the right, and two bars to compare them at a glance (speed on a
     doubling scale: 1 token/s is empty, 64 is full)."""
     fast = math.log2(max(1.0, p.est_tps)) / 6
+    if p.short_gb:
+        about = f"Close other programs first, to free {p.short_gb:.0f} GB" if p.short_gb >= 1 else "Close a program or two first"
     return screen.Item(p.model.name, about, f"~{p.est_tps:.1f} tokens/s · {p.model.weights_gb(p.quant):.1f} GB", tag,
                        bars=[("smart", (p.quality - 30) / 65), ("fast", fast)])
 
@@ -168,7 +161,7 @@ def _pick_model(choices, tags, more, files) -> Optional[tuple]:
         page.title, page.notes = "Pick a model", []
         page.sub = "These suit this computer best. You can switch to another one any time."
         cards = [_model_card(p, _about(p, choices, i == 0), " · ".join(
-            x.capitalize() for x in tags[i].split(" · ") if x in ("recommended", "downloaded"))) for i, p in enumerate(choices)]
+            x.capitalize() for x in tags[i].split(" · ") if x in ("recommended", "downloaded", "in use", "fits right now"))) for i, p in enumerate(choices)]
         if more:
             cards.append(screen.Item("More models", f"{len(more)} more that run here, best first"))
         k = screen.choose(cards, at, back=True)
@@ -178,7 +171,8 @@ def _pick_model(choices, tags, more, files) -> Optional[tuple]:
             return choices[k]
         rest = more[:MORE_SHOWN]
         page.title, page.sub = "More models", f"The best {len(rest)} of {len(more)} more that run on this computer."
-        j = screen.choose([_model_card(p, _feel(p.est_tps).capitalize(), "Downloaded" if _model_file_present(p, files) else "")
+        j = screen.choose([_model_card(p, _feel(p.est_tps).capitalize(), "Downloaded" if _model_file_present(p, files) else
+                                       "" if p.model.proven else "may not chat")
                            for p in rest], 0, back=True)
         if j is not None:
             return rest[j]
@@ -663,9 +657,7 @@ def _resolve_plan(args, nodes):
                 sys.exit(f"{args.hf} has no {args.quant.upper()} file. It offers: {', '.join(sorted(offered))}.")
         plan = planner.plan_for_model(model, nodes, args.task, args.min_tps, _min_quant(args), args.kv, quants)
         if not plan:
-            plan = (planner.plan_for_model(model, nodes, args.task, 0.5, catalog.AGGRESSIVE_MIN_QUANT, args.kv, quants)
-                    or planner.plan_for_model(model, planner.apps_closed(nodes), args.task, 0.5,
-                                              catalog.AGGRESSIVE_MIN_QUANT, args.kv, quants))
+            plan = planner.plan_for_model(model, nodes, args.task, 0.5, catalog.AGGRESSIVE_MIN_QUANT, args.kv, quants)
             if plan:
                 print(f"  note: {args.hf} will be slow here (~{plan.est_tps:.1f} tok/s)")
         if not plan:
@@ -687,8 +679,7 @@ def _resolve_plan(args, nodes):
             if not plan:
                 sys.exit(f"{model.name} at {args.quant} does not fit.")
             return plan, None
-        plan = (planner.plan_for_model(model, nodes, args.task, 0.5, _min_quant(args), args.kv)
-                or planner.plan_for_model(model, planner.apps_closed(nodes), args.task, 0.5, _min_quant(args), args.kv))
+        plan = planner.plan_for_model(model, nodes, args.task, 0.5, _min_quant(args), args.kv)
         if not plan:
             roomy = planner.plan_for_model(model, _any_disk(nodes), args.task, 0.5, _min_quant(args), args.kv)
             if roomy and _model_file_present(roomy, None):
@@ -704,10 +695,6 @@ def _resolve_plan(args, nodes):
                                    min_quant=_min_quant(args), kv=args.kv)
         if roomy:
             sys.exit(_disk_words(min(roomy, key=lambda p: p.model.weights_gb(p.quant)), nodes))
-        if planner.candidates(planner.apps_closed(nodes)[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps,
-                              min_quant=_min_quant(args), kv=args.kv):
-            sys.exit(f"Only {nodes[0].hw.ram_available_gb:.1f} GB of RAM is free: other programs use the rest. Close what "
-                     "you can, then run the same command again.")
         sys.exit("No model fits comfortably. Try `tlav setup --aggressive`, `--min-tps 1`, or a cluster.")
     print()
     _print_plans(plans, 3)
@@ -845,7 +832,7 @@ def _faster_alternative(plan, args, nodes):
                                         min_quant=_min_quant(args), kv=args.kv)
     except Exception:  # noqa: BLE001 - only a tip
         return None
-    good = [p for p in ranked if p.model.id != plan.model.id and p.quality >= plan.quality - 2
+    good = [p for p in ranked if p.model.proven and p.model.id != plan.model.id and p.quality >= plan.quality - 2
             and p.est_tps >= max(plan.est_tps * 1.8, 3)]
     return max(good, key=lambda p: (p.quality, p.est_tps)) if good else None
 
@@ -900,6 +887,27 @@ def _decide_gpu(hw, args) -> None:
         config.save_state(gpu_report={})
     hw.gpu_offload = use
     print()
+
+
+def _with_todays_choices(args, nodes, ranked, choices) -> tuple:
+    """Setup's short list with two that must never be missing: the model the person uses already, and, when the best one
+    waits for memory other programs hold, the best that runs right now. Returns (choices, {"mine": plan, "now": plan})."""
+    extra = {}
+    if ranked[0].short_gb:
+        now = planner.candidates(nodes[0].hw, nodes[0].gbps, task=args.task, min_tps=args.min_tps or 2.5,
+                                 min_quant=_min_quant(args), kv=args.kv, now=True)
+        fit = next((p for p in choices or ranked[:3] if not p.short_gb), None) or (now[0] if now else None)
+        if fit:
+            extra["now"] = fit
+            if choices and fit not in choices:
+                choices = choices[:2] + [fit]
+    using = ((config.load_state().get("active") or {}).get("plan") or {}).get("model")
+    mine = next((p for p in choices + ranked if p.model.id == using), None)
+    if mine and choices:
+        extra["mine"] = mine
+        if mine not in choices:
+            choices = choices + [mine]
+    return choices, extra
 
 
 def _setup_facts(args, plan, nodes, hw, ranked, choices, said: str) -> None:
@@ -1032,6 +1040,11 @@ def _setup(args):
                 plan = planner.attach_draft(plan)
         ranked = getattr(args, "_ranked", None) or []
         choices = ranked[:3] if (interactive and not (args.model or args.hf) and len(ranked) > 1) else []
+        extra = {}
+        if ranked and not (args.model or args.hf) and not plan.is_cluster:
+            choices, extra = _with_todays_choices(args, nodes, ranked, choices)
+            if plan.short_gb and extra.get("now") and not interactive:
+                plan = extra["now"]           # nobody here to close programs: what runs in the memory that is free
         where = f"across {len(plan.nodes)} computers" if plan.is_cluster else ""
         if choices:
             st.done(f"the {len(choices)} best for {u.label.lower()} on this "
@@ -1044,6 +1057,9 @@ def _setup(args):
         tags = _tags([p.est_tps for p in choices], True, "fastest")
         smart = _tags([p.quality for p in choices], True, "most capable")
         tags = [t or m for t, m in zip(tags, smart)]
+        tags = ["in use" if p is extra.get("mine") else "fits right now" if p is extra.get("now") else t for p, t in zip(choices, tags)]
+        if extra.get("mine") is choices[0]:
+            tags[0] = "recommended · in use"
         here = [_model_file_present(p, files) for p in choices]
         tags = [" · ".join(x for x in (t, "downloaded" if h else "") if x) for t, h in zip(tags, here)]
         # every other model that runs here, best first, one model each (its best compression)
@@ -1165,7 +1181,10 @@ def _setup(args):
                 predicted = plan.est_tps
                 measured = _speed_check(plan, path, hw, nodes)
             st.done(f"{measured:.1f} tokens/s measured (estimated {predicted:.1f})" if measured else "skipped")
-        if (measured and measured < args.min_tps * 0.6 and not getattr(args, "_rechecked", False)
+        if measured and plan.short_gb and measured < plan.est_tps * 0.6:
+            ui.detail(f"Slow because other programs hold its memory: with about {max(1, round(plan.short_gb))} GB more free it "
+                      f"writes about {plan.est_tps:.1f} tokens/s")
+        elif (measured and measured < args.min_tps * 0.6 and not getattr(args, "_rechecked", False)
                 and not (args.model or args.hf)):
             ui.detail(f"that is slower than this computer needs ({args.min_tps:g} tokens/s)")
             if args.yes or ui.ask("Pick again using the measured speed?"):
@@ -1216,9 +1235,11 @@ def _setup(args):
     else:
         with ui.Step("Starting") as st:
             st.status("loading the model into memory")
-            with ui.quiet(show):
+            with ui.notes() as told, ui.quiet(show):
                 _launch(path, s, args.host, args.port, False, draft=draft, detach=True, quiet=True)
             st.done(f"{plan.model.name} is running on this computer, offline")
+        for text in told:                       # what the start had to say (no card in reach, little free RAM)
+            ui.detail(text)
         if page:
             page.finished = True
         if hw.uses_gpu and _card_line(config.load_state().get("gpu_report") or {}):
@@ -1297,7 +1318,7 @@ def _model_file_present(plan, files) -> bool:
     return _local_model_file(plan, files) is not None
 
 
-def _ask_where(default: str = "terminal") -> str:
+def _ask_where(default: str = "terminal", above: Optional[List[str]] = None) -> str:
     """Terminal or web browser? Asked after setup and every time `tlav` opens."""
     if not sys.stdin.isatty():
         return default
@@ -1307,7 +1328,7 @@ def _ask_where(default: str = "terminal") -> str:
             screen.flow().notes = ["Where do you want to chat?"]
         k = screen.choose([screen.Item("Here in the terminal", "quick, and light on an older computer"),
                            screen.Item("In your web browser", "files, pictures and graphs" if web_ok else "no screen here: from another computer")],
-                          1 if default == "web" and web_ok else 0, single=True, title="Where do you want to chat?",
+                          1 if default == "web" and web_ok else 0, single=True, title="Where do you want to chat?", above=above,
                           match=lambda t: 1 if t[0] in "wb" else 0 if t[0] in "th" else None)
         if screen.flow():
             screen.flow().notes = []
@@ -1371,6 +1392,8 @@ def cmd_welcome(args):
 def cmd_update(args):
     """`tlav update`: get the newest version now (Tlav also does this by itself when it starts)."""
     from . import update
+    if screen.usable():
+        return _update_page(args, update)
     print(f"  You have Tlav {__version__}.")
     latest = update.latest_version()
     if latest is None:
@@ -1393,10 +1416,48 @@ def cmd_update(args):
         subprocess.run([sys.executable, "-m", "tlav", "whats-new", "--since", __version__])
 
 
+def _update_page(args, update) -> None:
+    """`tlav update` in the calm look."""
+    screen._pick_palette()
+    with ui.Step("Looking for updates") as st:
+        latest = update.latest_version()
+        st.done("couldn't reach the internet" if latest is None else f"Tlav {latest}")
+    if latest is None:
+        sys.exit("  Try again later, or check your internet connection.")
+    if not update.newer(latest):
+        screen.show(screen.sheet("Tlav is up to date", f"Version {__version__} is the newest."))
+        update.show_whats_new(limit=1, title="What it brought")
+        update.seen()
+        return
+    if not update.installed_by_installer():
+        screen.show(screen.sheet(f"Tlav {latest} is out", f"You have {__version__}, installed with pip. Update it the same way:"))
+        print(f"  pip install --upgrade {update.SOURCE}\n")
+        return
+    head = screen.sheet(f"Tlav {latest} is out", f"You have {__version__}. Your models, chats and settings stay.")
+    if not args.yes and not (screen.yes_no("Update now?", yes="Yes, update", no="Not now", above=head) if screen.has_keys()
+                             else ui.ask("Update now?")):
+        print("  " + screen.paint("mute", "Nothing changed. tlav update brings you back here.\n"))
+        return
+    with ui.Step("Updating") as st:
+        st.status(f"getting Tlav {latest}, about a minute")
+        with ui.quiet() as said:
+            ok = update.run_update(quiet=True)
+        if ok:
+            st.done(f"Tlav {latest} is ready")
+        else:
+            st.fail("not finished here")
+    if ok:
+        subprocess.run([sys.executable, "-m", "tlav", "whats-new", "--since", __version__])
+        print("  " + screen.paint("soft", "Type tlav to start it.") + "\n")
+    else:
+        print(said.text, end="")
+
+
 def cmd_whats_new(args):
     """`tlav whats-new`: what the recent versions added, in a few plain lines."""
     from . import update
-    print(f"  You have Tlav {__version__}.")
+    if not (args.since and screen.usable()):
+        print(f"  You have Tlav {__version__}.")
     if not update.show_whats_new(since=args.since, limit=args.count if not args.since else 99,
                                  title=None if args.since else "Release notes"):
         print("  Nothing new to show.")
@@ -1410,6 +1471,8 @@ def cmd_open(args):
         return _open_studio(media.by_id(state["studio"]["id"]), args.port)
     if not state.get("active"):
         sys.exit("No model set up yet. Type `tlav` (or `tlav setup`) and Tlav picks and installs one.")
+    if screen.usable():
+        return _start_page(args)
     _tell_better_chat()
     _tell_llib()
     _better_chat_model()
@@ -1419,6 +1482,66 @@ def cmd_open(args):
         print(chat.dim("  Starting your model (first start can take a minute on old disks)..."))
         url = _start_active(args.port)
     _open_where(url, args.where or _ask_where())
+
+
+def _start_page(args) -> None:
+    """Plain `tlav` on a terminal that can show it: the logo, the model waking up, then where to chat."""
+    screen._pick_palette()
+    p = screen.paint
+    st = config.load_state()
+    info = chat.model_info(st["active"])
+    name = str(info.get("model") or "Your model")
+    logo = screen.logo()
+    top = [""] + [logo[0], screen.pad(logo[1], 33) + p("text", "Old PCs. New minds."), screen.pad(logo[2], 33) + p("mute", "v" + __version__)]
+    with ui.notes() as news:
+        _tell_unproven()
+        _tell_better_chat()
+        _tell_llib()
+    _better_chat_model()
+    url, cold = _chat_url(), False
+    if not url:
+        cold = True
+        screen.show(top + [""])
+        _offer_gpu()
+        with ui.notes() as told:
+            with ui.Step("Waking up") as step:
+                step.status(f"{name} is loading, the first start can take a minute on old disks")
+                with ui.quiet():
+                    url = _start_active(args.port)
+                step.done(name)
+        news = told + news
+    facts = [f"{name} is running on this computer, offline."] if not cold else []
+    import textwrap
+    w = min(screen.size()[0] - 4, screen.WIDE)
+    lines = ([] if cold else top) + [""] + [p("mute", x) for f in facts for x in textwrap.wrap(f, w)]
+    for n in news:
+        lines += ([""] if lines[-1] else []) + [p("text", x) for x in textwrap.wrap(n.replace("`", ""), w)]
+    if lines[-1]:
+        lines.append("")
+    if args.where or not sys.stdin.isatty():
+        screen.show(lines)
+        return _open_where(url, args.where or _ask_where())
+    if news:                                   # stays readable above the chat
+        screen.show(lines)
+        lines = None
+    _open_where(url, _ask_where(above=lines))
+
+
+def _tell_unproven() -> None:
+    """Someone Tlav itself once gave a model that isn't made for chatting: say so, once."""
+    st = config.load_state()
+    plan = (st.get("active") or {}).get("plan") or {}
+    mid = plan.get("model") or ""
+    if not mid or mid != st.get("setup_best") or catalog.known_family(mid):
+        return
+    try:
+        if catalog.get(mid).proven:
+            return
+    except KeyError:
+        pass                                   # gone from the list since: the filter took it out
+    if _hint_once("unproven:" + mid, 1):
+        ui.warn(f"{mid} was suggested by an earlier Tlav, but it may not be made for chatting. If its answers disappoint, "
+                "tlav setup picks one that is.")
 
 
 def _speed_check(plan, path, hw, nodes):
@@ -1431,6 +1554,15 @@ def _speed_check(plan, path, hw, nodes):
         print("  (speed test skipped: llama-bench did not run)")
         return
     measured, predicted = r["gen_tps"], plan.est_tps
+    import dataclasses
+    crowded = planner.short_of_ram_gb(plan.memory_gb - plan.gpu_gb, dataclasses.replace(hw, ram_available_gb=hardware._ram()[1]))
+    if crowded:
+        # other programs hold its memory, so it read from the disk: true today, but it says nothing about this
+        # computer. Learned, it made every later pick a small model
+        plan.short_gb = max(plan.short_gb, crowded)
+        print(f"  measured {measured:.1f} tokens/s with too little RAM free; not used for future picks")
+        plan.est_tps = round(predicted, 1)
+        return measured
     if not card:
         benchmark.calibrate(measured, predicted)   # learns this PC's memory speed (a card would skew it)
     elif card and plan.gpu_layers >= plan.model.layers:
@@ -1575,7 +1707,7 @@ def _card_settings(s: dict, model_path) -> dict:
 
 
 def _say_no_card() -> None:
-    print(ui.c(ui.ORANGE, "  ! The AI engine can't reach your graphics card, so it is using the processor and RAM."))
+    ui.warn("The AI engine can't reach your graphics card, so it is using the processor and RAM.")
     ui.detail("Update the graphics driver (from NVIDIA, AMD or Intel"
               + ("; on Linux also the package libvulkan1" if sys.platform.startswith("linux") else "") + "), then type tlav again.")
 
@@ -1896,6 +2028,56 @@ def cmd_run(args):
     _launch(active["path"], s, args.host, args.port, not args.no_browser, draft=draft, detach=args.detach)
 
 
+def _status_page(st: dict) -> List[str]:
+    """`tlav status` in the calm look (a pipe or --json gets the plain lines and the JSON as before)."""
+    state = config.load_state()
+    screen._pick_palette()
+    p = screen.paint
+    act = st.get("active") or {}
+    plan = act.get("plan") or {}
+    info = chat.model_info(act) if act else {}
+    mine = str(info.get("model") or "") + (f" {plan['quant']}" if plan.get("quant") else "")
+    studio = media.by_id((state.get("studio") or {}).get("id") or "")
+    rows: List[tuple] = []
+    if st["running"]:
+        making = media.by_id(state.get("studio_running") or "")
+        if making and st.get("model_path") and str(making.folder()) not in st["model_path"]:
+            making = None
+        path = Path(st.get("model_path") or "")
+        name = making.name if making else mine if act.get("path") and Path(act["path"]) == path else path.stem or "a model"
+        rows.append(("Model", name))
+        used, total = (st.get("memory") or {}).get("used"), hardware._ram()[0]
+        if used is not None:
+            rows.append(("Memory", screen.meter(used / total if total else 0, 16) + p("text", f"  {used:.1f} of {total:.0f} GB")))
+        g = state.get("gpu_report") or {}
+        if not making and _card_line(g):
+            rows.append(("Graphics", _card_line(g)))
+        elif not making and g.get("no_device"):
+            rows.append(("Graphics", "the AI engine can't reach your card: update its driver"))
+        if not making and st.get("ctx"):
+            rows.append(("Remembers", f"{st['ctx']:,} tokens of a chat"))
+        if not making and plan.get("est_tps") and name == mine:
+            rows.append(("Speed", f"about {plan['est_tps']:g} tokens a second"))
+        if (act.get("settings") or {}).get("mmproj") and name == mine:
+            rows.append(("Takes", "text and pictures"))
+        if plan.get("nodes") and name == mine:
+            rows.append(("Runs on", f"{len(plan['nodes'])} computers together"))
+        rows.append(("Address", st["url"]))
+        notes = ["tlav opens the chat  ·  tlav stop frees the memory" if not making else f"Open {st['url']} in your browser  ·  tlav stop frees the memory"]
+        title, sub, dot = "Tlav is running", "On this computer, offline.", "ok"
+    else:
+        title, dot = "Tlav is resting", "line"
+        sub = "No model is loaded, so it uses no memory."
+        if act:
+            rows.append(("Your model", mine or Path(act["path"]).stem))
+            if plan.get("memory_gb"):
+                rows.append(("Needs", f"about {plan['memory_gb']:g} GB of memory" + (f", {plan['est_tps']:g} tokens a second" if plan.get("est_tps") else "")))
+        notes = ["tlav starts it" if act or studio else "tlav sets up your first model"]
+    if studio and not (st["running"] and state.get("studio_running") == studio.id):
+        rows.append((MENU[studio.kind][0], f"{studio.name}, opens with  tlav make {studio.kind}"))
+    return screen.sheet(title, sub, rows, notes, dot)
+
+
 def cmd_status(args):
     st = server.status()
     if args.json:                          # only JSON, so other programs can read it
@@ -1904,6 +2086,8 @@ def cmd_status(args):
         st["apps"] = apps.status()         # models your own apps run (tlav api)
         print(json.dumps(st, indent=2, default=str))
         return
+    if screen.usable():
+        return screen.show(_status_page(st))
     if not st["running"]:
         print("Tlav is not running. Type `tlav` to start your model and chat.")
     else:
@@ -3988,7 +4172,9 @@ def _tell_better_chat() -> None:
     if not offer or offer.get("for") != plan.get("model") or not _hint_once("chat:" + offer["id"]):
         return
     where = " (newly released on Hugging Face)" if offer.get("found") else ""
-    print(ui.c(ui.ORANGE, "  ✦ ") + f"A better model for this computer is out{where}: {ui.c(ui.BOLD, offer['name'])}, "
+    say = ui.detail if ui.NOTES is not None else lambda t: print(ui.c(ui.ORANGE, "  ✦ ") + t)
+    name = offer["name"] if ui.NOTES is not None else ui.c(ui.BOLD, offer["name"])
+    say(f"A better model for this computer is out{where}: {name}, "
           f"quality {offer['quality']} vs {offer['was']}, about {offer['tps']:g} tokens/s here. "
           "Type `tlav setup` to switch; your chats are kept.")
 
@@ -3998,7 +4184,9 @@ def _tell_llib() -> None:
     st = config.load_state()
     if st.get("llib_hidden") or (config.home() / "llib").exists() or not _hint_once("llib", 1):
         return
-    print(ui.c(ui.ORANGE, "  ✦ ") + f"New: {ui.c(ui.BOLD, 'Tlav LLIB')} builds your own model from others and teaches it "
+    say = ui.detail if ui.NOTES is not None else lambda t: print(ui.c(ui.ORANGE, "  ✦ ") + t)
+    name = "Tlav LLIB" if ui.NOTES is not None else ui.c(ui.BOLD, "Tlav LLIB")
+    say(f"New: {name} builds your own model from others and teaches it "
           "your documents. Type `tlav llib` to start  (`tlav llib hide` keeps it out of sight).")
 
 

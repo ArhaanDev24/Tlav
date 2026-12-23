@@ -387,6 +387,14 @@ class notes:
         return False
 
 
+def warn(text: str) -> None:
+    """Something the person should know, in orange; collected like detail() when the next page shows it."""
+    if NOTES is not None:
+        NOTES.append(text)
+    else:
+        print(c(ORANGE, "  ! " + text))
+
+
 def detail(text: str) -> None:
     """Dim lines under a step, wrapped to the terminal and indented under the step's result."""
     import textwrap

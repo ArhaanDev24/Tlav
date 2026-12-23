@@ -111,9 +111,9 @@ def short_of_ram_gb(ram_part_gb: float, hw: Hardware) -> float:
 
 
 def apps_closed(nodes: list) -> list:
-    """The same computers without counting what other programs use right now."""
+    """The same computers without counting what other programs use right now, in RAM or on the graphics card."""
     import dataclasses
-    return [dataclasses.replace(n, hw=dataclasses.replace(n.hw, ram_available_gb=0.0)) for n in nodes]
+    return [dataclasses.replace(n, hw=dataclasses.replace(n.hw, ram_available_gb=0.0, gpu_vram_free_gb=0.0)) for n in nodes]
 
 
 def size_drag(per_token_gb: float) -> float:
@@ -285,7 +285,9 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
                 # Other programs hold the RAM it needs. Measured: a 24B model promised 1.5 tokens/s and wrote
                 # under 0.1, reading its file again for every word. A shorter chat memory may still fit.
                 in_ram = 1 - on_card / need if need else 1.0
-                plan.est_tps = 1 / (1 / tps + model.active_gb(quant) * 1.074 * in_ram / DISK_GBPS)
+                # (a mixture of experts reads other experts for each word: only those that found no room come from the disk)
+                missing = min(1.0, 1.5 * plan.short_gb / need) if model.is_moe else 1.0
+                plan.est_tps = 1 / (1 / tps + model.active_gb(quant) * 1.074 * in_ram * missing / DISK_GBPS)
                 from_disk = from_disk or plan
             continue
         # a cluster runs from RAM: the layers are split across the computers' memory (llama.cpp's
@@ -332,14 +334,20 @@ def _quants_for(min_quant: str, quants: Optional[List[Quant]] = None) -> List[Qu
 
 def plan_for_model(model: Model, nodes: List[Node], task: str = "chat", min_tps: float = 2.5,
                    min_quant: str = catalog.DEFAULT_MIN_QUANT, kv: str = DEFAULT_KV,
-                   quants: Optional[List[Quant]] = None) -> Optional[Plan]:
+                   quants: Optional[List[Quant]] = None, now: bool = False) -> Optional[Plan]:
     """Pick the compression level (and machines) for one model.
+
+    What other programs use at this moment doesn't change the pick (a 32 GB PC that ran a 35B model was offered a 9B
+    because a browser was open): it is noted on the plan as `short_gb`, the RAM to free first. now=True: only what
+    runs well in the memory that is free this minute.
 
     Use the least compression that still runs comfortably fast; if none is
     comfortable, use the most compressed allowed level (fastest), since the
     quality gap between Q6_K and Q4_K_M is far smaller than the speed gap.
     A model that fits on this computer alone is never split across the network.
     """
+    real, nodes = nodes, nodes if now else apps_closed(nodes)
+
     def best_on(ns):
         usable = []
         for quant in _quants_for(min_quant, quants):
@@ -360,6 +368,12 @@ def plan_for_model(model: Model, nodes: List[Node], task: str = "chat", min_tps:
         return max(jump, key=worth) if jump else best
 
     local = best_on(nodes[:1])
+    if local and not now:
+        today = evaluate_nodes(model, local.quant, real[:1], task, kv, on_disk=True)
+        local.nodes = list(real[:1])
+        local.short_gb = today.short_gb if today else max(0.5, local.memory_gb - ram_budget_gb(real[0].hw))
+        if today and today.ctx < local.ctx and not today.short_gb:      # it fits today with a shorter chat memory only
+            local.short_gb = max(0.5, short_of_ram_gb(local.memory_gb - local.gpu_gb, real[0].hw))
     if local or len(nodes) == 1:
         return local
     return best_on(nodes)
@@ -387,8 +401,8 @@ def attach_draft(plan: Plan, min_params_b: float = 3.0) -> Plan:
 
 def candidates(hw: Hardware, effective_gbps: float, task: str = "chat", min_tps: float = 2.5,
                min_quant: str = catalog.DEFAULT_MIN_QUANT, kv: str = DEFAULT_KV,
-               workers: Optional[List[Node]] = None, models: Optional[List[Model]] = None) -> List[Plan]:
-    """Best plan per model, sorted best first. `workers` enables cluster plans."""
+               workers: Optional[List[Node]] = None, models: Optional[List[Model]] = None, now: bool = False) -> List[Plan]:
+    """Best plan per model, sorted best first. `workers` enables cluster plans. now: see plan_for_model."""
     nodes = [Node(hw, effective_gbps)] + list(workers or [])
     plans = []
     for model in models if models is not None else catalog.load():
@@ -396,7 +410,7 @@ def candidates(hw: Hardware, effective_gbps: float, task: str = "chat", min_tps:
             continue
         if task == "math" and not ({"math", "reasoning"} & set(model.tags) or "math" in model.quality):
             continue           # step-by-step solving needs a model that reasons or was trained on maths
-        plan = plan_for_model(model, nodes, task, min_tps, min_quant, kv)
+        plan = plan_for_model(model, nodes, task, min_tps, min_quant, kv, now=now)
         if plan:
             plans.append(plan)
     # quality first; prefer faster when quality is within 1 point
@@ -496,8 +510,9 @@ def worth(p: Plan) -> float:
 
 
 def rank(plans: List[Plan]) -> List[Plan]:
-    """Best first: quality adjusted for speed; faster when within 1 point, then more free RAM."""
-    return sorted(plans, key=lambda p: (round(worth(p)), p.est_tps, -p.memory_gb), reverse=True)
+    """Best first: quality adjusted for speed; faster when within 1 point, then more free RAM. Models Tlav doesn't
+    know to be made for chatting come after all the others, however good their guessed score."""
+    return sorted(plans, key=lambda p: (p.model.proven, round(worth(p)), p.est_tps, -p.memory_gb), reverse=True)
 
 
 def best(hw: Hardware, effective_gbps: float, **kw) -> Optional[Plan]:

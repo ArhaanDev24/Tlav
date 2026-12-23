@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,6 +66,12 @@ class Model:
     estimated: bool = False                  # quality score estimated, not curated
 
     @property
+    def proven(self) -> bool:
+        """Known to be made for talking with people: scored by hand, or a new release of a family that is. Only these
+        are ever recommended; the score of anything else is a guess about something it may not do at all."""
+        return not self.estimated or known_family(self.base or self.repo or self.name)
+
+    @property
     def is_moe(self) -> bool:
         return self.active_params_b is not None and self.active_params_b < self.params_b
 
@@ -90,6 +97,32 @@ class Model:
 
     def score(self, task: str) -> int:
         return self.quality.get(task, self.quality.get("chat", 50))
+
+
+# The families made for talking with people, by how their makers name them. The whole name has to fit: the family and
+# its version, sizes, then only words that don't change what the model is for. So Qwen5-9B-Instruct is recommended the
+# week it comes out, and Qwen5-GUI-9B, granite-docling or a name never seen before (FineRich, a reader of documents, was
+# once a top pick on a guessed score) can be chosen by hand but is never put forward.
+_FAMILIES = (
+    r"qwen\d+(\.\d+)?", r"qwq", r"gemma-\d+n?", r"(meta-)?llama-(3|[4-9]|\d\d)(\.\d+)?", r"(mistral|ministral|magistral|devstral|codestral|mixtral)",
+    r"phi-\d+(\.\d+)?", r"granite-\d+\.\d+", r"lfm\d+(\.\d+)?", r"olmo-\d+(\.\d+)?", r"(nvidia-)?nemotron-\d+(\.\d+)?", r"gpt-oss",
+    r"minicpm\d+(\.\d+)?", r"glm-\d+(\.\d+)?", r"deepseek-(r|v)\d+(\.\d+)?", r"smollm\d+(\.\d+)?", r"kimi-(k\d+(\.\d+)?|linear)", r"muse-glimmer",
+    r"apertus", r"nanbeige\d+(\.\d+)?", r"(ai21-)?jamba\d*(\.\d+)?", r"inkling(-\d+)?", r"command-(r|a)\d*", r"falcon-?h?\d+(\.\d+)?", r"internlm\d+(\.\d+)?",
+    r"ernie-\d+(\.\d+)?", r"hunyuan", r"seed-oss")
+_ORDINARY = (r"v?\d+(\.\d+)?", r"\d+x\d+b", r"[ae]?\d+(\.\d+)?[bm]", r"a\d+(\.\d+)?b", r"it|instruct|chat|think|thinking|reasoning|reasoner", r"flash|lightning",
+             r"nano|mini|micro|tiny|small|medium|large|nemo|next|plus|pro|max|lite|air|h", r"vl|vision|omni|coder", r"bf16|fp8|fp16|hf|gguf|latest|v\d+")
+_BASE_ONLY = re.compile(r"^(olmo-|llama-|meta-llama-|gemma-|apertus)", re.I)       # their plain names are the untrained-for-chat ones
+
+
+def known_family(name: str) -> bool:
+    n = re.sub(r"[-_.]gguf$", "", (name or "").split("/")[-1], flags=re.I).replace("_", "-").replace(" ", "-").lower()
+    m = next((m for f in _FAMILIES for m in [re.match(f + r"(?=-|$)", n)] if m), None)
+    if not m:
+        return False
+    rest = [w for w in n[m.end():].split("-") if w]
+    if not all(any(re.fullmatch(o, w) for o in _ORDINARY) for w in rest):
+        return False
+    return not _BASE_ONLY.match(n) or any(w in ("it", "instruct", "chat", "think", "thinking") for w in rest)
 
 
 SWA_BATCH = 512      # llama.cpp keeps a sliding window's cache at window + one batch

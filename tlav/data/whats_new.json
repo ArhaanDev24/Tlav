@@ -1,4 +1,10 @@
 [
+ {"version": "0.20.1", "date": "2026-12-23", "changes": [
+  {"type": "Fixed", "text": "Setup recommends the best model for your computer again, also while other programs are open. It could show much smaller ones."},
+  {"type": "Improved", "text": "When memory is busy, setup says how much to free, and offers one model that fits right now. The one you use stays listed."},
+  {"type": "Fixed", "text": "A speed test run while memory is full is no longer remembered as the speed of your computer."},
+  {"type": "Improved", "text": "Only model families made for chatting are recommended. Others can still be picked under More models."},
+  {"type": "New", "text": "The start screen, tlav status, tlav update and the release notes have the same calm look as setup."}]},
  {"version": "0.20.0", "date": "2026-12-23", "changes": [
   {"type": "New", "text": "Setup is one calm page at a time: choose with the arrow keys, see how far along you are, and get a summary at the end."},
   {"type": "New", "text": "Models are easier to compare in setup: a smart bar and a fast bar, with speed and size beside them."},

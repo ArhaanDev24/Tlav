@@ -75,6 +75,7 @@ def advise(m: tuple, ctx: int = 4096, top: int = 3) -> dict:
     tier = next((name, what) for limit, name, what in TIERS if budget < limit)
     low = budget < 6
     plans = planner.candidates(hw, gbps, min_tps=1.5 if low else 2.5)
+    plans = [p for p in plans if p.model.proven] or plans
     pick = lambda ps: [_row(p) for p in ps[:top]]      # noqa: E731
     usable = [p for p in plans if p.quality >= 55] or plans          # least memory, among models worth talking to
     small = sorted(usable, key=lambda p: (p.memory_gb, -p.quality))

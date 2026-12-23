@@ -11,6 +11,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
@@ -498,6 +499,8 @@ def _own_model_gb() -> float:
         if not pid or not server.pid_alive(pid) or not server.is_engine(pid):
             return 0.0
         mem = server.memory_gb(pid)
+        if os.name == "nt" or sys.platform == "darwin":
+            return (mem.get("used") or 0.0) + (mem.get("cache") or 0.0)     # Windows: its mapped file isn't "available" either
         locked = ((st.get("active") or {}).get("settings") or {}).get("mlock")
         return (mem.get("used") or 0.0) + ((mem.get("cache") or 0.0) if locked else 0.0)
     except Exception:  # noqa: BLE001 - only makes the figure more careful
