@@ -99,7 +99,7 @@ def _num(v, lo, hi, kind=float):
     return x if lo <= x <= hi else None
 
 
-SAFE = re.compile(r"^[\w .,:=/@+\-]{1,400}$")
+SAFE = re.compile(r"^[\w .,:=/@+#&'()\-]{1,2000}$")        # ("c#"; six skills with long model names; it runs without a shell)
 
 
 def argv_for(action: str, a: dict) -> List[str]:

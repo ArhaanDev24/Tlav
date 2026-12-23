@@ -9,6 +9,7 @@ models answer them, side by side in a report, scored where the file says what a 
 """
 import contextlib
 import json
+import os
 import re
 import socket
 import subprocess
@@ -17,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .. import runtime
+from .. import config, runtime
 
 # (question, the answer looked for: a regex on the reply's last line/number)
 QUIZ: Dict[str, List[Tuple[str, str]]] = {
@@ -142,6 +143,7 @@ def served(model: Path, threads: int, ctx: int = 2048):
         p = subprocess.Popen([runtime.require("llama-server"), "-m", str(model), "--port", str(port), "--host", "127.0.0.1",
                               "-t", str(threads), "-c", str(ctx), "-np", "1"], stdout=lf, stderr=subprocess.STDOUT)
     t0 = time.time()
+    config.save_state(llib_check=[p.pid, os.getpid()])          # `tlav stop` and a new chat leave it alone
     try:
         for _ in range(600):
             if p.poll() is not None:
@@ -156,6 +158,7 @@ def served(model: Path, threads: int, ctx: int = 2048):
         yield port
     finally:
         _SERVING.update(pid=None)
+        config.save_state(llib_check=None)
         p.terminate()
         try:
             p.wait(10)

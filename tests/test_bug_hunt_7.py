@@ -417,3 +417,25 @@ def test_training_learns_every_answer_of_a_chat(monkeypatch):
     assert len(ids) == len(labels) and "".join(chr(x) for x in labels if x != -100) == "Hello\nTlav\n"
     ids, labels = tw.encode(Tok(), {"messages": msgs[:2]}, 512)       # one question, one answer: as before
     assert "".join(chr(x) for x in labels if x != -100) == "Hello\n" and labels[:4] == [-100] * 4
+
+
+def test_llib_app_takes_c_sharp_and_many_long_names():
+    from tlav.llib import app
+    picks = ",".join(f"c#{i}=some-owner-name/a-rather-long-model-name-for-a-skill-{i}-0.5b-instruct" for i in range(6))
+    assert app.argv_for("build", {"family": "Qwen/Qwen2.5-0.5B-Instruct", "picks": picks})[-1] == picks
+    for bad in ("--model", "a\nb", "x;y", "$(id)"):
+        with pytest.raises(ValueError):
+            app.argv_for("build", {"skills": bad})
+
+
+def test_starting_a_chat_leaves_llibs_quiz_running(monkeypatch, tmp_path):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "t"))
+    ended = []
+    monkeypatch.setattr(server, "_strays", lambda skip=None: [4242, 4343])
+    monkeypatch.setattr(server, "_end", ended.append)
+    config.save_state(llib_check=[4242, os.getpid()])
+    server.stop()
+    assert ended == [4343]
+    monkeypatch.setattr(server, "pid_alive", lambda pid: False)       # LLIB itself is gone: its engine is a leftover
+    server.stop()
+    assert ended == [4343, 4242, 4343]

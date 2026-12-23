@@ -745,6 +745,9 @@ def stop() -> bool:
         for_apps = apps.pids()              # models your own apps started (tlav api): theirs to stop
     except Exception:  # noqa: BLE001 - an unreadable record must not stop `tlav stop`
         for_apps = set()
+    checking = st.get("llib_check") or [None, None]      # [engine, LLIB]: LLIB's quiz has an engine of its own
+    if pid_alive(checking[1]):
+        for_apps = set(for_apps) | {checking[0]}       # (starting a chat meanwhile ended it, and the quiz with it)
     strays = [p for p in strays if p not in for_apps]
     for other in strays:
         _end(other)
