@@ -1654,12 +1654,33 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // ---------- files too long for the model's memory are compressed, not cut: repeated page
   // headers/footers and page numbers go first, then Tlav keeps the passages that matter most for
   // the question (or, to summarise, passages spread evenly through the file), in their original order.
-  const STOP = new Set("the a an and or but if of to in on at by for with from as is are was were be been being it its this that these those there here what which who whom whose when where why how all any both each few more most other some such no nor not only own same so than too very can will just do does did done have has had having i me my we our you your he him his she her they them their about into over under again further then once also please could would should tell give make read file files attached document summarise summarize summary explain".split(" "));
+  const STOP = new Set("the a an and or but if of to in on at by for with from as is are was were be been being it its this that these those there here what which who whom whose when where why how all any both each few more most other some such no nor not only own same so than too very can will just do does did done have has had having i me my we our you your he him his she her they them their about into over under again further then once also please could would should tell give make read file files attached document summarise summarize summary explain यह वह इस उस इन उन इसका इसके इसकी उसका उसके उसकी और एक क्या कौन कब कहाँ कहां कैसे क्यों किस किसने कितना कितने कितनी लिए साथ नहीं पर हुआ हुई हुए गया गई गए कर करें करो करता करते करती रहा रहे रही मुझे मेरा मेरे अपने अपनी अपना बताओ बताइए बताएं बताएँ कृपया फाइल फ़ाइल दस्तावेज दस्तावेज़ सारांश संक्षेप संक्षिप्त समझाओ समझाइए".split(" "));
   const stem = (w) => w.replace(/(ingly|edly|ing|ed|es|s)$/, "") || w;
   // words, and also numbers, IDs, dates and codes as one piece ("9.99", "01-01-2003", "TXN-001"):
   // in files people ask about exactly those
-  const terms = (s) => (s.toLowerCase().match(/[\p{L}\p{N}]+(?:[.,:\/-][\p{L}\p{N}]+)*/gu) || [])
-    .filter((w) => (w.length >= 3 || /\d/.test(w) && w.length >= 2) && !STOP.has(w)).map((w) => /\d/.test(w) ? w : stem(w));
+  // Same rules as _terms in chat.py: a word keeps its vowel signs and accents ("पानी"), and where words are
+  // written without spaces (Chinese, Japanese, Thai...) every two characters next to each other count as one
+  const UNSPACED = "\\u3005-\\u3007\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uac00-\\ud7af\\u0e00-\\u0eff\\u1000-\\u109f\\u1780-\\u17ff\\u{20000}-\\u{3ffff}";
+  const RUNS = new RegExp(`[${UNSPACED}]+|[^${UNSPACED}]+`, "gu"), IS_UNSPACED = new RegExp(`^[${UNSPACED}]`, "u");
+  const ASK = /请|請|帮我|幫我|总结|總結|概括|概述|归纳|歸納|摘要|大意|一下|这[个份篇]|這[個份篇]|文件|文档|文檔|要約|まとめ|この|ファイル|文書|(?:して)?ください|教えて|요약|해\s*(?:줘|주세요)|이\s*파일|파일|สรุป|ไฟล์|นี้|ให้|หน่อย/g;                                        // "summarise this file": not words to look for
+  const terms = (s) => {
+    const out = [];
+    s = s.toLowerCase().normalize("NFC").replace(/[\u064b-\u065f\u0670\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u200d\ufe00-\ufe0f]/g, "").replace(/([\u0900-\u0dff])\u200c/g, "$1");
+    for (const w of s.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:[.,:\/-][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu) || []) {
+      const runs = /^[\x00-\x7f]*$/.test(w) ? [w] : w.match(RUNS);
+      for (let r of runs) {
+        if (IS_UNSPACED.test(r)) {
+          const c = [...r];
+          if (c.length === 1) out.push(r); else for (let i = 0; i < c.length - 1; i++) out.push(c[i] + c[i + 1]);
+          continue;
+        }
+        if (runs.length > 1) r = r.replace(/^[.,:\/-]+|[.,:\/-]+$/g, "");
+        const digit = /\p{Nd}/u.test(r), least = digit ? (runs.length > 1 ? 1 : 2) : /[\u0900-\u109f\u1200-\u137f]/.test(r) ? 2 : 3;
+        if (r && r.replace(/\p{M}/gu, "").length >= least && !STOP.has(r)) out.push(digit ? r : stem(r));
+      }
+    }
+    return out;
+  };
   // PDFs often give a table one cell per line: "Reg. No", "Roll", …, then "12299999", "K7777A77", …
   // When the cells under the column names repeat in a steady pattern, put each row back on one line
   const shape = (s) => s.replace(/\p{L}+/gu, "a").replace(/\d+/g, "9").replace(/\s+/g, " ");
@@ -1706,7 +1727,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     let cur = "";
     for (let para of text.split(/\n\s*\n/)) {
       while (para.length > 1400) {                         // very long paragraphs: split at a sentence end
-        let cut = para.lastIndexOf(". ", 1000); if (cut < 400) cut = 1000;
+        let cut = Math.max(...[". ", "\u3002", "\u0964 "].map((end) => para.lastIndexOf(end, 1000))); if (cut < 400) cut = 1000;
         if (cur) { out.push(cur); cur = ""; }
         out.push(para.slice(0, cut + 1)); para = para.slice(cut + 1).trim();
       }
@@ -1732,9 +1753,10 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const squeeze = (text, question, maxChars) => {
     const clean = tidy(text);
     if (clean.length <= maxChars) return { text: clean, kept: 1 };
-    const ch = chunksOf(clean), q = new Set(terms(question));
+    const ch = chunksOf(clean); let q = new Set(terms(question.replace(ASK, " ")));
     const tf = ch.map((c) => { const m = new Map(); for (const t of terms(c)) m.set(t, (m.get(t) || 0) + 1); return m; });
     const avg = ch.reduce((n, c) => n + c.length, 0) / ch.length;
+    if (![...q].some((t) => tf.some((m) => m.has(t)))) q = new Set();   // not one word of it is in the file: spread, don't guess
     let score;
     if (q.size) {                                          // BM25: passages that share rare words with the question
       const df = new Map(); for (const m of tf) for (const t of m.keys()) if (q.has(t)) df.set(t, (df.get(t) || 0) + 1);

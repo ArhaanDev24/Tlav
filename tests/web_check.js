@@ -529,3 +529,19 @@ console.log("studio memory and MiniMax ok");
   assert(!W.withFiles("q", [{ name: "n.txt", text: "note" }]).includes("internet"), "a plain file is as before");
   console.log("slash commands and web pages ok");
 }
+
+// words in every kind of writing: the same examples as tests/test_words.py
+{
+  const words = JSON.parse(fs.readFileSync(require("path").join(__dirname, "words.json"), "utf8"));
+  const { squeeze, terms, chunksOf } = new Function(page.slice(a, b) + "; return { squeeze, terms, chunksOf };")();
+  for (const c of words.words) assert(JSON.stringify(terms(c.text)) === JSON.stringify(c.words), c.text + " -> " + terms(c.text));
+  for (const c of words.files) {
+    const parts = Array.from({ length: 240 }, (_, i) => `${i + 100}. ` + c.filler.repeat(6)); parts[160] += c.fact;
+    const doc = parts.join("\n\n");
+    assert(squeeze(doc, c.question, Math.floor(doc.length / 8)).text.includes(c.fact), c.name + ": the answer is kept");
+    const sum = squeeze(doc, c.summary, Math.floor(doc.length / 4)).text;
+    assert(sum.includes("100. ") && sum.includes("339. ") && /2[0-4]\d\. /.test(sum), c.name + ": a summary covers the whole file");
+  }
+  for (const c of words.files.slice(0, 2)) assert(chunksOf(c.filler.repeat(60).trim()).every((p) => /[\u3002\u0964]\s*$/.test(p)), c.name + ": whole sentences");
+  console.log("words ok");
+}

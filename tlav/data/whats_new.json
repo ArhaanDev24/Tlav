@@ -1,4 +1,7 @@
 [
+ {"version": "0.21.1", "date": "2026-12-23", "changes": [
+  {"type": "Fixed", "text": "Long files in Hindi, Chinese, Japanese, Korean, Thai and similar scripts: Tlav now finds the part that answers your question."},
+  {"type": "Improved", "text": "If no word of your question is in a long file, the model now sees parts from the whole file, not only the beginning."}]},
  {"version": "0.21.0", "date": "2026-12-23", "changes": [
   {"type": "New", "text": "When a model gets stuck repeating itself, Tlav notices, takes the repeats back and lets it carry on from there."},
   {"type": "Improved", "text": "A model that goes round in circles while thinking is stopped early and asked for a direct answer."}]},

@@ -5,6 +5,7 @@ trims old turns to fit the model's context and lets Ctrl+C stop an answer
 without leaving the chat. Standard library only.
 """
 
+import functools
 import json
 import os
 import re
@@ -731,15 +732,53 @@ _STOP = set(("the a an and or but if of to in on at by for with from as is are w
              "some such no nor not only own same so than too very can will just do does did done have has had having i me "
              "my we our you your he him his she her they them their about into over under again further then once also "
              "please could would should tell give make read file files attached document summarise summarize summary "
-             "explain").split())
+             "explain "
+             "यह वह इस उस इन उन इसका इसके इसकी उसका उसके उसकी और एक "
+             "क्या कौन कब कहाँ कहां कैसे क्यों किस किसने कितना कितने कितनी लिए साथ "
+             "नहीं पर हुआ हुई हुए गया गई गए कर करें करो करता करते करती "
+             "रहा रहे रही मुझे मेरा मेरे अपने अपनी अपना बताओ बताइए बताएं बताएँ कृपया "
+             "फाइल फ़ाइल दस्तावेज दस्तावेज़ सारांश संक्षेप संक्षिप्त समझाओ समझाइए ").split())
+
+
+# Written without spaces between words (Chinese, Japanese, Thai, Lao, Burmese, Khmer; Korean glues its
+# particles on): every two characters next to each other count as a word
+_UNSPACED = "\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\U00020000-\U0003ffff"
+_RUNS = re.compile(f"[{_UNSPACED}]+|[^{_UNSPACED}]+")
+_SYLLABLES = re.compile("[\u0900-\u109f\u1200-\u137f]")   # Hindi, Bengali, Tamil...: a two-letter word is a full word
+# "summarise this file" in languages without spaces: not words to look for
+_ASK = re.compile("请|請|帮我|幫我|总结|總結|概括|概述|归纳|歸納|摘要|大意|一下|这[个份篇]|這[個份篇]|文件|文档|文檔|要約|まとめ|この|ファイル|文書|(?:して)?ください|教えて|요약|해\\s*(?:줘|주세요)|이\\s*파일|파일|สรุป|ไฟล์|นี้|ให้|หน่อย")
+
+
+@functools.lru_cache(None)
+def _word():
+    """A word with its vowel signs and accents: Python's own letters leave those out ("पानी" fell apart)."""
+    marks = "".join(re.escape(c) for c in map(chr, range(0x300, 0x1f000)) if unicodedata.category(c)[0] == "M")
+    one = f"[^\\W_](?:[^\\W_]|[{marks}])*"
+    return re.compile(f"{one}(?:[.,:/-]{one})*"), re.compile(f"[{marks}]")
 
 
 def _terms(s: str) -> List[str]:
     out = []
-    for w in re.findall(r"[^\W_]+(?:[.,:/-][^\W_]+)*", s.lower()):
-        digit = any(ch.isdigit() for ch in w)
-        if (len(w) >= 3 or digit and len(w) >= 2) and w not in _STOP:
-            out.append(w if digit else (re.sub(r"(ingly|edly|ing|ed|es|s)$", "", w) or w))
+    s = s.lower()
+    if s.isascii():
+        words, bare = re.findall(r"[^\W_]+(?:[.,:/-][^\W_]+)*", s), len
+    else:
+        find, marks = _word()
+        # one spelling for each letter; vowel points of Arabic and Hebrew and invisible joiners are optional
+        s = re.sub("[\u064b-\u065f\u0670\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u200d\ufe00-\ufe0f]|(?<=[\u0900-\u0dff])\u200c", "",
+                   unicodedata.normalize("NFC", s))
+        words, bare = find.findall(s), lambda w: len(marks.sub("", w))
+    for w in words:
+        runs = _RUNS.findall(w) if not w.isascii() else [w]
+        for r in runs:
+            if len(r) and re.match(f"[{_UNSPACED}]", r):
+                out += [r[i:i + 2] for i in range(len(r) - 1)] or [r]
+                continue
+            r = r.strip(".,:/-") if len(runs) > 1 else r
+            digit = any(ch.isdigit() for ch in r)
+            least = (1 if len(runs) > 1 else 2) if digit else 2 if _SYLLABLES.search(r) else 3
+            if r and bare(r) >= least and r not in _STOP:
+                out.append(r if digit else (re.sub(r"(ingly|edly|ing|ed|es|s)$", "", r) or r))
     return out
 
 
@@ -810,7 +849,7 @@ def _chunks(text: str) -> List[str]:
     out, cur = [], ""
     for para in re.split(r"\n\s*\n", text):
         while len(para) > 1400:                       # very long paragraphs: split at a sentence end
-            cut = para.rfind(". ", 0, 1000)
+            cut = max(para.rfind(end, 0, 1000) for end in (". ", "\u3002", "\u0964 "))      # also 。 and ।
             if cut < 400:
                 cut = 1000
             if cur:
@@ -856,7 +895,7 @@ def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
     if len(clean) <= max_chars:
         return clean, 1.0
     ch = _chunks(clean)
-    q = set(_terms(question))
+    q = set(_terms(_ASK.sub(" ", question)))
     tf = []
     for c in ch:
         m: Dict[str, int] = {}
@@ -864,6 +903,8 @@ def squeeze(text: str, question: str, max_chars: int) -> Tuple[str, float]:
             m[t] = m.get(t, 0) + 1
         tf.append(m)
     avg = sum(len(c) for c in ch) / len(ch)
+    if not any(t in m for m in tf for t in q):        # not one word of it is in the file: spread, don't guess
+        q = set()
     if q:                                             # BM25: passages sharing rare words with the question
         df = {t: sum(1 for m in tf if t in m) for t in q}
         score = []
