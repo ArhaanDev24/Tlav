@@ -2586,7 +2586,7 @@ def _downloaded_for(workers: List[dict]) -> List[tuple]:
             plan = None
         if plan and plan.est_tps >= 0.5:            # slower than that is no way to chat
             out.append((f, plan))
-    return sorted(out, key=lambda x: -planner.worth(x[1]))
+    return sorted(out, key=lambda x: (x[1].tight, -planner.worth(x[1])))       # (one that only just fits: last)
 
 
 def _offer_cluster_setup(workers: List[dict]) -> None:
@@ -2948,10 +2948,18 @@ def _catalog_model_for(filename: str, size_bytes: Optional[int] = None):
 def _use_file(f, workers: Optional[List[dict]] = None) -> None:
     """Make this downloaded model the one `tlav` chats with (fitted to this computer, or across these helper
     computers), then start it."""
+    if workers and not _plan_across(f, workers):
+        sys.exit(_too_big_across(f, workers))         # never on this computer alone instead: that isn't what was asked
+    if workers:
+        up = {w["endpoint"] for w in workers}
+        off = [w.get("hostname") or w["endpoint"] for w in cluster.saved_workers() if w["endpoint"] not in up]
+        if off:
+            print(ui.c(ui.DIM, f"  Not answering, so not used: {', '.join(off)} (start `tlav worker` there)"))
     plan = _activate_file(f, workers) if workers else _activate_file(f)
+    if plan and plan.tight:
+        ui.warn("It fits, but only just: close other programs on all these computers while you use it.")
     if not plan:
-        print(f"  {f.name} doesn't fit {'these computers' if workers else 'this computer'}'s memory comfortably; "
-              "it may be slow or not start.")
+        print(f"  {f.name} doesn't fit this computer's memory comfortably; it may be slow or not start.")
     where = (f" across {len(plan.nodes)} computers" if plan and plan.is_cluster else
              " on this computer alone (it fits here, which is faster than splitting it)" if workers and plan else "")
     print(f"  {ui.c(ui.GREEN, '■')} Now using {ui.c(ui.BOLD, f.name)}{where}"
@@ -2990,7 +2998,26 @@ def _plan_across(f, workers: List[dict]) -> Optional[planner.Plan]:
         plan = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers[:n], kv=planner.DEFAULT_KV, on_disk=True)
         if plan and (best is None or plan.est_tps > best.est_tps * 1.05):
             best = plan
+    if not best and helpers:           # asked for by name: with nearly all the RAM of all of them, rather than not at all
+        best = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers, kv=planner.DEFAULT_KV, on_disk=True, tight=True)
+        if best:
+            best.tight = True
     return best
+
+
+def _too_big_across(f, workers: List[dict]) -> str:
+    """Why this model can't run on this PC and these helpers, in numbers, and what would help."""
+    need = f.size / 1024 ** 3 + 0.4 * (len(workers) + 1)
+    here = _local_hw()
+    rows = [("this PC", here)] + [(w.get("hostname") or w["endpoint"], hardware.from_dict(w.get("hardware")) or hardware.simulated(8))
+                                  for w in workers]
+    each = ", ".join(f"{name} {planner.tight_ram_gb(hw):.0f}" for name, hw in rows)
+    up = {w["endpoint"] for w in workers}
+    off = [w.get("hostname") or w["endpoint"] for w in cluster.saved_workers() if w["endpoint"] not in up]
+    return (f"{f.name} needs about {need:.0f} GB, and these computers can give it "
+            f"{sum(planner.tight_ram_gb(hw) for _, hw in rows):.0f} GB ({each}). Nothing was changed.\n"
+            + (f"Not answering: {', '.join(off)}. Start `tlav worker` there, then try again."
+               if off else "Add another helper (`tlav worker` on it, then `tlav cluster`), or pick a smaller model."))
 
 
 def _offer_helpers(f) -> Optional[List[dict]]:

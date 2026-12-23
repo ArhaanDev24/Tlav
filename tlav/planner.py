@@ -154,6 +154,7 @@ class Plan:
     split: List[int] = field(default_factory=list)   # layers per node, same order as nodes
     draft: Optional[Model] = None
     short_gb: float = 0.0            # RAM that would have to be freed first (other programs use it now)
+    tight: bool = False              # across computers with nearly all their RAM (asked for by name, fits no other way)
     gpu_layers: int = 0              # layers in this PC's graphics card memory (the rest stay in RAM)
 
     @property
@@ -241,6 +242,22 @@ def _split_layers(layers: int, capacities: List[float]) -> List[int]:
     return out
 
 
+def _within(split: List[int], most: List[int]) -> List[int]:
+    """The same split with no computer holding more layers than it has room for (`most`, enough in total): what is
+    too much for one goes to those with the most room left."""
+    out = [min(s, m) for s, m in zip(split, most)]
+    for _ in range(sum(split) - sum(out)):
+        i = max(range(len(out)), key=lambda i: most[i] - out[i])
+        out[i] += 1
+    return out
+
+
+def tight_ram_gb(hw: Hardware) -> float:
+    """The most RAM a model can be given when it was asked for by name and fits no other way: only what the system
+    itself needs stays free, so other programs have to be closed."""
+    return max(0.0, hw.ram_total_gb - max(1.5 if hw.os_name != "macOS" else 2.5, hw.ram_total_gb * 0.1))
+
+
 def kv_for(model: Model, kv: str) -> str:
     """The chat memory's format this model can really use. A compressed one (q8_0...) packs numbers in
     blocks of 32, so the engine refuses it when the model's attention heads aren't a multiple of 32
@@ -251,9 +268,9 @@ def kv_for(model: Model, kv: str) -> str:
 
 
 def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "chat",
-                   kv: str = DEFAULT_KV, on_disk: bool = False) -> Optional[Plan]:
+                   kv: str = DEFAULT_KV, on_disk: bool = False, tight: bool = False) -> Optional[Plan]:
     """Fit a model on one or more machines. Returns None if it does not fit. on_disk: its file is here already,
-    so the free disk space doesn't matter."""
+    so the free disk space doesn't matter. tight: across computers, use nearly all their RAM (tight_ram_gb)."""
     kv = kv_for(model, kv)
     weights = model.weights_gb(quant)
     main = nodes[0]
@@ -292,13 +309,12 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
             continue
         # a cluster runs from RAM: the layers are split across the computers' memory (llama.cpp's
         # network backend), so graphics cards don't add room here
-        caps = [max(0.0, system_ram_budget_gb(n.hw) - RUNTIME_OVERHEAD_GB) for n in nodes]
-        if sum(caps) < need:
+        caps = [max(0.0, (tight_ram_gb if tight else system_ram_budget_gb)(n.hw) - RUNTIME_OVERHEAD_GB) for n in nodes]
+        most = [int(cap / need * model.layers + 1e-9) for cap in caps]         # whole layers each has room for
+        if sum(most) < model.layers:
             continue
-        split = _split_layers(model.layers, caps)
+        split = _within(_split_layers(model.layers, caps), most)
         shares = [s / model.layers for s in split]
-        if any(need * sh > cap + 1e-9 for sh, cap in zip(shares, caps)):
-            continue  # rounding pushed one machine over its budget
         tps = _cluster_tps(model, quant, nodes, shares, ctx, kv)
         # A helper that gets no layers would only be one more machine that has to be online.
         keep = [i for i, n in enumerate(split) if n > 0 or i == 0]

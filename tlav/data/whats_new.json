@@ -1,4 +1,8 @@
 [
+ {"version": "0.21.4", "date": "2026-12-23", "changes": [
+  {"type": "Fixed", "text": "`tlav use NAME --cluster` never loads a big model on one computer alone: it uses your helpers, or says what is missing."},
+  {"type": "Improved", "text": "A model that only just fits your computers together now runs, with a note to close other programs."},
+  {"type": "Improved", "text": "It says which helper computers don't answer."}]},
  {"version": "0.21.3", "date": "2026-12-23", "changes": [
   {"type": "New", "text": "`tlav use` offers your helper computers by itself, when the model you pick runs better with them. Nothing is downloaded again."},
   {"type": "Improved", "text": "`tlav cluster` lists every model you already have that runs on your computers, not only the one in use."},

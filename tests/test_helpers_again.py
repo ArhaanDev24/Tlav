@@ -117,6 +117,69 @@ def test_the_chats_menu_uses_the_helpers_it_used_before(big, monkeypatch):
     assert cli._usual_helpers(big) is None
 
 
+def _real_35b():
+    m = next(x for x in catalog.load() if x.id == "qwen3.6-35b-a3b")
+    return m, catalog.quant_from_file(int(23.3 * 1024 ** 3), m.params_b, "Q5_K_S")
+
+
+def _pcs(*ram):
+    from tlav import hardware
+    return [planner.Node(hardware.simulated(r, os_name="Linux"), 15.0, endpoint=f"10.0.0.{i}:50052" if i else None, latency_ms=0.6)
+            for i, r in enumerate(ram)]
+
+
+def test_a_35b_that_only_just_fits_two_16_gb_computers():
+    """Reported: 23.2 GB was counted as usable, 23.5 needed, and the workers were left out."""
+    m, q = _real_35b()
+    assert planner.evaluate_nodes(m, q, _pcs(16, 16), on_disk=True) is None                 # setup still never picks this
+    p = planner.evaluate_nodes(m, q, _pcs(16, 16), on_disk=True, tight=True)
+    assert p.is_cluster and sum(p.split) == m.layers and max(p.split) - min(p.split) <= 1
+    assert planner.evaluate_nodes(m, q, _pcs(16, 8), on_disk=True, tight=True) is None      # 24 GB in all: really too little
+
+
+def test_layers_are_shared_out_whole_and_within_each_computers_room():
+    m, q = _real_35b()
+    import itertools
+    for rams in itertools.product((8, 12, 16), (4, 8, 16, 32), (4, 6, 8, 16)):
+        for tight in (False, True):
+            p = planner.evaluate_nodes(m, q, _pcs(*rams), on_disk=True, tight=tight)
+            if p:
+                each = (p.memory_gb - 0.4 * len(p.nodes)) / m.layers
+                room = planner.tight_ram_gb if tight else planner.system_ram_budget_gb
+                assert sum(p.split) == m.layers
+                assert all(n * each + 0.4 <= room(c.hw) + 0.01 for n, c in zip(p.split, p.nodes)), (rams, p.split)
+
+
+def test_cluster_never_becomes_this_computer_alone(big, monkeypatch, capsys):
+    ws = _workers(2)
+    before = {"path": "x", "settings": {}, "plan": {}}
+    config.save_state(active=before)
+    monkeypatch.setattr(cluster, "ping", lambda ep, tries=1, timeout=2.0: 1.0 if ep == ws[0]["endpoint"] else None)
+    monkeypatch.setattr(cli, "_plan_across", lambda f, w: None)
+    monkeypatch.setattr(cli, "_start_active", lambda *a, **k: pytest.fail("loaded it on this computer alone"))
+    with pytest.raises(SystemExit) as e:
+        cli.cmd_use(cli.build_parser().parse_args(["use", "big", "--cluster"]))
+    said = str(e.value)
+    assert "needs about" in said and "GB" in said and "Nothing was changed" in said and "Not answering: " + ws[1]["hostname"] in said
+    assert config.load_state()["active"] == before
+
+
+def test_a_helper_that_is_left_out_is_named_and_a_tight_fit_is_said(big, monkeypatch, capsys):
+    ws = _workers(2)
+    monkeypatch.setattr(cluster, "ping", lambda ep, tries=1, timeout=2.0: 1.0 if ep == ws[0]["endpoint"] else None)
+    monkeypatch.setattr(cli, "_start_active", lambda *a, **k: "http://127.0.0.1:1")
+    monkeypatch.setattr(cli, "_ask_where", lambda *a, **k: "web")
+    monkeypatch.setattr(cli, "_open_where", lambda *a: None)
+    cli.cmd_use(cli.build_parser().parse_args(["use", "big", "--cluster"]))
+    out = capsys.readouterr().out
+    assert "not used: " + ws[1]["hostname"] in out and "across 2 computers" in out
+    plan = cli._plan_across(big, ws[:1])
+    plan.tight = True
+    monkeypatch.setattr(cli, "_plan_across", lambda f, w: plan)
+    cli._use_file(big, ws[:1])
+    assert "only just" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("all_on", [True, False])
 def test_connecting_doesnt_wait_when_every_helper_is_there(big, monkeypatch, all_on):
     """`tlav cluster` listened for 90 seconds (ten minutes inside setup) unless Enter was pressed."""
