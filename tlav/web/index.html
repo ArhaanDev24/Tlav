@@ -1394,7 +1394,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       const key = (await aesRaw(kk, new Uint8Array(16), UE)).subarray(0, 32);
       return { meta, run: async (b) => b.length < 32 ? b : unpad(await aesRaw(key, b.subarray(0, 16), b.subarray(16))) };
     }
-    const n = R === 2 ? 5 : Math.max(5, Math.min(16, num("Length", 40) / 8 | 0));
+    // the key's length, in bits (the filter inside /CF has a /Length of its own, often in bytes and written first)
+    const bits = d.replace(/\/CF\s*<<(?:[^<>]|<<[^<>]*>>)*>>/, "").match(/\/Length\s+(\d+)/);
+    const n = R === 2 ? 5 : Math.max(5, Math.min(16, bits ? +bits[1] / 8 | 0 : R >= 4 ? 16 : 5));
     const p4 = new Uint8Array(4); new DataView(p4.buffer).setInt32(0, P, true);
     let h = md5(cat(PAD, O.subarray(0, 32), p4, ID, R >= 4 && !meta ? new Uint8Array([255, 255, 255, 255]) : new Uint8Array(0)));
     if (R >= 3) for (let i = 0; i < 50; i++) h = md5(h.subarray(0, n));
@@ -2812,7 +2814,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       // the answer may use all the memory the question leaves free: long workings and explanations
       // aren't cut at a fixed length (the reserve only decides how much history is kept)
       const room = Math.max(reserve, Math.floor(cfg.ctx - tokens(hinted(prompt)) - 64));
-      const body = { messages: hinted(prompt).map(wire), stream: true, temperature: (msg.files || []).some((f) => f.url) ? Math.min(temperature, .2) : temperature, max_tokens: room, return_progress: true, timings_per_token: true };
+      const body = { messages: hinted(prompt).map(wire), stream: true, temperature: (msg.files || []).some((f) => f.url) ? Math.min(temperature, .2) : attempt && !fm ? Math.max(temperature, .7) : temperature, max_tokens: room, return_progress: true, timings_per_token: true };
       if (cfg.reasons) body.chat_template_kwargs = { enable_thinking: think && !direct };
       const post = () => fetch("v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
       const down = "Tlav's model isn't running (it was stopped, or the computer restarted). In a terminal, type `tlav` to start it again, then send your message once more.";
@@ -2942,6 +2944,12 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       a.wrap.remove();
       return reply(msg, text, files, attempt + 1, direct);
     }
+    if (empty && !fm && !error && !attempt) {        // it said nothing at all (small models do now and then): once more
+      clearInterval(tick); clearInterval(liveTimer); live.remove(); busy = null; setBusy(false);
+      a.wrap.remove();
+      return reply(msg, text, files, 1, direct);
+    }
+    if (empty && !error) error = "The model gave no answer. Ask it in other words, or start a New chat.";
     if (!answer.trim() && reasoning && !direct && !error && !ctrl.signal.aborted) {
       // it thought until it ran out of room (small models can go round in circles): ask again with
       // reasoning off, so there is an answer, and say so
@@ -3259,7 +3267,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     }
     clearNote();
     const at = arg.search(/\s/), url = kind === "read" ? (at < 0 ? arg : arg.slice(0, at)) : "", question = kind === "read" ? (at < 0 ? "" : arg.slice(at).trim()) : arg;
-    input.value = ""; attached = []; showChips(); grow(); refresh();
+    input.value = ""; attached = attached.filter((f) => f.reading); showChips(); grow(); refresh();
     if (!messages.some((m) => m.role !== "system" || m.carried)) log.textContent = "";
     const mine = meBubble(typed.trim()), a = aiBlock(), ctrl = new AbortController();
     log.append(mine, a.wrap); toBottom(true);

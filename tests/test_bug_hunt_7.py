@@ -367,7 +367,7 @@ def test_llib_app_says_why_a_model_cant_start(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "_activate_file", lambda f, *a: config.save_state(active={"path": str(f.path)}))
 
     def start(*a):
-        if "old" not in config.load_state()["active"]["path"]:
+        if config.load_state()["active"]["path"] != "/old.gguf":
             sys.exit("The model couldn't start: not enough memory")
     monkeypatch.setattr(cli, "_start_active", start)
     with pytest.raises(RuntimeError, match="not enough memory.*The model you had is back"):     # (the page got no answer at all)

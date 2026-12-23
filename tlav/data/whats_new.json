@@ -3,6 +3,8 @@
   {"type": "New", "text": "A longer chat memory: another helper computer joins when that doubles it at about the same speed."},
   {"type": "Improved", "text": "`tlav use --cluster` names the helpers it leaves free, and says why."},
   {"type": "Fixed", "text": "`/save NAME` never replaces another saved chat that has the same name."},
+  {"type": "Fixed", "text": "PDFs that open without a password (many bank statements) are no longer refused as password-protected."},
+  {"type": "Fixed", "text": "A silent recording gives \"no speech found\" instead of a made-up word."},
   {"type": "Fixed", "text": "`tlav pack` never touches a folder that already has your own files under the names it needs."},
   {"type": "Fixed", "text": "When a helper computer drops out in the middle of an answer, the chat stays open and nothing said is lost."},
   {"type": "Fixed", "text": "A model that can't start leaves the one you had set up as your model."},

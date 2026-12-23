@@ -20,6 +20,10 @@ new Function(fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "llib.htm
 // the studio page (pictures, video, speech, music) parses
 const studio = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "studio.html"), "utf8");
 new Function(studio.split("<script>")[1].split("</script>")[0]);
+// a recording with no sound in it isn't given to the speech model, which made up a word for it
+const isSilent = new Function(studio.slice(studio.indexOf("function isSilent"), studio.indexOf("function wav16")) + "return isSilent;")();
+assert(isSilent(new Float32Array(16000)) && isSilent([0.001, -0.0015]) && isSilent([]), "silence is known");
+assert(!isSilent([0, 0, -0.01, 0]) && !isSilent([0.003]), "a quiet voice is still heard");
 {
   // the picture page always has its way back to chat: the Models button is never left out
   const sm = studio.slice(studio.indexOf("// ---------- the model menu"), studio.indexOf("btn.addEventListener(\"click\", async () => {"));

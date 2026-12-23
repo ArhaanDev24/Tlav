@@ -1247,8 +1247,14 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     const off = new OfflineAudioContext(1, len, rate), src = off.createBufferSource();
     src.buffer = audio; src.connect(off.destination); src.start();
     const mono = (await off.startRendering()).getChannelData(0), pieces = [], n = secs * rate;
-    for (let i = 0; i < mono.length; i += n) pieces.push(wav16(mono.subarray(i, Math.min(mono.length, i + n)), rate));
+    for (let i = 0; i < mono.length; i += n) { const part = mono.subarray(i, Math.min(mono.length, i + n)); pieces.push(isSilent(part) ? null : wav16(part, rate)); }
     return { pieces, seconds: audio.duration };
+  }
+  // no sound at all (a muted microphone, a pause): a speech model makes up words for that. Far below a whisper.
+  function isSilent(samples) {
+    let top = 0;
+    for (let i = 0; i < samples.length; i++) { const v = Math.abs(samples[i]); if (v > top) top = v; }
+    return top < 0.002;
   }
   function wav16(samples, rate) {
     const b = new ArrayBuffer(44 + samples.length * 2), v = new DataView(b);
@@ -1300,6 +1306,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
         const texts = [];
         for (let i = 0; i < pieces.length && !stopped; i++) {
           t.step(`Listening · ${fmtTime(i * 30)} of ${fmtTime(seconds)}`, i, pieces.length);
+          if (!pieces[i]) continue;
           const fd = new FormData();
           fd.append("file", pieces[i], `part${i}.wav`); fd.append("model", "tlav"); fd.append("response_format", "json");
           if ($("lang").value) fd.append("language", $("lang").value);

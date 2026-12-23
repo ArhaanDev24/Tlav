@@ -8,7 +8,8 @@ from tlav import chat, pdf
 FILES = Path(__file__).parent / "files"
 
 
-@pytest.mark.parametrize("name", ["rc4-40.pdf", "rc4-128.pdf", "aes-128.pdf", "aes-256.pdf"])
+@pytest.mark.parametrize("name", ["rc4-40.pdf", "rc4-128.pdf", "aes-128.pdf", "aes-256.pdf",
+                                  "filter-first.pdf", "filter-first-rc4.pdf"])        # (the filter's own /Length comes first)
 def test_pdfs_that_open_without_a_password_are_read(name):
     text = pdf.pdf_text((FILES / name).read_bytes())
     assert "Registration number: 12215873" in text and "Document — Lovely" in text

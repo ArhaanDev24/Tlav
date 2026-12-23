@@ -254,7 +254,10 @@ def _decryptor(raw: str, obj_text: Callable[[int], str]):
         kk = hashlib.sha256(u[40:48]).digest() if r == 5 else _hash2b(b"", u[40:48], b"")
         key = aes_cbc_decrypt(kk, bytes(16), ue)[:32]
         return meta, lambda b, obj, gen: b if len(b) < 32 else _unpad(aes_cbc_decrypt(key, b[:16], b[16:]))
-    n = 5 if r == 2 else max(5, min(16, num("Length", 40) // 8))
+    # the key's length, in bits. The filter inside /CF has a /Length of its own, often in bytes and written first
+    # (read as the key's, bank statements that open without a password were "password-protected")
+    bits = re.search(r"/Length\s+(\d+)", re.sub(r"/CF\s*<<(?:[^<>]|<<[^<>]*>>)*>>", "", d))
+    n = 5 if r == 2 else max(5, min(16, int(bits.group(1)) // 8 if bits else 16 if r >= 4 else 5))
     extra = b"\xff\xff\xff\xff" if r >= 4 and not meta else b""
     h = hashlib.md5(_PAD + o[:32] + struct.pack("<I", p & 0xffffffff) + doc_id + extra).digest()
     if r >= 3:
