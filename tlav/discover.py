@@ -41,8 +41,10 @@ SKIP = re.compile(r"abliterat|obliterat|uncensor|heretic|nsfw|roleplay|-rp\b|mer
                   r"-base\b|-pt\b|guard|embed|rerank|reward|video|"
                   r"ocr|tts|asr|audio|speech|-mtp\b|math|qat|unquantized|-1m\b|"
                   r"svg|sql|translat|[-_]mt\d*\b|"
+                  r"[-_]gui\b|ui-tars|web\d|[-_]phone\b|\bfara-|docling|functiongemma|safety|specter|ecom\b|cowork|agentworld|"
                   r"nvfp4|dflash|dspine|solospec|eagle|draft", re.I)
-# (the last two lines: one-job models like drawing SVG, SQL or translating, then speed-up helpers and other formats)
+# (the last three lines: one-job models like drawing SVG, SQL or translating, then ones that click through screens,
+# read documents or check safety, then speed-up helpers and other formats)
 CHAT_SUFFIX = re.compile(r"[-_](it|instruct|chat)([-_]\d+)?$", re.I)
 
 TEXT_PIPELINES = {None, "text-generation", "image-text-to-text", "conversational"}
@@ -53,9 +55,10 @@ MAX_PARAMS_B = 130          # bigger than any cluster of old PCs can hold
 REFRESH_DAYS = 7
 
 
-FORMAT = 6     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches;
+FORMAT = 7     # 2: helper files skipped, MoE speed-up layers counted right; 3: sliding-window caches;
                # 4: all of Hugging Face, checked against the engine
                # 5: one-job models (SVG, SQL, translation) left out
+               # 7: changed copies and one-job models from known labs left out too (FineRich, Sico GUI, Specter...)
                # 6: each publisher's newest releases too, and more labs (Meta's Muse, MiniCPM, Inkling...)
 
 
@@ -125,9 +128,11 @@ def list_candidates(per_publisher: int = 200, newest: int = 100, lister=None) ->
         raise ConnectionError("Hugging Face can't be reached right now")
     # A lab Tlav doesn't know: only its own original models, never a fine-tune or merge of someone
     # else's (an original's page names no base model; a changed copy names the one it came from)
-    for b, c in list(found.items()):
-        if c["base"].split("/")[0].lower() not in LABS and not _original(c["base"], lister):
-            found.pop(b)
+    # A known lab's page is read too: it also releases models made for one job out of someone else's.
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        fine = list(ex.map(lambda c: _general(c["base"], lister) if c["base"].split("/")[0].lower() in LABS
+                           else _original(c["base"], lister), found.values()))
+    found = {b: c for (b, c), ok in zip(found.items(), fine) if ok}
     # A base (pre-chat) model whose chat version is also listed: keep only the chat version.
     names = {b for b in found}
     for b in list(found):
@@ -135,6 +140,31 @@ def list_candidates(per_publisher: int = 200, newest: int = 100, lister=None) ->
                                              for n in names):
             found.pop(b)
     return found
+
+
+# what a model's page says it is for, when that isn't talking with a person
+ONE_JOB = {"feature-extraction", "sentence-similarity", "text-ranking", "optical-character-recognition", "document-understanding",
+           "ocr", "gui-agent", "gui", "computer-use", "web-agent", "embeddings", "content-safety", "moderation"}
+
+
+def _general(base: str, lister) -> bool:
+    """A known lab's model for general use: not made from another lab's model, nor for one job. FineRich (reading
+    documents) and Sico GUI (clicking through screens) were offered as top chat models, on a guessed score."""
+    try:
+        info = lister(f"{HF}/api/models/{base}")
+    except Exception:  # noqa: BLE001 - can't tell: the lab is known
+        return True
+    if not isinstance(info, dict):
+        return True
+    tags = {str(t).lower() for t in info.get("tags") or []}
+    if ({str(info.get("pipeline_tag") or "").lower()} | tags) & ONE_JOB:
+        return False
+    made_from = (info.get("cardData") or {}).get("base_model") or []
+    made_from = [made_from] if isinstance(made_from, str) else list(made_from)
+    made_from += [t.split(":", 2)[2] for t in tags if t.startswith("base_model:finetune:")]
+    org = base.split("/")[0].lower()
+    return not any("/" in m and m.split("/")[0].lower() != org and not re.search(r"siglip|clip|vit", m, re.I)   # (its eyes)
+                   for m in map(str, made_from))
 
 
 def _original(base: str, lister) -> bool:

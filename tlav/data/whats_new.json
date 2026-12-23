@@ -1,4 +1,10 @@
 [
+ {"version": "0.20.0", "date": "2026-12-23", "changes": [
+  {"type": "New", "text": "Setup is one calm page at a time: choose with the arrow keys, see how far along you are, and get a summary at the end."},
+  {"type": "New", "text": "Models are easier to compare in setup: a smart bar and a fast bar, with speed and size beside them."},
+  {"type": "Improved", "text": "Setup's colours suit white terminals too, and the pages fit small windows. TLAV_PLAIN=1 keeps the plain look."},
+  {"type": "Improved", "text": "Finding new models on Hugging Face takes less than half the time."},
+  {"type": "Fixed", "text": "Models made for one job, like reading documents or clicking through screens, are no longer offered for chat."}]},
  {"version": "0.19.5", "date": "2026-12-23", "changes": [
   {"type": "Fixed", "text": "`tlav api` counts the graphics card for the layers you ask for and its free memory, not for its whole size."},
   {"type": "New", "text": "`tlav api preflight --gpu-layers N` shows what those layers put on the card and what stays in RAM."},

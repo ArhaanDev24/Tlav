@@ -43,7 +43,7 @@ ORANGE, GREEN, RED = "\033[38;5;209m", "\033[38;5;108m", "\033[38;5;167m"
 # DIM is a real mid grey, not the terminal's "faint" style: faint is drawn at half brightness by many
 # terminals (Windows Terminal especially) and made Tlav look washed out.
 LIGHT, DIM, BOLD, RESET = "\033[38;5;255m", "\033[38;5;246m", "\033[1m", "\033[0m"
-SOFT = "\033[38;5;250m"
+SOFT, LINE = "\033[38;5;250m", "\033[38;5;240m"
 FRAMES = "▝▗▖▘"     # the logo's orange quarter moving corner to corner
 
 
@@ -234,6 +234,8 @@ class Step:
         self.label = label
         self.on = ON if enabled is None else enabled
         self.note = ""
+        self.prog: Optional[tuple] = None
+        self.tall = False               # a download's bar is on screen: several lines to clear
         self.result: Optional[str] = None
         self.ok = True
         self.t0 = time.time()
@@ -247,6 +249,14 @@ class Step:
         return f"\r\033[K  {frame} {self.label:<{self.LABEL}} {tail}"
 
     def _draw(self):
+        if self.prog:
+            from . import screen
+            if screen.flow():
+                self.tall = True
+                return self._draw_progress()
+        if self.tall:
+            self.out.write("\r\033[J")
+            self.tall = False
         secs = int(time.time() - self.t0)
         coloured = self.note.startswith("\033")          # e.g. a download bar draws its own colours
         clock = c(DIM, f"{secs}s") if secs and not coloured else ""
@@ -281,6 +291,26 @@ class Step:
         if note != self.note:
             event("status", label=self.label, note=re.sub(r"\033\[[0-9;]*m", "", note))
         self.note = note
+        self.prog = None
+
+    def progress(self, done: int, total: int, speed: float) -> None:
+        """A download: a bar with how far, how fast and how long; on setup's pages a wide, quiet one."""
+        self.status(bar_line("", done, total, speed).strip())
+        self.prog = (done, total, speed)
+
+    def _draw_progress(self) -> None:
+        from . import screen
+        done, total, speed = self.prog
+        share = min(1.0, done / total) if total else 0.0
+        wide = min(width() - 4, screen.WIDE)
+        pct, left = f"{share * 100:.0f}%", (total - done) / speed if speed > 0 else 0
+        facts = f"{_fmt(done)} of {_fmt(total)}  ·  {_fmt(speed)} a second"
+        eta = "" if not speed or done >= total else "less than a minute left" if left < 60 else f"{left / 60:.0f} min left"
+        gap = " " * max(2, wide - len(pct) - 3 - len(facts) - len(eta))
+        rows = [f"  {c(ORANGE, FRAMES[self.i % 4])} {self.label}", "", "  " + screen.meter(share, wide),
+                "  " + screen.paint("text", pct) + "   " + screen.paint("mute", facts + gap + eta)]
+        self.out.write("\r" + "\n".join(r + "\033[K" for r in rows) + f"\033[{len(rows) - 1}A\r")
+        self.out.flush()
 
     def done(self, result: str = "") -> None:
         self.result = result
@@ -294,7 +324,7 @@ class Step:
         if self._thread:
             self._thread.join(timeout=1)
         if self.on:
-            self.out.write("\r\033[K")
+            self.out.write("\r\033[J" if self.tall else "\r\033[K")       # (a download's bar is several lines)
             self.out.flush()
 
     def __exit__(self, exc_type, exc, tb):
@@ -340,9 +370,29 @@ class quiet:
         return False
 
 
+NOTES: Optional[list] = None       # while a list, detail() collects here (for setup's next page) instead of printing
+
+
+class notes:
+    """Collect what detail() says inside, to show it on the page that comes next."""
+
+    def __enter__(self) -> list:
+        global NOTES
+        self.kept, NOTES = NOTES, []
+        return NOTES
+
+    def __exit__(self, *_):
+        global NOTES
+        NOTES = self.kept
+        return False
+
+
 def detail(text: str) -> None:
     """Dim lines under a step, wrapped to the terminal and indented under the step's result."""
     import textwrap
+    if NOTES is not None:
+        NOTES.append(text)
+        return
     indent = " " * (2 + 2 + Step.LABEL + 1)
     if not ON:
         print(f"      {text}")
@@ -424,12 +474,12 @@ def _fmt(n: float) -> str:
 
 
 def bar_line(name: str, done: int, total: int, speed: float) -> str:
-    """'  ▕██████████░░░░░░▏ 62%  3.55 / 5.75 GB  19 MB/s  about 2 min left'"""
+    """'  ━━━━━━━━━━────── 62%  3.55 / 5.75 GB  19 MB/s  about 2 min left'"""
     frac = done / total if total else 0
     n = 22
     full = int(frac * n)
-    bar = "█" * full + "░" * (n - full)
+    bar = c(GREEN, "━" * full) + c(LINE, "─" * (n - full))
     left = (total - done) / speed if speed > 0 else 0
     eta = ("under a min left" if left < 60 else f"~{left / 60:.0f} min left") if speed > 0 and done < total else ""
-    head = f"  {c(ORANGE, '▕' + bar + '▏')} {frac * 100:3.0f}%  {_fmt(done)} / {_fmt(total)}  {_fmt(speed)}/s"
+    head = f"  {bar} {frac * 100:3.0f}%  {_fmt(done)} / {_fmt(total)}  {_fmt(speed)}/s"
     return head + (f"  {c(DIM, eta)}" if eta else "")

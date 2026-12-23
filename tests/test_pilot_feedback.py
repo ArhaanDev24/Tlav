@@ -478,7 +478,7 @@ def test_picking_a_downloaded_model_from_the_list_asks_nothing_more(monkeypatch,
 
 def test_a_model_not_picked_from_a_list_is_still_asked_about_with_the_right_words():
     import inspect
-    src = inspect.getsource(cli.cmd_setup)
+    src = inspect.getsource(cli._setup)
     assert '"Use {plan.model.name}? (already downloaded)"' in src.replace("f\"", "\"")
     assert "if not (have and picked):" in src
 

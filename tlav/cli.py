@@ -1,7 +1,9 @@
 """Tlav command line interface."""
 
 import argparse
+import contextlib
 import json
+import math
 import os
 import re
 import struct
@@ -13,7 +15,7 @@ from types import SimpleNamespace
 from typing import List, Optional
 
 from . import (__version__, anim, benchmark, catalog, chat, cluster, compress, config, discover, engines, finder, gguf,
-               hardware, hub, media, media_find, planner, remote, runtime, server, service, tuner, ui, web)
+               hardware, hub, media, media_find, planner, remote, runtime, screen, server, service, tuner, ui, web)
 
 
 # ------------------------------------------------------------------ helpers
@@ -131,6 +133,56 @@ def _choice_row(p: planner.Plan, tag: str = "") -> tuple:
     """One short line per model when setup asks which to download: size, speed, quality."""
     return (p.model.name, f"{p.model.weights_gb(p.quant):.1f} GB · {_feel(p.est_tps)}, "
                           f"tokens/s ~{p.est_tps:.1f} · quality {_facts(p)['quality']}", tag)
+
+
+def _about(p: planner.Plan, shown: List[planner.Plan], first: bool) -> str:
+    """What sets this model apart from the others on the page, in a few words."""
+    smart = p.quality == max(x.quality for x in shown)
+    quick = p.est_tps == max(x.est_tps for x in shown)
+    light = p.memory_gb == min(x.memory_gb for x in shown)
+    slow = p.est_tps < 5
+    if smart:
+        return "The most capable of these" + (", takes its time" if slow else ", and quick" if p.est_tps >= 10 else "")
+    if first:
+        return "The best balance for this computer"
+    if light:
+        return "The lightest of these"
+    if quick:
+        return "The quickest of these"
+    return {"slow": "Slow here", "steady": "A steady pace"}.get(_feel(p.est_tps), "A comfortable pace")
+
+
+def _model_card(p: planner.Plan, about: str, tag: str) -> "screen.Item":
+    """A model on setup's page: speed and size at the right, and two bars to compare them at a glance (speed on a
+    doubling scale: 1 token/s is empty, 64 is full)."""
+    fast = math.log2(max(1.0, p.est_tps)) / 6
+    return screen.Item(p.model.name, about, f"~{p.est_tps:.1f} tokens/s · {p.model.weights_gb(p.quant):.1f} GB", tag,
+                       bars=[("smart", (p.quality - 30) / 65), ("fast", fast)])
+
+
+def _pick_model(choices, tags, more, files) -> Optional[tuple]:
+    """Setup's model page: (chosen plan), or None for "back". "More models" opens the longer list."""
+    page = screen.flow()
+    at = 0
+    while True:
+        page.title, page.notes = "Pick a model", []
+        page.sub = "These suit this computer best. You can switch to another one any time."
+        cards = [_model_card(p, _about(p, choices, i == 0), " · ".join(
+            x.capitalize() for x in tags[i].split(" · ") if x in ("recommended", "downloaded"))) for i, p in enumerate(choices)]
+        if more:
+            cards.append(screen.Item("More models", f"{len(more)} more that run here, best first"))
+        k = screen.choose(cards, at, back=True)
+        if k is None:
+            return None
+        if k < len(choices):
+            return choices[k]
+        rest = more[:MORE_SHOWN]
+        page.title, page.sub = "More models", f"The best {len(rest)} of {len(more)} more that run on this computer."
+        j = screen.choose([_model_card(p, _feel(p.est_tps).capitalize(), "Downloaded" if _model_file_present(p, files) else "")
+                           for p in rest], 0, back=True)
+        if j is not None:
+            return rest[j]
+        at = k
 
 
 def _node_label(n, nodes) -> str:
@@ -293,12 +345,15 @@ def _ask_purpose(default: str = "everyday") -> str:
         budget = planner.system_ram_budget_gb(hw)
     except Exception:  # noqa: BLE001
         hw, budget = None, None
-    print(f"  {ui.c(ui.ORANGE, '?')} {ui.c(ui.BOLD, 'What would you like to do?')}")
-    print()
+    calm = screen.flow() and screen.has_keys()
+    items = []
+    if not calm:
+        print(f"  {ui.c(ui.ORANGE, '?')} {ui.c(ui.BOLD, 'What would you like to do?')}")
+        print()
     for i, k in enumerate(keys, 1):
-        if i == 1:
+        if i == 1 and not calm:
             _section("Chat", "terminal or browser")
-        if i == len(chats) + 1:
+        if i == len(chats) + 1 and not calm:
             print()
             _section("Create", "opens in your browser")
         label, hint = MENU[k]
@@ -309,8 +364,14 @@ def _ask_purpose(default: str = "everyday") -> str:
                 note = f"  (needs {need:.0f} GB of memory, this PC has {budget:.0f} GB for it)"
             elif k in ("video", "music") and hw is not None and not (hw.uses_gpu or hw.gpu == "metal"):
                 note = "  (slow without a graphics card)"
+        if calm:
+            items.append(screen.Item(label, note.strip(" ()").capitalize() if "needs" in note else
+                                     f"{hint.split(' from ')[0]}, slow without a graphics card" if note else hint,
+                                     group="Chat" if k in chats else "Create, in your browser"))
+            continue
         print(f"     {ui.c(ui.BOLD, str(i))}  {label:<20} {ui.c(ui.DIM, hint + note)}")
-    print()
+    if not calm:
+        print()
     d = keys.index(default) + 1 if default in keys else 1
     names = {k: [MENU[k][0].lower(),
                  (planner.PURPOSES[k].label if k in planner.PURPOSES else media.KINDS[k].label).lower()]
@@ -322,11 +383,17 @@ def _ask_purpose(default: str = "everyday") -> str:
                 return keys.index(k) + 1
         words = [k for k in keys if len(ans) >= 3 and any(w.startswith(ans) for n in names[k] for w in n.split())]
         return keys.index(words[0]) + 1 if len(words) == 1 else None
+    if calm:
+        screen.flow().title = "What would you like to do?"
+        return keys[screen.choose(items, d - 1, match=lambda t: (by_words(t) or 0) - 1 if by_words(t) else None, single=True)]
     return keys[_ask_number(len(keys), d, by_words) - 1]
 
 
 def _pick_one(title: str, rows: List[tuple]) -> int:
     """A short numbered list of good options, best first: [(name, details, tag)]. Returns the index."""
+    if screen.flow() and screen.has_keys():
+        screen.flow().title, screen.flow().sub = title, ""
+        return screen.choose([screen.Item(n, d.strip() if isinstance(d, str) else " · ".join(d), tag=t.capitalize()) for n, d, t in rows])
     print(f"  {ui.c(ui.ORANGE, '?')} {ui.c(ui.BOLD, title)}")
     width = max(len(r[0]) for r in rows) + 2
     for i, (name, details, tag) in enumerate(rows, 1):
@@ -689,7 +756,7 @@ def _build_custom(plan, hw, min_tps: float = 0.0, yes: bool = False) -> Optional
         return None
     with compress.numbered(CUSTOM_STEPS):
         with ui.Step(compress._label("Original weights")) as st:
-            hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+            hub.PROGRESS = lambda d, total, spd: st.progress(d, total, spd)
             try:
                 src = compress.fetch_source(plan.model, say=False)
             finally:
@@ -801,15 +868,20 @@ def _decide_gpu(hw, args) -> None:
             why = f"{vram:.1f} GB of its own memory is too little to hold part of a model"
         else:
             why = "Tlav has no graphics engine for this system yet, so it uses the processor"
-        print(mark + name)
-        ui.detail(why)
+        if ui.NOTES is None:
+            print(mark + name)
+            ui.detail(why)
+        else:
+            ui.detail(f"{name}: {why}")
         config.save_state(gpu_offload=False)
         hw.gpu_offload = False
         return
     if getattr(args, "_rechecked", False) and (config.load_state().get("gpu_report") or {}).get("no_device"):
         hw.gpu_offload = False          # the engine couldn't reach it a moment ago, and that was said
         return
-    print(mark + f"{name} · {vram:.0f} GB of its own memory")
+    calm = screen.flow() and screen.has_keys()
+    if not calm:
+        print(mark + f"{name} · {vram:.0f} GB of its own memory")
     if getattr(args, "no_gpu", False):
         use = False
     elif getattr(args, "use_gpu", False) or args.yes:
@@ -817,8 +889,12 @@ def _decide_gpu(hw, args) -> None:
     elif getattr(args, "_rechecked", False):
         use = bool(config.load_state().get("gpu_offload"))     # already asked in this setup
     else:
-        ui.detail("it can hold all or part of the model: faster answers, and less of your RAM used")
-        use = ui.ask("Use your graphics card for the AI?")
+        if calm:
+            use = screen.yes_no("Use your graphics card?", sub=f"{name}, {vram:.0f} GB. It can hold all or part of the model: "
+                                "faster answers, and less of your RAM used.", yes="Yes, use it", no="No, the processor only")
+        else:
+            ui.detail("it can hold all or part of the model: faster answers, and less of your RAM used")
+            use = ui.ask("Use your graphics card for the AI?")
     config.save_state(gpu_offload=use, gpu_choice="asked")
     if use:
         config.save_state(gpu_report={})
@@ -826,12 +902,54 @@ def _decide_gpu(hw, args) -> None:
     print()
 
 
+def _setup_facts(args, plan, nodes, hw, ranked, choices, said: str) -> None:
+    """What is worth knowing about the picked model: why it was picked, the card's share, RAM, tips."""
+    if not (args.model or args.hf) and ranked:
+        others = [p for p in ranked if p is not plan and p.model.id != plan.model.id]
+        if not choices:                     # a choice from the list needs no reason given
+            ui.detail(f"{plan.model.name}: {finder.why(plan, others[0] if others else None, args.min_tps)}")
+        if not choices and others[:2]:
+            ui.detail("also considered: " + ", ".join(f"{p.model.name} · {p.quant.name} (quality {_facts(p)['quality']}, "
+                                                      f"{p.est_tps:.1f} tokens/s)" for p in others[:2]))
+    _say_ram(plan, nodes, args, ranked)
+    if plan.draft:
+        ui.detail(f"plus {plan.draft.name} as a helper: same answers, usually faster")
+    gpu_note = _gpu_note(plan, hw)
+    if gpu_note:
+        ui.detail(gpu_note)
+    faster = _faster_alternative(plan, args, nodes) if (args.model or args.hf) else None
+    if faster:
+        ui.detail(f"tip: {faster.model.name} is about as good ({faster.quality:.0f} vs {plan.quality:.0f}) and runs "
+                  f"~{faster.est_tps:.1f} tokens/s here instead of ~{plan.est_tps:.1f}: "
+                  f"tlav setup --model {faster.model.id}")
+    if plan.is_cluster:
+        ui.detail("layers split: " + ", ".join(f"{_node_label(n, plan.nodes)} {s}" for n, s in zip(plan.nodes, plan.split)))
+    tip = said.split("tip: ", 1)[1].strip() if "tip: " in said else ""
+    if tip:
+        ui.detail("tip: " + tip.replace("\n", " "))
+
+
 def cmd_setup(args):
-    """The whole first run: one tidy line per stage, details behind --details."""
+    """The whole first run: one page per step on a terminal that can show them, else one tidy line per stage."""
+    outer = screen.flow() is None
+    try:
+        return _setup(args)
+    finally:
+        if outer:
+            screen.end()
+
+
+def _setup(args):
     show = getattr(args, "details", False)
     again = getattr(args, "_again", False)          # back at the first question after a "no"
     if not getattr(args, "_rechecked", False) and not again:
-        ui.banner("Setting up the best AI this computer can run.", animate=True)
+        if show or not screen.begin():
+            ui.banner("Setting up the best AI this computer can run.", animate=True)
+    page = screen.flow()
+    keys = bool(page) and screen.has_keys()
+    if page and not again:
+        page.stage("Computer", "Getting to know your computer", "A quick look at its memory, processor and graphics.")
+    said: List[str] = []
     if not again:
         args._first = {"min_tps": args.min_tps, "task": args.task}   # what the person asked for, before any purpose
         with ui.Step("Your computer") as st, ui.quiet(show):
@@ -843,30 +961,44 @@ def cmd_setup(args):
             sys.exit(f"  This computer runs a 32-bit system ({hw.arch}). AI models need a 64-bit system: most "
                      "computers from 2008 on can run one (a 64-bit Windows or Linux).")
         keep = hw.ram_total_gb - planner.system_ram_budget_gb(hw)
-        ui.detail(f"Tlav may use up to {planner.system_ram_budget_gb(hw):.1f} GB of the RAM and keeps {keep:.1f} GB free "
-                  f"for {hw.os_name} and your apps")
-        _decide_gpu(hw, args)
+        if page:
+            page.about = (f"{hw.ram_total_gb:.0f} GB of memory, {hw.physical_cores} cores. Tlav uses up to "
+                          f"{planner.system_ram_budget_gb(hw):.0f} GB, the rest is for your apps.")
+            with ui.notes() as said:
+                _decide_gpu(hw, args)
+        else:
+            ui.detail(f"Tlav may use up to {planner.system_ram_budget_gb(hw):.1f} GB of the RAM and keeps {keep:.1f} GB free "
+                      f"for {hw.os_name} and your apps")
+            _decide_gpu(hw, args)
         args._hw = hw
     hw = args._hw
     interactive = sys.stdin.isatty() and not args.yes and not getattr(args, "_rechecked", False)
     asking = interactive and not (args.model or args.hf or getattr(args, "purpose", None) or args.task == "code")
     args._asked = asking or getattr(args, "_asked", False)
+    if page:
+        page.step, page.sub, page.notes = "Purpose", page.about, said
     u = _apply_purpose(args, ask=asking)
-    if asking:
+    if asking and not page:
         print()
     if getattr(args, "media", None):
         return _setup_media(args, hw, show)
     config.save_state(purpose=u.key, mode="chat")
     if u.key == "health" and not getattr(args, "_health_said", False):
         args._health_said = True
-        ui.detail(planner.HEALTH_NOTE)
+        if not page:
+            ui.detail(planner.HEALTH_NOTE)
     asked_cluster = False
     if (interactive and not again and not args.cluster and not getattr(args, "ram", None) and not args.model
             and not args.hf):
         asked_cluster = True
+        if page:
+            page.stage("Model")
         if _ask_cluster(args):
             args.cluster = True
         print()
+    if page:
+        page.stage("Model", f"Finding the best models for {MENU[u.key][0].lower() if u.key in MENU else u.label.lower()}",
+                   "Tlav measures the speed of your memory, then checks which models fit.")
     with ui.Step("Memory speed") as st, ui.quiet(show):
         if not args.skip_bench and not again:
             benchmark.quick_benchmark()
@@ -918,46 +1050,35 @@ def cmd_setup(args):
         seen = {p.model.id for p in choices}
         more = [p for p in ranked if p.model.id not in seen and not seen.add(p.model.id)]
         rows = [_choice_row(p, t) for p, t in zip(choices, tags)]
+        chosen = _pick_model(choices, tags, more, files) if keys else None
+        if keys and chosen is None:
+            return _back_to_menu(args)
         if more:
             rows.append(("More models", f"{len(more)} more that run on this computer, best first", ""))
-        k = _pick_one("Which model?", rows)
-        print()
-        picked = True
-        if more and k == len(choices):
-            page = more[:MORE_SHOWN]
-            k = _pick_one(f"Which model? (the best {len(page)} of {len(more)} more)",
-                          [_choice_row(p, "downloaded" if _model_file_present(p, files) else "") for p in page])
+        if not keys:
+            k = _pick_one("Which model?", rows)
             print()
-            plan = page[k]
+        picked = True
+        if keys:
+            plan = chosen
+            if not args.no_draft and not files:
+                plan = planner.attach_draft(plan)
+        elif more and k == len(choices):
+            longer = more[:MORE_SHOWN]
+            k = _pick_one(f"Which model? (the best {len(longer)} of {len(more)} more)",
+                          [_choice_row(p, "downloaded" if _model_file_present(p, files) else "") for p in longer])
+            print()
+            plan = longer[k]
             if not args.no_draft and not files:
                 plan = planner.attach_draft(plan)
         elif k:
             plan = choices[k]
             if not args.no_draft and not files:
                 plan = planner.attach_draft(plan)
-    if not (args.model or args.hf) and ranked:
-        others = [p for p in ranked if p is not plan and p.model.id != plan.model.id]
-        if not choices:                     # a choice from the list needs no reason given
-            ui.detail(f"{plan.model.name}: {finder.why(plan, others[0] if others else None, args.min_tps)}")
-        if not choices and others[:2]:
-            ui.detail("also considered: " + ", ".join(f"{p.model.name} · {p.quant.name} (quality {_facts(p)['quality']}, "
-                                                      f"{p.est_tps:.1f} tokens/s)" for p in others[:2]))
-    _say_ram(plan, nodes, args, ranked)
-    if plan.draft:
-        ui.detail(f"plus {plan.draft.name} as a helper: same answers, usually faster")
-    gpu_note = _gpu_note(plan, hw)
-    if gpu_note:
-        ui.detail(gpu_note)
-    faster = _faster_alternative(plan, args, nodes) if (args.model or args.hf) else None
-    if faster:
-        ui.detail(f"tip: {faster.model.name} is about as good ({faster.quality:.0f} vs {plan.quality:.0f}) and runs "
-                  f"~{faster.est_tps:.1f} tokens/s here instead of ~{plan.est_tps:.1f}: "
-                  f"tlav setup --model {faster.model.id}")
-    if plan.is_cluster:
-        ui.detail("layers split: " + ", ".join(f"{_node_label(n, plan.nodes)} {s}" for n, s in zip(plan.nodes, plan.split)))
-    tip = q.text.split("tip: ", 1)[1].strip() if "tip: " in q.text else ""
-    if tip:
-        ui.detail("tip: " + tip.replace("\n", " "))
+    facts: List[str] = []
+    with (ui.notes() if page else contextlib.nullcontext()) as kept:
+        _setup_facts(args, plan, nodes, hw, ranked, choices, q.text)
+    facts = kept or []
     if show and ranked:
         print()
         _print_plans(ranked, 5)
@@ -970,9 +1091,19 @@ def cmd_setup(args):
     if not (have and picked):
         question = (f"Use {plan.model.name}? (already downloaded)" if have else
                     f"Install {plan.model.name}? (about {size:.1f} GB to download)")
-        if not args.yes and not ui.ask(question):
+        if keys:
+            sure = screen.yes_no(f"Use {plan.model.name}?" if have else f"Install {plan.model.name}?",
+                                 sub="It is already downloaded." if have else f"About {size:.1f} GB to download. It then runs on this "
+                                 "computer, without the internet.", yes="Yes, use it" if have else "Yes, download it", no="No, go back",
+                                 notes=facts)
+            facts = []
+        if not args.yes and not (sure if keys else ui.ask(question)):
             return _back_to_menu(args)
-        print()
+        if not page:
+            print()
+    if page:
+        page.stage("Download", f"Setting up {plan.model.name}", "This takes a few minutes, most of it the download. Ctrl+C stops it; "
+                   "what is downloaded so far is kept.", facts)
 
     if (not runtime.find("llama-server") or (plan.is_cluster and not runtime.can_lead_cluster())
             or runtime.needs_gpu_engine(hw)):
@@ -1010,7 +1141,7 @@ def cmd_setup(args):
     custom_path = _build_custom(plan, hw, args.min_tps, args.yes) if (args.custom and not plan.is_cluster) else None
     label = "Model" if (have or custom_path) else "Downloading"
     with ui.Step(label) as st:
-        hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+        hub.PROGRESS = lambda d, total, spd: st.progress(d, total, spd)
         try:
             with ui.quiet(show):
                 path = custom_path or _obtain_model(plan, hw, args.local_compress, files, min_tps=args.min_tps)
@@ -1029,7 +1160,7 @@ def cmd_setup(args):
     measured = None
     if not plan.is_cluster and not args.skip_bench and runtime.find("llama-bench"):
         with ui.Step("Speed test") as st:
-            st.status("measuring real tokens/s and the fastest thread count, a minute or two")
+            st.status("measuring how fast it writes here, about a minute")
             with ui.quiet(show):
                 predicted = plan.est_tps
                 measured = _speed_check(plan, path, hw, nodes)
@@ -1061,6 +1192,17 @@ def cmd_setup(args):
                       better_checked_at=time.time())    # what setup offered: later hints only name newer ones
     config.save_state(mode="chat", active={"path": str(path), "draft_path": str(draft) if draft else None,
                               "plan": plan.to_dict(), "settings": s})
+    if page and not args.detach:
+        rows = [("Good for", MENU[u.key][0] if u.key in MENU else u.label),
+                ("Speed", f"{measured:.1f} tokens a second, measured here" if measured else f"about {plan.est_tps:.1f} tokens a second"),
+                ("Memory", f"{plan.memory_gb:.1f} GB while it runs"),
+                ("Takes", "text and pictures" if proj else "text")]
+        if hw.uses_gpu and plan.gpu_layers:
+            rows.insert(2, ("Runs on", "your graphics card" + ("" if plan.gpu_layers >= plan.model.layers else " and the processor")))
+        page.stage("Ready", f"{plan.model.name} is set up")
+        page.finished = bool(args.no_run)
+        page.rows = rows
+        page.draw()
     if args.no_run:
         print()
         print("  " + ui.c(ui.GREEN, "■") + " Done. Type " + ui.c(ui.BOLD, "tlav") + " any time to chat, in the terminal or "
@@ -1077,6 +1219,8 @@ def cmd_setup(args):
             with ui.quiet(show):
                 _launch(path, s, args.host, args.port, False, draft=draft, detach=True, quiet=True)
             st.done(f"{plan.model.name} is running on this computer, offline")
+        if page:
+            page.finished = True
         if hw.uses_gpu and _card_line(config.load_state().get("gpu_report") or {}):
             ui.detail("graphics card: " + _card_line(config.load_state()["gpu_report"]))
     _open_where(config.load_state()["server_url"], "web" if args.web else _ask_where())
@@ -1134,7 +1278,7 @@ def _obtain_vision(plan, hw, show: bool) -> Optional[Path]:
         return None
     with ui.Step("Pictures") as st:
         st.status("adding the part that lets it look at pictures")
-        hub.PROGRESS = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+        hub.PROGRESS = lambda d, total, spd: st.progress(d, total, spd)
         try:
             with ui.quiet(show):
                 path = hub.download(plan.model.repo, name, save_as=local)
@@ -1157,13 +1301,25 @@ def _ask_where(default: str = "terminal") -> str:
     """Terminal or web browser? Asked after setup and every time `tlav` opens."""
     if not sys.stdin.isatty():
         return default
+    if screen.has_keys():
+        web_ok = server.has_screen()
+        if screen.flow():
+            screen.flow().notes = ["Where do you want to chat?"]
+        k = screen.choose([screen.Item("Here in the terminal", "quick, and light on an older computer"),
+                           screen.Item("In your web browser", "files, pictures and graphs" if web_ok else "no screen here: from another computer")],
+                          1 if default == "web" and web_ok else 0, single=True, title="Where do you want to chat?",
+                          match=lambda t: 1 if t[0] in "wb" else 0 if t[0] in "th" else None)
+        if screen.flow():
+            screen.flow().notes = []
+            screen.flow().draw()
+        return "web" if k else "terminal"
     print()
     print(f"  {ui.c(ui.ORANGE, '?')} Where do you want to chat?")
     print(f"    {ui.c(ui.BOLD, '1')}  Here in the terminal")
-    screen = server.has_screen()
-    print(f"    {ui.c(ui.BOLD, '2')}  In your web browser" + ("" if screen else ui.c(ui.DIM, "  (no screen here: from another computer)")))
+    shows = server.has_screen()
+    print(f"    {ui.c(ui.BOLD, '2')}  In your web browser" + ("" if shows else ui.c(ui.DIM, "  (no screen here: from another computer)")))
     print(ui.c(ui.DIM, "    (tlav help: delete models, update, uninstall and more)"))
-    d = "2" if default == "web" and screen else "1"
+    d = "2" if default == "web" and shows else "1"
     while True:
         try:
             ans = input(f"  Choose 1 or 2 {ui.c(ui.DIM, f'[{d}]')}: ").strip().lower() or d
@@ -1178,6 +1334,7 @@ def _ask_where(default: str = "terminal") -> str:
 
 
 def _open_where(url: str, where: str) -> None:
+    screen.end()                          # setup's pages are over: what comes next prints as usual
     if where == "web":
         if not server.has_screen() and not tuner.opened(config.load_state().get("server_host") or "127.0.0.1"):
             print("\n  " + server.no_screen_help(int(url.rsplit(":", 1)[1].split("/")[0])))
@@ -1191,7 +1348,18 @@ def _open_where(url: str, where: str) -> None:
 
 
 def cmd_welcome(args):
-    """The welcome box the installer shows."""
+    """The welcome the installer shows."""
+    if screen.usable():
+        screen._pick_palette()
+        p = screen.paint
+        rows = screen.logo()
+        print("\n  " + rows[0] + "\n  " + rows[1] + "   " + p("text", "Old PCs. New minds.") + "\n  " + rows[2] + "   "
+              + " " * max(0, ui.visible_len(rows[1]) - ui.visible_len(rows[2])) + p("mute", "v" + __version__) + "\n")
+        print("  " + p("ink", "Private AI on the computer you already own.", True) + "\n")
+        print("  " + p("soft", "Type  ") + p("now", "tlav", True) + p("soft", "  to begin. It gets to know this computer, helps you pick"))
+        print("  " + p("soft", "a model and opens a chat. After the download it works offline.") + "\n")
+        print("  " + p("mute", "tlav help  shows every command.") + "\n")
+        return
     ui.banner("Private AI on the computer you already own.", animate=True, lines=[
         "Next, type  tlav  and it measures this computer, picks the best",
         "model, shrinks it to fit and opens a chat. Everything stays offline.",
@@ -2125,8 +2293,13 @@ def _clearly_better(together, alone) -> bool:
 def _ask_cluster(args) -> bool:
     """Setup's question: use other computers too? Then how they're connected (the same network:
     Tlav's own cluster; different places: Tailscale), and find them. True when helpers joined."""
-    _say(ui.c(ui.DIM, "  Other computers with Tlav can lend their memory: together they run a bigger, smarter model."), "  ")
-    if not ui.ask("Combine other computers with this one?", default="n"):
+    if not (screen.flow() and screen.has_keys()):
+        _say(ui.c(ui.DIM, "  Other computers with Tlav can lend their memory: together they run a bigger, smarter model."), "  ")
+    if screen.flow() and screen.has_keys():
+        if not screen.yes_no("Do you have other computers to add?", "n", "Computers with Tlav can lend their memory: together they "
+                             "run a bigger, smarter model.", yes="Yes, combine them", no="No, just this one"):
+            return False
+    elif not ui.ask("Combine other computers with this one?", default="n"):
         return False
     print()
     way = _pick_one("How are the computers connected?", [
@@ -3455,10 +3628,25 @@ def _back_to_menu(args):
     return cmd_setup(args)
 
 
+def _media_facts(m, kind, options, choices, secs, hw) -> None:
+    """What is worth knowing about the picked model, before the download."""
+    ui.detail(f"{m.name}: {m.about}")
+    if not choices and len(options) > 1:
+        ui.detail("also considered: " + ", ".join(f"{o.name} ({media.say_time(media.estimate_seconds(o, hw))})"
+                                                  for o in options[1:3]))
+    if secs > kind.patience:
+        ui.detail(f"this computer is slow for this: it works, but {kind.unit} takes {media.say_time(secs)}")
+
+
 def _setup_media(args, hw, show: bool) -> None:
     """Pick, download and start a model that makes pictures, videos, speech or music, then open its page."""
     kind = media.KINDS[args.media]
     budget = planner.system_ram_budget_gb(hw)
+    page = screen.flow()
+    keys = bool(page) and screen.has_keys() and not args.yes
+    what = MENU[kind.key][0].lower()
+    if page:
+        page.stage("Model", f"Finding the best models for {what}", "The page to use them opens in your browser.")
     with ui.Step("Best model") as st:
         if kind.key in media_find.PIPELINES:      # what's on Hugging Face now (weekly; offline: the tested ones)
             media_find.refresh_if_stale(lambda text: st.status(text.strip()))
@@ -3493,8 +3681,11 @@ def _setup_media(args, hw, show: bool) -> None:
         tags = [t or b for t, b in zip(tags, best)]
         k = _pick_one("Which model?", [(o.name, f"{o.download_gb:>4.1f} GB · {kind.unit}: {media.say_time(t)}", tag)
                                        for o, t, tag in zip(choices, times, tags)])
-        print()
         m, secs = choices[k], times[k]
+        if page:
+            page.stage("Model", m.name, "One moment: checking which of its files fit this computer.")
+        else:
+            print()
     with ui.Step("Best files") as st:
         st.status(f"reading {m.name}'s files on Hugging Face")
         best = media.resolve(m, hw, budget)
@@ -3507,12 +3698,8 @@ def _setup_media(args, hw, show: bool) -> None:
                 + f"{best.download_gb:.1f} GB" + (f" · {', '.join(parts)}" if parts else ""))
         m = best
         secs = media.estimate_seconds(m, hw)
-    ui.detail(f"{m.name}: {m.about}")
-    if not choices and len(options) > 1:
-        ui.detail("also considered: " + ", ".join(f"{o.name} ({media.say_time(media.estimate_seconds(o, hw))})"
-                                                  for o in options[1:3]))
-    if secs > kind.patience:
-        ui.detail(f"this computer is slow for this: it works, but {kind.unit} takes {media.say_time(secs)}")
+    with (ui.notes() if keys else contextlib.nullcontext()) as facts:
+        _media_facts(m, kind, options, choices, secs, hw)
     print()
     if m.engine == "llama" and runtime.is_llamafile():
         # say it before a download that couldn't be used
@@ -3521,9 +3708,17 @@ def _setup_media(args, hw, show: bool) -> None:
         return _back_to_menu(args) if getattr(args, "_asked", False) else None
     have = m.present()
     question = f"Install {m.name}?" + ("" if have else f" (about {m.download_gb:.1f} GB to download)")
-    if not args.yes and not ui.ask(question):
+    if keys:
+        sure = screen.yes_no(f"Use {m.name}?" if have else f"Install {m.name}?", sub="It is already downloaded." if have else
+                             f"About {m.download_gb:.1f} GB to download. It then works on this computer, without the internet.",
+                             yes="Yes, use it" if have else "Yes, download it", no="No, go back", notes=facts)
+    if not args.yes and not (sure if keys else ui.ask(question)):
         return _back_to_menu(args)
-    print()
+    if page:
+        page.stage("Download", f"Setting up {m.name}", "This takes a few minutes, most of it the download. Ctrl+C stops it; "
+                   "what is downloaded so far is kept.")
+    else:
+        print()
     with ui.Step("AI engine") as st:
         st.status("getting the engine for this model")
         runtime.STATUS = None if show else st.status
@@ -3541,7 +3736,7 @@ def _setup_media(args, hw, show: bool) -> None:
             runtime.STATUS = None
         st.done("ready")
     with ui.Step("Model" if have else "Downloading") as st:
-        progress = lambda d, total, spd: st.status(ui.bar_line("", d, total, spd).strip())
+        progress = lambda d, total, spd: st.progress(d, total, spd)
         with ui.quiet(show):
             folder = media.download(m, progress)
         media.remember_choice(m)
@@ -3549,6 +3744,13 @@ def _setup_media(args, hw, show: bool) -> None:
         size = sum(p.stat().st_size for p in folder.iterdir() if p.is_file()) / 1024 ** 3
         st.done(f"{len(m.files)} file{'s' if len(m.files) > 1 else ''} · {size:.2f} GB" + (" (already here)" if have else ""))
     config.save_state(studio={"id": m.id, "kind": kind.key}, mode="studio")
+    if page:
+        page.stage("Ready", f"{m.name} is set up")
+        page.finished = True
+        page.rows = [("Good for", MENU[kind.key][0]), ("Speed", f"{kind.unit}: {media.say_time(secs)}"),
+                     ("Opens in", "your web browser")]
+        page.draw()
+        screen.end()
     if args.no_run:
         print()
         print("  " + ui.c(ui.GREEN, "■") + " Done. Type " + ui.c(ui.BOLD, "tlav") + " any time to open it in your browser.")
@@ -3862,7 +4064,8 @@ def cmd_make(args):
         config.save_state(studio={"id": have.id, "kind": have.kind}, mode="studio")
         return _open_studio(have, args.port)
     hw = _local_hw()
-    ui.banner(f"Setting up a model to {media.KINDS[args.kind].label.lower()}.", animate=True)
+    if not screen.begin():
+        ui.banner(f"Setting up a model to {media.KINDS[args.kind].label.lower()}.", animate=True)
     args.media = args.kind
     _setup_media(args, hw, False)
 

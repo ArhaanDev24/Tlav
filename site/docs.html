@@ -207,7 +207,7 @@ footer .footlinks { display: inline-flex; gap: 18px; flex-wrap: wrap; }
       <p class="lead">How to install, use and check Tlav, from the first command to clusters and your own apps. Built from the guide in Tlav's repository, so it matches the version you install.</p>
       <label class="search"><svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M1 0h3v1H1zM0 1h1v3H0zM4 1h1v3H4zM1 4h3v1H1zM5 5h1v1H5zM6 6h1v1H6z"/></svg><input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
       <p class="found" id="found" aria-live="polite"></p>
-      <ul class="meta"><li>Tlav 0.19.5</li><li><a href="https://github.com/ArhaanDev24/Tlav/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">The guide on GitHub</a></li></ul>
+      <ul class="meta"><li>Tlav 0.20.0</li><li><a href="https://github.com/ArhaanDev24/Tlav/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">The guide on GitHub</a></li></ul>
     </div>
   </section>
 
@@ -366,6 +366,7 @@ tlav models --update               # refresh the list from Hugging Face now
 tlav search &quot;gemma 4&quot;              # any GGUF on Hugging Face, judged for this PC
 tlav setup --hf unsloth/gemma-4-12b-it-GGUF</code></pre><button class="copy" type="button">Copy</button></div>
 <h2 id="memory-and-graphics-cards"><a class="hl" href="#memory-and-graphics-cards">Memory and graphics cards</a></h2>
+<p><b>Setup's pages:</b> choose with the arrow keys and Enter (a number, or the first letters, moves there too); Esc goes back. In a script, an old console or a very small window setup asks in plain lines instead, and <code>TLAV_PLAIN=1</code> always does.</p>
 <p><b>What it's for:</b> setup asks first, and <code>--for</code> answers without asking (<code>tlav setup --for thinking</code>, <code>tlav recommend --for fast</code>):</p>
 <div class="table"><table><thead><tr><th>Choice</th><th>What changes</th></tr></thead><tbody><tr><td><b>Everyday chat</b></td><td>A balance of smart and quick (the rules below)</td></tr><tr><td><b>Fast answers</b></td><td>Speed weighs much more; nothing slower than 6 tokens/s; reasoning off in the chat</td></tr><tr><td><b>Deep thinking</b></td><td>Speed weighs less; models that can reason step by step get a clear bonus; reasoning on in the chat</td></tr><tr><td><b>Coding</b></td><td>Ranked by coding scores</td></tr><tr><td><b>Maths</b></td><td>Only models that reason step by step or were trained on maths; ranked by published maths results (MATH-500, AIME); reasoning on</td></tr><tr><td><b>Health questions</b></td><td>Ranked by medical knowledge (MedQA): MedGemma 4B on most PCs, MedGemma 27B with a big graphics card. The chat says plainly that answers can be wrong and aren't medical advice</td></tr></tbody></table></div>
 <p>Tlav remembers the answer for <code>tlav recommend</code>, <code>tlav search</code> and the chat; run <code>tlav setup</code> again to change it.</p>
@@ -609,7 +610,7 @@ tlav api advise --ram 16 --graphics apple --json</code></pre><button class="copy
 
 <footer>
   <div class="wrap">
-    <span>© Tlav · MIT License · version 0.19.5</span>
+    <span>© Tlav · MIT License · version 0.20.0</span>
     <span class="footlinks"><a href="/">tlav.online</a><a href="/llib">Tlav LLIB</a><a href="https://github.com/ArhaanDev24/Tlav" target="_blank" rel="noopener">Tlav on GitHub</a></span>
   </div>
 </footer>

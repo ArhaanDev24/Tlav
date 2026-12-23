@@ -397,6 +397,8 @@ tlav setup --hf unsloth/gemma-4-12b-it-GGUF
 
 ## Memory and graphics cards
 
+**Setup's pages:** choose with the arrow keys and Enter (a number, or the first letters, moves there too); Esc goes back. In a script, an old console or a very small window setup asks in plain lines instead, and `TLAV_PLAIN=1` always does.
+
 **What it's for:** setup asks first, and `--for` answers without asking (`tlav setup --for thinking`, `tlav recommend --for fast`):
 
 | Choice | What changes |

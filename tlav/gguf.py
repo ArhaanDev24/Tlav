@@ -95,6 +95,19 @@ def _u64(s): return struct.unpack("<Q", s.read(8))[0]
 def _str(s): return s.read(_u64(s)).decode("utf-8", "replace")
 
 
+def _skip_strings(s, n: int) -> None:
+    """Step over `n` strings without making them (most of the time it took to read a model's header)."""
+    read, pos = struct.Struct("<Q").unpack_from, s.pos
+    while n:
+        s._fill(pos + 8)
+        buf, end = s.buf, len(s.buf) - 8
+        while n and pos <= end:
+            pos += 8 + read(buf, pos)[0]
+            n -= 1
+        s.pos = pos
+    s._fill(pos)
+
+
 def _value(s, vtype: int, keep_arrays: bool) -> Any:
     if vtype in _SCALARS:
         fmt = _SCALARS[vtype]
@@ -105,6 +118,9 @@ def _value(s, vtype: int, keep_arrays: bool) -> Any:
         etype, n = _u32(s), _u64(s)
         if etype in _SCALARS and not keep_arrays and n > 64:
             s.read(struct.calcsize(_SCALARS[etype]) * n)  # skip big numeric arrays (token scores...)
+            return None
+        if etype == _STRING and not keep_arrays and n > 64:
+            _skip_strings(s, n)                             # the vocabulary: a hundred thousand words nobody needs here
             return None
         items = [_value(s, etype, keep_arrays) for _ in range(n)]
         return items if (keep_arrays or n <= 64) else None

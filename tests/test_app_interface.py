@@ -354,7 +354,7 @@ def test_setup_doesnt_offer_or_need_the_new_options():
 
 def test_the_setup_code_doesnt_call_the_app_interface():
     import inspect
-    src = inspect.getsource(cli.cmd_setup)
+    src = inspect.getsource(cli._setup)
     for name in ("apps.", "advise.", "refs.", "ApiError"):
         assert name not in src, name
 
