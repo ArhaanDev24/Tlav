@@ -6,3 +6,4 @@ dist/
 *.gguf
 .venv/
 npm/python/
+ad/
