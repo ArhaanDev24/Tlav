@@ -1,4 +1,5 @@
 """From a field report: a short question in a long chat was called 'too long', and port 8080 clashed."""
+import pytest
 import io
 import json
 import urllib.error
@@ -127,6 +128,43 @@ def test_a_tiny_model_memory_with_thinking_still_answers_a_one_word_message(monk
     out = capsys.readouterr().out
     assert "more than this model" not in out and c.messages[-1]["content"] == "It works."
     assert sent[-1][1] < 1024 and sent[-1][2] is False          # a shorter, direct answer
+
+
+def _windows_pc(ram, vram, free=0.0):
+    import dataclasses
+    from tlav import hardware
+    hw = hardware.simulated(ram, cores=8, os_name="Windows", **(dict(gpu="vulkan", vram_gb=vram) if vram else {}))
+    return dataclasses.replace(hw, gpu_name="GeForce RTX 3060" if vram else "", gpu_offload=bool(vram), ram_available_gb=free)
+
+
+@pytest.mark.parametrize("ram,vram,free,least", [(15.7, 8, 0, 20), (15.7, 8, 6, 20), (15.7, 6, 0, 20), (15.7, 12, 0, 30), (23.4, 8, 0, 30),
+                                                 (23.4, 4, 0, 20), (31.9, 8, 25, 30), (31.9, 0, 0, 20)])
+@pytest.mark.parametrize("purpose", ["thinking", "everyday"])
+def test_a_card_brings_the_big_models_not_small_ones(ram, vram, free, least, purpose):
+    """A pilot's 16 GB PC with an 8 GB card ran a 26B model well, then setup offered it a 9B at half the speed: Tlav
+    counted all the experts of a mixture of experts as RAM, while the engine fills the rest of the card with them."""
+    from tlav import planner
+    planner.use_purpose(purpose)
+    try:
+        top = planner.candidates(_windows_pc(ram, vram, free), 24, min_tps=planner.purpose().min_tps)[0]
+        assert top.model.params_b >= least and top.est_tps >= 8 and top.ctx >= 8192, (top.label, top.est_tps)
+        assert top.memory_gb - top.gpu_gb <= planner.system_ram_budget_gb(top.nodes[0].hw)
+    finally:
+        planner.use_purpose(None)
+
+
+def test_more_hardware_never_brings_a_weaker_pick():
+    """The mistake above, found another way: adding a card or RAM may not make the recommended model worse."""
+    from tlav import planner
+    planner.use_purpose("thinking")
+    try:
+        best = {(r, v): planner.worth(planner.candidates(_windows_pc(r, v), 24, min_tps=2.0)[0]) for r in (8, 16, 24, 32) for v in (0, 4, 6, 8, 12, 16)}
+        for (r, v), w in best.items():
+            for r2, v2 in best:
+                if r2 >= r and v2 >= v:
+                    assert best[r2, v2] >= w - 1.5, ((r, v), w, (r2, v2), best[r2, v2])
+    finally:
+        planner.use_purpose(None)
 
 
 def test_an_moe_model_with_the_card_keeps_its_experts_mapped_and_its_planned_chat_memory():

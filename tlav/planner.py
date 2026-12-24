@@ -63,6 +63,7 @@ def gpu_gbps(hw: Hardware) -> float:
     return max(GPU_GBPS * 0.7, speed) * (hw.gpu_factor or 1.0)
 
 
+EXPERTS_AIR_GB = 0.5          # RAM kept spare when experts sit on the card: how many it takes is the engine's own guess
 GPU_BUFFERS_GB = 0.35         # the engine's working buffers on the card
 
 
@@ -157,6 +158,7 @@ class Plan:
     tight: bool = False              # across computers with nearly all their RAM (asked for by name, fits no other way)
     # (computers, chat memory) it would have had with fewer, when the rest joined only for a longer memory
     fewer: Optional[tuple] = None
+    leans: bool = False              # a mixture of experts that fits only with some of its experts on the graphics card
     gpu_layers: int = 0              # layers in this PC's graphics card memory (the rest stay in RAM)
 
     @property
@@ -289,15 +291,21 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
                 # the card holds its layers (with their chat memory); the rest must fit the RAM budget
                 # (all of it when the card can't take even one layer)
                 on_card = need * gl / max(1, model.layers)
-                if model.is_moe and model.active_params_b and main.hw.gpu != "metal":
-                    # the engine keeps a mixture-of-experts model's experts in RAM and gives the card the
-                    # rest (attention, shared weights): only about the active share leaves the RAM
-                    on_card = min(on_card, need * model.active_params_b / max(model.params_b, model.active_params_b))
+                # A mixture of experts: the engine puts every layer's small parts on the card first (about the active
+                # share), then fills what is left of the card with whole layers, experts too (llama.cpp's fit.cpp,
+                # step 4). Tlav once counted only the small parts, and 20-35B models that ran well on a 16 GB PC with
+                # an 8 GB card were never offered again.
+                small = need * model.active_params_b / max(model.params_b, model.active_params_b) if model.is_moe and model.active_params_b else on_card
                 if mem - on_card > system_ram_budget_gb(main.hw) + 1e-9:
                     continue
                 tps = _cluster_tps(model, quant, nodes, [1.0], ctx, kv)
                 plan = Plan(model, quant, ctx, mem, tps, model.score(task) * quant.retention, kv,
                             nodes=list(nodes), split=[model.layers], gpu_layers=gl)
+                plan.leans = mem - min(on_card, small) > system_ram_budget_gb(main.hw) + 1e-9
+                # (how many experts the card takes is the engine's own guess: 4.5 GB must stay free, or a little more than usual)
+                if plan.leans and mem - on_card > min(main.hw.ram_total_gb - 4.5, system_ram_budget_gb(main.hw)) \
+                        and mem - on_card > system_ram_budget_gb(main.hw) - EXPERTS_AIR_GB:
+                    continue
                 plan.short_gb = short_of_ram_gb(mem - on_card, main.hw)
                 if not plan.short_gb:
                     return plan
@@ -378,6 +386,12 @@ def plan_for_model(model: Model, nodes: List[Node], task: str = "chat", min_tps:
         # file or a long chat) only when no level leaves that much
         roomy = [p for p in usable if p.ctx >= 4096]
         usable = roomy or usable
+        # a file whose experts all fit in the RAM comes first; one that needs the card for them is taken as small as
+        # allowed, to leave the RAM some air (a 27 GB file once filled a 32 GB PC to 96%)
+        firm = [p for p in usable if not p.leans]
+        if not firm:
+            return usable[-1]
+        usable = firm
         comfy = [p for p in usable if p.est_tps >= _purpose.comfortable]
         best = comfy[0] if comfy else usable[-1]
         # A level at least twice as fast that is worth more overall wins: typically the one that

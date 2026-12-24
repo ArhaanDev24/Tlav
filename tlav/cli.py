@@ -1971,7 +1971,7 @@ def _refetch_damaged(model_path, engine_says_damaged: bool = True) -> bool:
 
 
 def _is_moe(model_path) -> bool:
-    """A mixture-of-experts model (from the file itself): its experts stay in RAM beside a graphics card."""
+    """A mixture-of-experts model (from the file itself): what finds no room on a graphics card stays in RAM, mapped."""
     try:
         return gguf.read(str(model_path)).expert_count > 0
     except Exception:  # noqa: BLE001 - not readable: treat it as an ordinary model

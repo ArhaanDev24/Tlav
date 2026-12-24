@@ -77,7 +77,7 @@ def settings(plan: Plan, hw: Hardware, low_ram: bool = False, fast_kv: bool = Tr
         from .planner import gpu_layers_fit
         # Our own estimate (shown in setup, and used by old engines and the speed test): newer
         # llama.cpp measures the card's free memory when it starts and fills it itself ("auto";
-        # for MoE models the experts stay in RAM).
+        # for MoE models the small parts of every layer first, then whole layers with their experts).
         n = gpu_layers_fit(plan.model, plan.quant, plan.ctx, plan.kv, hw)
         s["gpu_layers_est"] = 999 if n >= plan.model.layers else n
     return gpu_settings(s, hw)
@@ -94,7 +94,7 @@ def gpu_settings(s: dict, hw: Hardware) -> dict:
         s["gpu_layers"] = "auto"
         s["mlock"] = False
         # A dense model's layers go into the card, so the file isn't mapped (or it would count twice).
-        # A mixture of experts keeps its experts in RAM: mapped, they stay file cache the system can drop
+        # A mixture of experts keeps many of its experts in RAM: mapped, they stay file cache the system can drop
         # under pressure instead of fixed memory (read in whole, a 27 GB file filled a 32 GB PC to 96%).
         if s.get("moe"):
             s.pop("mmap", None)

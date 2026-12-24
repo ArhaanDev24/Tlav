@@ -1,4 +1,7 @@
 [
+ {"version": "0.22.1", "date": "2026-12-24", "changes": [
+  {"type": "Fixed", "text": "With a graphics card and 8 to 24 GB of RAM, setup recommends the big 26B to 35B models again."},
+  {"type": "Improved", "text": "If setup gave you a 9B or 12B model on such a PC, run `tlav setup` once more to get the better one."}]},
  {"version": "0.22.0", "date": "2026-12-24", "changes": [
   {"type": "New", "text": "Skills: type a skill's name in front of your question, and the model knows how to do that kind of work."},
   {"type": "New", "text": "`/tlav` is Tlav's best try at a hard question: it looks facts up on the web, once you allow it."},
