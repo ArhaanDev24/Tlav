@@ -33,10 +33,8 @@ class Found:
         import dataclasses
         m = _named(self.info.to_model(self.repo.split("/")[-1].lower(), self.repo), self.repo)
         if self.created:
-            moe = self.info.expert_count
-            q = catalog.estimate_quality(m.active_params_b if moe else m.params_b,
-                                         moe_total_b=m.params_b if moe else None, released=self.created)
-            m = dataclasses.replace(m, quality={"chat": q, "code": q - 3}, released=self.created, estimated=True)
+            m = dataclasses.replace(m, released=self.created, estimated=True)
+            m = dataclasses.replace(m, quality=catalog.guess(m))
         return m
 
 

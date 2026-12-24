@@ -1,4 +1,9 @@
 [
+ {"version": "0.22.2", "date": "2026-12-24", "changes": [
+  {"type": "Improved", "text": "Setup shows every model's quality as a number, and the memory and graphics card it picks for."},
+  {"type": "Fixed", "text": "Models with a big lookup table, like Qwen4 35B, no longer ask for RAM they don't need."},
+  {"type": "Fixed", "text": "New mixture-of-experts models are scored fairly: they were rated about 5 to 7 points too low."},
+  {"type": "Improved", "text": "When the best models are slow on a computer, one of the three suggestions is a quick one."}]},
  {"version": "0.22.1", "date": "2026-12-24", "changes": [
   {"type": "Fixed", "text": "With a graphics card and 8 to 24 GB of RAM, setup recommends the big 26B to 35B models again."},
   {"type": "Improved", "text": "If setup gave you a 9B or 12B model on such a PC, run `tlav setup` once more to get the better one."}]},

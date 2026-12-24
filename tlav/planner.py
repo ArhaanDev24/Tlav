@@ -82,7 +82,7 @@ def gpu_layers_fit(model: Model, quant: Quant, ctx: int, kv: str, hw: Hardware) 
         return 0
     if hw.gpu == "metal":
         return model.layers                  # Apple Silicon: one shared memory
-    per_layer = (model.weights_gb(quant) + model.kv_cache_gb(ctx, KV_BYTES.get(kv, 1.0))) / model.layers
+    per_layer = (model.resident_gb(quant) + model.kv_cache_gb(ctx, KV_BYTES.get(kv, 1.0))) / model.layers
     room = gpu_budget_gb(hw) - GPU_BUFFERS_GB
     return max(0, min(model.layers, int(room / per_layer))) if per_layer > 0 else 0
 
@@ -164,7 +164,7 @@ class Plan:
     @property
     def gpu_gb(self) -> float:
         """Model weights held by the graphics card."""
-        return self.model.weights_gb(self.quant) * self.gpu_layers / self.model.layers if self.model.layers else 0.0
+        return self.model.resident_gb(self.quant) * self.gpu_layers / self.model.layers if self.model.layers else 0.0
 
     @property
     def is_cluster(self) -> bool:
@@ -281,6 +281,8 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
     if not on_disk and weights * 1.1 > main.hw.disk_free_gb > 0:
         return None  # the main machine stores the file; workers receive weights over the network
     from_disk = None
+    if len(nodes) == 1 and main.hw.gpu != "metal":
+        weights = model.resident_gb(quant)         # (a big lookup table stays in the file)
     for ctx in CONTEXT_CHOICES:
         ctx = min(ctx, model.max_ctx)
         need = weights + model.kv_cache_gb(ctx, KV_BYTES[kv])
@@ -295,7 +297,9 @@ def evaluate_nodes(model: Model, quant: Quant, nodes: List[Node], task: str = "c
                 # share), then fills what is left of the card with whole layers, experts too (llama.cpp's fit.cpp,
                 # step 4). Tlav once counted only the small parts, and 20-35B models that ran well on a 16 GB PC with
                 # an 8 GB card were never offered again.
-                small = need * model.active_params_b / max(model.params_b, model.active_params_b) if model.is_moe and model.active_params_b else on_card
+                small = on_card
+                if model.is_moe and model.active_params_b:
+                    small = need * (model.active_params_b - model.table_b) / max(model.params_b - model.table_b, 0.1)
                 if mem - on_card > system_ram_budget_gb(main.hw) + 1e-9:
                     continue
                 tps = _cluster_tps(model, quant, nodes, [1.0], ctx, kv)

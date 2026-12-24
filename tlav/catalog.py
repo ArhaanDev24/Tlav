@@ -5,7 +5,7 @@ import math
 import os
 import re
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -75,6 +75,21 @@ class Model:
     def is_moe(self) -> bool:
         return self.active_params_b is not None and self.active_params_b < self.params_b
 
+    @property
+    def table_b(self) -> float:
+        """Billions of parameters in a big lookup table (Qwen4's n-gram embedding, Gemma's per-layer one). The engine
+        reads one small row of it for each word and leaves the rest in the file, so it needs disk space, not RAM.
+        Measured with a 4.2 GB memory limit on a model that takes 7 GB: the same speed. (Cautious: the ordinary word
+        table is looked up as well, but stays in RAM.)"""
+        if not self.stream_params_b:
+            return 0.0
+        looked_up = (self.active_params_b if self.is_moe else self.params_b) - self.stream_params_b
+        return max(0.0, looked_up - 0.6) if looked_up > 0.2 * self.params_b else 0.0
+
+    def resident_gb(self, quant: Quant) -> float:
+        """The part of the weights that has to be in memory: all but a big lookup table."""
+        return self.weights_gb(quant) * (1 - self.table_b / self.params_b)
+
     def weights_gb(self, quant: Quant) -> float:
         return self.params_b * 1e9 * quant.bpw / 8 / 1024 ** 3
 
@@ -143,8 +158,16 @@ def _years(released: Optional[str]) -> Optional[float]:
 
 
 def _effective_b(params_b: float, active_b: Optional[float]) -> float:
-    """Mixture-of-experts: geometric mean of total and active size ('dense-equivalent')."""
-    return math.sqrt(params_b * active_b) if active_b and active_b < params_b else params_b
+    """Mixture-of-experts: the size of an ordinary model that is about as good. Weighed so that the mixtures scored by
+    hand come out right (with a plain geometric mean every one of them, and so every new one, came out 5-7 points low)."""
+    return params_b ** 0.75 * active_b ** 0.25 if active_b and active_b < params_b else params_b
+
+
+def guess(m: "Model") -> Dict[str, int]:
+    """Scores for a model nobody scored yet, from its size and age. A lookup table doesn't count as size."""
+    q = estimate_quality((m.active_params_b if m.is_moe else m.params_b) - m.table_b,
+                         moe_total_b=m.params_b - m.table_b if m.is_moe else None, released=m.released)
+    return {"chat": q - 6, "code": q} if "code" in m.tags and "chat" not in m.tags else {"chat": q, "code": q - 3}
 
 
 _FIT: Optional[List[float]] = None
@@ -165,7 +188,8 @@ def quality_fit() -> List[float]:
         yrs = _years(m.released)
         if yrs is None or ("code" in m.tags and "chat" not in m.tags):
             continue
-        rows.append(((1.0, math.log2(_effective_b(m.params_b, m.active_params_b)), yrs), m.quality.get("chat", 50)))
+        size = _effective_b(m.params_b - m.table_b, m.active_params_b - m.table_b if m.is_moe else None)
+        rows.append(((1.0, math.log2(size), yrs), m.quality.get("chat", 50)))
     if len(rows) < 6:
         _FIT = [45.0, 7.2, 0.0]
         return _FIT
@@ -289,8 +313,10 @@ def load(include_discovered: bool = True) -> List[Model]:
             if (m.get("layers") or 0) < 8 or (m.get("stream_params_b") is not None and m["stream_params_b"] < 0.05):
                 continue           # misread by an older Tlav (a helper file, or no weights read per word)
             try:
-                models.append(Model(**{k: v for k, v in m.items() if k in fields}))
-            except TypeError:      # written by an older Tlav without a field this version needs
+                found = Model(**{k: v for k, v in m.items() if k in fields})
+                # (scored here, not when it was found: a better formula then counts for every model at once)
+                models.append(replace(found, quality=guess(found)) if found.estimated else found)
+            except (TypeError, ValueError):      # written by an older Tlav without a field this version needs
                 continue
             ids.add(m["id"])
     return models

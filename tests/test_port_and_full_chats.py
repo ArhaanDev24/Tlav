@@ -197,3 +197,54 @@ def test_the_card_never_lets_an_moe_pick_overfill_the_ram():
         assert ram_part <= planner.system_ram_budget_gb(hw) + 0.01
     finally:
         planner.use_purpose(None)
+
+
+def test_a_big_lookup_table_needs_disk_not_ram():
+    """Qwen4 35B-A3B: 35B of weights and a 20B table the engine reads one row of per word. Counted as RAM, the best model
+    in the list was hidden from every ordinary 32 GB PC."""
+    from tlav import catalog, planner
+    q = catalog.QUANT_BY_NAME["Q4_K_M"]
+    m = catalog.Model("q4", "Qwen4 35B A3B", "x/Qwen4-35B-A3B-GGUF", 56.377, 41, 2, 256, 262144, {"chat": 87}, ["chat", "reasoning"], active_params_b=24.391,
+                      stream_params_b=3.3234, kv_groups=[[10, 2, 256, 0]], released="2026-12", base="Qwen/Qwen4-35B-A3B", estimated=True)
+    assert 19 < m.table_b < 21 and m.weights_gb(q) > 31 and 19 < m.resident_gb(q) < 21
+    p = planner.plan_for_model(m, [planner.Node(_windows_pc(31.7, 0), 24)], min_tps=2.0)
+    assert p and p.memory_gb < 24
+    small_disk = _windows_pc(31.7, 0)
+    small_disk.disk_free_gb = 25
+    assert not planner.evaluate_nodes(m, q, [planner.Node(small_disk, 24)])                    # the whole file still has to fit there
+    plain = catalog.Model("a", "Qwen3 8B", "x/y", 8.2, 36, 8, 128, 40960, stream_params_b=7.6)
+    assert plain.table_b == 0 and plain.resident_gb(q) == plain.weights_gb(q)
+
+
+def test_new_mixtures_are_scored_like_the_ones_scored_by_hand():
+    from tlav import catalog
+    known = [m for m in catalog.load(include_discovered=False) if m.is_moe and not m.estimated]
+    assert len(known) >= 3
+    for m in known:
+        assert abs(catalog.guess(m)["chat"] - m.quality["chat"]) <= 4, (m.name, catalog.guess(m), m.quality)
+    m = known[0]
+    import dataclasses
+    padded = dataclasses.replace(m, params_b=m.params_b + 20, active_params_b=m.active_params_b + 20)      # a table isn't size
+    assert abs(catalog.guess(padded)["chat"] - catalog.guess(m)["chat"]) <= 1
+
+
+def test_setups_page_says_what_it_sees_and_every_models_quality(monkeypatch):
+    import re
+    from tlav import cli, planner
+    planner.use_purpose("thinking")
+    try:
+        hw = _windows_pc(15.7, 8)
+        ranked = planner.candidates(hw, 45, min_tps=2.0)
+        assert cli._this_pc(ranked[:3]) == "16 GB of RAM and the RTX 3060 (8 GB)"
+        import dataclasses
+        off = planner.candidates(dataclasses.replace(hw, gpu_offload=False), 45, min_tps=2.0)
+        assert "(8 GB, not used)" in cli._this_pc(off[:3])
+        three = cli._with_a_quick_one(ranked[:3], ranked)
+        assert max(p.est_tps for p in three) >= 8 and len(three) == 3
+        for p in ranked[:5]:
+            for bars, single in ((True, False), (False, False), (False, True)):
+                for w in (60, 90):
+                    text = re.sub(r"\x1b\[[0-9;]*m", "", "\n".join(cli._model_card(p, "x", "").lines(False, w, False, bars, single)))
+                    assert re.search(rf"quality ~?{p.quality:.0f}\b", text) and p.model.name[:12] in text, text
+    finally:
+        planner.use_purpose(None)

@@ -213,7 +213,8 @@ def pad(text: str, n: int) -> str:
 class Item:
     """One thing to choose. `about` and `right` make a second line, `bars` a third."""
     def __init__(self, title: str, about: str = "", right: str = "", tag: str = "", bars: Optional[list] = None,
-                 group: str = ""):
+                 group: str = "", facts: str = ""):
+        self.facts = facts or right          # the right side where there's no room for bars, with what they say
         self.title, self.about, self.right, self.tag, self.bars, self.group = title, about, right, tag, bars or [], group
 
     def lines(self, chosen: bool, width: int, roomy: bool, bars: bool, single: bool) -> List[str]:
@@ -232,12 +233,12 @@ class Item:
                            ("  " + paint(left_colour, left, bold) + gap + paint(right_colour, right)).rstrip())
 
         if single:
-            about = "" if self.right else self.about
+            about = "" if self.facts else self.about
             title = self.title.ljust(22) if about else self.title
-            if self.right:                         # a long list: the name, and its facts at the right
-                right = self.right + (f" · {self.tag}" if self.tag else "")
+            if self.facts:                         # a long list: the name, and its facts at the right
+                right = self.facts + (f" · {self.tag}" if self.tag else "")
                 if len(title) > w - 6 - len(right):                # the name matters more than how fast or marked it is
-                    right = " · ".join(x for x in (self.right.split(" · ")[0], self.tag.split(" · ")[0]) if x)
+                    right = " · ".join(x for x in (self.facts.split(" · ")[0], self.tag.split(" · ")[0]) if x)
                 title = title if len(title) <= w - 6 - len(right) else title[:w - 7 - len(right)].rstrip() + "…"
                 gap = " " * max(2, w - 4 - len(title) - len(right))
                 line = (paint("ink" if chosen else "soft", title, chosen, chosen) + paint("text", gap, on_card=chosen)
@@ -250,7 +251,7 @@ class Item:
                             if chosen else "  " + body)]
         out = [row(self.title, "ink" if chosen else "soft", self.tag, "now", chosen)]
         if self.about or self.right:
-            out.append(row(self.about, "ink" if chosen else "mute", self.right, "ink" if chosen else "ok2"))
+            out.append(row(self.about, "ink" if chosen else "mute", self.right if bars and self.bars else self.facts, "ink" if chosen else "ok2"))
         if bars and self.bars:
             text = sep = ""
             for name, share in self.bars:

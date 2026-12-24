@@ -109,6 +109,11 @@ def _warn_low_ram(model_path, s: dict) -> None:
     import dataclasses
     now = dataclasses.replace(hw, ram_available_gb=hardware._ram()[1])
     need = Path(model_path).stat().st_size / 1024 ** 3 + 0.4
+    try:
+        m = gguf.read(str(model_path)).to_model("x")
+        need *= 1 - m.table_b / m.params_b         # (a big lookup table stays in the file)
+    except (ValueError, OSError, EOFError, struct.error, ZeroDivisionError):
+        pass
     if s.get("gpu_layers") == "auto":
         need -= planner.gpu_budget_gb(hw)
     short = 0.0 if hw.gpu == "metal" and not now.ram_available_gb else planner.short_of_ram_gb(need, now)
@@ -149,8 +154,27 @@ def _model_card(p: planner.Plan, about: str, tag: str) -> "screen.Item":
     fast = math.log2(max(1.0, p.est_tps)) / 6
     if p.short_gb:
         about = f"Close other programs first, to free {p.short_gb:.0f} GB" if p.short_gb >= 1 else "Close a program or two first"
-    return screen.Item(p.model.name, about, f"~{p.est_tps:.1f} tokens/s · {p.model.weights_gb(p.quant):.1f} GB", tag,
-                       bars=[("smart", (p.quality - 30) / 65), ("fast", fast)])
+    facts = f"~{p.est_tps:.1f} tokens/s · {p.model.weights_gb(p.quant):.1f} GB"
+    quality = f"quality {_facts(p)['quality']}"
+    return screen.Item(p.model.name, about, facts, tag, facts=f"{quality} · {facts}",
+                       bars=[(quality.ljust(11), (p.quality - 30) / 65), ("fast", fast)])
+
+
+def _this_pc(choices) -> str:
+    """What the picks were made for, in a few words: a wrong memory size or a card that isn't used shows at once."""
+    nodes = max((p.nodes for p in choices), key=len)
+    if not nodes:
+        return "this computer"
+    if len(nodes) > 1:
+        return f"these {len(nodes)} computers"
+    hw = nodes[0].hw
+    card = re.sub(r"NVIDIA |GeForce |AMD |\((?:R|TM)\)", "", hw.gpu_name or "").strip()
+    out = f"{hw.ram_total_gb:.0f} GB of RAM"
+    if hw.gpu == "metal":
+        return out + " (Apple graphics)"
+    if hw.gpu_kind == "discrete" and card:
+        out += f" and the {card} ({hw.gpu_vram_gb:.0f} GB" + ("" if hw.uses_gpu else ", not used") + ")"
+    return out
 
 
 def _pick_model(choices, tags, more, files) -> Optional[tuple]:
@@ -159,7 +183,8 @@ def _pick_model(choices, tags, more, files) -> Optional[tuple]:
     at = 0
     while True:
         page.title, page.notes = "Pick a model", []
-        page.sub = "These suit this computer best. You can switch to another one any time."
+        page.sub = f"The best for {_this_pc(choices)}. Quality is out of 100" + (
+            ", ~ means estimated." if any(p.model.estimated for p in choices) else ".")
         cards = [_model_card(p, _about(p, choices, i == 0), " · ".join(
             x.capitalize() for x in tags[i].split(" · ") if x in ("recommended", "downloaded", "in use", "fits right now"))) for i, p in enumerate(choices)]
         if more:
@@ -815,7 +840,7 @@ def _gpu_note(plan, hw) -> str:
     if plan.is_cluster or not hw.uses_gpu or hw.gpu == "metal":
         return ""
     n, total = plan.gpu_layers, plan.model.layers
-    ram_gb = plan.model.weights_gb(plan.quant) - plan.gpu_gb
+    ram_gb = plan.model.resident_gb(plan.quant) - plan.gpu_gb
     if n >= total:
         return f"graphics card: the whole model fits in its memory ({total} layers, {plan.gpu_gb:.1f} GB)"
     if n > 0:
@@ -890,6 +915,15 @@ def _decide_gpu(hw, args) -> None:
         config.save_state(gpu_report={})
     hw.gpu_offload = use
     print()
+
+
+def _with_a_quick_one(choices, ranked) -> list:
+    """When all three are slow, the last place goes to the best one that is much quicker and nearly as good: a 26B at
+    29 tokens/s was hidden behind three 30B models at 3.5."""
+    if len(choices) < 3 or max(p.est_tps for p in choices) >= 8:
+        return choices
+    quick = next((p for p in ranked if p.model.proven and p.est_tps >= 3 * choices[0].est_tps and p.quality >= choices[0].quality - 10), None)
+    return choices[:2] + [quick] if quick else choices
 
 
 def _with_todays_choices(args, nodes, ranked, choices) -> tuple:
@@ -1043,6 +1077,7 @@ def _setup(args):
                 plan = planner.attach_draft(plan)
         ranked = getattr(args, "_ranked", None) or []
         choices = ranked[:3] if (interactive and not (args.model or args.hf) and len(ranked) > 1) else []
+        choices = _with_a_quick_one(choices, ranked)
         extra = {}
         if ranked and not (args.model or args.hf) and not plan.is_cluster:
             choices, extra = _with_todays_choices(args, nodes, ranked, choices)
