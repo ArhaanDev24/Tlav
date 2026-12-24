@@ -22,6 +22,7 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "llib",                                         # Tlav LLIB: its tools, downloads and work
                "webtools", "web_search.json",                  # /read and /search: their tools and the search key
                "state.lock", "apps", "apps.json", "apps.lock",                            # models your own apps run (tlav api)
+               "skills",                                       # the person's own skills
                "checksums.json")                               # what each download was checked against
 
 
@@ -30,7 +31,7 @@ def _home() -> Path:
     return Path(os.environ.get("TLAV_HOME") or Path.home() / ".tlav").expanduser()
 
 
-_ANYONES = ("models", "venv", "bin", "web", "studio", "chats", "apps", "runtime", "server.log")     # names a person's folder may have too
+_ANYONES = ("models", "venv", "bin", "web", "studio", "chats", "skills", "apps", "runtime", "server.log")     # names a person's folder may have too
 
 
 def _ours() -> bool:

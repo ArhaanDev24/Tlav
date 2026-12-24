@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import config, loops, server
+from . import config, loops, server, skills
 
 # ------------------------------------------------------------------ look
 
@@ -47,6 +47,7 @@ THINK = "\033[38;5;246m"
 COMMANDS = [
     ("search", "WORDS", "look something up on the web, with links to the pages used"),
     ("read", "ADDRESS [QUESTION]", "open one web page and answer from it"),
+    ("skills", "", "ways of working you use by name: /writing, /code, /summarise, and your own"),
     ("file", "PATH", "give it a file: PDF, Word, Excel, PowerPoint, text, code, CSV (or a picture)"),
     ("new", "", "start a fresh conversation"),
     ("retry", "", "ask your last question again"),
@@ -69,7 +70,7 @@ COMMANDS = [
     ("stop", "", "stop the model and quit"),
     ("exit", "", "quit (the model keeps running in the background)"),
 ]
-GROUPS = [("Ask with more", ("search", "read", "file")),
+GROUPS = [("Ask with more", ("skills", "search", "read", "file")),
           ("This chat", ("new", "retry", "copy", "save", "load", "list", "export")),
           ("The model", ("models", "think", "thoughts", "system", "temp")),
           ("Its memory", ("context", "compact", "undo", "stats")),
@@ -101,7 +102,7 @@ def help_text(temp: float = 0.7, width: int = 100) -> str:
                  ('"""', "start and end a message with several lines"), ("Ctrl+C", "stop an answer"), ("Ctrl+D", "quit")):
         row(k, "", v)
     out.append("")
-    for t in ("Only /search and /read go online.",
+    for t in ("Only /search, /read and, once you allow it, /tlav go online.",
               "Outside the chat: tlav help, tlav update, tlav remove (deletes models), tlav uninstall"):
         out += ["  " + dim(x) for x in textwrap.wrap(t, max(16, width - 3))]
     return "\n".join(out)
@@ -1207,6 +1208,11 @@ def shorten(text: str, max_tokens: int, chars_per_token: float = 3.0) -> str:
 _WIN_RESERVED = {"con", "prn", "aux", "nul"} | {f"{d}{i}" for d in ("com", "lpt") for i in range(1, 10)}
 
 
+def shown(m: dict) -> str:
+    """A message as the person typed it (a skill's own text isn't shown again)."""
+    return f"/{m['skill']} {m.get('typed') or ''}".strip() if m.get("skill") else m["content"].strip()
+
+
 def safe_name(name: str) -> str:
     # letters of any language stay ("été" used to become "t", and "/save thé" would have replaced it)
     out = re.sub(r"[^\w.-]+", "-", unicodedata.normalize("NFC", name)).strip("-.")[:60] or "chat"
@@ -1420,6 +1426,7 @@ class Chat:
         self.speeds: List[float] = []
         self.stopped = False
         self.last = ""
+        self._tag: Optional[tuple] = None    # (a message sent with a skill, what the person typed)
         self.pending: List[dict] = []    # files given with /file, sent with the next question
         self._sees: Optional[bool] = None
         self.read_tps: Optional[float] = None    # measured on a real question: sizes the next web page
@@ -1529,12 +1536,44 @@ class Chat:
             note(HEALTH_NOTE)
         print()
 
-    def _fit_files(self, docs: List[dict], question: str) -> List[dict]:
+    def news(self) -> None:
+        """What's new and worth knowing, shown once, under the header."""
+        from . import cli
+        if not sys.stdin.isatty() or not cli._hint_once("skills", 1):
+            return
+        rows = skills.all_skills()
+        w = min(width() - 4, 72)
+        if not _COLOR or w < 44:
+            note("New: skills. Type a skill's name with your question: " + ", ".join("/" + s["name"] for s in rows if not s["own"]) + ". /skills lists them.")
+            print()
+            return
+        import textwrap
+        inner = w - 4
+
+        def row(text: str = "") -> None:
+            print("  " + dim("│ ") + text + " " * max(0, inner - cells(re.sub(r"\x1b\[[0-9;]*m", "", text))) + dim(" │"))
+        print("  " + dim("╭" + "─" * (w - 2) + "╮"))
+        row(accent("✦ ") + white("New: skills"))
+        for ln in textwrap.wrap("Type a skill's name in front of your question, and the model knows how to do that kind of work.", inner - 2):
+            row("  " + soft(ln))
+        row()
+        col = max(len(s["name"]) for s in rows if not s["own"]) + 3
+        for s in rows:
+            if not s["own"]:
+                lines = textwrap.wrap(s["description"], inner - 2 - col)
+                row("  " + accent("/" + s["name"]) + " " * (col - 1 - len(s["name"])) + soft(lines[0]))
+                for ln in lines[1:]:
+                    row(" " * (2 + col) + soft(ln))
+        row()
+        row("  " + dim("/skills lists them and your own"))
+        print("  " + dim("╰" + "─" * (w - 2) + "╯") + "\n")
+
+    def _fit_files(self, docs: List[dict], question: str, extra: int = 0) -> List[dict]:
         """Files longer than the model can read at once, compressed to what matters for the question
         (measured with the model's own tokenizer). Says so, and says when a file is too big for it."""
         budget = max(self.max_tokens, self.ctx // 2) if (self.think and self.reasons) else self.max_tokens
         history = max(min(estimate_tokens(self.messages), int(self.ctx * .15)), int(self.ctx * .1))
-        room = max(200, self.ctx - budget - history - int(len(question) / CHARS_PER_TOKEN) - 96)
+        room = max(200, self.ctx - budget - history - int((len(question) + extra) / CHARS_PER_TOKEN) - 96)
         for f in docs:
             f.setdefault("cpt", chars_per_token(self.url, f["text"]))
         total = sum(len(f["text"]) / f["cpt"] for f in docs)
@@ -1577,21 +1616,27 @@ class Chat:
             self._sees = bool((props.get("modalities") or {}).get("vision"))
         return self._sees
 
-    def ask(self, text: str, _retried: bool = False, _direct: bool = False, _again: bool = False, _empty: bool = False) -> None:
+    def ask(self, text: str, _retried: bool = False, _direct: bool = False, _again: bool = False, _empty: bool = False,
+            skill: Optional[dict] = None, after: str = "", tag: Optional[tuple] = None) -> None:
         files, self.pending = self.pending, []
+        typed = text
         if not (_retried or _direct or _again or _empty):  # asked again after a hiccup: still from the same pages
             self._sources = [f for f in files if f.get("url")]
         sources = getattr(self, "_sources", [])
         if files:
             docs = [f for f in files if "text" in f]
             pics = [f["image"] for f in files if "image" in f]
-            if not text.strip():
+            if not text.strip() and skill:
+                text = "Do this for the attached " + ("file." if len(files) == 1 else "files.")
+            elif not text.strip():
                 text = ("Describe this picture." if pics and not docs else
                         "Summarise this web page briefly." if sources and len(docs) == 1 else
                         "Read the attached file and summarise it briefly." if len(docs) == 1 else
                         "Read the attached files and summarise each one briefly.")
             if docs:
-                docs = self._fit_files(docs, text)
+                docs = self._fit_files(docs, text, min(len(skill["text"]), int(self.ctx * skills.SHARE * CHARS_PER_TOKEN)) if skill else 0)
+            if skill:
+                text = self._with_skill(skill, text) + after
             web = [f for f in docs if f.get("url")]
             if web:
                 from . import online
@@ -1602,7 +1647,13 @@ class Chat:
                 msg["media"] = pics
             self.messages.append(msg)
         else:
+            if skill:
+                text = self._with_skill(skill, text) + after
             self.messages.append({"role": "user", "content": text})
+        if skill or tag:
+            self._tag = (self.messages[-1]["content"], {"skill": skill["name"] if skill else tag[0], "typed": typed})
+        if self._tag and self._tag[0] == self.messages[-1]["content"]:      # (also when it's asked again after a hiccup)
+            self.messages[-1].update(self._tag[1])
         self._sent_pictures = self.messages[-1].get("media") or []
         self.measure()
         # thinking needs room for the reasoning *and* the answer
@@ -1647,7 +1698,7 @@ class Chat:
             mark.write(out, dim if kind == "think" else None)
 
         on_text.counted = mark.counted
-        on_text.watch = not loops.asked_for(text)
+        on_text.watch = not loops.asked_for(typed)
         if _COLOR:
             print()        # a little air between your message and the answer
         mark.start("  ")   # the square starts moving the moment you press Enter
@@ -1803,6 +1854,13 @@ class Chat:
               + dim(f" · {ans.seconds:.1f}s{stop}") + "\n")
         self._memory_note()
 
+    def _with_skill(self, skill: dict, question: str) -> str:
+        """The message with the skill's text before it, as much of it as this model has room for."""
+        body, left = skills.fit(skill["text"], int(self.ctx * skills.SHARE), chars_per_token(self.url, skill["text"]))
+        if left:
+            note(f"(/{skill['name']} is long for this model's memory: it got the first {round(100 * (1 - left))}% of it)")
+        return skills.wrap(body, question)
+
     def _unstick(self, ans: Answer, prompt: List[dict], budget: int, on_text, mark: Mark, maths, factual: bool) -> None:
         """The model got stuck repeating itself (loops.py): carry on from just before that, with settings that make it vary,
         and add what it writes to `ans`. Whatever goes wrong here, the clean part it has stays the answer. factual: it
@@ -1897,7 +1955,7 @@ class Chat:
         self.measure()
         before = estimate_tokens(self.messages)
         src = ("Earlier summary: " + prev.strip() + "\n\n" if prev.strip() else "") + "\n\n".join(
-            f"{'User' if m['role'] == 'user' else 'Assistant'}: {m['content']}" for m in older)
+            f"{'User' if m['role'] == 'user' else 'Assistant'}: {shown(m)}" for m in older)
         limit = int(self.ctx * 0.55 * CHARS_PER_TOKEN)
         if len(src) > limit:
             src = src[:int(limit * 0.4)] + "\n[…]\n" + src[-int(limit * 0.6):]
@@ -2064,6 +2122,8 @@ class Chat:
                     what += ", only its first 12 MB were read"
                 print(f"  {accent('+')} {soft(got['name'])} {dim('(' + what + ')')}")
                 note("Now ask about it, or press Enter for a summary.")
+        elif name in ("skills", "skill"):
+            self.show_skills(arg)
         elif name in ("read", "url", "search", "google"):
             self.online("read" if name in ("read", "url") else "search", arg)
         elif name == "copy":
@@ -2108,12 +2168,118 @@ class Chat:
             note("Model stopped, memory freed." if server.stop() else "The model was not started by Tlav.")
             self.stopped = True
             return False
+        elif skills.get(name):
+            self.use_skill(skills.get(name), arg)
         else:
             import difflib
-            names = [c for c, _, _ in COMMANDS]
+            names = [c for c, _, _ in COMMANDS] + [s["name"] for s in skills.all_skills()]
             near = [c for c in names if name and c.startswith(name)] or difflib.get_close_matches(name, names, 1, 0.6)
             note(f"There's no /{name}." + (f" Did you mean /{near[0]}?" if len(near) == 1 else " Type / to see every command."))
         return True
+
+    def best_try(self, skill: dict, text: str) -> None:
+        """/tlav: the way of working that suits the question (best.py)."""
+        from . import best
+        way = best.way(text, files=bool(self.pending))
+        if way == "web" and self._may_look_up() and self.online("search", text, skill):
+            return
+        if way == "sums":
+            return self._three_tries(skill, text)
+        if way == "web":
+            note("(from what the model knows, not looked up: check names, dates and numbers)")
+        self.ask(text, skill=skill)
+
+    def _may_look_up(self) -> bool:
+        """May /tlav look facts up? Asked once, apart from /search: there the words were typed to be sent."""
+        from . import online, ui
+        known = config.load_state().get("best_online")
+        if online.allowed() is False or known == "off":
+            return False
+        if known == "on":
+            return True
+        if not sys.stdin.isatty():
+            return False
+        print(f"  {accent('?')} {white('Look facts up on the web?')}")
+        print(dim(f"    When /tlav gets a question about facts, it sends that question to {online.ENGINES[online.engine()]} and reads the pages "
+                  "it finds.\n    Never a question about yourself, and never your chat or files. Asked only once."))
+        yes = ui.ask("Look facts up?", ended="n")
+        config.save_state(best_online="on" if yes else "off")
+        if yes and online.allowed() is None:
+            online.allow(True)
+            online.install_in_background()
+        return yes
+
+    def _three_tries(self, skill: dict, text: str) -> None:
+        """A sum or word problem: answered, then worked out twice more, quietly. When all three end on the same number
+        it is right far more often than not; when they all differ, hardly ever (measured): said plainly."""
+        from . import best, ui
+        had = len(self.messages)
+        self.ask(text, skill=dict(skill, text="Work out the question below."), after=best.STEPS)
+        if len(self.messages) < had + 2 or best.number(self.messages[-1]["content"]) is None:
+            return                                   # stopped, or no number to compare
+        tries = [self.messages[-1]["content"]]
+        prompt, _ = trim_history(self.messages[:-1], self.ctx, self.max_tokens)
+        with ui.Step("Checking it") as step:
+            echo_back = _quiet_keys()
+            try:
+                for k in range(1, best.TRIES):
+                    step.status(f"working it out again, {k} of {best.TRIES - 1} (Ctrl+C skips this)")
+
+                    def quiet(kind, chunk):
+                        pass
+                    quiet.settings = {"seed": k}
+                    a = stream(self.url, prompt, 0.7, self._answer_room(prompt, self.max_tokens), False if self.reasons else None, quiet)
+                    if a.stopped:
+                        raise KeyboardInterrupt
+                    tries.append((a.text or "").strip())
+            except (KeyboardInterrupt, urllib.error.URLError, OSError, ValueError):
+                step.fail("not checked")
+                return
+            finally:
+                echo_back()
+            which, same = best.agree(tries)
+            if same == best.TRIES:
+                step.done("all three tries got the same result")
+            elif which == 0 and same == 2:
+                step.done("two of three tries got this result: look it over")
+            elif same == 2:
+                step.done("the other two tries got a different result, so here is theirs")
+            else:
+                step.fail("three tries, three different results: don't trust this one")
+        if which:
+            self.messages[-1]["content"] = self.last = tries[which]
+            self._show_end()
+        print()
+
+    def use_skill(self, skill: dict, text: str) -> None:
+        if not text and not self.pending and not any(m["role"] == "assistant" for m in self.messages):
+            note(f"{skill['description']}.")
+            note(f"Type it with your question:  /{skill['name']} " + (skill.get("example") or "..."))
+            return
+        if skill["name"] == "tlav":
+            return self.best_try(skill, text)
+        self.ask(text, skill=skill)
+
+    def show_skills(self, arg: str = "") -> None:
+        one = skills.get(arg) if arg else None
+        if arg and not one:
+            note(f"There's no skill called {arg}. /skills lists them.")
+            return
+        if one:
+            print("  " + white("/" + one["name"]) + "  " + soft(one["description"]) + "\n")
+            print("\n".join("  " + dim(ln) for ln in one["text"].split("\n")))
+            return
+        import textwrap
+        rows = skills.all_skills()
+        col = max(len(s["name"]) for s in rows) + 4
+        for s in rows:
+            lines = textwrap.wrap(s["description"], max(16, width() - 4 - col)) or [""]
+            print("  " + accent("/" + s["name"]) + " " * (col - 1 - len(s["name"])) + soft(lines[0]))
+            for ln in lines[1:]:
+                print(" " * (2 + col) + soft(ln))
+        print()
+        note("Type one with your question, like  /writing make this friendlier: ...")
+        note("Your own:  tlav skills new    From a file or a link:  tlav skills add LINK")
 
     def _fresh(self) -> None:
         """Another conversation from here: nothing of the one before goes along (a file waiting to be asked
@@ -2126,7 +2292,7 @@ class Chat:
         """The last question and answer of a chat that was just opened."""
         user = next((m for m in reversed(self.messages) if m["role"] == "user"), None)
         if user:
-            q = " ".join(user["content"].split(">>>")[-1].split())
+            q = shown(user) if user.get("skill") else " ".join(user["content"].split(">>>")[-1].split())
             print("\n" + accent("›") + " " + (q if len(q) < 300 else q[:300] + "…") + "\n")
         if self.last:
             mark = Mark(interval=60)
@@ -2145,6 +2311,8 @@ class Chat:
         was, m = list(self.messages), self.messages[at]
         waiting, self.messages = self.pending, self.messages[:at]
         self.pending = [{"name": "picture", "image": x} for x in m.get("media") or []]
+        if m.get("skill"):
+            self._tag = (m["content"], {"skill": m["skill"], "typed": m.get("typed") or ""})
         self.ask(m["content"], _again=True)
         self.pending = waiting
         if len(self.messages) < at + 2:             # stopped, or the model wasn't there
@@ -2166,7 +2334,7 @@ class Chat:
             n += 1
             path = first.with_name(f"{first.stem}-{n}{first.suffix}")
         text = f"# Chat with {self.info.get('model') or 'Tlav'}\n\n" + "\n\n".join(
-            ("**You**" if m["role"] == "user" else "**Tlav**") + "\n\n" + m["content"].strip() for m in turns) + "\n"
+            ("**You**" if m["role"] == "user" else "**Tlav**") + "\n\n" + shown(m) for m in turns) + "\n"
         try:
             path.write_text(text, encoding="utf-8")
             note(f"Wrote {short_path(path.resolve())}")
@@ -2226,22 +2394,23 @@ class Chat:
         self._warned = set()
 
     # -- the web, when asked
-    def online(self, kind: str, arg: str) -> None:
-        """/read ADDRESS [QUESTION] and /search WORDS: the only two things that leave this computer."""
+    def online(self, kind: str, arg: str, skill: Optional[dict] = None) -> bool:
+        """/read ADDRESS [QUESTION] and /search WORDS (also for /tlav, once allowed): the only things that leave this
+        computer. True when an answer was asked for."""
         from . import online, ui
         words = arg.split()
         if not words:
             print(dim("  Usage: /read https://example.com what does it cost?" if kind == "read" else
                       "  Usage: /search best budget graphics card"))
-            return
+            return False
         ok = online.allowed()
         if ok is False:
             print(dim("  " + online.OFF))
-            return
+            return False
         if ok is None:
             if not sys.stdin.isatty():
                 print(dim("  This goes online. Allow it once with:  tlav web on"))
-                return
+                return False
             fit = online.tools_fit()[0] and not online.tools_ready()
             print(f"  {accent('?')} {white('Go online for this?')}")
             print(dim("    /search sends the words you type to " + online.ENGINES[online.engine()] + ", and opens the pages it finds. "
@@ -2250,7 +2419,7 @@ class Chat:
                       + "\n    Asked only once;  tlav web off  turns it off."))
             if not ui.ask("Allow it?", ended="n"):
                 print(dim("  Fine, nothing was sent."))
-                return
+                return False
             online.allow(True)
             online.install_in_background()
         try:
@@ -2273,16 +2442,21 @@ class Chat:
                                  for r in got["results"]]
         except online.OnlineError as e:
             print("  " + accent("!") + f" {e}")
-            return
+            return False
         except KeyboardInterrupt:
             print(dim("  Stopped."))
-            return
-        self.ask(question)
+            return False
+        if skill:
+            self.ask(question, tag=(skill["name"], question))
+        else:
+            self.ask(question)
+        return True
 
     def menu(self) -> Optional[str]:
         """The list a lone "/" opens. Returns the command line to run, or None."""
         from . import ui
         rows = [c for c in COMMANDS if self.reasons or c[0] not in ("think", "thoughts")]
+        rows += [(s["name"], "[TEXT]", s["description"]) for s in skills.all_skills()]
         room = max(12, width() - 19)
         for i, (name, arg, what) in enumerate(rows, 1):
             if len(what) > room:
@@ -2344,6 +2518,7 @@ class Chat:
     def loop(self) -> None:
         self.check_reasons()
         self.header()
+        self.news()
         _setup_readline()
         if hasattr(signal, "SIGHUP"):
             # The terminal was closed (or the SSH link dropped): save and quit, even under nohup,
@@ -2481,7 +2656,7 @@ def _setup_readline() -> None:
         pass
     readline.set_history_length(1000)
     try:                                       # Tab finishes a /command
-        names = [f"/{c} " for c, _, _ in COMMANDS]
+        names = [f"/{c} " for c in [c for c, _, _ in COMMANDS] + [s["name"] for s in skills.all_skills()]]
         readline.set_completer_delims(" ")
         readline.set_completer(lambda text, k: ([n for n in names if text.startswith("/") and n.startswith(text)] + [None])[k])
         readline.parse_and_bind("bind ^I rl_complete" if "libedit" in (readline.__doc__ or "") else "tab: complete")

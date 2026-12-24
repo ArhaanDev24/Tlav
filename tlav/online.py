@@ -1,6 +1,7 @@
 """Going online when the person asks for it: /read opens one web page, /search looks something up.
 
-Tlav's chat is offline. Only these two commands leave the computer, only after a yes the first time, and
+Tlav's chat is offline. Only these two commands (and /tlav for a question about facts, with a yes of its own)
+leave the computer, only after a yes the first time, and
 only with what was typed after them: the page's address, or the search words. The chat, files and settings
 are never sent.
 
@@ -251,15 +252,15 @@ def _body(r, limit: int, end: float) -> Tuple[bytes, bool]:
 
 
 def fetch(url: str, accept: str = "text/html,application/xhtml+xml,text/plain,application/pdf;q=0.9,*/*;q=0.5",
-          max_time: float = PAGE_TIME) -> dict:
-    """One public page: {url, type, data, charset, cut}. OnlineError says why not, in plain words."""
+          max_time: float = PAGE_TIME, most: int = 0) -> dict:
+    """One public page: {url, type, data, charset, cut} (most: bytes, when it may be more than a page). OnlineError says why not, in plain words."""
     end = time.time() + max_time
     site = _site(url)
     try:
         r, at = _open(url, {"Accept": accept}, timeout=min(15, max_time))
         with r:
             kind = r.headers.get_content_type() if r.headers.get("Content-Type") else ""
-            data, cut = _body(r, MAX_PDF if "pdf" in kind else MAX_PAGE, end)
+            data, cut = _body(r, most or (MAX_PDF if "pdf" in kind else MAX_PAGE), end)
             return {"url": at, "type": kind, "data": data, "charset": r.headers.get_content_charset(), "cut": cut}
     except OnlineError:
         raise

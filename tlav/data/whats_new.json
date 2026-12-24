@@ -1,4 +1,11 @@
 [
+ {"version": "0.22.0", "date": "2026-12-24", "changes": [
+  {"type": "New", "text": "Skills: type a skill's name in front of your question, and the model knows how to do that kind of work."},
+  {"type": "New", "text": "`/tlav` is Tlav's best try at a hard question: it looks facts up on the web, once you allow it."},
+  {"type": "New", "text": "`/tlav` works sums out three times and says plainly when the results differ."},
+  {"type": "New", "text": "`/writing`, `/code` and `/summarise` come with Tlav, and work on small and big models."},
+  {"type": "New", "text": "Write your own skill, upload a SKILL.md, .zip or .skill file, or add one from a GitHub link."},
+  {"type": "New", "text": "A Skills tab in the web chat, and `tlav skills` in the terminal."}]},
  {"version": "0.21.8", "date": "2026-12-24", "changes": [
   {"type": "Improved", "text": "`tlav use --cluster` says when another helper computer joined to give the chat a longer memory."}]},
  {"version": "0.21.7", "date": "2026-12-23", "changes": [

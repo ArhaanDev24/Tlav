@@ -1,0 +1,12 @@
+{"ways": [
+ ["Who wrote Dracula?", "web"], ["When did the Titanic sink?", "web"], ["What is the capital of Australia?", "web"],
+ ["In which country is Lake Garda?", "web"], ["How old is the Eiffel Tower?", "web"], ["How many people live in Iceland?", "web"],
+ ["Who won the World Cup in 1998 and 2002?", "web"], ["what's the tallest building in Europe", "web"],
+ ["Who is my best customer?", "steps"], ["When should I tell my boss I'm leaving?", "steps"], ["Where did we put the keys?", "steps"],
+ ["What is 12% of 340?", "sums"], ["17 * 23 + 4", "sums"], ["Tom has 3 boxes with 12 eggs each and breaks five. How many are left?", "sums"],
+ ["A train goes 60 km in half an hour. How fast is it per hour?", "sums"], ["I earn $18 an hour and work 26 hours. How much is that in total?", "sums"],
+ ["Write a poem about the sea", "steps"], ["Should a small shop take cards or only cash?", "steps"], ["Explain recursion", "steps"],
+ ["How do I fix a leaking tap?", "steps"], ["What should a good CV have?", "steps"], ["", "steps"]],
+ "numbers": [
+ ["So she pays.\nAnswer: $1,250", 1250], ["Answer: 12.50 dollars", 12.5], ["**Answer:** 7", 7], ["The answer is 42.", 42],
+ ["$\\boxed{18}$", 18], ["3 + 4 = 7", 7], ["It can't be known.", null], ["Answer: -3", -3], ["first 5, then 9 apples", 9]]}

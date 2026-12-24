@@ -58,7 +58,7 @@ def make_wheel(dest: Path) -> Path:
         f"{info}/entry_points.txt": "[console_scripts]\ntlav = tlav.cli:main\n",
     }
     files = sorted(p for p in src.rglob("*") if p.is_file() and "__pycache__" not in p.parts
-                   and p.suffix in (".py", ".json", ".txt", ".html"))
+                   and p.suffix in (".py", ".json", ".txt", ".html", ".md"))
     record = []
     out = dest / name
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

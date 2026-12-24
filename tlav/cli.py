@@ -3212,6 +3212,108 @@ def cmd_list(args):
         print(f"{mark} {f.name:<60} {f.size / 1024 ** 3:6.2f} GB{extra}{note}")
 
 
+def cmd_skills(args):
+    """`tlav skills`: ways of working for the chat (/writing, /code...): list, look at, write, add, remove."""
+    import textwrap
+    from . import skills
+    a, what = args.action, args.what or ""
+    try:
+        if a == "list":
+            rows = skills.all_skills()
+            if args.json:
+                return print(json.dumps(rows, indent=2, ensure_ascii=False))
+            for own, title in ((False, "Come with Tlav"), (True, "Yours")):
+                group = [s for s in rows if s["own"] == own]
+                if group:
+                    print(f"  {ui.c(ui.BOLD, title)}")
+                for s in group:
+                    print("    " + ui.c(ui.ORANGE, "/" + s["name"]))
+                    print(textwrap.fill(s["description"], max(30, ui.width() - 2), initial_indent="      ", subsequent_indent="      "))
+            print(ui.c(ui.DIM, "\n  In a chat, type one with your question:  /writing make this friendlier: ...\n"
+                               "  Write your own:  tlav skills new      Add one:  tlav skills add FILE-OR-LINK"))
+            return
+        if a in ("show", "remove") and not what:
+            sys.exit(f"Which skill?  tlav skills {a} NAME   (`tlav skills` lists them)")
+        if a == "show":
+            s = skills.get(what)
+            if not s:
+                sys.exit(f"There's no skill called {what}. `tlav skills` lists them.")
+            return print(f"/{s['name']}: {s['description']}\n\n{s['text']}")
+        if a == "remove":
+            s = skills.get(what)
+            if s and not s["own"]:
+                sys.exit(f"/{s['name']} comes with Tlav, so it can't be removed.")
+            if not s:
+                sys.exit(f"There's no skill of yours called {what}. `tlav skills` lists them.")
+            if not args.yes and not ui.ask(f"Remove your skill /{s['name']}?", default="n"):
+                return
+            skills.remove(s["name"])
+            return print(f"  Removed /{s['name']}.")
+        if a == "add":
+            from . import online
+            if not what:
+                sys.exit("Which one?  tlav skills add FILE-OR-LINK   (a SKILL.md, or a GitHub link to one)")
+            if "://" in what and online.allowed() is False:
+                sys.exit(online.OFF.replace("/read and /search", "it"))
+            pick = args.pick or ""
+            while True:
+                try:
+                    s = skills.fetch(what, pick)
+                    break
+                except skills.Several as e:
+                    if pick or args.yes or not sys.stdin.isatty():
+                        sys.exit(f"{e}\n  Say which one:  tlav skills add {what} --pick NAME" if not args.pick else f"There's no {args.pick} in there. {e}")
+                    for i, n in enumerate(e.names, 1):
+                        print(f"  {i:>3}  {n}")
+                    pick = e.names[_ask_number(len(e.names), 1) - 1]
+            print(f"  From {s['source']}\n  {s['description']}\n")
+            print("\n".join("  | " + ln for ln in s["text"].split("\n")))
+            print("\n  That's everything the model would get. Only add a skill whose text you're fine with.")
+            if skills.needs_more(s["text"]):
+                print("  It mentions programs of its own: Tlav uses only the text above and never runs anything.")
+            name = _skill_name(args.name or s["name"], ask=not args.yes)
+            if not args.yes and not ui.ask(f"Add it as /{name}?", ended="n"):
+                return print("  Nothing was added.")
+            skills.save(name, s["description"], s["text"])
+            return print(f"  Added. In a chat:  /{name} your question")
+        # new
+        if not sys.stdin.isatty():
+            sys.exit("Writing one asks you questions: run it in a terminal, or write a file and use  tlav skills add FILE")
+        name = _skill_name(args.name or what or input("  Its name (one word, like recipes): "), ask=True)
+        about = input("  What is it for, in a few words: ").strip()
+        print("  How should the model work? Write it like you'd tell a person. A line with just  end  finishes it.")
+        lines = []
+        while True:
+            ln = input("  | ")
+            if ln.strip().lower() == "end":
+                break
+            lines.append(ln)
+        skills.save(name, about, "\n".join(lines))
+        print(f"  Saved. In a chat:  /{name} your question")
+    except (EOFError, KeyboardInterrupt):
+        print("\n  Nothing was saved.")
+    except (skills.SkillError, online_error()) as e:
+        sys.exit(str(e))
+
+
+def online_error():
+    from . import online
+    return online.OnlineError
+
+
+def _skill_name(name: str, ask: bool) -> str:
+    """A free name for a new skill, asked again until it can be used."""
+    from . import skills
+    while True:
+        try:
+            return skills.check_name(name)
+        except skills.SkillError as e:
+            if not ask or not sys.stdin.isatty():
+                sys.exit(f"{e}\n  Name it yourself:  --name NAME")
+            print(f"  {e}")
+            name = input("  Another name: ")
+
+
 def cmd_web(args):
     """`tlav web`: going online for /read and /search (on or off, the better tools, your own search service)."""
     from . import online
@@ -3827,6 +3929,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("list", help="list downloaded models")
     s.set_defaults(func=cmd_list)
+
+    s = sub.add_parser("skills", aliases=["skill"], help="ways of working for the chat, like /writing: list, write, add from a link, remove")
+    s.add_argument("action", nargs="?", default="list", choices=["list", "show", "new", "add", "remove"])
+    s.add_argument("what", nargs="?", help="the skill's name; add: a file, a .zip or .skill package, or a link (GitHub too)")
+    s.add_argument("--name", help="add, new: the name to use it by")
+    s.add_argument("--pick", metavar="NAME", help="add: which one, when a link or package has several")
+    s.add_argument("-y", "--yes", action="store_true", help="don't ask")
+    s.add_argument("--json", action="store_true", help="the list as JSON")
+    s.set_defaults(func=cmd_skills)
 
     s = sub.add_parser("web", help="going online for /read and /search in the chat: on or off, tools, search service",
                        description="Tlav's chat is offline. Only /read and /search go online, after you allow it once. "

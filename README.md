@@ -148,7 +148,7 @@ Windows says **"An Application Control policy has blocked this file"**? That PC 
 
 ## Chat
 
-Type `tlav`, then pick **terminal** or **browser**. Nothing leaves your computer unless you type `/search` or `/read`.
+Type `tlav`, then pick **terminal** or **browser**. Nothing leaves your computer unless you type `/search` or `/read`, or let `/tlav` look facts up.
 
 - **Files**: drop in a PDF, Word, Excel, PowerPoint, web page, code, CSV or JSON. Long files are trimmed to what matters for your question.
 - **Pictures**: Qwen3.5, Qwen3.6 and Gemma 4 can look at photos, screenshots and charts.
@@ -161,9 +161,11 @@ Type `tlav`, then pick **terminal** or **browser**. Nothing leaves your computer
 - **Reasoning** on or off, for models that can think step by step.
 - **Model memory**: a ring at the top shows how full the model's memory (context) is; **Compact** turns the older part of a long chat into a short summary, and Tlav's pet says when it's getting full.
 
+**Skills:** type a skill's name in front of your question. `/tlav` is Tlav's best try at a hard question: facts looked up, sums worked out three times. `/writing`, `/code` and `/summarise` come with it too, and you can write your own or add any `SKILL.md` from GitHub ([more](docs/GUIDE.md#skills)).
+
 **Look things up:** `/search best budget graphics card` finds pages and answers with links to them; `/read https://example.com what does it cost?` answers from one page. Type `/` for every command. The chat stays offline otherwise, and only the words or the address you typed are sent. Old computers use Tlav's own page reader; newer ones get [trafilatura](https://github.com/adbar/trafilatura) and [ddgs](https://github.com/deedy5/ddgs). [More](docs/GUIDE.md#search-the-web-and-read-pages)
 
-Terminal: `/search WORDS` · `/read ADDRESS` · `/file PATH` · `/new` · `/retry` · `/models` · `/think on` · `/save` · `/export` · `/context` · `/compact` · `/undo` · `/web`
+Terminal: `/skills` · `/search WORDS` · `/read ADDRESS` · `/file PATH` · `/new` · `/retry` · `/models` · `/think on` · `/save` · `/export` · `/context` · `/compact` · `/undo` · `/web`
 
 Everything else is in [the guide](docs/GUIDE.md#the-tlav-chat).
 

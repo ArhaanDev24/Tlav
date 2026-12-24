@@ -31,6 +31,10 @@ def prepare(info: Optional[dict] = None, host: Optional[str] = None) -> Optional
                                                 else "this computer"),
             "think_default": default_think(info), "verbs": VERBS, "version": __version__,
             "health": bool(info.get("health")), "llib": not config.load_state().get("llib_hidden")}
+    # the ones that come with Tlav; the person's own come from the helper, which asks who's there (this file is
+    # read by anyone who reaches the chat)
+    from . import skills
+    data["skills"] = [s for s in skills.all_skills() if not s["own"]]
     if data["health"]:
         from .planner import HEALTH_NOTE
         data["health_note"] = HEALTH_NOTE

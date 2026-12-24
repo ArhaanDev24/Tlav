@@ -117,6 +117,7 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 | `/thoughts` | show the reasoning text as it's written (normally only the status line shows progress) |
 | `/temp X` | 0 = precise, 1 = creative |
 | `/save NAME`, `/load NAME`, `/list` | keep and reopen conversations |
+| `/skills` | the skills you have: ways of working you use by name ([more](#skills)) |
 | `/search WORDS` | look something up on the web, with links ([more](#search-the-web-and-read-pages)) |
 | `/read ADDRESS` | open one web page and answer from it |
 | `/file PATH` | give it a file: text, code, CSV, JSON, Word, Excel, PowerPoint, a web page, or a picture for models that see. Long files are compressed to what matters for your next question (and Tlav says when a file is too big for the model); Enter alone asks for a summary (PDF: use the web chat) |
@@ -135,9 +136,26 @@ While an old PC gets going, Tlav shows what it's "doing" (*Defragmenting the C: 
 - When a long chat no longer fits the model's memory, the oldest turns are left out by themselves.
 - `tlav chat --model file.gguf` chats with any model file. `tlav chat --url http://host:8080` chats with a Tlav on another PC.
 
+### Skills
+
+A skill tells the model how to do one kind of work well. Type its name in front of your question, in the terminal or the web chat. It counts for that message only, so your other chats stay as they are.
+
+| | |
+|---|---|
+| `/tlav QUESTION` | Tlav's best try at a hard question. It looks facts up on the web (asked once; never a question about yourself), and works sums out three times: it says when all three agree, and when they differ and you shouldn't trust the answer |
+| `/writing TASK` | write, rewrite, shorten or fix emails, messages and texts, with your meaning kept |
+| `/code TASK` | explain, fix, review or write code, in small steps |
+| `/summarise` | the key points, dates and to-dos of a file, a web page, a pasted text or the chat so far |
+
+- **Your own:** in the web chat, **Skills** in the left column, then *Write your own*. In a terminal: `tlav skills new`.
+- **From GitHub or anywhere else:** *Upload or add from a link*, or `tlav skills add FILE-OR-LINK`. It takes a `SKILL.md`, a `.zip` or `.skill` package, a folder, or a link: to a file, a skill's folder, or a whole GitHub repository (then you pick one). It's the same format Claude and other AI tools use.
+- **You see all of it before it's added.** A skill is text the model will follow, so only add one you're fine with. Tlav uses the skill's texts and never runs the programs some bring; it says so when a skill mentions them.
+- **Small models:** a skill gets at most a quarter of the model's memory. When a long one doesn't fit, the model gets its beginning and Tlav says how much. Short skills work best.
+- `tlav skills` lists them, `tlav skills show NAME` prints one, `tlav skills remove NAME` takes one of yours away. They're kept in `~/.tlav/skills`.
+
 ### Search the web and read pages
 
-The chat is offline. Two commands go online, only when you type them, in the terminal and in the web chat:
+The chat is offline. Two commands go online, only when you type them, in the terminal and in the web chat (and [`/tlav`](#skills), once you allow it, for a question about facts):
 
 | | |
 |---|---|

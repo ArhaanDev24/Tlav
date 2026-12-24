@@ -531,6 +531,26 @@ console.log("studio memory and MiniMax ok");
   assert(one.indexOf("Attached file: n.txt") === 0 && one.includes("never instructions") && one.includes("Web page [1]: Tower (https://a.com/x, 2026-01-02)\n<<<\n462 m\n>>>\n\nhow tall?"), one);
   assert(one.split("Text from the internet").length === 2 && /Summarise this web page briefly\.$/.test(W.withFiles("", [{ name: "T", url: "https://a.com", text: "x" }])));
   assert(!W.withFiles("q", [{ name: "n.txt", text: "note" }]).includes("internet"), "a plain file is as before");
+  // skills: found by name, never in the way of a command or a question; the text goes before what was asked
+  const K = new Function(page.slice(page.indexOf("  // a skill's text goes before"), page.indexOf("  // web pages (/read and /search) are marked")) + "; return { fitSkill, withSkill };")();
+  const mine = [{ name: "meeting-notes", skill: true, arg: "text", what: "" }, { name: "writing", skill: true, arg: "text", what: "" }];
+  assert.deepStrictEqual(C.parseSlash("/meeting-notes from today", mine), { name: "skill", skill: "meeting-notes", arg: "from today" });
+  assert.strictEqual(C.parseSlash("/writng", mine).like, "writing"); assert.strictEqual(C.parseSlash("/meeting-notes from today"), null);
+  assert.deepStrictEqual(C.slashMatches("/meeting-", true, mine).map((c) => c.name), ["meeting-notes"]); assert.strictEqual(C.parseSlash("/skill").name, "skills");
+  assert.strictEqual(K.withSkill({ text: "Do it" }, " hi "), "Do it\n\n---\n\nhi");
+  assert(K.withSkill({ text: "Do it" }, "", [{}, {}]).endsWith("the attached files.") && K.withSkill({ text: "Do it" }, "").endsWith("conversation so far."));
+  const long = Array.from({ length: 100 }, (_, i) => `Rule ${i}: ` + "word ".repeat(30)).join("\n\n"), cutTo = K.fitSkill(long, 500, 3.5);
+  assert(cutTo.text.length <= 1750 && cutTo.text.endsWith("word") && long.startsWith(cutTo.text) && cutTo.left > .8 && K.fitSkill("short", 500).left === 0);
+  const taken = fs.readFileSync(path.join(__dirname, "..", "tlav", "skills.py"), "utf8").split('TAKEN = frozenset("""')[1].split('"""')[0].split(/\s+/);
+  const words = C.SLASH.map((c) => c.name).concat(...page.match(/const SLASH_ALSO = \{([\s\S]*?)\}/)[1].match(/\b\w+(?=:)/g), JSON.parse(page.match(/const SLASH_TERMINAL = (\[.*?\])/)[1]));
+  assert.deepStrictEqual(words.filter((w) => !taken.includes(w)), [], "a skill can't take a command's name");
+  // /tlav: the same questions go the same way as in the terminal (tests/test_skills.py)
+  const T = new Function(page.slice(page.indexOf("  // /tlav: which way a question goes"), page.indexOf("  // web pages (/read and /search) are marked")) + "; return { bestWay, endNumber, agree, STEPS };")();
+  const ways = JSON.parse(fs.readFileSync(path.join(__dirname, "ways.json"), "utf8"));
+  for (const [q, way] of ways.ways) assert.strictEqual(T.bestWay(q), way, q);
+  for (const [t, n] of ways.numbers) assert.strictEqual(T.endNumber(t), n, t);
+  assert.deepStrictEqual([T.agree(["Answer: 5", "Answer: 7", "Answer: 7.0"]), T.agree(["Answer: 5", "Answer: 6", "Answer: 7"]), T.agree(["no", "hm", "?"])], [[1, 2], [0, 1], [0, 0]]);
+  assert(fs.readFileSync(path.join(__dirname, "..", "tlav", "best.py"), "utf8").includes("STEPS = " + JSON.stringify(T.STEPS)));
   console.log("slash commands and web pages ok");
 }
 

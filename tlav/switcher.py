@@ -11,6 +11,7 @@ anyone who can reach the chat then, so the secret isn't in it). It ends by itsel
 model runs.
 """
 
+import base64
 import json
 import os
 import secrets
@@ -326,6 +327,35 @@ def go_online(what: str, body: dict) -> tuple:
         return 500, {"error": f"That didn't work ({type(e).__name__}). Try again, or another page."}
 
 
+def own_skills(what: str, body: dict, far: bool) -> tuple:
+    """The page's Skills tab: (status, answer). Another device may use the person's skills, not change them."""
+    from . import online, skills
+    if far:
+        return 403, {"error": "Skills are added and removed on the computer running Tlav."}
+    word = lambda k: str(body.get(k) or "")      # noqa: E731
+    try:
+        if what == "look":
+            if online.allowed() is False:
+                return 403, {"error": online.OFF.replace("/read and /search", "it")}
+            link = word("link").strip()
+            if not skills.is_link(link):
+                return 422, {"error": "Paste a link to a skill, like https://github.com/NAME/REPO/tree/main/skills/NOTES"}
+            s = skills.from_link(link, word("pick"))
+        elif what == "read":                    # a file the page opened itself
+            s = skills.from_bytes(base64.b64decode(word("data")), word("name"), word("pick"))
+        elif what == "save":
+            s = skills.save(word("name"), word("description"), word("text"), replace=bool(body.get("replace")))
+        else:
+            return (200, {"skills": skills.all_skills()}) if skills.remove(word("name")) else (404, {"error": "That skill isn't here any more."})
+    except skills.Several as e:
+        return 200, {"several": e.names}
+    except (skills.SkillError, online.OnlineError, ValueError) as e:
+        return 422, {"error": str(e)}
+    except OSError as e:
+        return 500, {"error": f"It couldn't be saved ({e.strerror or e})."}
+    return 200, {"skill": dict(s, more=skills.needs_more(s["text"])), "skills": skills.all_skills()}
+
+
 def make_handler(switch: Switch, bound: str = HOST):
     with_key = keyed(bound)
 
@@ -411,19 +441,25 @@ def make_handler(switch: Switch, bound: str = HOST):
             if self.path == "/online":
                 from . import online
                 return self._send(200, online.status())
+            if self.path == "/skills":
+                from . import skills
+                return self._send(200, {"skills": skills.all_skills(), "here": not self._remote()})
             self._send(404, {"error": "unknown"})
 
         def do_POST(self):
             if not self._allowed():
                 return
-            if self.path not in ("/switch", "/online/allow", "/online/read", "/online/search"):
+            ours = self.path in ("/skills/look", "/skills/read", "/skills/save", "/skills/remove")
+            if not ours and self.path not in ("/switch", "/online/allow", "/online/read", "/online/search"):
                 return self._send(404, {"error": "unknown"})
             try:
-                n = max(0, min(int(self.headers.get("Content-Length") or 0), 65536))   # never read "until the end"
+                n = max(0, min(int(self.headers.get("Content-Length") or 0), 12_000_000 if ours else 65536))   # never read "until the end"
                 body = json.loads(self.rfile.read(n) or b"{}")
                 path, media_id = str(body.get("path") or ""), str(body.get("media") or "")
             except (ValueError, AttributeError):
                 return self._send(400, {"error": "bad request"})
+            if ours:
+                return self._send(*own_skills(self.path[8:], body, self._remote()))
             if self.path.startswith("/online/"):
                 return self._send(*go_online(self.path[8:], body))
             err = switch.begin(path, media_id, remote=self._remote())
