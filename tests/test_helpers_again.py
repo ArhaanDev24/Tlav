@@ -194,14 +194,34 @@ def _arno(monkeypatch, server_gb):
 def test_another_helper_joins_when_it_doubles_the_chat_memory(monkeypatch, tmp_path):
     monkeypatch.setenv("TLAV_HOME", str(tmp_path / "h"))
     seen = set()
-    for gb in (15.6, 15.7, 15.8, 15.9, 16.0, 16.2, 16.4, 16.6, 17, 18, 24):
+    for gb in (15.6, 15.7, 15.8, 15.9, 16.0, 16.2, 16.4, 16.5, 16.6, 17, 18, 24):
         ws = _arno(monkeypatch, gb)
         few, plan = cli._plan_across(None, ws[:1]), cli._plan_across(None, ws)
         assert plan.ctx == 8192, gb                                # never half of it with computers standing by
         if few and few.ctx == 8192 and not few.tight:
             assert len(plan.nodes) == 2                            # and never more of them than that needs
         seen.add(len(plan.nodes))
-    assert seen == {2, 3}
+    assert seen == {2, 3} and cli._plan_across(None, _arno(monkeypatch, 16.5)).fewer == (2, 4096)       # the pilot's PCs
+
+
+def test_it_says_why_an_extra_helper_joined(monkeypatch, tmp_path, capsys, big):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "h"))
+    monkeypatch.setattr(cli, "_start_active", lambda *a, **k: "http://127.0.0.1:1")
+    monkeypatch.setattr(cli, "_ask_where", lambda *a, **k: "web")
+    monkeypatch.setattr(cli, "_open_where", lambda *a: None)
+    seen = set()
+    for gb in (15.6, 15.7, 15.8, 15.9, 16.0, 16.2, 16.4, 16.5, 16.6, 17, 18, 24):
+        ws = _arno(monkeypatch, gb)
+        few = cli._plan_across(None, ws[:1])
+        cli._use_file(big, ws)
+        out = " ".join(capsys.readouterr().out.split())
+        for_memory = bool(few and not few.tight and few.ctx < 8192)      # (else it joined because it had to)
+        assert ("joined for a longer chat memory" in out) == for_memory, gb
+        if for_memory:
+            assert f"lenovo joined for a longer chat memory: 8,192 tokens instead of {few.ctx:,}, at about the same speed." in out
+            assert "dell stays free: the model has all it needs without it" in out
+        seen.add((bool(few), for_memory))
+    assert (True, True) in seen and (True, False) in seen
 
 
 def test_helpers_left_free_are_named(monkeypatch, tmp_path, capsys, big):

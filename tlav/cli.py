@@ -2971,9 +2971,14 @@ def _use_file(f, workers: Optional[List[dict]] = None) -> None:
           + (f" · ~{plan.est_tps:.1f} tokens/s" if plan else ""))
     used = {n.endpoint for n in plan.nodes} if plan and workers else set()
     spare = [w.get("hostname") or w["endpoint"] for w in workers or [] if w["endpoint"] not in used] if used else []
+    if plan and plan.fewer and workers:
+        name = {w["endpoint"]: w.get("hostname") or w["endpoint"] for w in workers}
+        more = [name.get(n.endpoint, n.endpoint) for n in plan.nodes[plan.fewer[0]:]]
+        print(chat.dim(f"  {' and '.join(filter(None, [', '.join(more[:-1]), more[-1]]))} joined for a longer chat memory: "
+                       f"{plan.ctx:,} tokens instead of {plan.fewer[1]:,}, at about the same speed."))
     if spare and plan.is_cluster:
         names = " and ".join(filter(None, [", ".join(spare[:-1]), spare[-1]]))
-        print(chat.dim(f"  {names} {'stays' if len(spare) == 1 else 'stay'} free: the model fits without, and each extra "
+        print(chat.dim(f"  {names} {'stays' if len(spare) == 1 else 'stay'} free: the model has all it needs without {'it' if len(spare) == 1 else 'them'}, and each extra "
                        "computer adds a trip over the network for every word."))
     print(chat.dim("  Starting it (the first start can take a minute on old disks)..."))
     try:
@@ -3015,8 +3020,10 @@ def _plan_across(f, workers: List[dict]) -> Optional[planner.Plan]:
     for n in range(len(helpers) + 1):
         plan = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers[:n], kv=planner.DEFAULT_KV, on_disk=True)
         # one more computer: when it makes answers faster, or leaves room for a longer chat at about the same speed
-        if plan and (best is None or plan.est_tps > best.est_tps * 1.05
-                     or plan.ctx > best.ctx and plan.est_tps >= best.est_tps * 0.85):
+        if plan and (best is None or plan.est_tps > best.est_tps * 1.05):
+            best = plan
+        elif plan and plan.ctx > best.ctx and plan.est_tps >= best.est_tps * 0.85:
+            plan.fewer = best.fewer or (len(best.nodes), best.ctx)
             best = plan
     if not best and helpers:           # asked for by name: with nearly all the RAM of all of them, rather than not at all
         best = planner.evaluate_nodes(mq[0], mq[1], [here] + helpers, kv=planner.DEFAULT_KV, on_disk=True, tight=True)

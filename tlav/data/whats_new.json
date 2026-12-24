@@ -1,4 +1,6 @@
 [
+ {"version": "0.21.8", "date": "2026-12-24", "changes": [
+  {"type": "Improved", "text": "`tlav use --cluster` says when another helper computer joined to give the chat a longer memory."}]},
  {"version": "0.21.7", "date": "2026-12-23", "changes": [
   {"type": "Fixed", "text": "Starting a chat while LLIB quizzes a new model no longer ends that quiz."},
   {"type": "Fixed", "text": "The LLIB app takes skills like C#, and many models with long names at once."}]},

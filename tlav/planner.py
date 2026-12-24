@@ -155,6 +155,8 @@ class Plan:
     draft: Optional[Model] = None
     short_gb: float = 0.0            # RAM that would have to be freed first (other programs use it now)
     tight: bool = False              # across computers with nearly all their RAM (asked for by name, fits no other way)
+    # (computers, chat memory) it would have had with fewer, when the rest joined only for a longer memory
+    fewer: Optional[tuple] = None
     gpu_layers: int = 0              # layers in this PC's graphics card memory (the rest stay in RAM)
 
     @property
