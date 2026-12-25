@@ -118,7 +118,7 @@ def test_a_better_chat_model_is_mentioned_a_few_times(tmp_path, monkeypatch, cap
 
 
 def test_a_better_media_model_is_offered(monkeypatch):
-    hw = SimpleNamespace(uses_gpu=True, gpu="cuda", physical_cores=8, gpu_vram_gb=12, simd="avx2")
+    hw = SimpleNamespace(arch="x86_64", os_name="Windows", uses_gpu=True, gpu="cuda", physical_cores=8, gpu_vram_gb=12, simd="avx2")
     small = media.by_id("wan21-1.3b")
     best = media.better_than(small, hw, 30)
     assert best and best.kind == "video" and best.quality > small.quality

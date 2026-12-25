@@ -1,4 +1,8 @@
 [
+ {"version": "0.22.8", "date": "2026-12-25", "changes": [
+  {"type": "New", "text": "Pictures and video on Intel Macs start after a short download: no compiler, and old macOS versions work too."},
+  {"type": "Improved", "text": "Pictures are three to five times faster on processors from before 2012 (Linux and Intel Macs), and a bit faster on newer ones."},
+  {"type": "Improved", "text": "On a slow computer the picture page starts with a smaller, quicker size. Bigger ones are one click away."}]},
  {"version": "0.22.7", "date": "2026-12-25", "changes": [
   {"type": "Improved", "text": "Pictures and video on Linux start after a short download: no compiler, no long build. Old processors work too."}]},
  {"version": "0.22.6", "date": "2026-12-25", "changes": [

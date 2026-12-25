@@ -1019,9 +1019,10 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   }
 
   function picturesUI() {
-    const sizes = [[512, 512, "Square 512"], [768, 768, "Square 768"], [1024, 1024, "Square 1024"], [768, 512, "Wide 768×512"], [512, 768, "Tall 512×768"], [1024, 576, "Wide 16:9"]];
+    const sizes = [[384, 384, "Small 384 (quick)"], [512, 512, "Square 512"], [768, 768, "Square 768"], [1024, 1024, "Square 1024"], [768, 512, "Wide 768×512"], [512, 768, "Tall 512×768"], [1024, 576, "Wide 16:9"]];
     const def = `${D.width || 512}x${D.height || 512}`;
     opt("Size", `<select id="size">${sizes.map(([w, h, l]) => `<option value="${w}x${h}" ${w + "x" + h === def ? "selected" : ""}>${l}</option>`).join("")}</select>`);
+    if (D.usual) $("where").textContent = `Starts at ${D.width}×${D.height}, about twice as quick here as ${D.usual}. Bigger: under Size.`;
     opt("Detail", `<input type="number" id="steps" min="1" max="50" value="${D.steps || 4}" title="Detail steps: more is slower and finer">`);
     opt("Pictures", `<select id="batch"><option>1</option><option>2</option><option>3</option><option>4</option></select>`);
     const sr = opt("Change", `<input type="range" id="strength" min="0.1" max="1" step="0.05" value="0.5" title="How much to change your picture: a little to a lot">`);

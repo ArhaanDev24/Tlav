@@ -237,7 +237,12 @@ def test_no_computer_asks_github_for_the_picture_engines_list(monkeypatch):
     plain = [n for n, _ in media._sd_candidates(_hw(os_name="Linux", arch="x86_64"))]
     assert plain[0] == "tlav-picture-linux-x64.tar.gz" and not any("vulkan" in n for n in plain)
     assert "Darwin" in media._sd_candidates(_hw(os_name="macOS", arch="arm64", gpu="metal"))[0][0]
-    assert media._sd_candidates(_hw(os_name="macOS", arch="x86_64")) == []
+    # Intel Macs: Tlav's own, for their kind of processor, from macOS 10.12 on
+    for version, simd, want in (((10, 13), "avx2", None), ((10, 12), "avx", "avx"), ((12, 7), "sse", "sse"), ((10, 11), "avx", "none")):
+        monkeypatch.setattr(media.runtime, "mac_version", lambda v=version: v)
+        mac = dataclasses.replace(_hw(os_name="macOS", arch="x86_64"), cpu_flags={"avx2": ["avx", "avx2", "fma", "f16c", "bmi2"], "avx": ["avx"], "sse": []}[simd])
+        names = [n for n, _ in media._sd_candidates(mac)]
+        assert names == ([] if want == "none" else [f"tlav-picture-macos-x64-{want or 'avx2'}.tar.gz"]), version
 
 
 def test_tlavs_own_picture_engine_is_unpacked_and_the_next_one_tried_when_it_wont_start(monkeypatch, tmp_path):
@@ -269,5 +274,47 @@ def test_tlavs_own_picture_engine_is_unpacked_and_the_next_one_tried_when_it_won
 
 
 def test_the_workflow_builds_the_version_tlav_asks_for():
-    text = (Path(__file__).parent.parent / ".github" / "workflows" / "picture-engine.yml").read_text(encoding="utf-8")
-    assert f"SD_TAG: {media.SD_TAG}\n" in text and f"PICTURE_TAG: {media.SD_RELEASE.rsplit('/', 1)[-1]}\n" in text
+    for name in ("picture-engine.yml", "picture-engine-mac.yml"):
+        text = (Path(__file__).parent.parent / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        assert f"SD_TAG: {media.SD_TAG}\n" in text and f"PICTURE_TAG: {media.SD_RELEASE.rsplit('/', 1)[-1]}\n" in text, name
+        assert "tlav/oldcpu.py sd" in text and "-DGGML_LLAMAFILE=ON" in text, name
+
+
+def test_a_newer_engine_of_tlavs_own_is_fetched_even_at_the_same_version(monkeypatch, tmp_path):
+    from tlav import config
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    monkeypatch.setattr(media, "find_sd", lambda: "/x/sd-server")
+    lin, win = _hw(os_name="Linux", arch="x86_64"), _hw(os_name="Windows", arch="x86_64")
+    config.save_state(sd_tag=media.SD_TAG, sd_build="cpu")                       # what 0.22.7 and older noted
+    assert media.sd_ready(win) and not media.sd_ready(lin)
+    config.save_state(sd_tag=media.sd_version(lin))
+    assert media.sd_ready(lin)
+
+
+def test_a_slow_computer_starts_with_a_smaller_picture():
+    m = media.by_id("sd-turbo")
+    old, new = _hw(simd="", cores=2, arch="x86_64"), _hw(arch="x86_64")
+    assert media.first_size(m, new) == (512, 512) and media.first_size(m, old) == (384, 384)
+    d = media.page_info(m, old)["defaults"]
+    assert (d["width"], d["height"], d["usual"]) == (384, 384, 512) and "usual" not in media.page_info(m, new)["defaults"]
+    assert m.defaults["width"] == 512                                            # the catalog itself stays as it is
+    assert media.first_seconds(m, old) < media.estimate_seconds(m, old) * 0.6 and media.first_seconds(m, new) == media.estimate_seconds(m, new)
+    # Tlav's own engine is quicker on old processors: said so only where it is used
+    assert media.estimate_seconds(m, old) < media.estimate_seconds(m, _hw(simd="", cores=2, os_name="Windows", arch="x86_64")) / 2
+
+
+def test_the_engines_source_is_changed_whole_or_not_at_all(tmp_path):
+    from tlav import oldcpu
+    base = tmp_path / "ggml" / "src" / "ggml-cpu"
+    for name, changes in oldcpu.CHANGES.items():
+        (base / name).parent.mkdir(parents=True, exist_ok=True)
+        (base / name).write_text("\n".join(old + ("".join(twin) and old) for old, _, *twin in changes))
+    oldcpu.patch(tmp_path)
+    once = {n: (base / n).read_text() for n in oldcpu.CHANGES}
+    assert "tlav_ph_ps" in once["simd-mappings.h"] and "TLAV_ROWS_ONCE" in once["llamafile/sgemm.cpp"]
+    oldcpu.patch(tmp_path)                                                       # again: nothing twice
+    assert once == {n: (base / n).read_text() for n in oldcpu.CHANGES}
+    (base / "simd-mappings.h").write_text(once["simd-mappings.h"].replace(oldcpu.MARK, "//"))
+    with pytest.raises(RuntimeError, match="Update tlav/oldcpu.py"):             # the engine's code changed: said, not half done
+        oldcpu.patch(tmp_path)
+    assert (base / "vec.cpp").read_text() == once["vec.cpp"]
