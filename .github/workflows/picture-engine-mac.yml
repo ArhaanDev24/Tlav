@@ -1,0 +1,124 @@
+# The picture and video engine (stable-diffusion.cpp) for Intel Macs: it has no ready-made build for them, so
+# they compiled it themselves, and before macOS 10.15 Apple's compiler can't. Made the way the chat engine for old
+# Macs is (old-mac-engine.yml): for macOS 10.12 and newer, with LLVM's own C++ library inside, one program that
+# needs nothing but the system's basic library, for three generations of processors. Nothing is published unless
+# every one of them starts and really makes a picture.
+# Change SD_TAG here, in picture-engine.yml and in tlav/media.py together.
+name: Picture engine for Intel Macs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/picture-engine-mac.yml"]
+
+permissions:
+  contents: write
+
+env:
+  PICTURE_TAG: picture-engine-1
+  SD_TAG: master-1154-3d0df00
+  LLVM_TAG: llvmorg-19.1.7
+  MAC_MIN: "10.12"
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    steps:
+      - name: Tools
+        run: brew install ninja
+
+      # the same as for the chat engine: old-mac-engine.yml says why
+      - name: C++ library for old macOS
+        run: |
+          set -e
+          git clone -q --depth 1 --filter=blob:none --sparse --branch "$LLVM_TAG" https://github.com/llvm/llvm-project
+          git -C llvm-project sparse-checkout set runtimes libcxx libcxxabi libunwind cmake llvm/cmake llvm/utils third-party
+          f=llvm-project/libcxx/src/filesystem/time_utils.h
+          sed -i '' 's/^#if defined(UTIME_OMIT)$/#if defined(UTIME_OMIT) \&\& !defined(__APPLE__)/' "$f"
+          grep -q 'defined(UTIME_OMIT) && !defined(__APPLE__)' "$f"
+          cmake -S llvm-project/runtimes -B cxx-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" -DCMAKE_INSTALL_PREFIX="$PWD/cxx" \
+            -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" \
+            -DLIBCXX_ENABLE_SHARED=OFF -DLIBCXXABI_ENABLE_SHARED=OFF \
+            -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON -DLIBCXXABI_USE_LLVM_UNWINDER=OFF \
+            -DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXXABI_INCLUDE_TESTS=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF \
+            -DCMAKE_CXX_FLAGS="-Werror=unguarded-availability -Werror=unguarded-availability-new" \
+            -DCMAKE_C_FLAGS="-Werror=unguarded-availability -Werror=unguarded-availability-new"
+          ninja -C cxx-build install-cxx install-cxxabi
+
+      - name: Fetch the engine
+        run: |
+          git clone -q --depth 1 --branch "$SD_TAG" https://github.com/leejet/stable-diffusion.cpp sd
+          git -C sd submodule update -q --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
+
+      - name: Build (three processor levels)
+        run: |
+          set -e
+          CXX_DIR="$PWD/cxx"
+          AVAIL="-Werror=unguarded-availability -Werror=unguarded-availability-new"
+          for level in avx2 avx sse sse-accelerate avx2-accelerate; do
+            case $level in
+              avx2*) CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON" ;;
+              avx)   CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+              sse*)  CPU="-DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+            esac
+            # (the two "accelerate" ones only to measure whether Apple's own maths library makes pictures faster)
+            case $level in *accelerate) FAST=ON ;; *) FAST=OFF ;; esac
+            cmake -S sd -B "build-$level" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+              -DCMAKE_CXX_FLAGS="-nostdinc++ -isystem $CXX_DIR/include/c++/v1 -D_LIBCPP_DISABLE_AVAILABILITY $AVAIL" \
+              -DCMAKE_C_FLAGS="$AVAIL" -DCMAKE_EXE_LINKER_FLAGS="-nostdlib++ $CXX_DIR/lib/libc++.a" \
+              -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=OFF -DBUILD_SHARED_LIBS=OFF -DSD_METAL=OFF \
+              -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_BLAS=OFF -DGGML_OPENMP=OFF -DGGML_ACCELERATE=$FAST $CPU > "cmake-$level.txt" 2>&1 \
+              || { tail -40 "cmake-$level.txt"; exit 1; }
+            cmake --build "build-$level" -j 4 --target sd-server > "make-$level.txt" 2>&1 \
+              || { grep -E "error|undefined|Undefined" -A4 "make-$level.txt" | head -80; exit 1; }
+            mkdir -p "dist-$level"
+            cp "build-$level/bin/sd-server" "dist-$level/"
+            strip -x "dist-$level/sd-server"
+            cp sd/LICENSE "dist-$level/LICENSE-stable-diffusion.cpp.txt"
+            cp llvm-project/libcxx/LICENSE.TXT "dist-$level/LICENSE-libc++.txt"
+          done
+
+      - name: Check they need nothing newer
+        run: |
+          set -e
+          for f in dist-*/sd-server; do
+            min=$(otool -l "$f" | awk '/LC_VERSION_MIN_MACOSX/{v=1} v&&/version/{print $2; exit}')
+            build=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{v=1} v&&/minos/{print $2; exit}')
+            echo "$f: min=$min build=$build $(du -h "$f" | cut -f1)"
+            [ "$min" = "$MAC_MIN" ] || [ "$build" = "$MAC_MIN" ] || { echo "  needs macOS ${min}${build}"; exit 1; }
+            libs=$(otool -L "$f" | tail -n +2 | awk '{print $1}')
+            echo "$libs" | sed 's/^/    /'
+            weak=$(nm -m "$f" | grep "(undefined) weak" || true)
+            [ -z "$weak" ] || { echo "  uses system calls newer than $MAC_MIN:"; echo "$weak"; exit 1; }
+            case "$f" in *accelerate*) continue ;; esac
+            if echo "$libs" | grep -v -E '^/usr/lib/libSystem\.B\.dylib$' | grep -q .; then
+              echo "  links more than the system's basic library"; exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v4
+        with:
+          path: tlav-src
+      - name: Check they make a real picture, and how fast
+        run: |
+          set -e
+          export TLAV_HOME="$PWD/home"
+          sysctl -n machdep.cpu.brand_string hw.physicalcpu
+          for d in dist-avx2 dist-avx2-accelerate dist-avx dist-sse dist-sse-accelerate; do
+            echo "== $d"
+            python3 tlav-src/scripts/check_picture.py "$d/sd-server" --size 256 --out "$d.png"
+          done
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for level in avx2 avx sse; do
+            tar -czf "tlav-picture-macos-x64-$level.tar.gz" -C "dist-$level" .
+          done
+          ls -la tlav-picture-*.tar.gz
+          gh release upload "$PICTURE_TAG" tlav-picture-macos-x64-*.tar.gz --clobber --repo "${{ github.repository }}"
