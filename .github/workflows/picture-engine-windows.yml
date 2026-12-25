@@ -78,7 +78,7 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item sd/build/bin/sd-server.exe, sd/build/bin/*.dll dist
           # Microsoft's C++ runtime beside the program: not every computer has it, and it may be shipped this way
-          Get-ChildItem "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT" | Get-ChildItem | Where-Object { $_.Name -match '^(msvcp140|vcruntime140)(_1|_2)?\.dll$' } | Copy-Item -Destination dist
+          Get-ChildItem "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT" | Get-ChildItem | Where-Object { $_.Name -match '^(msvcp140|vcruntime140).*\.dll$' } | Copy-Item -Destination dist
           Copy-Item sd/LICENSE dist/LICENSE-stable-diffusion.cpp.txt
           Get-ChildItem dist | Format-Table Name, Length
       - name: Check it has everything it needs, and every kind of processor
