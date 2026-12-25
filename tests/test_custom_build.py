@@ -95,12 +95,18 @@ def test_small_models_get_no_custom_tip_and_a_question_first(monkeypatch, capsys
 
 # ---- the same tester's second evening: web chat speed, stopping, pictures, the browser's messages
 
-def test_a_picture_on_a_core_2_duo_isnt_promised_in_a_minute():
+def test_a_picture_on_a_core_2_duo_isnt_promised_in_a_minute(monkeypatch):
     """SD-Turbo took 13 minutes for one picture on a Core 2 Duo T7300; setup had said 'about a minute'."""
-    from tlav import media
-    old = hardware.simulated(3, cores=2, simd="")            # no AVX: before 2011
+    import dataclasses
+    from tlav import media, runtime
+    old = dataclasses.replace(hardware.simulated(3, cores=2, simd=""), os_name="Windows")       # no AVX: before 2011
     m = media.by_id("sd-turbo")
-    assert media.estimate_seconds(m, old) > 8 * 60
+    assert media.estimate_seconds(m, old) > 8 * 60                   # with the engine he had, still the one on Windows
+    # Tlav's own engine (tlav/oldcpu.py) is three to five times faster there: minutes, still not "a minute"
+    monkeypatch.setattr(runtime, "mac_version", lambda: (10, 13))
+    for os_name in ("macOS", "Linux"):
+        quicker = media.estimate_seconds(m, dataclasses.replace(old, os_name=os_name))
+        assert 3 * 60 < quicker < 6 * 60, os_name
     assert media.estimate_seconds(m, hardware.simulated(16)) < 60
 
 
