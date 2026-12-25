@@ -231,6 +231,43 @@ def test_no_computer_asks_github_for_the_picture_engines_list(monkeypatch):
     monkeypatch.setattr(media.urllib.request, "urlopen", lambda *a, **k: pytest.fail("asked the API"))
     card = dict(gpu="vulkan", gpu_offload=True, gpu_vram_gb=8)
     lin = [n for n, _ in media._sd_candidates(_hw(os_name="Linux", arch="x86_64", **card))]
-    assert len(lin) == 2 and lin[0].endswith("x86_64-vulkan.zip") and lin[1].endswith("x86_64.zip")
+    # Tlav's own first (they start on older systems), the card's before the plain one
+    assert lin[:2] == ["tlav-picture-linux-x64-vulkan.tar.gz", "tlav-picture-linux-x64.tar.gz"]
+    assert lin[2].endswith("x86_64-vulkan.zip") and lin[3].endswith("x86_64.zip") and len(lin) == 4
+    plain = [n for n, _ in media._sd_candidates(_hw(os_name="Linux", arch="x86_64"))]
+    assert plain[0] == "tlav-picture-linux-x64.tar.gz" and not any("vulkan" in n for n in plain)
     assert "Darwin" in media._sd_candidates(_hw(os_name="macOS", arch="arm64", gpu="metal"))[0][0]
     assert media._sd_candidates(_hw(os_name="macOS", arch="x86_64")) == []
+
+
+def test_tlavs_own_picture_engine_is_unpacked_and_the_next_one_tried_when_it_wont_start(monkeypatch, tmp_path):
+    import os
+    import tarfile
+    if os.name == "nt":
+        pytest.skip("links in a .tar.gz: Linux only, like the file")
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "home"))
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "sd-server").write_text("#!/bin/sh\n")
+    (src / "libsd.so.1").write_text("x")
+    (src / "libsd.so").symlink_to("libsd.so.1")
+    got = []
+
+    def fetch(url, dest, what):
+        got.append(url.rsplit("/", 1)[-1])
+        with tarfile.open(dest, "w:gz") as t:
+            for f in src.iterdir():
+                t.add(f, f.name)
+    monkeypatch.setattr(media.runtime, "_fetch", fetch)
+    monkeypatch.setattr(media, "_runs", lambda exe: len(got) > 1)              # the card's build doesn't start here
+    hw = _hw(os_name="Linux", arch="x86_64", gpu="vulkan", gpu_offload=True, gpu_vram_gb=8)
+    why = []
+    exe = media._install_sd_prebuilt(hw, why)
+    assert got == ["tlav-picture-linux-x64-vulkan.tar.gz", "tlav-picture-linux-x64.tar.gz"] and "doesn't start" in why[0]
+    assert exe.name == "sd-server" and os.access(exe, os.X_OK) and (exe.parent / "libsd.so").is_symlink()
+    assert media.LAST_SD_BUILD == ["cpu"]
+
+
+def test_the_workflow_builds_the_version_tlav_asks_for():
+    text = (Path(__file__).parent.parent / ".github" / "workflows" / "picture-engine.yml").read_text(encoding="utf-8")
+    assert f"SD_TAG: {media.SD_TAG}\n" in text and f"PICTURE_TAG: {media.SD_RELEASE.rsplit('/', 1)[-1]}\n" in text

@@ -1,4 +1,6 @@
 [
+ {"version": "0.22.7", "date": "2026-12-25", "changes": [
+  {"type": "Improved", "text": "Pictures and video on Linux start after a short download: no compiler, no long build. Old processors work too."}]},
  {"version": "0.22.6", "date": "2026-12-25", "changes": [
   {"type": "Fixed", "text": "The picture engine downloads without asking GitHub for a list first, which failed on shared internet addresses."},
   {"type": "Fixed", "text": "The memory label on the picture page is no longer huge."}]},

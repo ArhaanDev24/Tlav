@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import subprocess
+import tarfile
 import sys
 import time
 import re
@@ -646,6 +647,9 @@ def damaged(m: MediaModel) -> List[File]:
 
 SD_REPO = "leejet/stable-diffusion.cpp"
 SD_TAG = "master-1154-3d0df00"       # pinned like the chat engine: every computer gets the same build
+# Tlav's own Linux builds of that version (.github/workflows/picture-engine.yml; SD_TAG is in there too): stable-diffusion.cpp's
+# are made on the newest Ubuntu and don't start on older systems, which is most of them
+SD_RELEASE = "https://github.com/ArhaanDev24/Tlav/releases/download/picture-engine-1"
 SD_BUILDS = ("win-cpu-x64", "win-vulkan-x64", "Linux-Ubuntu-26.04-x86_64", "Linux-Ubuntu-26.04-x86_64-vulkan",
              "Darwin-macOS-26.7.2-arm64")          # this version's ready-made files (they change with SD_TAG)
 SD_EXE = "sd-server" + runtime.EXE
@@ -701,7 +705,11 @@ def _sd_candidates(hw: Hardware) -> List[tuple]:
     names = [f"sd-master-{SD_TAG.rsplit('-', 1)[-1]}-bin-{k}.zip" for k in SD_BUILDS]
     first, plain = _sd_asset(names, hw), _sd_asset(names, dataclasses.replace(hw, gpu_offload=False))
     # (then the processor build, if the graphics one won't start)
-    return [(n, f"{base}/{n}") for n in dict.fromkeys(x for x in (first, plain) if x)]
+    theirs = [(n, f"{base}/{n}") for n in dict.fromkeys(x for x in (first, plain) if x)]
+    if hw.os_name == "Linux" and hw.arch == "x86_64":
+        ours = (["tlav-picture-linux-x64-vulkan.tar.gz"] if _wants_gpu_build(hw) else []) + ["tlav-picture-linux-x64.tar.gz"]
+        return [(n, f"{SD_RELEASE}/{n}") for n in ours] + theirs
+    return theirs
 
 
 LAST_SD_BUILD: List[str] = []       # the kind of engine the last install got: "gpu" or "cpu"
@@ -725,8 +733,12 @@ def _install_sd_prebuilt(hw: Hardware, why: List[str]) -> Optional[Path]:
         try:
             runtime._say("downloading the ready-made picture engine")
             runtime._fetch(url, archive, "picture engine")
-            with zipfile.ZipFile(archive) as z:
-                z.extractall(out)
+            if name.endswith(".zip"):
+                with zipfile.ZipFile(archive) as z:
+                    z.extractall(out)
+            else:
+                with tarfile.open(archive) as t:
+                    runtime._untar(t, out)
         except Exception as e:  # noqa: BLE001
             why.append(f"{name}: {_reason(e)}")
             continue
