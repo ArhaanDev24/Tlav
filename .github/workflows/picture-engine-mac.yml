@@ -13,7 +13,7 @@ on:
     paths: [".github/workflows/picture-engine-mac.yml"]
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   PICTURE_TAG: picture-engine-2
@@ -23,6 +23,9 @@ env:
 
 jobs:
   build:
+    strategy:
+      matrix:
+        level: [avx2, avx, sse]          # Macs from 2013 on, 2011-2012, older
     runs-on: macos-15-intel
     timeout-minutes: 180
     steps:
@@ -58,32 +61,31 @@ jobs:
       - name: Quicker on older processors
         run: python3 tlav-src/tlav/oldcpu.py sd
 
-      - name: Build (three processor levels)
+      - name: Build
         run: |
           set -e
           CXX_DIR="$PWD/cxx"
           AVAIL="-Werror=unguarded-availability -Werror=unguarded-availability-new"
-          for level in avx2 avx sse; do
-            case $level in
-              avx2) CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON" ;;
-              avx)  CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
-              sse)  CPU="-DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
-            esac
-            cmake -S sd -B "build-$level" -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" -DCMAKE_OSX_ARCHITECTURES=x86_64 \
-              -DCMAKE_CXX_FLAGS="-nostdinc++ -isystem $CXX_DIR/include/c++/v1 -D_LIBCPP_DISABLE_AVAILABILITY $AVAIL" \
-              -DCMAKE_C_FLAGS="$AVAIL" -DCMAKE_EXE_LINKER_FLAGS="-nostdlib++ $CXX_DIR/lib/libc++.a" \
-              -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=OFF -DBUILD_SHARED_LIBS=OFF -DSD_METAL=OFF \
-              -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_BLAS=OFF -DGGML_OPENMP=OFF -DGGML_ACCELERATE=OFF -DGGML_LLAMAFILE=ON $CPU > "cmake-$level.txt" 2>&1 \
-              || { tail -40 "cmake-$level.txt"; exit 1; }
-            cmake --build "build-$level" -j 4 --target sd-server > "make-$level.txt" 2>&1 \
-              || { grep -E "error|undefined|Undefined" -A4 "make-$level.txt" | head -80; exit 1; }
-            mkdir -p "dist-$level"
-            cp "build-$level/bin/sd-server" "dist-$level/"
-            strip -x "dist-$level/sd-server"
-            cp sd/LICENSE "dist-$level/LICENSE-stable-diffusion.cpp.txt"
-            cp llvm-project/libcxx/LICENSE.TXT "dist-$level/LICENSE-libc++.txt"
-          done
+          level=${{ matrix.level }}
+          case $level in
+            avx2) CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON" ;;
+            avx)  CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+            sse)  CPU="-DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+          esac
+          cmake -S sd -B "build-$level" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_CXX_FLAGS="-nostdinc++ -isystem $CXX_DIR/include/c++/v1 -D_LIBCPP_DISABLE_AVAILABILITY $AVAIL" \
+            -DCMAKE_C_FLAGS="$AVAIL" -DCMAKE_EXE_LINKER_FLAGS="-nostdlib++ $CXX_DIR/lib/libc++.a" \
+            -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=OFF -DBUILD_SHARED_LIBS=OFF -DSD_METAL=OFF \
+            -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_BLAS=OFF -DGGML_OPENMP=OFF -DGGML_ACCELERATE=OFF -DGGML_LLAMAFILE=ON $CPU > "cmake-$level.txt" 2>&1 \
+            || { tail -40 "cmake-$level.txt"; exit 1; }
+          cmake --build "build-$level" -j 4 --target sd-server > "make-$level.txt" 2>&1 \
+            || { grep -E "error|undefined|Undefined" -A4 "make-$level.txt" | head -80; exit 1; }
+          mkdir -p "dist-$level"
+          cp "build-$level/bin/sd-server" "dist-$level/"
+          strip -x "dist-$level/sd-server"
+          cp sd/LICENSE "dist-$level/LICENSE-stable-diffusion.cpp.txt"
+          cp llvm-project/libcxx/LICENSE.TXT "dist-$level/LICENSE-libc++.txt"
 
       - name: Check they need nothing newer
         run: |
@@ -95,7 +97,8 @@ jobs:
             [ "$min" = "$MAC_MIN" ] || [ "$build" = "$MAC_MIN" ] || { echo "  needs macOS ${min}${build}"; exit 1; }
             libs=$(otool -L "$f" | tail -n +2 | awk '{print $1}')
             echo "$libs" | sed 's/^/    /'
-            weak=$(nm -m "$f" | grep "(undefined) weak" || true)
+            # (Apple's own header asks whether this one is there before it calls it)
+            weak=$(nm -m "$f" | grep "(undefined) weak" | grep -v " ___darwin_check_fd_set_overflow " || true)
             [ -z "$weak" ] || { echo "  uses system calls newer than $MAC_MIN:"; echo "$weak"; exit 1; }
             if echo "$libs" | grep -v -E '^/usr/lib/libSystem\.B\.dylib$' | grep -q .; then
               echo "  links more than the system's basic library"; exit 1
@@ -107,20 +110,35 @@ jobs:
           set -e
           export TLAV_HOME="$PWD/home"
           sysctl -n machdep.cpu.brand_string hw.physicalcpu
-          for d in dist-avx2 dist-avx dist-sse; do
+          for d in dist-*; do
             echo "== $d"
             python3 tlav-src/scripts/check_picture.py "$d/sd-server" --size 256 --out "$d.png"
           done
 
+      - name: Package
+        run: tar -czf "tlav-picture-macos-x64-${{ matrix.level }}.tar.gz" -C "dist-${{ matrix.level }}" . && ls -la *.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tlav-picture-macos-x64-${{ matrix.level }}
+          path: tlav-picture-macos-x64-${{ matrix.level }}.tar.gz
+          retention-days: 1         # only the release job below needs it; the release keeps the files
+
+  release:
+    needs: build                    # all three, or none
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for level in avx2 avx sse; do
-            tar -czf "tlav-picture-macos-x64-$level.tar.gz" -C "dist-$level" .
-          done
-          ls -la tlav-picture-*.tar.gz
+          ls -la assets
           gh release view "$PICTURE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create "$PICTURE_TAG" --repo "${{ github.repository }}" --title "Picture engine for Linux and Intel Macs" --latest=false \
               --notes "stable-diffusion.cpp $SD_TAG (MIT licensed), built for Tlav: Linux from Ubuntu 22.04 on, Intel Macs from macOS $MAC_MIN on, three to four times faster on processors from before 2012." || true
-          gh release upload "$PICTURE_TAG" tlav-picture-macos-x64-*.tar.gz --clobber --repo "${{ github.repository }}"
+          gh release upload "$PICTURE_TAG" assets/* --clobber --repo "${{ github.repository }}"
