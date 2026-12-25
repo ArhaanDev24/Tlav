@@ -1,4 +1,6 @@
 [
+ {"version": "0.22.3", "date": "2026-12-25", "changes": [
+  {"type": "New", "text": "Merry Christmas: snow, lights and a hat for Tlav until 28 December. Snow off, under the message box, hides it."}]},
  {"version": "0.22.2", "date": "2026-12-24", "changes": [
   {"type": "Improved", "text": "Setup shows every model's quality as a number, and the memory and graphics card it picks for."},
   {"type": "Fixed", "text": "Models with a big lookup table, like Qwen4 35B, no longer ask for RAM they don't need."},

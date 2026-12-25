@@ -11,7 +11,7 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-from . import __version__, config
+from . import __version__, config, season
 
 PAGE = Path(__file__).parent / "web" / "index.html"
 
@@ -29,7 +29,7 @@ def prepare(info: Optional[dict] = None, host: Optional[str] = None) -> Optional
             "est_tps": float(info.get("est_tps") or 0), "reasons": bool(info.get("reasons", False)),
             "where": info.get("where_long") or ("your computers" if info.get("where", "").endswith("computers")
                                                 else "this computer"),
-            "think_default": default_think(info), "verbs": VERBS, "version": __version__,
+            "think_default": default_think(info), "verbs": VERBS + (season.VERBS if season.christmas() else []), "version": __version__,
             "health": bool(info.get("health")), "llib": not config.load_state().get("llib_hidden")}
     # the ones that come with Tlav; the person's own come from the helper, which asks who's there (this file is
     # read by anyone who reaches the chat)

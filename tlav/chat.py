@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import config, loops, server, skills
+from . import config, loops, season, server, skills
 
 # ------------------------------------------------------------------ look
 
@@ -236,7 +236,7 @@ class Mark:
         self.on = enabled
         self.interval = interval
         self.verb_every = verb_every
-        self.verbs = list(verbs or VERBS)
+        self.verbs = list(verbs or VERBS + (season.VERBS if season.christmas() else []))
         random.shuffle(self.verbs)
         self.lock = threading.Lock()
         self.i = 0
@@ -1524,6 +1524,13 @@ class Chat:
             tips.pop()                                     # whole tips only
         tips = " · ".join(tips)
         print()
+        if _COLOR and season.christmas():
+            # snow in the sky, and a hat: red with a white bobble, its white rim resting on the mark
+            sky = lambda n, seed: "".join(_c("38;5;252", "▪") if (k * k * 7 + k * seed) % 11 == 0 else _c("38;5;244", "·")
+                                          if (k * 5 + k * k * seed) % 9 == 0 else " " for k in range(n))      # noqa: E731
+            wide_ = min(58, room - 10)
+            print("   " + _c("38;5;160", "▗▟▙") + _c("38;5;255", "▖") + " " + sky(wide_, 3))
+            print("  " + _c("38;5;255;48;5;160", "▄▄▄▄") + "  " + _c("1;38;5;203", "Merry Christmas") + soft(" from Tlav") + "  " + sky(max(0, wide_ - 28), 5))
         if _COLOR:
             top, low = _c("38;5;255", "██") + accent("██"), _c("38;5;255", "████")
             print(f"  {top}  {white('Tlav')}  {white(name[:max(8, room - 24)])}  {soft(quant)}")

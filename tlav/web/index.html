@@ -499,6 +499,25 @@ textarea:focus-visible { outline: none; }   /* the whole box shows focus instead
 .sheet .bad:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet::backdrop, .sheet *, .skills .one { animation: none !important; transition: none !important; } }
 .calm .sheet, .calm .sheet * { animation: none !important; transition: none !important; }
+/* Christmas 2026 (24 to 28 December, by this computer's clock; "Snow off" beside Hide Tlav): hat, lights, snow */
+:root { --snow: #ffffff; --rim: #b7c6cd; --flake: #b9cdd8; --drift: #dbe7ee; --drift-b: #c3d5df; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --snow: #f3f7f8; --rim: transparent; --flake: #dbe8ee; --drift: #e8f0f3; --drift-b: #b9cad3; } }
+:root[data-theme="dark"] { --snow: #f3f7f8; --rim: transparent; --flake: #dbe8ee; --drift: #e8f0f3; --drift-b: #b9cad3; }
+.hat, .lights, .drift, .xmas-hi { display: none; }
+.xmas .hat { display: inline; }
+.xmas .lights { display: block; position: absolute; left: 0; right: 0; top: 100%; height: 22px; z-index: 1; pointer-events: none; overflow: hidden; }
+.lights svg { display: block; width: 100%; height: 22px; shape-rendering: crispEdges; }
+.lights path { fill: none; stroke: var(--deep); stroke-width: 1.5; opacity: .55; shape-rendering: auto; }
+.lights rect { animation: bulb 3.6s steps(1) infinite; animation-delay: calc(var(--k) * -.9s); }
+.lights rect.cap { fill: var(--deep); animation: none; }
+@keyframes bulb { 0%, 60% { opacity: 1; } 62%, 98% { opacity: .32; } }
+.xmas .drift { display: block; position: absolute; left: -1px; bottom: 100%; width: calc(100% + 2px); height: 16px; z-index: 1; pointer-events: none; image-rendering: pixelated; }
+.xmas .empty .xmas-hi { display: block; margin: 0 auto 6px; font: 600 14px var(--mono); color: #c8342b; }
+:root[data-theme="dark"].xmas .xmas-hi { color: #ff8577; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]).xmas .xmas-hi { color: #ff8577; } }
+.calm .lights rect { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lights rect { animation: none; } }
+.brand .mark { overflow: visible; }
 .me .sktag { display: inline-block; margin-right: 7px; font: 600 .88em var(--mono); color: var(--pixel); }
 @media (max-width: 560px) { .sheet .in { padding: 20px 16px 18px; } .sheet h2 { font-size: 22px; } .sheet input[type="text"], .sheet textarea { font-size: 16px; } }
 .side .new:hover { filter: brightness(1.1); }
@@ -725,7 +744,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
 <body>
 <header>
   <button class="btn" id="sideBtn" type="button" aria-label="Your chats" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 8 8" width="12" height="12" aria-hidden="true" style="shape-rendering:crispEdges"><path fill="currentColor" d="M0 1h8v1H0zM0 4h8v1H0zM0 7h8v1H0z"/></svg><span class="lbl">Chats</span></button>
-  <div class="brand"><svg class="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/></svg>Tlav</div>
+  <div class="brand"><svg class="mark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect class="q" x="2" width="2" height="2" fill="var(--pixel)"/><g class="hat" aria-hidden="true"><path fill="#c8342b" d="M0-.5h4V-1H3.5v-.5H3V-2H1.5v.5H1v.5H0z"/><path fill="#a3261f" d="M3-2h1v.5H3z"/><path fill="var(--snow)" stroke="var(--rim)" stroke-width=".06" d="M-.25-.5h4.5V0h-4.5zM3.75-1.75h.75V-1h-.75z"/></g></svg>Tlav</div>
   <div class="modelbox"><button class="model" id="model" type="button" disabled aria-haspopup="listbox" aria-expanded="false" aria-controls="modelMenu">local model</button><div class="menu" id="modelMenu" role="listbox" aria-label="Your models" hidden></div></div>
   <div class="tools">
     <div class="ctxbox"><button class="ctxbtn" id="ctxBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctxPop" title="How full the model's memory is"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="7.5"/><circle class="fg" id="ctxRing" cx="10" cy="10" r="7.5"/></svg><span class="pct" id="ctxPct">0%</span></button><div class="ctxpop" id="ctxPop" role="dialog" aria-label="The model's memory" hidden></div></div>
@@ -762,7 +781,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     <button class="body" id="petBtn" type="button" aria-label="Tlav: tap for a tip">
       <svg viewBox="-2 -2.6 8 8" aria-hidden="true">
         <rect class="shadow" x=".2" y="4.25" width="3.6" height=".45"/>
-        <g class="wrap"><rect class="ink" width="4" height="4"/><g class="quarter"><rect class="q" x="2" width="2" height="2"/></g></g>
+        <g class="wrap"><rect class="ink" width="4" height="4"/><g class="quarter"><rect class="q" x="2" width="2" height="2"/></g><g class="hat" aria-hidden="true"><path fill="#c8342b" d="M0-.5h4V-1H3.5v-.5H3V-2H1.5v.5H1v.5H0z"/><path fill="#a3261f" d="M3-2h1v.5H3z"/><path fill="var(--snow)" stroke="var(--rim)" stroke-width=".06" d="M-.25-.5h4.5V0h-4.5zM3.75-1.75h.75V-1h-.75z"/></g></g>
         <rect class="crumb" x="4.6" y="-1.4" width=".7" height=".7"/>
         <rect class="mote m1" x="3.6" y="-.6" width=".45" height=".45"/><rect class="mote m2" x="4.3" y="-1.2" width=".35" height=".35"/>
       </svg>
@@ -770,6 +789,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   </div>
   <div class="compose" id="compose">
     <label for="input" class="sr">Message</label>
+    <canvas class="drift" id="drift" aria-hidden="true"></canvas>
     <div class="slash" id="slash" role="listbox" aria-label="Commands" hidden></div>
     <button class="attach" id="attach" type="button" aria-label="Attach files" title="Attach files (text, PDF, Word, code…)"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H3zM2 1h1v5H2zM6 1h1v5H6zM4 2h1v4H4zM3 6h1v1H3zM5 6h1v1H5zM3 7h3v1H3z"/></svg></button>
     <button class="attach mic" id="mic" type="button" aria-label="Voice typing" aria-pressed="false" title="Voice typing: speak instead of typing"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h2v5H3zM1 3h1v2H1zM6 3h1v2H6zM2 5h1v1H2zM5 5h1v1H5zM3 6h2v1H3zM2 7h4v1H2z"/></svg></button>
@@ -782,7 +802,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     </div>
     <button class="send" id="send" type="submit" aria-label="Send"><svg class="arrow" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM3 4h1v3H3z"/></svg><svg class="stopmark" viewBox="0 0 4 4" aria-hidden="true"><rect width="4" height="4" fill="currentColor"/><rect class="q" x="2" width="2" height="2" fill="#fbfcf9"/></svg><span class="label">Send</span></button>
   </div>
-  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span><span class="health-note" id="healthNote" hidden title="Health answers can be wrong. They are not medical advice: see a doctor for anything that matters."> · Not medical advice</span></span><span class="right"><span class="count" id="count"></span><button class="pet-toggle" id="petToggle" type="button">Hide Tlav</button><span class="keys" id="keys"><kbd>/</kbd> commands · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
+  <div class="hint"><span><span id="where">Offline · on this computer</span><span class="files-note"> · files stay here too</span><span class="health-note" id="healthNote" hidden title="Health answers can be wrong. They are not medical advice: see a doctor for anything that matters."> · Not medical advice</span></span><span class="right"><span class="count" id="count"></span><button class="pet-toggle" id="xmasToggle" type="button" hidden>Snow off</button><button class="pet-toggle" id="petToggle" type="button">Hide Tlav</button><span class="keys" id="keys"><kbd>/</kbd> commands · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span></span></div>
 </form>
 </div>
 </div>
@@ -2378,6 +2398,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       px += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${hot ? "var(--pixel)" : "var(--ink)"}" style="animation-delay:${((x + y) * 45 + (hot ? 260 : 0))}ms"/>`;
     }
     m.innerHTML = px; d.appendChild(m);
+    d.appendChild(el("p", "xmas-hi", "Merry Christmas from Tlav"));
     d.appendChild(el("h1", null, "Your old computer can think."));
     d.appendChild(el("p", null, `${cfg.model || "Your model"} runs here, offline. Nothing you type leaves ${cfg.where}, unless you use /search or /read, or let /tlav look facts up.`));
     const ideas = el("div", "ideas");
@@ -2846,7 +2867,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     let vi = 0, phase = "wait", reading = null, readingWhat = "the conversation", waitNote = "";
     a.mark.classList.add("moving");
     a.verb.textContent = verbs[0] + "…";
-    pet.think();
+    pet.think(); xmas.sent();
     const tick = setInterval(() => {
       const s = Math.floor((performance.now() - t0) / 1000);
       if (phase !== "write") {
@@ -3958,7 +3979,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
     show();
     return {
       say(html, ms) { if (st.hidden) return; lastStatus = ""; set("happy", 900); speak(html, ms); },
-      hello() { if (st.greeted || st.hidden) return; st.greeted = true; keep(); setTimeout(() => { set("happy", 1000); speak("Tap me any time for a tip.", 6000); }, 1200); },
+      hello() { if (st.greeted || st.hidden) return; st.greeted = true; keep(); setTimeout(() => { set("happy", 1000); speak(XMAS ? "Merry Christmas! Tap me any time for a tip." : "Tap me any time for a tip.", 6000); }, 1200); },
       status,
       think() { working = true; wake(); set("think"); },
       write() { set(""); },
@@ -3988,12 +4009,51 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   if (darkMq.addEventListener) darkMq.addEventListener("change", themeShown);
   themeShown();
 
+  // ---------- Christmas 2026: for five days, then gone by itself
+  const xmasDay = (d) => { const n = d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); return n >= 20261224 && n <= 20261228; };
+  let XMAS = false;
+  const xmas = (() => {
+    if (!xmasDay(new Date())) return { sent() {} };
+    const OFF = "tlav.xmas", root = document.documentElement, btn = $("xmasToggle"), cv = $("drift"), g = cv.getContext("2d"), P = 4;
+    let off = false, h = []; try { off = localStorage.getItem(OFF) === "off"; } catch (e) {}
+    const lights = el("div", "lights"); lights.setAttribute("aria-hidden", "true"); document.querySelector("header").appendChild(lights);
+    const hang = () => {                                  // a wire that sags between hooks, a bulb in every sag
+      const W = innerWidth, S = 58, C = ["#f26b3a", "#e0a92e", "#c8342b", "#3f8f5a"]; let d = "M0 1", b = "";
+      for (let x = 0, k = 0; x < W; x += S, k++) {
+        d += `Q${x + S / 2} 12 ${x + S} 1`;
+        [[.27, 5.2], [.73, 5.2]].forEach(([q, y], j) => { const i = (k * 2 + j) % 4, l = Math.round(x + S * q);
+          b += `<rect class="cap" x="${l - 1}" y="${y}" width="3" height="2"/><rect x="${l - 2.5}" y="${y + 2}" width="6" height="8" fill="${C[i]}" style="--k:${i}"/>`; });
+      }
+      lights.innerHTML = `<svg viewBox="0 0 ${W} 22" preserveAspectRatio="none"><path d="${d}"/>${b}</svg>`;
+    };
+    // snow on the message box: it piles up while you read, and slides off when you send
+    const paint = () => {
+      const css = getComputedStyle(root), a = css.getPropertyValue("--drift").trim(), b = css.getPropertyValue("--drift-b").trim();
+      g.clearRect(0, 0, cv.width, cv.height);
+      h.forEach((n, i) => { const k = Math.floor(n); if (!k) return; g.fillStyle = a; g.fillRect(i, 4 - k, 1, k); if (i % 7 === 3 || k === 1) { g.fillStyle = b; g.fillRect(i, 3, 1, 1); } });
+    };
+    const lay = () => { const n = Math.max(20, Math.round($("compose").clientWidth / P)); if (n === cv.width && h.length) return; cv.width = n; cv.height = 4;
+      h = Array.from({ length: n }, (_, i) => 1.2 + 1.1 * Math.sin(i * .11 + 1) * Math.sin(i * .037) + .5 * Math.sin(i * .53)); h = h.map((v) => Math.max(0, Math.min(3, v))); paint(); };
+    const pile = () => {
+      if (!XMAS || document.hidden || calm()) return;
+      for (let k = 0; k < 5; k++) { const i = Math.floor(Math.random() * h.length), near = ((h[i - 1] ?? h[i]) + (h[i + 1] ?? h[i])) / 2; if (h[i] < 3.6 && h[i] <= near + .5) h[i] += .35; }
+      paint();
+    };
+    const show = () => { XMAS = !off; root.classList.toggle("xmas", XMAS); btn.textContent = off ? "Snow on" : "Snow off"; if (XMAS) { hang(); lay(); } };
+    btn.hidden = false;
+    btn.addEventListener("click", () => { off = !off; try { localStorage.setItem(OFF, off ? "off" : "on"); } catch (e) {} show(); });
+    addEventListener("resize", () => { if (XMAS) { hang(); lay(); } });
+    new MutationObserver(() => { if (XMAS) paint(); }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    setInterval(pile, 1500); show();
+    return { sent() { if (!XMAS || calm()) return; let k = 0; const t = setInterval(() => { h = h.map((v) => Math.max(0, v - .25 - Math.random() * .45)); paint(); if (++k > 9) clearInterval(t); }, 60); } };
+  })();
+
   // ---------- background: slow pixel field, kept clear of the reading column
   (() => {
     const c = $("fx"), g = c.getContext("2d");
     const still = calm();
     const GAP = 22, SZ = 5;
-    let W = 0, H = 0, cells = [], motes = [], colA = "#7aa886", colB = "#f26b3a", energy = 0, lastT = 0, prevT = 0;
+    let W = 0, H = 0, cells = [], motes = [], flakes = [], colA = "#7aa886", colB = "#f26b3a", energy = 0, lastT = 0, prevT = 0;
     const mote = (y) => ({ x: Math.random() * W, y: y ?? H + Math.random() * 40, s: 2 + Math.round(Math.random() * 4),
       v: 7 + Math.random() * 14, ph: Math.random() * 6.28, sway: 6 + Math.random() * 16, hot: Math.random() < .14 });
     const token = (v, d) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || d;
@@ -4043,7 +4103,16 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       }
       // floating pixels: rise slowly with a gentle sway, fainter behind the conversation
       const dt = prevT ? Math.min(.1, (t - prevT) / 1000) : 0; prevT = t;
-      for (const m of motes) {
+      if (XMAS) {                                // snow instead: it falls, big flakes faster than small ones
+        if (!flakes.length) flakes = Array.from({ length: W < 700 ? 46 : 110 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 2 + 2 * Math.floor(Math.random() * 3), ph: Math.random() * 6.28 }));
+        g.fillStyle = token("--flake", "#dbe8ee");
+        for (const m of flakes) {
+          m.y += (14 + m.s * 7) * dt; if (m.y > H) { m.y = -8; m.x = Math.random() * W; }
+          const x = m.x + Math.sin(s * .6 + m.ph) * 14, inText = Math.abs(x - W / 2) < Math.min(420, W * .38) ? .4 : 1;
+          g.globalAlpha = (.45 + .08 * m.s) * inText;
+          g.fillRect(snap(x), snap(m.y), m.s, m.s);
+        }
+      } else for (const m of motes) {
         m.y -= m.v * dt * (1 + energy * .6);
         if (m.y < -10) Object.assign(m, mote());
         const x = m.x + Math.sin(s * .5 + m.ph) * m.sway;
