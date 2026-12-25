@@ -64,6 +64,7 @@ class Model:
     released: Optional[str] = None           # YYYY-MM, used to estimate quality of new models
     base: Optional[str] = None               # original model on Hugging Face (org/name)
     estimated: bool = False                  # quality score estimated, not curated
+    sizes: Dict[str, float] = field(default_factory=dict)     # the ready-made files there are: {compression: GB}
 
     @property
     def proven(self) -> bool:
@@ -91,12 +92,44 @@ class Model:
         return self.weights_gb(quant) * (1 - self.table_b / self.params_b)
 
     def weights_gb(self, quant: Quant) -> float:
-        return self.params_b * 1e9 * quant.bpw / 8 / 1024 ** 3
+        """The file's real size when it is known. The usual bits per weight are only a guess: some layers can't be
+        compressed like the rest, and Nemotron 30B's Q6_K is 31.9 GB where the guess says 25.1."""
+        return self.sizes.get(quant.name) or self._guess_gb(self.params_b, quant)
+
+    def level(self, name: str) -> Optional[Quant]:
+        """A compression level by its name: a usual one, or another its publisher offers."""
+        name = name.upper()
+        return QUANT_BY_NAME.get(name) or (quant_from_file(int(self.sizes[name] * 1024 ** 3), self.params_b, name)
+                                           if name in self.sizes else None)
+
+    def a_little_smaller(self) -> List[Quant]:
+        """4-bit files a bit under Q4_K_M (about 8% smaller, within a point of its quality), biggest first."""
+        return sorted((self.level(n) for n in ("Q4_K_S", "IQ4_XS") if n in self.sizes), key=lambda q: -q.bpw)
+
+    @staticmethod
+    def _guess_gb(params_b: float, quant: Quant) -> float:
+        return params_b * 1e9 * quant.bpw / 8 / 1024 ** 3
+
+    def ready_made(self, min_name: str) -> Optional[List[Quant]]:
+        """The compression levels its publisher really offers, among those allowed; None when that isn't known. The
+        usual levels when it has them, else whichever others it has (some publish only their own mixes)."""
+        if not self.sizes:
+            return None
+        floor = QUANT_BY_NAME[min_name].retention - 1e-9
+        usual = [q for q in quants_down_to(min_name) if q.name != "F16" and q.name in self.sizes]
+        if any(q.bpw < 7 for q in usual):
+            return usual
+        other = [quant_from_file(int(gb * 1024 ** 3), self.params_b, n) for n, gb in self.sizes.items()
+                 if n not in QUANT_BY_NAME and n not in ("BF16", "F32")]
+        return sorted(usual + [q for q in other if q.retention >= floor], key=lambda q: (-q.retention, q.bpw)) or None
 
     def active_gb(self, quant: Quant) -> float:
         """Bytes streamed per generated token (all weights, or active experts for MoE)."""
         p = self.stream_params_b or (self.active_params_b if self.is_moe else self.params_b)
-        return p * 1e9 * quant.bpw / 8 / 1024 ** 3
+        file = quant
+        if quant.name in ("Q4_K_S", "IQ4_XS") and "Q4_K_M" in self.sizes:
+            file = QUANT_BY_NAME["Q4_K_M"]        # smaller, but no quicker (measured: 6.3 and 6.2 tokens/s against 6.1)
+        return self._guess_gb(p, file) * self.weights_gb(file) / max(1e-9, self._guess_gb(self.params_b, file))
 
     def kv_cache_gb(self, ctx: int, bytes_per_elem: float = 2) -> float:
         """K+V cache size. 2 bytes = f16, ~1.06 bytes = q8_0 (Tlav's default).
@@ -277,6 +310,19 @@ def _discovered_path() -> Optional[Path]:
 BUNDLED = Path(__file__).parent / "data" / "catalog.json"
 
 
+FILE_SIZES = Path(__file__).parent / "data" / "file_sizes.json"       # made by scripts/refresh_models.py
+
+
+def _with_sizes(models: List[Model]) -> List[Model]:
+    """Each model with its real files' sizes (the list that ships; a model found since then brings its own)."""
+    try:
+        known = json.loads(FILE_SIZES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return models
+    return [replace(m, sizes={q: b / 1024 ** 3 for q, b in known[m.repo].items()}) if not m.sizes and m.repo in known else m
+            for m in models]
+
+
 def _read_models(path: Path) -> Optional[List[Model]]:
     """The models in a catalog file, or None if it's damaged or from an incompatible version."""
     fields = set(Model.__dataclass_fields__)
@@ -319,7 +365,7 @@ def load(include_discovered: bool = True) -> List[Model]:
             except (TypeError, ValueError):      # written by an older Tlav without a field this version needs
                 continue
             ids.add(m["id"])
-    return models
+    return _with_sizes(models)
 
 
 def get(model_id: str) -> Model:

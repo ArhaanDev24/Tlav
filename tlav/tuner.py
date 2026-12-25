@@ -121,6 +121,16 @@ def opened(host: str) -> bool:
     return any(h.strip() not in ("127.0.0.1", "localhost", "::1", "") for h in (host or "").split(","))
 
 
+def room_to_lock(model_path: str) -> bool:
+    """Is there RAM for the model twice? The engine makes its own faster copy of most files and works from that; a
+    lock pins the original as well (measured: 6.1 GB held for a 2.8 GB model; a 20 GB one could fill a 32 GB PC)."""
+    from .hardware import _ram
+    try:
+        return _ram()[0] >= 2.2 * os.path.getsize(model_path) / 1024 ** 3 + 4
+    except OSError:
+        return True             # no such file: the engine says so itself
+
+
 def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8080,
                 draft_path: Optional[str] = None, help_text: Optional[str] = None,
                 web_path: Optional[str] = None) -> List[str]:
@@ -153,7 +163,8 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
     # In a cluster most layers live on the other computers: locking the file in this one's RAM would
     # hold the whole model here (measured: 2.8 GB peak for a 2.1 GB model whose share here was 0.7 GB),
     # and a main computer with less RAM than the model runs out of memory while loading.
-    if s.get("mlock") and not s.get("rpc"):
+    lock = s.get("mlock") and not s.get("rpc") and room_to_lock(model_path)
+    if lock:
         if known and "--load-mode" in h:
             args += ["--load-mode", "mmap+mlock"]
         elif known and "--mlock" in h:
@@ -163,6 +174,10 @@ def server_args(model_path: str, s: dict, host: str = "127.0.0.1", port: int = 8
             args += ["--load-mode", "none"]       # read straight into the graphics card, not into RAM
         elif known and "--no-mmap" in h:
             args.append("--no-mmap")
+    if known and "--lazy-mode" in h and not s.get("rpc") and (lock or s.get("mmap") is False):
+        # a big lookup table stays in the file here too: by itself the engine does that only above 4 GB, and Gemma 4
+        # E4B took 6.1 GB of RAM instead of 3.9
+        args += ["--lazy-mode", "on"]
     if web_path and known and "--path" in h:
         args += ["--path", web_path]   # Tlav's own web chat instead of llama.cpp's built-in one
     if s.get("mmproj") and os.path.exists(s["mmproj"]) and has("--mmproj") and not s.get("rpc"):

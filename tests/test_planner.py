@@ -55,7 +55,7 @@ def test_more_ram_never_gives_worse_model():
 def test_default_never_compresses_below_q4():
     for ram in (4, 8, 16, 32):
         for p in planner.candidates(hardware.simulated(ram), 16.0):
-            assert p.quant.bpw >= catalog.QUANT_BY_NAME["Q4_K_M"].bpw
+            assert p.quant.retention >= 0.968 and p.quant.bpw > 4.2, p.label          # Q4_K_S and IQ4_XS: still 4 bits
 
 
 def test_best_quant_for_prefers_least_compression():

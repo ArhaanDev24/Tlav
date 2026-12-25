@@ -134,8 +134,10 @@ def test_a_speed_test_in_a_crowded_memory_isnt_learned(monkeypatch, tmp_path, ca
 
 # What Tlav recommended on these computers, and how good it is (score after compression). An update may find something
 # better; it must never quietly go down. Lower a number here only on purpose, and say so in the release notes.
-FLOOR = {(4, 12, 0): 65.3, (8, 20, 0): 78.0, (16, 35, 0): 79.2, (24, 45, 0): 82.2, (32, 25, 0): 84.2, (32, 68, 0): 84.2, (64, 60, 0): 84.9,
-         (8, 20, 4): 79.2, (16, 35, 8): 79.9, (32, 45, 12): 84.2, (32, 45, 24): 85.7}
+# (Lowered by 1.3 in 0.22.4: files are now counted at their real size, up to 30% more than was assumed, so some models
+# come as Q4_K_M where Q5_K_M never really fitted. The models are the same.)
+FLOOR = {(4, 12, 0): 65.3, (8, 20, 0): 77.6, (16, 35, 0): 79.2, (24, 45, 0): 80.9, (32, 25, 0): 82.9, (32, 68, 0): 82.9, (64, 60, 0): 84.9,
+         (8, 20, 4): 78.0, (16, 35, 8): 79.9, (32, 45, 12): 84.2, (32, 45, 24): 85.7}
 
 
 @pytest.mark.parametrize("pc", FLOOR)

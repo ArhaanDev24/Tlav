@@ -9,8 +9,7 @@ def test_refine_uses_real_sizes_and_drops_missing():
     nodes = _nodes(8)
     plans = planner.shortlist(planner.candidates(nodes[0].hw, 16.0), 3)
     big = {"Q4_K_M": ("x-Q4_K_M.gguf", 40 * 1024 ** 3)}   # real file far bigger than estimated
-    real = {q.name: (f"x-{q.name}.gguf", int(plans[1].model.weights_gb(q) * 1024 ** 3))
-            for q in catalog.QUANTS[1:5]}
+    real = {q: (f"x-{q}.gguf", int(gb * 1024 ** 3)) for q, gb in plans[1].model.sizes.items()}
 
     def lister(repo):
         if repo == plans[0].model.repo:

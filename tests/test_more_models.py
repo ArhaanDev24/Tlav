@@ -102,7 +102,7 @@ def test_setup_offers_more_models_than_the_best_three(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "_model_file_present", lambda p, files: False)
     answers = iter([3, 1])                    # "More models", then the second of the longer list
 
-    def pick(title, rows):
+    def pick(title, rows, back=False):
         if not title.startswith("Which model?"):
             return 0                          # other questions (how computers join): the first answer
         lists.append((title, rows))

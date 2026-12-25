@@ -225,7 +225,7 @@ class Item:
 
         def row(left: str, left_colour: str, right: str = "", right_colour: str = "mute", bold=False) -> str:
             room = w - 4 - (len(right) + 2 if right else 0)
-            left = left if len(left) <= room else left[:max(1, room - 1)].rstrip() + "…"
+            left = left if len(left) <= room else left[:max(1, room - 1)].rstrip() + "…" if room >= 14 or not right else ""
             gap = " " * max(0, w - 4 - len(left) - len(right))
             return edge + (paint("text", "  ", on_card=True) + paint(left_colour, left, bold, True)
                            + paint("text", gap, on_card=True) + paint(right_colour, right, on_card=True)

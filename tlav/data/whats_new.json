@@ -1,4 +1,11 @@
 [
+ {"version": "0.22.4", "date": "2026-12-25", "changes": [
+  {"type": "Fixed", "text": "Setup counts every model at its file's real size, up to 30% more than guessed before, so its picks truly fit."},
+  {"type": "Improved", "text": "More computers get a big model: a slightly smaller 4-bit file is used before dropping to a weaker model."},
+  {"type": "Fixed", "text": "The best model no longer drops out of setup's list when Hugging Face is busy for a moment."},
+  {"type": "Fixed", "text": "On Linux and Mac a model could take twice its size in RAM. Now it is only locked there when it fits twice."},
+  {"type": "Fixed", "text": "Gemma 4 E4B takes about 2 GB less RAM with a graphics card."},
+  {"type": "Fixed", "text": "`tlav setup --yes` no longer asks, and Esc works on the page about connecting computers."}]},
  {"version": "0.22.3", "date": "2026-12-25", "changes": [
   {"type": "New", "text": "Merry Christmas: snow, lights and a hat for Tlav until 28 December. Snow off, under the message box, hides it."}]},
  {"version": "0.22.2", "date": "2026-12-24", "changes": [

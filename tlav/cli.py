@@ -108,12 +108,7 @@ def _warn_low_ram(model_path, s: dict) -> None:
     hw = _local_hw()
     import dataclasses
     now = dataclasses.replace(hw, ram_available_gb=hardware._ram()[1])
-    need = Path(model_path).stat().st_size / 1024 ** 3 + 0.4
-    try:
-        m = gguf.read(str(model_path)).to_model("x")
-        need *= 1 - m.table_b / m.params_b         # (a big lookup table stays in the file)
-    except (ValueError, OSError, EOFError, struct.error, ZeroDivisionError):
-        pass
+    need = planner.file_ram_gb(model_path) + 0.4
     if s.get("gpu_layers") == "auto":
         need -= planner.gpu_budget_gb(hw)
     short = 0.0 if hw.gpu == "metal" and not now.ram_available_gb else planner.short_of_ram_gb(need, now)
@@ -131,7 +126,7 @@ def _choice_row(p: planner.Plan, tag: str = "") -> tuple:
 
 def _about(p: planner.Plan, shown: List[planner.Plan], first: bool) -> str:
     """What sets this model apart from the others on the page, in a few words."""
-    smart = p.quality == max(x.quality for x in shown)
+    smart = (p.quality, p.est_tps) == max((x.quality, x.est_tps) for x in shown)        # (equally good: the quicker one)
     quick = p.est_tps == max(x.est_tps for x in shown)
     light = p.memory_gb == min(x.memory_gb for x in shown)
     slow = p.est_tps < 5
@@ -408,11 +403,11 @@ def _ask_purpose(default: str = "everyday") -> str:
     return keys[_ask_number(len(keys), d, by_words) - 1]
 
 
-def _pick_one(title: str, rows: List[tuple]) -> int:
+def _pick_one(title: str, rows: List[tuple], back: bool = False) -> Optional[int]:
     """A short numbered list of good options, best first: [(name, details, tag)]. Returns the index."""
     if screen.flow() and screen.has_keys():
         screen.flow().title, screen.flow().sub = title, ""
-        return screen.choose([screen.Item(n, d.strip() if isinstance(d, str) else " · ".join(d), tag=t.capitalize()) for n, d, t in rows])
+        return screen.choose([screen.Item(n, d.strip() if isinstance(d, str) else " · ".join(d), tag=t.capitalize()) for n, d, t in rows], back=back)
     print(f"  {ui.c(ui.ORANGE, '?')} {ui.c(ui.BOLD, title)}")
     width = max(len(r[0]) for r in rows) + 2
     for i, (name, details, tag) in enumerate(rows, 1):
@@ -467,15 +462,17 @@ def _choose(args, nodes, show: int = 5):
     if all(c.plan is None and c.note.startswith("could not check") for c in checked):
         _say(f"  Ranked {len(plans)} models by their specs (Hugging Face unreachable: sizes are estimates).")
         return plans
-    good = planner.rank([c.plan for c in checked if c.plan])
-    dropped = [c for c in checked if c.plan is None]
+    # One that couldn't be checked keeps its place: Hugging Face being busy for a moment once cost people the best model
+    unsure = [c.estimate for c in checked if c.plan is None and c.note.startswith("could not check")]
+    good = [c.plan for c in checked if c.plan] + unsure
+    dropped = [c for c in checked if c.plan is None and c.estimate not in unsure]
     _say(f"  Ranked {len(plans)} models by your PC's specs, then checked the top {len(short)} "
          f"against their real files:")
     for c in dropped:
         print(f"    - {c.estimate.model.name}: {c.note}")
-    if not good:  # every shortlisted model failed the real check; fall back to the rest of the ranking
-        return plans[len(short):] or plans
-    return good + [p for p in plans[len(short):]]
+    looked = {p.model.id for p in short}
+    # (ranked all together: a model that turned out smaller or bigger than listed may now stand higher or lower)
+    return planner.rank(good + [p for p in plans if p.model.id not in looked]) or plans
 
 
 # ------------------------------------------------------------------ info commands
@@ -697,10 +694,10 @@ def _resolve_plan(args, nodes):
     if args.model:
         model = catalog.get(args.model)
         if args.quant:
-            if args.quant.upper() not in catalog.QUANT_BY_NAME:
+            q = model.level(args.quant)
+            if not q:
                 sys.exit(f"Unknown compression level '{args.quant}'. Choose one of: "
-                         + ", ".join(q.name for q in catalog.QUANTS[1:]) + ".")
-            q = catalog.QUANT_BY_NAME[args.quant.upper()]
+                         + ", ".join(dict.fromkeys([q.name for q in catalog.QUANTS[1:]] + sorted(model.sizes))) + ".")
             plan = planner.evaluate_nodes(model, q, nodes[:1], args.task, args.kv)
             if not plan and len(nodes) > 1:
                 plan = planner.evaluate_nodes(model, q, nodes, args.task, args.kv)
@@ -1145,7 +1142,7 @@ def _setup(args):
     if not (have and picked):
         question = (f"Use {plan.model.name}? (already downloaded)" if have else
                     f"Install {plan.model.name}? (about {size:.1f} GB to download)")
-        if keys:
+        if keys and not args.yes:
             sure = screen.yes_no(f"Use {plan.model.name}?" if have else f"Install {plan.model.name}?",
                                  sub="It is already downloaded." if have else f"About {size:.1f} GB to download. It then runs on this "
                                  "computer, without the internet.", yes="Yes, use it" if have else "Yes, download it", no="No, go back",
@@ -1739,7 +1736,7 @@ def _card_settings(s: dict, model_path) -> dict:
         return tuner.gpu_settings(s, hw)
     config.save_state(gpu_report={"no_device": True})
     _say_no_card()
-    if Path(model_path).stat().st_size / 1024 ** 3 > planner.system_ram_budget_gb(hw):
+    if planner.file_ram_gb(model_path) > planner.system_ram_budget_gb(hw):
         ui.detail("This model was picked for the card's memory too. `tlav setup` picks one that fits your RAM.")
     return tuner.gpu_settings(s, dataclasses.replace(hw, gpu_offload=False))
 
@@ -2527,7 +2524,9 @@ def _ask_cluster(args) -> bool:
     print()
     way = _pick_one("How are the computers connected?", [
         ("Tlav's own cluster", "on the same Wi-Fi or router: nothing else to install", "recommended"),
-        ("Tailscale", "in different places (home, office, a friend's): a free app joins them, encrypted", "")])
+        ("Tailscale", "in different places (home, office, a friend's): a free app joins them, encrypted", "")], back=True)
+    if way is None:                   # Esc: back to the question before
+        return _ask_cluster(args)
     print()
     far = way == 1
     if far and not _tailscale_ready():
@@ -4193,7 +4192,7 @@ def _setup_media(args, hw, show: bool) -> None:
         return _back_to_menu(args) if getattr(args, "_asked", False) else None
     have = m.present()
     question = f"Install {m.name}?" + ("" if have else f" (about {m.download_gb:.1f} GB to download)")
-    if keys:
+    if keys and not args.yes:
         sure = screen.yes_no(f"Use {m.name}?" if have else f"Install {m.name}?", sub="It is already downloaded." if have else
                              f"About {m.download_gb:.1f} GB to download. It then works on this computer, without the internet.",
                              yes="Yes, use it" if have else "Yes, download it", no="No, go back", notes=facts)

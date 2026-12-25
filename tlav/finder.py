@@ -1,5 +1,6 @@
 """Find GGUF models on Hugging Face and judge how well they fit this machine."""
 
+import dataclasses
 import json
 import re
 import urllib.parse
@@ -30,7 +31,6 @@ class Found:
     def model(self) -> Optional[catalog.Model]:
         if not self.info:
             return None
-        import dataclasses
         m = _named(self.info.to_model(self.repo.split("/")[-1].lower(), self.repo), self.repo)
         if self.created:
             m = dataclasses.replace(m, released=self.created, estimated=True)
@@ -40,7 +40,6 @@ class Found:
 
 def _named(model: catalog.Model, repo: str) -> catalog.Model:
     """Use the repository name ('Qwen3-8B') instead of odd internal GGUF names."""
-    import dataclasses
     name = re.sub(r"[-_]GGUF$", "", repo.split("/")[-1], flags=re.I).replace("_", " ")
     return dataclasses.replace(model, name=name)
 
@@ -146,11 +145,10 @@ def refine(plans: List[planner.Plan], nodes: List[planner.Node], task: str = "ch
             files = lister(p.model.repo)
         except Exception as e:  # offline, renamed repo, rate limit
             return Checked(None, p, f"could not check ({str(e)[:40]})")
-        quants = [catalog.quant_from_file(size, p.model.params_b, q)
-                  for q, (_, size) in files.items() if catalog.retention_for(q) is not None]
-        if not quants:
+        sizes = {q: size / 1024 ** 3 for q, (_, size) in files.items() if size and catalog.retention_for(q) is not None}
+        if not sizes:
             return Checked(None, p, "no ready-made files")
-        real = planner.plan_for_model(p.model, nodes, task, min_tps, min_quant, kv, quants)
+        real = planner.plan_for_model(dataclasses.replace(p.model, sizes=sizes), nodes, task, min_tps, min_quant, kv)
         return Checked(real, p, "" if real else "real files are too big or too slow here")
 
     with ThreadPoolExecutor(max_workers=6) as ex:

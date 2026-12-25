@@ -16,6 +16,7 @@ Clustering lets you run a bigger model; it does not make a model faster.
 import math
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Optional
 
 from . import catalog
@@ -101,6 +102,18 @@ def system_ram_budget_gb(hw: Hardware) -> float:
 
 
 DISK_GBPS = 1.5        # a model that doesn't fit in the free RAM is read from the disk again for every word
+
+
+def file_ram_gb(path) -> float:
+    """How much of a model file has to be in memory: all of it but a big lookup table, which the engine reads row by
+    row. One place, so setup, `tlav api` and the warnings before a start all say the same."""
+    from . import gguf
+    size = Path(path).stat().st_size / 1024 ** 3
+    try:
+        m = gguf.read(str(path)).to_model("x")
+        return size * (1 - m.table_b / m.params_b)
+    except Exception:  # noqa: BLE001 - an unreadable header: the whole file, to be safe
+        return size
 
 
 def short_of_ram_gb(ram_part_gb: float, hw: Hardware) -> float:
@@ -376,14 +389,20 @@ def plan_for_model(model: Model, nodes: List[Node], task: str = "chat", min_tps:
     quality gap between Q6_K and Q4_K_M is far smaller than the speed gap.
     A model that fits on this computer alone is never split across the network.
     """
+    small = model.a_little_smaller() if quants is None and min_quant == catalog.DEFAULT_MIN_QUANT else []
     real, nodes = nodes, nodes if now else apps_closed(nodes)
+    ready = _quants_for(min_quant, quants) if quants is not None else model.ready_made(min_quant) or _quants_for(min_quant)
 
     def best_on(ns):
         usable = []
-        for quant in _quants_for(min_quant, quants):
-            plan = evaluate_nodes(model, quant, ns, task, kv)
-            if plan and plan.est_tps >= min_tps:
-                usable.append(plan)
+        # (the slightly smaller 4-bit files only when nothing else leaves room for a real chat: better a 9B at 97% of its
+        # quality than a 4B at 97.5%)
+        for levels in (ready, small):
+            if not any(p.ctx >= 4096 for p in usable):
+                for quant in levels:
+                    plan = evaluate_nodes(model, quant, ns, task, kv)
+                    if plan and plan.est_tps >= min_tps:
+                        usable.append(plan)
         if not usable:
             return None
         # a compression level that squeezes the chat memory below 4,096 tokens (too short for a
@@ -465,7 +484,7 @@ def fit_target(model: Model, node: Node, kv: str = DEFAULT_KV, min_bpw: float = 
         q8 = min(q8, _node_gbps(node, model, catalog.QUANT_BY_NAME["Q8_0"], q8) / min_tps / 1.074 / share)
     for ctx in CONTEXT_CHOICES:
         ctx = min(ctx, model.max_ctx)
-        room = node.budget - model.kv_cache_gb(ctx, KV_BYTES[kv]) - overhead_gb(model)
+        room = (node.budget - model.kv_cache_gb(ctx, KV_BYTES[kv]) - overhead_gb(model)) / (1 - model.table_b / model.params_b)
         if room * 8 * 1024 ** 3 / (model.params_b * 1e9) >= max(min_bpw, 4.5 if ctx > 2048 else min_bpw):
             return round(min(room, q8) * 0.98, 2), ctx
     return None

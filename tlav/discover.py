@@ -257,7 +257,7 @@ def _measure(entry: dict) -> Optional[dict]:
             "quality": {"chat": q - (6 if "code" in tags else 0), "code": q if "code" in tags else q - 3},
             "tags": tags, "active_params_b": round(ab, 3) if ab else None,
             "stream_params_b": round(info.stream_params / 1e9, 4), "released": entry["created"],
-            "kv_groups": info.kv_groups,
+            "kv_groups": info.kv_groups, "sizes": {q: round(b / 1024 ** 3, 4) for q, (_, b) in files.items() if b},
             "base": entry["base"], "estimated": True, "downloads": entry["downloads"]}
 
 

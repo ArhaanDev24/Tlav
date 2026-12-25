@@ -240,10 +240,10 @@ def preflight(path: Path, ctx: int = 4096, need_gb: Optional[float] = None, what
     the whole RAM Tlav lets a model use. A graphics card counts for what will really be on it: the layers asked
     for (gpu_layers), or what the engine fits in the card's free memory by itself."""
     from .hardware import detect
-    from .planner import GPU_BUFFERS_GB, system_ram_budget_gb
+    from .planner import GPU_BUFFERS_GB, file_ram_gb, system_ram_budget_gb
     size = path.stat().st_size / 1024 ** 3 if path and path.exists() else 0.0
     kv = kv_gb(path, ctx) if size else 0.0
-    need = need_gb if need_gb is not None else size + kv + 0.4          # + the engine itself
+    need = need_gb if need_gb is not None else (file_ram_gb(path) if size else 0.0) + kv + 0.4          # + the engine itself
     total, avail = free_ram_gb()
     hw = detect()
     budget = system_ram_budget_gb(hw)
