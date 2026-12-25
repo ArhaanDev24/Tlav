@@ -1,0 +1,150 @@
+# The picture and video engine (stable-diffusion.cpp) for Windows. It has ready-made builds of its own, but on processors
+# from before 2012 they are three to five times slower than Tlav's (tlav/oldcpu.py), and those are the computers Tlav is for.
+# Made with clang, as llama.cpp's own Windows build is: Microsoft's compiler never says that a processor has SSE2, so the
+# part for the oldest ones would be left out without a word. Nothing is published unless it starts with what is in its own
+# folder, makes real pictures, and is much faster than the original as an old processor.
+# Change SD_TAG here, in picture-engine.yml, picture-engine-mac.yml and tlav/media.py together, and PICTURE_TAG with
+# SD_RELEASE there.
+name: Picture engine for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/picture-engine-windows.yml"]
+
+permissions:
+  contents: read
+
+env:
+  PICTURE_TAG: picture-engine-2
+  SD_TAG: master-1154-3d0df00
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { name: windows-x64, flags: "" }
+          - { name: windows-x64-vulkan, flags: "-DSD_VULKAN=ON" }
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch the engine
+        run: |
+          git clone -q --depth 1 --branch "$SD_TAG" https://github.com/leejet/stable-diffusion.cpp sd
+          git -C sd submodule update -q --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
+          sed -i 's/\r$//' sd/ggml/src/ggml-cpu/*.{c,cpp,h} sd/ggml/src/ggml-cpu/arch/x86/*.c sd/ggml/src/ggml-cpu/llamafile/*.cpp
+      - uses: actions/checkout@v4
+        with:
+          path: tlav-src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Quicker on older processors
+        run: python tlav-src/tlav/oldcpu.py sd
+      - name: Vulkan SDK
+        if: matrix.name == 'windows-x64-vulkan'
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+      - name: SPIRV-Headers
+        if: matrix.name == 'windows-x64-vulkan'
+        run: |
+          git clone -q --depth 1 --branch vulkan-sdk-1.4.309.0 https://github.com/KhronosGroup/SPIRV-Headers spirv-src
+          cmake -S spirv-src -B spirv-src/build -DSPIRV_HEADERS_ENABLE_TESTS=OFF -DSPIRV_HEADERS_ENABLE_INSTALL=ON
+          prefix=$(cygpath -m "$PWD/spirv")
+          cmake --install spirv-src/build --prefix "$prefix"
+          echo "CMAKE_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
+      - name: Build
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          clang --version
+          cmake -S sd -B sd/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ `
+            -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON -DGGML_NATIVE=OFF `
+            -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_LLAMAFILE=ON -DGGML_OPENMP=OFF ${{ matrix.flags }}
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build sd/build -j 4 *> build.txt
+          if ($LASTEXITCODE) { Select-String -Path build.txt -Pattern "error|undefined|unresolved" -Context 0,4 | Select-Object -First 40; exit 1 }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item sd/build/bin/sd-server.exe, sd/build/bin/*.dll dist
+          # Microsoft's C++ runtime beside the program: not every computer has it, and it may be shipped this way
+          Get-ChildItem "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT" | Get-ChildItem | Where-Object { $_.Name -match '^(msvcp140|vcruntime140)(_1|_2)?\.dll$' } | Copy-Item -Destination dist
+          Copy-Item sd/LICENSE dist/LICENSE-stable-diffusion.cpp.txt
+          Get-ChildItem dist | Format-Table Name, Length
+      - name: Check it has everything it needs, and every kind of processor
+        run: |
+          set -e
+          mv sd/build sd/build-moved
+          for v in x64 sse42 sandybridge ivybridge haswell; do test -f "dist/ggml-cpu-$v.dll"; done
+          [ "$(ls dist/ggml-cpu-*.dll | wc -l)" -ge 8 ]
+          for f in dist/*.exe dist/*.dll; do "/c/Program Files/LLVM/bin/llvm-objdump" -p "$f" | sed -n 's/.*DLL Name: //p' | tr -d '\r'; done | tr 'A-Z' 'a-z' | sort -u > needs.txt
+          cat needs.txt
+          ls dist | tr 'A-Z' 'a-z' > has.txt
+          # what is neither in the folder nor part of every Windows
+          grep -v -x -F -f has.txt needs.txt | grep -v -E '^(kernel32|user32|advapi32|shell32|ws2_32|crypt32|bcrypt|ole32|gdi32|ntdll|dbghelp|vulkan-1)\.dll$|^api-ms-win-crt-' && { echo "something is missing"; exit 1; } || true
+          PATH="/c/Windows/System32:/c/Windows" dist/sd-server.exe --help > help.txt 2>&1 || true
+          head -3 help.txt; grep -q -i usage help.txt
+      - name: Check it makes real pictures, and much faster as an old processor
+        run: |
+          set -e
+          export TLAV_HOME="$(cygpath -m "$PWD/home")"
+          pic() { python tlav-src/scripts/check_picture.py "$(cygpath -m "$PWD/$1/sd-server.exe")" --out "$1.png"; }
+          echo "all of it:"; pic dist; pic dist
+          curl -sSfL -o theirs.zip "https://github.com/leejet/stable-diffusion.cpp/releases/download/$SD_TAG/sd-master-${SD_TAG##*-}-bin-win-cpu-x64.zip"
+          mkdir theirs && 7z x -y -otheirs theirs.zip > /dev/null
+          T=$(dirname "$(find theirs -name sd-server.exe | head -1)")
+          echo "the original:"; pic "$T"
+          for old in x64 sse42 sandybridge; do          # as if this computer had only that kind of processor
+            for w in dist "$T"; do
+              cp -r "$w" "only-$old-$(basename "$w")"
+              find "only-$old-$(basename "$w")" -name 'ggml-cpu-*.dll' ! -name "ggml-cpu-$old.dll" -delete
+            done
+            echo "$old, the original:"; pic "only-$old-$(basename "$T")" | tee "t-$old.txt"
+            echo "$old, Tlav's:"; pic "only-$old-dist" | tee "o-$old.txt"
+          done
+          python - <<'PY'
+          import re
+          for old in ("x64", "sse42", "sandybridge"):
+              theirs, ours = (float(re.search(r"in ([\d.]+) s", open(f"{w}-{old}.txt").read())[1]) for w in "to")
+              print(f"{old}: {theirs / ours:.1f} times faster")
+              assert theirs > ours * 1.6, "the change for old processors isn't in there"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: "*.png"
+          retention-days: 3
+      - name: Package
+        run: cd dist && 7z a -tzip "../tlav-picture-${{ matrix.name }}.zip" . > /dev/null && ls -la ../*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tlav-picture-${{ matrix.name }}
+          path: tlav-picture-${{ matrix.name }}.zip
+          retention-days: 1         # only the release job below needs it; the release keeps the files
+
+  release:
+    needs: build                    # both files, or none
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: tlav-picture-*
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la assets
+          gh release upload "$PICTURE_TAG" assets/* --clobber --repo "${{ github.repository }}"
+          gh release edit "$PICTURE_TAG" --repo "${{ github.repository }}" --title "Picture engine for Windows, Linux and Intel Macs"
