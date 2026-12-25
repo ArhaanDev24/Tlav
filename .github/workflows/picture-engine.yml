@@ -2,7 +2,8 @@
 # newest Ubuntu and doesn't start on older systems (it needs glibc 2.43), so most Linux computers built the
 # engine themselves: many minutes, and only with a compiler. This one is made on Ubuntu 22.04 and holds a
 # version for every kind of processor. Nothing is published unless it starts and really makes a picture.
-# Change SD_TAG here and in tlav/media.py together, and PICTURE_TAG with SD_RELEASE there.
+# tlav/oldcpu.py makes it three to four times faster on processors from before 2012.
+# Change SD_TAG here, in picture-engine-mac.yml and in tlav/media.py together, and PICTURE_TAG with SD_RELEASE there.
 name: Picture engine
 
 on:
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  PICTURE_TAG: picture-engine-1
+  PICTURE_TAG: picture-engine-2
   SD_TAG: master-1154-3d0df00
 
 jobs:
@@ -50,11 +51,16 @@ jobs:
         run: |
           git clone -q --depth 1 --branch "$SD_TAG" https://github.com/leejet/stable-diffusion.cpp sd
           git -C sd submodule update -q --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
+      - uses: actions/checkout@v4
+        with:
+          path: tlav-src
+      - name: Quicker on older processors
+        run: python3 tlav-src/tlav/oldcpu.py sd
       - name: Build
         run: |
           cmake -S sd -B sd/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 \
             -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON \
-            -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON \
+            -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_LLAMAFILE=ON \
             -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN' ${{ matrix.flags }}
           cmake --build sd/build --config Release -j 4
           mkdir dist
@@ -73,53 +79,17 @@ jobs:
           newest=$(find dist -type f \( -name sd-server -o -name "*.so*" \) -exec objdump -T {} \; | grep -o 'GLIBC_2\.[0-9]*' | sort -Vu | tail -1)
           echo "needs $newest"
           [ "$(printf 'GLIBC_2.35\n%s\n' "$newest" | sort -V | tail -1)" = GLIBC_2.35 ]
-      - uses: actions/checkout@v4
-        with:
-          path: tlav-src
-      - name: Check it makes a real picture
+      - name: Check it makes a real picture, on old processors too
         run: |
-          export TLAV_HOME="$PWD/home" PYTHONPATH="$PWD/tlav-src"
-          python3 - <<'PY'
-          import base64, json, re, struct, subprocess, time, urllib.request
-          from pathlib import Path
-          from tlav import hardware, media
-          m = media.by_id("sd-turbo")
-          media.download(m)
-          page = Path("page.html")
-          page.write_text("Tlav's page")
-          p = subprocess.Popen(["dist/sd-server"] + media.engine_args(m, hardware.detect(), page, "127.0.0.1", 8765))
-          base = "http://127.0.0.1:8765"
-
-          def call(path, body=None):
-              data = json.dumps(body).encode() if body is not None else None
-              r = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"})
-              with urllib.request.urlopen(r, timeout=30) as f:
-                  return f.read()
-          try:
-              for _ in range(120):
-                  assert p.poll() is None, "the engine stopped"
-                  try:
-                      assert b"Tlav's page" in call("/")
-                      break
-                  except OSError:
-                      time.sleep(1)
-              job = json.loads(call("/sdcpp/v1/img_gen", {"prompt": "a red apple on a table", "width": 256, "height": 256, "seed": 1,
-                                                          "sample_params": {"sample_steps": 1, "guidance": {"txt_cfg": 1.0}}}))
-              began = time.time()
-              while time.time() - began < 600:
-                  text = call(f"/sdcpp/v1/jobs/{job['id']}").decode()
-                  pics = [base64.b64decode(x) for x in re.findall(r'"([A-Za-z0-9+/=]{2000,})"', text)]
-                  if pics:
-                      break
-                  assert '"failed"' not in text, text[:500]
-                  time.sleep(1)
-              png = pics[0]
-              assert png[:4] == b"\x89PNG" and struct.unpack(">II", png[16:24]) == (256, 256), png[:30]
-              assert len(png) > 20000, f"an empty picture? {len(png)} bytes"
-              print(f"a real picture in {time.time() - began:.0f} s, {len(png) // 1024} KB")
-          finally:
-              p.kill()
-          PY
+          set -e
+          export TLAV_HOME="$PWD/home"
+          python3 tlav-src/scripts/check_picture.py dist/sd-server
+          for old in x64 sse42 sandybridge; do          # as if this computer had only that kind of processor
+            cp -a dist "dist-$old"
+            find "dist-$old" -name 'libggml-cpu-*.so' ! -name "libggml-cpu-$old.so" -delete
+            echo "$old:"
+            python3 tlav-src/scripts/check_picture.py "dist-$old/sd-server"
+          done
       - name: Package
         run: tar -czf "tlav-picture-${{ matrix.name }}.tar.gz" -C dist . && ls -la *.tar.gz
       - uses: actions/upload-artifact@v4
@@ -144,6 +114,6 @@ jobs:
         run: |
           ls -la assets
           gh release view "$PICTURE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "$PICTURE_TAG" --repo "${{ github.repository }}" --title "Picture engine for Linux" --latest=false \
-              --notes "stable-diffusion.cpp $SD_TAG (MIT licensed), built for Tlav on Ubuntu 22.04 so it starts on older Linux systems too."
+            gh release create "$PICTURE_TAG" --repo "${{ github.repository }}" --title "Picture engine for Linux and Intel Macs" --latest=false \
+              --notes "stable-diffusion.cpp $SD_TAG (MIT licensed), built for Tlav: Linux from Ubuntu 22.04 on, Intel Macs from macOS 10.12 on, three to four times faster on processors from before 2012." || true
           gh release upload "$PICTURE_TAG" assets/* --clobber --repo "${{ github.repository }}"

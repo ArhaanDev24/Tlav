@@ -16,7 +16,7 @@ permissions:
   contents: write
 
 env:
-  PICTURE_TAG: picture-engine-1
+  PICTURE_TAG: picture-engine-2
   SD_TAG: master-1154-3d0df00
   LLVM_TAG: llvmorg-19.1.7
   MAC_MIN: "10.12"
@@ -52,26 +52,29 @@ jobs:
         run: |
           git clone -q --depth 1 --branch "$SD_TAG" https://github.com/leejet/stable-diffusion.cpp sd
           git -C sd submodule update -q --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
+      - uses: actions/checkout@v4
+        with:
+          path: tlav-src
+      - name: Quicker on older processors
+        run: python3 tlav-src/tlav/oldcpu.py sd
 
       - name: Build (three processor levels)
         run: |
           set -e
           CXX_DIR="$PWD/cxx"
           AVAIL="-Werror=unguarded-availability -Werror=unguarded-availability-new"
-          for level in avx2 avx sse sse-accelerate avx2-accelerate; do
+          for level in avx2 avx sse; do
             case $level in
-              avx2*) CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON" ;;
-              avx)   CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
-              sse*)  CPU="-DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+              avx2) CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON" ;;
+              avx)  CPU="-DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
+              sse)  CPU="-DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF" ;;
             esac
-            # (the two "accelerate" ones only to measure whether Apple's own maths library makes pictures faster)
-            case $level in *accelerate) FAST=ON ;; *) FAST=OFF ;; esac
             cmake -S sd -B "build-$level" -G Ninja \
               -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN" -DCMAKE_OSX_ARCHITECTURES=x86_64 \
               -DCMAKE_CXX_FLAGS="-nostdinc++ -isystem $CXX_DIR/include/c++/v1 -D_LIBCPP_DISABLE_AVAILABILITY $AVAIL" \
               -DCMAKE_C_FLAGS="$AVAIL" -DCMAKE_EXE_LINKER_FLAGS="-nostdlib++ $CXX_DIR/lib/libc++.a" \
               -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=OFF -DBUILD_SHARED_LIBS=OFF -DSD_METAL=OFF \
-              -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_BLAS=OFF -DGGML_OPENMP=OFF -DGGML_ACCELERATE=$FAST $CPU > "cmake-$level.txt" 2>&1 \
+              -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_BLAS=OFF -DGGML_OPENMP=OFF -DGGML_ACCELERATE=OFF -DGGML_LLAMAFILE=ON $CPU > "cmake-$level.txt" 2>&1 \
               || { tail -40 "cmake-$level.txt"; exit 1; }
             cmake --build "build-$level" -j 4 --target sd-server > "make-$level.txt" 2>&1 \
               || { grep -E "error|undefined|Undefined" -A4 "make-$level.txt" | head -80; exit 1; }
@@ -94,21 +97,17 @@ jobs:
             echo "$libs" | sed 's/^/    /'
             weak=$(nm -m "$f" | grep "(undefined) weak" || true)
             [ -z "$weak" ] || { echo "  uses system calls newer than $MAC_MIN:"; echo "$weak"; exit 1; }
-            case "$f" in *accelerate*) continue ;; esac
             if echo "$libs" | grep -v -E '^/usr/lib/libSystem\.B\.dylib$' | grep -q .; then
               echo "  links more than the system's basic library"; exit 1
             fi
           done
 
-      - uses: actions/checkout@v4
-        with:
-          path: tlav-src
       - name: Check they make a real picture, and how fast
         run: |
           set -e
           export TLAV_HOME="$PWD/home"
           sysctl -n machdep.cpu.brand_string hw.physicalcpu
-          for d in dist-avx2 dist-avx2-accelerate dist-avx dist-sse dist-sse-accelerate; do
+          for d in dist-avx2 dist-avx dist-sse; do
             echo "== $d"
             python3 tlav-src/scripts/check_picture.py "$d/sd-server" --size 256 --out "$d.png"
           done
@@ -121,4 +120,7 @@ jobs:
             tar -czf "tlav-picture-macos-x64-$level.tar.gz" -C "dist-$level" .
           done
           ls -la tlav-picture-*.tar.gz
+          gh release view "$PICTURE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$PICTURE_TAG" --repo "${{ github.repository }}" --title "Picture engine for Linux and Intel Macs" --latest=false \
+              --notes "stable-diffusion.cpp $SD_TAG (MIT licensed), built for Tlav: Linux from Ubuntu 22.04 on, Intel Macs from macOS $MAC_MIN on, three to four times faster on processors from before 2012." || true
           gh release upload "$PICTURE_TAG" tlav-picture-macos-x64-*.tar.gz --clobber --repo "${{ github.repository }}"
