@@ -223,7 +223,8 @@ def old_mac_help(what: str = "the AI engine") -> str:
     if what == "the AI engine":
         return head + ("  Chat still works here with the ready-made engine (llamafile), which needs no compiler: "
                        "type  tlav install-runtime  to get it, then  tlav.")
-    return head + ("  Chat works on this Mac, but making pictures, videos, speech and music needs a newer macOS. "
+    works = "Chat works" if "picture" in what or mac_version() < OLD_MAC_MIN else "Chat, pictures and videos work"
+    return head + (f"  {works} on this Mac, but {'pictures and videos need' if 'picture' in what else 'music needs'} a newer macOS. "
                    "If this Mac can update (Apple menu > About This Mac > Software Update), do that and run "
                    "`tlav` again.")
 

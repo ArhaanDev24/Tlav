@@ -4079,7 +4079,7 @@ def _recommend_media(kind: str, hw, as_json: bool = False) -> None:
     options = media.ranked(kind, hw, budget)
     if as_json:
         print(json.dumps([{"id": m.id, "name": m.name, "download_gb": round(m.download_gb, 2), "ram_gb": m.ram_gb,
-                           "seconds": round(media.estimate_seconds(m, hw))} for m in options], indent=2))
+                           "seconds": round(media.first_seconds(m, hw))} for m in options], indent=2))
         return
     k = media.KINDS[kind]
     _say(f"For: {k.label.lower()} ({k.hint}). Memory for Tlav: {budget:.1f} GB.")
@@ -4090,7 +4090,7 @@ def _recommend_media(kind: str, hw, as_json: bool = False) -> None:
     for i, m in enumerate(options, 1):
         print(f"{i:<3}{m.name}")
         _say(f"   {m.download_gb:.1f} GB download · needs {m.ram_gb:.1f} GB · "
-             f"{k.unit}: {media.say_time(media.estimate_seconds(m, hw))}", "   ")
+             f"{k.unit}: {media.say_time(media.first_seconds(m, hw))}", "   ")
         _say(f"   {m.about}", "   ")
     print()
     _say(f"Best pick: {options[0].name}  ->  `tlav make {kind}`")
@@ -4121,7 +4121,7 @@ def _media_facts(m, kind, options, choices, secs, hw) -> None:
     """What is worth knowing about the picked model, before the download."""
     ui.detail(f"{m.name}: {m.about}")
     if not choices and len(options) > 1:
-        ui.detail("also considered: " + ", ".join(f"{o.name} ({media.say_time(media.estimate_seconds(o, hw))})"
+        ui.detail("also considered: " + ", ".join(f"{o.name} ({media.say_time(media.first_seconds(o, hw))})"
                                                   for o in options[1:3]))
     if secs > kind.patience:
         ui.detail(f"this computer is slow for this: it works, but {kind.unit} takes {media.say_time(secs)}")
@@ -4151,7 +4151,7 @@ def _setup_media(args, hw, show: bool) -> None:
                     + (" (beside what the graphics card holds)" if hw.uses_gpu else ""))
         else:
             m = options[0]
-            secs = media.estimate_seconds(m, hw)
+            secs = media.first_seconds(m, hw)
             choices = options[:3] if (sys.stdin.isatty() and not args.yes and not wanted and len(options) > 1) else []
             if choices:
                 st.done(f"the {len(choices)} best for {MENU[kind.key][0].lower()} on this computer")
@@ -4164,7 +4164,7 @@ def _setup_media(args, hw, show: bool) -> None:
         print(ui.c(ui.DIM, "  Close other programs or add memory, then run `tlav` again."))
         return
     if choices:
-        times = [media.estimate_seconds(o, hw) for o in choices]
+        times = [media.first_seconds(o, hw) for o in choices]
         tags = _tags(times, False, "fastest")
         best = _tags([o.quality for o in choices], True, "best quality")
         tags = [t or b for t, b in zip(tags, best)]
@@ -4186,7 +4186,7 @@ def _setup_media(args, hw, show: bool) -> None:
         st.done((f"newer release found: {best.files[0].repo} · " if newer else "")
                 + f"{best.download_gb:.1f} GB" + (f" · {', '.join(parts)}" if parts else ""))
         m = best
-        secs = media.estimate_seconds(m, hw)
+        secs = media.first_seconds(m, hw)
     with (ui.notes() if keys else contextlib.nullcontext()) as facts:
         _media_facts(m, kind, options, choices, secs, hw)
     print()

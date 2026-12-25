@@ -1,0 +1,42 @@
+# The picture engines Tlav publishes (picture-engine.yml, picture-engine-mac.yml), tried the way people get them: Tlav is
+# installed, `tlav make pictures` downloads the engine and a model, starts the page, and a picture is made. No compiler may
+# be used: cmake is hidden, so a build would fail.
+name: Picture engine check
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/picture-engine-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TLAV_HOME: ${{ github.workspace }}/home
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q .
+      - name: From nothing to the picture page
+        run: |
+          mkdir no && printf '#!/bin/sh\necho "no building here" >&2; exit 1\n' > no/cmake && chmod +x no/cmake
+          export PATH="$PWD/no:$PATH"
+          time tlav make pictures -y < /dev/null
+          python3 -c "
+          from tlav import config, hardware, media
+          s = config.load_state(); print(s['sd_tag'], s['sd_bin'])
+          assert '+picture-engine-' in s['sd_tag'] and media.sd_ready(hardware.detect())"
+      - name: A picture from that engine
+        run: |
+          tlav stop
+          for size in 384 512; do python3 scripts/check_picture.py "$(python3 -c 'from tlav import media; print(media.find_sd())')" --size $size; done

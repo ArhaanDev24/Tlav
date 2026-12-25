@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import config, runtime
+from . import config, oldcpu, runtime
 from .hardware import Hardware
 
 
@@ -494,7 +494,7 @@ def _resolve_in(m: MediaModel, repo: str, hw: Hardware, budget_gb: float, lister
 
 # ------------------------------------------------------------------ picking
 
-def speed_factor(hw: Hardware) -> float:
+def speed_factor(hw: Hardware, quick: bool = False) -> float:
     """How much longer than the reference PC (4 cores, AVX-512) one result takes here.
     The work is mostly arithmetic, so it follows the cores and their vector units."""
     cores = max(1, hw.physical_cores or 1)
@@ -502,6 +502,8 @@ def speed_factor(hw: Hardware) -> float:
     # a processor from before AVX (2011), like a Core 2 Duo, has none of the wide vector units this work runs on:
     # a tester's Core 2 Duo T7300 took 13 minutes for one SD-Turbo picture (setup had said "about a minute")
     simd = next((v for k, v in (("avx512", 1.0), ("avx2", 1.3), ("avx", 2.6), ("neon", 1.2)) if name.startswith(k)), 35.0)
+    if quick:                      # Tlav's own picture engine (tlav/oldcpu.py), measured per kind of processor
+        simd = {2.6: 1.7, 35.0: 12.0}.get(simd, simd)
     f = 4 / cores * simd
     if hw.gpu == "metal":          # Apple chips: the engines use the graphics part of the chip
         f *= 0.3
@@ -539,8 +541,26 @@ def ram_need(m: MediaModel, hw: Hardware, ram_gb: Optional[float] = None) -> flo
 
 def estimate_seconds(m: MediaModel, hw: Hardware) -> float:
     if hw.uses_gpu and not on_card(m, hw):
-        return m.ref_seconds * speed_factor(dataclasses.replace(hw, gpu_offload=False))
-    return m.ref_seconds * speed_factor(hw)
+        hw = dataclasses.replace(hw, gpu_offload=False)
+    return m.ref_seconds * speed_factor(hw, quick=m.engine == "sd" and bool(_tlavs_own(hw)))
+
+
+SLOW_PICTURE = 120           # seconds: a first picture that would take longer starts one size smaller
+SMALLER = {768: 512, 512: 384}
+
+
+def first_size(m: MediaModel, hw: Hardware) -> tuple:
+    """(width, height) the page starts with: one size down where a picture would take long, about twice as quick."""
+    w, h = int(m.defaults.get("width") or 0), int(m.defaults.get("height") or 0)
+    if m.kind == "pictures" and w == h and w in SMALLER and estimate_seconds(m, hw) > SLOW_PICTURE:
+        return SMALLER[w], SMALLER[w]
+    return w, h
+
+
+def first_seconds(m: MediaModel, hw: Hardware) -> float:
+    """How long the first one takes, at the size the page starts with."""
+    w, usual = first_size(m, hw)[0], int(m.defaults.get("width") or 0)
+    return estimate_seconds(m, hw) * ((w / usual) ** 2 if w and w != usual else 1)
 
 
 def ranked(kind: str, hw: Hardware, budget_gb: float) -> List[MediaModel]:
@@ -647,9 +667,10 @@ def damaged(m: MediaModel) -> List[File]:
 
 SD_REPO = "leejet/stable-diffusion.cpp"
 SD_TAG = "master-1154-3d0df00"       # pinned like the chat engine: every computer gets the same build
-# Tlav's own Linux builds of that version (.github/workflows/picture-engine.yml; SD_TAG is in there too): stable-diffusion.cpp's
-# are made on the newest Ubuntu and don't start on older systems, which is most of them
-SD_RELEASE = "https://github.com/ArhaanDev24/Tlav/releases/download/picture-engine-1"
+# Tlav's own builds of that version (.github/workflows/picture-engine.yml and -mac.yml; SD_TAG is in there too). For Linux,
+# stable-diffusion.cpp's are made on the newest Ubuntu and don't start on older systems, which is most of them; for Intel Macs
+# there are none. Tlav's are also three to four times faster on processors from before 2012 (tlav/oldcpu.py).
+SD_RELEASE = "https://github.com/ArhaanDev24/Tlav/releases/download/picture-engine-2"
 SD_BUILDS = ("win-cpu-x64", "win-vulkan-x64", "Linux-Ubuntu-26.04-x86_64", "Linux-Ubuntu-26.04-x86_64-vulkan",
              "Darwin-macOS-26.7.2-arm64")          # this version's ready-made files (they change with SD_TAG)
 SD_EXE = "sd-server" + runtime.EXE
@@ -697,6 +718,22 @@ def _sd_asset(names: List[str], hw: Hardware) -> Optional[str]:
     return None
 
 
+def _tlavs_own(hw: Hardware) -> List[str]:
+    """Tlav's own ready-made picture engines for this computer, best first."""
+    if hw.arch != "x86_64":
+        return []
+    if hw.os_name == "Linux":
+        return (["tlav-picture-linux-x64-vulkan.tar.gz"] if _wants_gpu_build(hw) else []) + ["tlav-picture-linux-x64.tar.gz"]
+    if hw.os_name == "macOS" and runtime.mac_version() >= runtime.OLD_MAC_MIN:
+        return [f"tlav-picture-macos-x64-{runtime.old_mac_level(hw)}.tar.gz"]
+    return []
+
+
+def sd_version(hw: Hardware) -> str:
+    """The engine this computer should have: a newer one of Tlav's own is fetched even when SD_TAG stays."""
+    return SD_TAG + ("+" + SD_RELEASE.rsplit("/", 1)[-1] if _tlavs_own(hw) else "")
+
+
 def _sd_candidates(hw: Hardware) -> List[tuple]:
     """(name, url) of the ready-made builds to try, best first. The version is pinned, so their names are known: asking
     GitHub for the list failed for people behind a shared address (60 questions an hour for all of them together), and
@@ -706,10 +743,7 @@ def _sd_candidates(hw: Hardware) -> List[tuple]:
     first, plain = _sd_asset(names, hw), _sd_asset(names, dataclasses.replace(hw, gpu_offload=False))
     # (then the processor build, if the graphics one won't start)
     theirs = [(n, f"{base}/{n}") for n in dict.fromkeys(x for x in (first, plain) if x)]
-    if hw.os_name == "Linux" and hw.arch == "x86_64":
-        ours = (["tlav-picture-linux-x64-vulkan.tar.gz"] if _wants_gpu_build(hw) else []) + ["tlav-picture-linux-x64.tar.gz"]
-        return [(n, f"{SD_RELEASE}/{n}") for n in ours] + theirs
-    return theirs
+    return [(n, f"{SD_RELEASE}/{n}") for n in _tlavs_own(hw)] + theirs
 
 
 LAST_SD_BUILD: List[str] = []       # the kind of engine the last install got: "gpu" or "cpu"
@@ -790,6 +824,10 @@ def _build_sd(hw: Hardware) -> Path:
             shutil.rmtree(src, ignore_errors=True)
             raise ConnectionError("Couldn't download the picture engine (no internet?). Check the connection "
                                   "and run the same command again.") from None
+        try:
+            oldcpu.patch(src)
+        except (RuntimeError, OSError):
+            pass                          # the engine works without it, only slower on old processors
         (src / ".tlav-tag").write_text(SD_TAG)
     llvm = runtime.modern_llvm() if hw.os_name == "macOS" else None
     if runtime.needs_llvm(hw) and not llvm:
@@ -797,7 +835,7 @@ def _build_sd(hw: Hardware) -> Path:
     cmake = runtime._ensure_cmake()
     build, log = src / "build", sd_dir() / "build.log"
     log.write_text("")
-    flags = ["-DCMAKE_BUILD_TYPE=Release", "-DSD_SERVER_BUILD_FRONTEND=OFF"]
+    flags = ["-DCMAKE_BUILD_TYPE=Release", "-DSD_SERVER_BUILD_FRONTEND=OFF", "-DGGML_LLAMAFILE=ON"]
     if llvm and runtime.needs_llvm(hw):
         flags += runtime.llvm_flags(llvm)
     if hw.gpu == "metal":
@@ -835,7 +873,7 @@ def sd_ready(hw: Hardware) -> bool:
     (A processor-only engine installed before the card was turned on was kept: pictures never used the
     card.) A card build that wouldn't start here is tried once per engine version, not every time."""
     st = config.load_state()
-    if not find_sd() or st.get("sd_tag") != SD_TAG:
+    if not find_sd() or st.get("sd_tag") != sd_version(hw):
         return False
     return not (_wants_gpu_build(hw) and st.get("sd_build") != "gpu" and st.get("sd_gpu_tried") != SD_TAG)
 
@@ -884,7 +922,7 @@ def _install_sd(hw: Hardware, prefer: str = "auto") -> str:
                                + (f"\n  (the ready-made one: {'; '.join(why)})" if why else "")) from None
         LAST_SD_BUILD[:] = ["gpu" if _wants_gpu_build(hw) else "cpu"]
     build = LAST_SD_BUILD[-1] if LAST_SD_BUILD else "cpu"
-    config.save_state(sd_bin=str(Path(exe).parent), sd_tag=SD_TAG, sd_build=build,
+    config.save_state(sd_bin=str(Path(exe).parent), sd_tag=sd_version(hw), sd_build=build,
                       **({"sd_gpu_tried": SD_TAG} if _wants_gpu_build(hw) else {}))
     return str(exe)
 
@@ -941,12 +979,15 @@ def page_info(m: MediaModel, hw: Hardware) -> Dict:
     """What the browser page needs to know about the model."""
     from . import support
     defaults = dict(m.defaults)
+    if m.kind == "pictures" and first_size(m, hw)[0] != defaults.get("width"):
+        defaults["usual"] = defaults["width"]                  # (the page says why it starts smaller)
+        defaults["width"], defaults["height"] = first_size(m, hw)
     if m.kind == "voice":
         defaults["speed"] = support.speed(m.projector)   # the engine refuses a speed for the others
         defaults["clone"] = m.clone                       # it has a voice encoder: give it a recording to copy
     return {"kind": m.kind, "engine": m.engine, "model": m.name, "id": m.id, "about": m.about,
             "defaults": defaults, "can_edit": m.can_edit, "languages": m.languages,
-            "estimate": say_time(estimate_seconds(m, hw)), "unit": KINDS[m.kind].unit}
+            "estimate": say_time(first_seconds(m, hw)), "unit": KINDS[m.kind].unit}
 
 
 def ready_path(m: MediaModel) -> str:
