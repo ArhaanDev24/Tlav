@@ -667,7 +667,7 @@ def damaged(m: MediaModel) -> List[File]:
 
 SD_REPO = "leejet/stable-diffusion.cpp"
 SD_TAG = "master-1154-3d0df00"       # pinned like the chat engine: every computer gets the same build
-# Tlav's own builds of that version (.github/workflows/picture-engine.yml and -mac.yml; SD_TAG is in there too). For Linux,
+# Tlav's own builds of that version (.github/workflows/picture-engine.yml, -mac.yml and -windows.yml; SD_TAG is in there too). For Linux,
 # stable-diffusion.cpp's are made on the newest Ubuntu and don't start on older systems, which is most of them; for Intel Macs
 # there are none. Tlav's are also three to four times faster on processors from before 2012 (tlav/oldcpu.py).
 SD_RELEASE = "https://github.com/ArhaanDev24/Tlav/releases/download/picture-engine-2"
@@ -722,8 +722,9 @@ def _tlavs_own(hw: Hardware) -> List[str]:
     """Tlav's own ready-made picture engines for this computer, best first."""
     if hw.arch != "x86_64":
         return []
-    if hw.os_name == "Linux":
-        return (["tlav-picture-linux-x64-vulkan.tar.gz"] if _wants_gpu_build(hw) else []) + ["tlav-picture-linux-x64.tar.gz"]
+    if hw.os_name in ("Linux", "Windows"):
+        name, end = ("linux", ".tar.gz") if hw.os_name == "Linux" else ("windows", ".zip")
+        return ([f"tlav-picture-{name}-x64-vulkan{end}"] if _wants_gpu_build(hw) else []) + [f"tlav-picture-{name}-x64{end}"]
     if hw.os_name == "macOS" and runtime.mac_version() >= runtime.OLD_MAC_MIN:
         return [f"tlav-picture-macos-x64-{runtime.old_mac_level(hw)}.tar.gz"]
     return []

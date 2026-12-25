@@ -136,9 +136,12 @@ def test_windows_gets_the_engine_from_its_fixed_address_with_the_card_build_firs
     win_card = _hw(os_name="Windows", gpu="vulkan", gpu_offload=True, gpu_vram_gb=8)
     names = [n for n, _ in media._sd_candidates(win_card)]
     short = media.SD_TAG.rsplit("-", 1)[-1]
-    assert names == [f"sd-master-{short}-bin-win-vulkan-x64.zip", f"sd-master-{short}-bin-win-cpu-x64.zip"]
+    # Tlav's own first (much faster on old processors), then the original ones, in case it doesn't start or is blocked
+    assert names == ["tlav-picture-windows-x64-vulkan.zip", "tlav-picture-windows-x64.zip",
+                     f"sd-master-{short}-bin-win-vulkan-x64.zip", f"sd-master-{short}-bin-win-cpu-x64.zip"]
     urls = [u for _, u in media._sd_candidates(_hw(os_name="Windows"))]
-    assert urls == [f"https://github.com/{media.SD_REPO}/releases/download/{media.SD_TAG}/sd-master-{short}-bin-win-cpu-x64.zip"]
+    assert urls == [f"{media.SD_RELEASE}/tlav-picture-windows-x64.zip",
+                    f"https://github.com/{media.SD_REPO}/releases/download/{media.SD_TAG}/sd-master-{short}-bin-win-cpu-x64.zip"]
 
 
 def test_no_ready_made_engine_and_no_compiler_explains_itself(tmp_path, monkeypatch):
@@ -274,7 +277,7 @@ def test_tlavs_own_picture_engine_is_unpacked_and_the_next_one_tried_when_it_won
 
 
 def test_the_workflow_builds_the_version_tlav_asks_for():
-    for name in ("picture-engine.yml", "picture-engine-mac.yml"):
+    for name in ("picture-engine.yml", "picture-engine-mac.yml", "picture-engine-windows.yml"):
         text = (Path(__file__).parent.parent / ".github" / "workflows" / name).read_text(encoding="utf-8")
         assert f"SD_TAG: {media.SD_TAG}\n" in text and f"PICTURE_TAG: {media.SD_RELEASE.rsplit('/', 1)[-1]}\n" in text, name
         assert "tlav/oldcpu.py sd" in text and "-DGGML_LLAMAFILE=ON" in text, name
@@ -285,10 +288,11 @@ def test_a_newer_engine_of_tlavs_own_is_fetched_even_at_the_same_version(monkeyp
     monkeypatch.setenv("TLAV_HOME", str(tmp_path))
     monkeypatch.setattr(media, "find_sd", lambda: "/x/sd-server")
     lin, win = _hw(os_name="Linux", arch="x86_64"), _hw(os_name="Windows", arch="x86_64")
+    chip = _hw(os_name="macOS", arch="arm64", gpu="metal")                       # Apple's own chips keep the original engine
     config.save_state(sd_tag=media.SD_TAG, sd_build="cpu")                       # what 0.22.7 and older noted
-    assert media.sd_ready(win) and not media.sd_ready(lin)
+    assert media.sd_ready(chip) and not media.sd_ready(lin) and not media.sd_ready(win)
     config.save_state(sd_tag=media.sd_version(lin))
-    assert media.sd_ready(lin)
+    assert media.sd_ready(lin) and media.sd_ready(win)
 
 
 def test_a_slow_computer_starts_with_a_smaller_picture():
@@ -300,7 +304,9 @@ def test_a_slow_computer_starts_with_a_smaller_picture():
     assert m.defaults["width"] == 512                                            # the catalog itself stays as it is
     assert media.first_seconds(m, old) < media.estimate_seconds(m, old) * 0.6 and media.first_seconds(m, new) == media.estimate_seconds(m, new)
     # Tlav's own engine is quicker on old processors: said so only where it is used
-    assert media.estimate_seconds(m, old) < media.estimate_seconds(m, _hw(simd="", cores=2, os_name="Windows", arch="x86_64")) / 2
+    for os_name in ("Linux", "Windows"):
+        pc = _hw(simd="", cores=2, os_name=os_name, arch="x86_64")
+        assert media.estimate_seconds(m, pc) < media.estimate_seconds(m, dataclasses.replace(pc, arch="arm64")) / 2, os_name
 
 
 def test_the_engines_source_is_changed_whole_or_not_at_all(tmp_path):

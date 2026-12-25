@@ -1,4 +1,7 @@
 [
+ {"version": "0.22.9", "date": "2026-12-25", "changes": [
+  {"type": "Improved", "text": "Windows: pictures are about four times faster on processors from before 2012, and a little faster on newer ones."},
+  {"type": "Fixed", "text": "Windows: the picture engine brings Microsoft's runtime files along, so it also starts on a freshly installed PC."}]},
  {"version": "0.22.8", "date": "2026-12-25", "changes": [
   {"type": "New", "text": "Pictures and video on Intel Macs start after a short download: no compiler, and old macOS versions work too."},
   {"type": "Improved", "text": "Pictures are three to five times faster on processors from before 2012 (Linux and Intel Macs), and a bit faster on newer ones."},

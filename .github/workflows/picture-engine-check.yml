@@ -1,4 +1,4 @@
-# The picture engines Tlav publishes (picture-engine.yml, picture-engine-mac.yml), tried the way people get them: Tlav is
+# The picture engines Tlav publishes (picture-engine.yml, picture-engine-mac.yml, picture-engine-windows.yml), tried the way people get them: Tlav is
 # installed, `tlav make pictures` downloads the engine and a model, starts the page, and a picture is made. No compiler may
 # be used: cmake is hidden, so a build would fail.
 name: Picture engine check
@@ -16,11 +16,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, ubuntu-22.04, ubuntu-24.04]
+        os: [windows-latest, macos-15-intel, ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     env:
       TLAV_HOME: ${{ github.workspace }}/home
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

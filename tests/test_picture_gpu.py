@@ -26,7 +26,7 @@ def _engine_here(monkeypatch, build=None):
     exe.parent.mkdir(parents=True, exist_ok=True)
     exe.write_text("old engine")
     monkeypatch.setattr(media, "_runs", lambda p: True)
-    config.save_state(sd_bin=str(exe.parent), sd_tag=media.SD_TAG, **({"sd_build": build} if build else {}))
+    config.save_state(sd_bin=str(exe.parent), sd_tag=media.sd_version(_card()), **({"sd_build": build} if build else {}))
     return exe
 
 
