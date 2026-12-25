@@ -109,10 +109,13 @@ jobs:
         run: |
           set -e
           export TLAV_HOME="$PWD/home"
-          sysctl -n machdep.cpu.brand_string hw.physicalcpu
+          sysctl -n machdep.cpu.brand_string hw.physicalcpu hw.logicalcpu vm.loadavg
           for d in dist-*; do
             echo "== $d"
             python3 tlav-src/scripts/check_picture.py "$d/sd-server" --size 256 --out "$d.png"
+            for t in 1 2 4 4; do                 # (this Mac is shared: its times go up and down a lot)
+              echo "$t threads:"; python3 tlav-src/scripts/check_picture.py "$d/sd-server" -- -t $t
+            done
           done
 
       - name: Package

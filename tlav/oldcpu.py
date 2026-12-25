@@ -103,6 +103,22 @@ CHANGES = {
 """),
     ],
     "ggml-cpu.c": [
+        # threads that wait for each other let someone else go first after a while. Spinning on, they kept the last one from
+        # finishing whenever the computer had something else to do: 25 s for a picture of 6 s with one program too many
+        ("""    // wait for other threads
+    while (atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed) {
+        ggml_thread_cpu_relax();
+    }
+""", """    // wait for other threads
+    for (int spins = 0; atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed; ) {
+        if (spins < 2000) {
+            spins++;
+            ggml_thread_cpu_relax();
+        } else {
+            sched_yield();
+        }
+    }
+"""),
         ("""        _mm_storel_epi64((__m128i *)(y + i), y_vec);
     }
 """, """        _mm_storel_epi64((__m128i *)(y + i), y_vec);
