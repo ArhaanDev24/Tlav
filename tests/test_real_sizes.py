@@ -91,3 +91,28 @@ def test_a_model_is_locked_in_ram_only_when_it_fits_twice(monkeypatch, tmp_path)
         monkeypatch.setattr(hardware, "_ram", lambda ram=ram: (ram, ram))
         monkeypatch.setattr(tuner.os.path, "getsize", lambda p, gb=gb: gb * 1024 ** 3)
         assert ("mlock" in " ".join(tuner.server_args(str(f), s, help_text="--load-mode MODE"))) is locked, (ram, gb)
+
+
+def test_a_missing_model_file_is_said_in_plain_words(tmp_path):
+    with pytest.raises(RuntimeError, match="isn't there any more: gone.gguf"):
+        cli._launch(tmp_path / "gone.gguf", {}, "127.0.0.1", 1, False)
+
+
+def test_a_helper_known_by_its_address_keeps_it():
+    def n(name):
+        return SimpleNamespace(name=name, endpoint=f"{name}:50052")
+    two = [n("192.168.1.20"), n("192.168.1.21"), n("arno-pc.fritz.box")]
+    assert [cli._node_label(x, two) for x in two] == ["192.168.1.20", "192.168.1.21", "arno-pc"]
+
+
+def test_an_odd_address_is_said_before_asking_to_go_online(monkeypatch, capsys):
+    from tlav import chat, online, ui
+    monkeypatch.setattr(online, "allowed", lambda: None)
+    monkeypatch.setattr(ui, "ask", lambda *a, **k: pytest.fail("asked first"))
+    assert chat.Chat.online(chat.Chat.__new__(chat.Chat), "read", "http://") is False and "!" in capsys.readouterr().out
+
+
+def test_no_model_with_a_memory_too_short_to_chat():
+    for ram, card in ((23.7, 0), (5.7, 2), (7.7, 0)):
+        plans = planner.candidates(_pc(ram, card), 20, min_tps=2.0)
+        assert len(plans) > 5 and all(p.ctx >= 2048 for p in plans)

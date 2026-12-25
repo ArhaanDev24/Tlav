@@ -308,9 +308,38 @@ def _shape(cfg: dict) -> dict:
     return {k: c.get(k) for k in SHAPE_KEYS if c.get(k) is not None}
 
 
+def _patient(req, timeout: float, sleep=None) -> bytes:
+    """What Hugging Face answers, waiting and asking again when it is busy (it once answered "too many requests" for a
+    moment, and the skill that model was for was left out of a build without the person's say)."""
+    import time
+    import urllib.error
+    sleep = sleep or time.sleep
+    for wait in (5, 15, 40, None):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if wait is None or e.code not in (429, 500, 502, 503, 504):
+                raise
+            ra = (e.headers.get("Retry-After") if e.headers else None) or ""
+            sleep(min(60, int(ra)) if ra.isdigit() else wait)
+        except OSError:
+            if wait is None:
+                raise
+            sleep(wait)
+    raise AssertionError
+
+
+def _here(repo: str, name: str):
+    """That file of a model LLIB downloaded before, if it has it whole."""
+    from . import model_dir
+    d = model_dir(repo)
+    return d / name if (d / ".tlav-complete").exists() and (d / name).is_file() else None
+
+
 def config_of(repo: str) -> dict:
-    with urllib.request.urlopen(_request(f"{HF}/{repo}/resolve/main/config.json"), timeout=20) as r:
-        return json.load(r)
+    f = _here(repo, "config.json")
+    return json.loads(f.read_bytes() if f else _patient(_request(f"{HF}/{repo}/resolve/main/config.json"), 20))
 
 
 def why_not(base_cfg: dict, cfg: dict, name: str) -> Optional[str]:
@@ -339,9 +368,12 @@ PROBE = ("self_attn.k_proj.weight", "self_attn.v_proj.weight")
 
 def _tensor_file(repo: str, name: str) -> str:
     import urllib.error
+    if _here(repo, "model.safetensors"):
+        return "model.safetensors"
     try:
-        with urllib.request.urlopen(_request(f"{HF}/{repo}/resolve/main/model.safetensors.index.json"), timeout=20) as r:
-            return json.load(r)["weight_map"][name]
+        f = _here(repo, "model.safetensors.index.json")
+        index = f.read_bytes() if f else _patient(_request(f"{HF}/{repo}/resolve/main/model.safetensors.index.json"), 20)
+        return json.loads(index)["weight_map"][name]
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return "model.safetensors"
@@ -349,10 +381,14 @@ def _tensor_file(repo: str, name: str) -> str:
 
 
 def _range(repo: str, filename: str, start: int, end: int) -> bytes:
+    here = _here(repo, filename)
+    if here:
+        with open(here, "rb") as f:
+            f.seek(start)
+            return f.read(end - start + 1)
     req = _request(f"{HF}/{repo}/resolve/main/{urllib.parse.quote(filename)}")
     req.add_header("Range", f"bytes={start}-{end}")
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+    return _patient(req, 60)
 
 
 def fetch_tensor(repo: str, name: str) -> List[float]:

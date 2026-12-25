@@ -36,6 +36,7 @@ class Job:
         self.action, self.code = "", None
         self.done = True             # set once its last line and its "end" have reached the events
         self.lock = threading.Lock()
+        self.starting = threading.Lock()      # two quick clicks once could start two runs
 
     def running(self) -> bool:
         # until every line it wrote is in the events (a page that stopped asking at the exit
@@ -48,6 +49,10 @@ class Job:
             self.events.append(ev)
 
     def start(self, action: str, argv: List[str]) -> Optional[str]:
+        with self.starting:
+            return self._start(action, argv)
+
+    def _start(self, action: str, argv: List[str]) -> Optional[str]:
         if self.running():
             return "Something is already running: stop it first, or wait for it to finish."
         self.events, self.action, self.code = [], action, None
@@ -216,7 +221,18 @@ class App:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def _mine(self) -> bool:
+                """Called by this computer's own name? A web page elsewhere can point a name of its own at 127.0.0.1
+                and would then read this page, key and all."""
+                host = urllib.parse.urlparse("//" + (self.headers.get("Host") or "")).hostname
+                if host in ("127.0.0.1", "localhost", "::1"):
+                    return True
+                self._send(403, {"error": "this computer only"})
+                return False
+
             def _ok(self) -> bool:
+                if not self._mine():
+                    return False
                 origin = self.headers.get("Origin")
                 if origin and urllib.parse.urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
                     self._send(403, {"error": "this page only"})
@@ -230,6 +246,8 @@ class App:
                 u = urllib.parse.urlparse(self.path)
                 q = urllib.parse.parse_qs(u.query)
                 if u.path in ("/", "/index.html"):
+                    if not self._mine():
+                        return None
                     return self._send(200, app.page(), "text/html; charset=utf-8")
                 if not u.path.startswith("/api/") or not self._ok():
                     return None if u.path.startswith("/api/") else self._send(404, {"error": "no such page"})
@@ -258,22 +276,33 @@ class App:
                 if not self._ok():
                     return
                 u = urllib.parse.urlparse(self.path)
-                n = int(self.headers.get("Content-Length") or 0)
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = -1
+                if n < 0:
+                    return self._send(400, {"error": "odd length"})
                 if u.path == "/api/upload":
                     name = Path(urllib.parse.unquote(urllib.parse.parse_qs(u.query).get("name", [""])[0])).name
                     if not name or name.startswith(".") or n > 200 << 20:
                         return self._send(400, {"error": "a file up to 200 MB, with a name"})
                     if urllib.parse.parse_qs(u.query).get("fresh"):          # "Start over": a new set of files
                         app.uploads = env.folder() / "uploads" / secrets.token_hex(4)
-                    app.uploads.mkdir(parents=True, exist_ok=True)
-                    with open(app.uploads / name, "wb") as f:
-                        left = n
-                        while left:
-                            b = self.rfile.read(min(left, 1 << 20))
-                            if not b:
-                                break
-                            f.write(b)
-                            left -= len(b)
+                    try:
+                        app.uploads.mkdir(parents=True, exist_ok=True)
+                        with open(app.uploads / name, "wb") as f:
+                            left = n
+                            while left:
+                                b = self.rfile.read(min(left, 1 << 20))
+                                if not b:
+                                    break
+                                f.write(b)
+                                left -= len(b)
+                        if left:                       # the page went away halfway: half a file would be learned from
+                            (app.uploads / name).unlink(missing_ok=True)
+                            return self._send(400, {"error": "only part of the file arrived: add it again"})
+                    except OSError as e:               # a full disk, a name this system doesn't take
+                        return self._send(500, {"error": f"Couldn't save {name}: {e.strerror or e}"})
                     return self._send(200, {"folder": str(app.uploads), "name": name})
                 if n > 1 << 20:
                     return self._send(413, {"error": "too big"})

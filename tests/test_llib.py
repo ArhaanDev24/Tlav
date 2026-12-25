@@ -407,3 +407,82 @@ def test_the_web_chat_has_an_llib_button_that_says_how_to_start():
     page = (Path(__file__).resolve().parent.parent / "tlav" / "web" / "index.html").read_text(encoding="utf-8")
     assert 'id="llibBtn"' in page and "<code>tlav llib</code>" in page
     assert '$("llibBox").hidden = cfg.llib !== true' in page   # gone after `tlav llib hide`
+
+
+def test_new_training_never_replaces_a_model_made_from_something_else(monkeypatch, tmp_path):
+    """Teaching the same model other examples once overwrote the one taught before: hours of work, without a word."""
+    import json
+    from tlav import config
+    from tlav.llib import flow, recipe_path
+    monkeypatch.setattr(config, "models_dir", lambda: tmp_path)
+
+    def made(name, examples):
+        f = tmp_path / f"{name}-tlav-llib-{flow.QUANT}.gguf"
+        f.write_bytes(b"GGUF")
+        recipe_path(f).write_text(json.dumps({"examples_id": examples}))
+
+    def name(examples, half=lambda n: ""):
+        return flow.own_name("m-trained", lambda r: r.get("examples_id") == examples, half)
+    assert name("a") == "m-trained"
+    made("m-trained", "a")
+    assert name("a") == "m-trained" and name("b") == "m-trained-2"            # the same again is a newer version of it
+    made("m-trained-2", "b")
+    assert name("b") == "m-trained-2" and name("c") == "m-trained-3"
+    recipe_path(tmp_path / f"m-trained-tlav-llib-{flow.QUANT}.gguf").write_text("damaged")
+    assert name("a") == "m-trained-3"                                         # can't tell what it was: it stays
+    # a stopped run goes on where it was, and nobody else takes its place
+    assert name("c", lambda n: {"m-trained-3": "other"}.get(n, "")) == "m-trained-4"
+    assert name("a", lambda n: {"m-trained": "same"}.get(n, "")) == "m-trained"
+
+
+def test_a_helper_never_keeps_half_a_file(tmp_path):
+    import http.server
+    import threading
+    from tlav.llib import cluster_train as ct
+
+    class Cut(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "1000")
+            self.end_headers()
+            self.wfile.write(b"x" * 400)
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Cut)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(OSError):
+            ct._Helper("127.0.0.1", None)._get(f"http://127.0.0.1:{srv.server_address[1]}/f/x", tmp_path / "model.safetensors")
+        assert not (tmp_path / "model.safetensors").exists()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_a_busy_hub_never_drops_a_skill_from_a_build(monkeypatch, tmp_path):
+    import io
+    import urllib.error
+    from tlav.llib import find, flow
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path))
+    n, slept = [], []
+
+    def busy_twice(req, timeout):
+        n.append(1)
+        if len(n) < 3:
+            raise urllib.error.HTTPError("u", 429, "Too Many Requests", {}, None)
+        return io.BytesIO(b"ok")
+    monkeypatch.setattr(find.urllib.request, "urlopen", busy_twice)
+    assert find._patient("x", 5, sleep=slept.append) == b"ok" and slept == [5, 15]
+    fam = find.FAMILIES[0]
+    monkeypatch.setattr(flow, "can_read", lambda r: None)
+    monkeypatch.setattr(find, "config_of", lambda r: {"architectures": ["A"], "num_hidden_layers": 2})
+
+    def gone(*a):
+        raise OSError("429")
+    monkeypatch.setattr(find, "distance", gone)
+    with pytest.raises(RuntimeError, match="Nothing was built"):
+        flow.compatible_picks({"family": fam, "picks": {"code": [find.Pick("a/coder", "code")]}}, ["code"], say=lambda t: None)
+    # a model that really doesn't fit is still only skipped
+    monkeypatch.setattr(find, "distance", lambda *a: 9.0)
+    assert flow.compatible_picks({"family": fam, "picks": {"code": [find.Pick("a/coder", "code")]}}, ["code"], say=lambda t: None) == []

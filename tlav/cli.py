@@ -201,8 +201,10 @@ def _pick_model(choices, tags, more, files) -> Optional[tuple]:
 
 def _node_label(n, nodes) -> str:
     """A computer's short name; with its port when two helpers share a name (two on one PC)."""
-    name = n.name.split(".")[0]
-    if n.endpoint and sum(1 for m in nodes if m.name.split(".")[0] == name) > 1:
+    def short(full: str) -> str:                       # "arno-pc.fritz.box" -> "arno-pc"; an address stays whole
+        return full if re.fullmatch(r"[\d.]+", full) else full.split(".")[0]
+    name = short(n.name)
+    if n.endpoint and sum(1 for m in nodes if short(m.name) == name) > 1:
         return f"{name} :{n.endpoint.rsplit(':', 1)[1]}"
     return name
 
@@ -1791,6 +1793,9 @@ def _check_gpu_use(s, quiet: bool) -> None:
 
 
 def _launch(model_path, s, host, port, browser, draft=None, detach=False, quiet=False, info=None):
+    if not Path(model_path).is_file():                 # (before the model that runs now is stopped)
+        raise RuntimeError(f"The model's file isn't there any more: {Path(model_path).name}. It was deleted or moved.\n"
+                           "  `tlav setup` installs a model again; `tlav use` shows the ones that are here.")
     if info is None:
         active = config.load_state().get("active") or {}
         same = active.get("path") and Path(active["path"]) == Path(model_path)

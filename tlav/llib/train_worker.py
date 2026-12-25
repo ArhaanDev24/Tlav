@@ -18,6 +18,7 @@ import json
 import math
 import os
 import random
+import shutil
 import signal
 import sys
 import time
@@ -116,9 +117,16 @@ def run(job: dict) -> dict:
     steps, accum = int(job["steps"]), int(job.get("accum", 4))
     state = None
     if lead and (ckpt / "state.pt").exists():
-        model = PeftModel.from_pretrained(model, str(ckpt / "adapter"), is_trainable=True)
-        state = torch.load(ckpt / "state.pt", weights_only=False)
-    else:
+        try:
+            from safetensors.torch import load_file
+            state = torch.load(ckpt / "state.pt", weights_only=False)
+            load_file(str(ckpt / "adapter" / "adapter_model.safetensors"))          # (whole? before the model is changed)
+            model = PeftModel.from_pretrained(model, str(ckpt / "adapter"), is_trainable=True)
+        except Exception as e:  # noqa: BLE001 - cut off by a crash or a full disk: it could never go on from there
+            print(f"[train] the saved progress is damaged ({str(e).splitlines()[0][:80]}); starting again", flush=True)
+            shutil.rmtree(ckpt, ignore_errors=True)
+            state = None
+    if state is None:
         r = int(job.get("rank", 16))
         model = get_peft_model(model, LoraConfig(r=r, lora_alpha=2 * r, lora_dropout=0.05, target_modules=lora_targets(model),
                                                  task_type="CAUSAL_LM"))
@@ -162,13 +170,17 @@ def run(job: dict) -> dict:
         if not lead:
             return
         tmp = work / "checkpoint.tmp"
+        shutil.rmtree(tmp, ignore_errors=True)
         model.save_pretrained(str(tmp / "adapter"))
         torch.save({"opt": opt.state_dict(), "sched": sched.state_dict(), "order": order, "pos": pos, "step": step,
                     "losses": losses[-200:], "rng": torch.get_rng_state()}, tmp / "state.pt")
+        # (the last one stays until the new one is in its place: the power may go out at any moment)
+        old = work / "checkpoint.old"
+        shutil.rmtree(old, ignore_errors=True)
         if ckpt.exists():
-            import shutil
-            shutil.rmtree(ckpt)
+            ckpt.rename(old)
         tmp.rename(ckpt)
+        shutil.rmtree(old, ignore_errors=True)
 
     stop = {"now": False}
     signal.signal(signal.SIGINT, lambda *a: stop.update(now=True))
@@ -177,7 +189,9 @@ def run(job: dict) -> dict:
             signal.signal(getattr(signal, name), lambda *a: stop.update(now=True))
     model.train()
     began = time.time()
-    every = int(job.get("save_every", 25 if world == 1 else 10))
+    every = int(job.get("save_every", 25))
+    if world > 1:
+        every = min(every, 10)          # more computers, more that can go away in the middle
     while step < steps:
         opt.zero_grad()
         total = 0.0

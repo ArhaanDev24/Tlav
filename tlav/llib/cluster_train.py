@@ -19,6 +19,7 @@ import http.server
 import json
 import math
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -154,6 +155,9 @@ class _Helper:
                 if not b:
                     break
                 f.write(b)
+        want = resp.headers.get("Content-Length")
+        if want and tmp.stat().st_size != int(want):        # (a connection that breaks off ends like a whole file)
+            raise OSError(f"only part of {dest.name} arrived")
         os.replace(tmp, dest)
 
     def _run(self, req: dict, peer: str) -> None:
@@ -162,7 +166,7 @@ class _Helper:
             work = self.work_dir()
             model = work / "model"
             for name in req["model_files"]:
-                if "/" in name or "\\" in name or name.startswith("."):
+                if not isinstance(name, str) or re.search(r'[/\\:\x00-\x1f]', name) or name.startswith("."):
                     raise ValueError("bad file name")
                 want = model / name
                 size, fid = int(req.get("sizes", {}).get(name, -1)), (req.get("ids") or {}).get(name)
@@ -243,7 +247,12 @@ def _handler(helper: _Helper):
         def do_POST(self):
             if not self._ok():
                 return
-            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if n < 0:
+                return self._send(400, {"error": "odd length"})
             if n > 1 << 20:
                 return self._send(413, {"error": "too big"})
             try:

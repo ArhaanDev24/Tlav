@@ -1,4 +1,11 @@
 [
+ {"version": "0.22.5", "date": "2026-12-25", "changes": [
+  {"type": "Fixed", "text": "LLIB: teaching a model something new no longer replaces the one you trained before. It gets its own name."},
+  {"type": "Fixed", "text": "LLIB: training goes on after a crash or power cut, even when the saved progress is damaged."},
+  {"type": "Fixed", "text": "LLIB: a busy Hugging Face no longer leaves a skill out of your build. It waits, or says so and builds nothing."},
+  {"type": "Improved", "text": "LLIB: when a helper computer goes away, training says so plainly and keeps its progress every 10 steps."},
+  {"type": "Fixed", "text": "LLIB: two quick clicks start one run, and half-sent files are refused."},
+  {"type": "Fixed", "text": "A model file that was deleted or moved is explained in plain words, with what to do next."}]},
  {"version": "0.22.4", "date": "2026-12-25", "changes": [
   {"type": "Fixed", "text": "Setup counts every model at its file's real size, up to 30% more than guessed before, so its picks truly fit."},
   {"type": "Improved", "text": "More computers get a big model: a slightly smaller 4-bit file is used before dropping to a weaker model."},

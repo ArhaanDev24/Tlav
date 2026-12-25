@@ -468,6 +468,8 @@ def candidates(hw: Hardware, effective_gbps: float, task: str = "chat", min_tps:
         plan = plan_for_model(model, nodes, task, min_tps, min_quant, kv, now=now)
         if plan:
             plans.append(plan)
+    # a chat memory of 1,024 tokens is over after a question or two: only when nothing else fits
+    plans = [p for p in plans if p.ctx >= 2048] or plans
     # quality first; prefer faster when quality is within 1 point
     return rank(plans)
 

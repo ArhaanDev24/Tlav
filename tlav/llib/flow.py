@@ -100,23 +100,31 @@ def compatible_picks(option: dict, skills: List[str], say=print) -> List[find.Pi
     names = find.probe_names(base_cfg)
     chosen = []
     for s in skills:
+        unsure = ""
         for p in (option["picks"].get(s) or [])[:6]:
             if can_read(p.id) is not None and not get_access(p.id):
                 say(f"  Skipping {p.id}: no access.")
                 continue
-            why = find.why_not(base_cfg, find.config_of(p.id), p.id)
-            if not why:
-                try:
+            why = None
+            try:
+                why = find.why_not(base_cfg, find.config_of(p.id), p.id)
+                if not why:
                     p.distance = find.distance(fam.id, p.id, names)
                     why = find.too_far_note(p.id, p.distance)
-                except Exception as e:  # noqa: BLE001 - couldn't measure: it isn't risked
-                    why = f"Couldn't measure {p.id} ({str(e)[:80]}); skipping it."
+            except Exception as e:  # noqa: BLE001 - couldn't measure: it isn't risked
+                why = f"Couldn't measure {p.id} ({str(e)[:80]}); skipping it."
+                if isinstance(e, OSError) and getattr(e, "code", 0) not in (401, 403, 404):       # (asking again may work)
+                    unsure = unsure or p.id
             if why:
                 say("  " + why)
                 continue
             if p.id not in [c.id for c in chosen]:
                 chosen.append(p)
             break
+        else:
+            if unsure:            # not "no model for it": nobody asked for a model without this skill
+                raise RuntimeError(f"Hugging Face didn't answer about {unsure}, the model for {s}. Nothing was built; run the "
+                                   "same command again in a few minutes.")
     return chosen
 
 
@@ -198,14 +206,17 @@ def run(args) -> None:
     base = fetch(fam.id, say=lambda t: print("  " + t))
     parts = [{"name": p.id, "path": str(fetch(p.id, say=lambda t: print("  " + t))), "weight": 1.0, "skill": p.skill}
              for p in picks]
-    name = slug(f"{fam.name}-{'-'.join(p.skill for p in picks)}")
+    # (method and density are read here already: a build with other models or another method keeps the earlier one)
+    method = getattr(args, "method", None) or "linear"
+    density = float(getattr(args, "density", None) or (1.0 if method == "linear" else 0.5))
+    made_of = ([p.id for p in picks], method, density)
+    name = own_name(slug(f"{fam.name}-{'-'.join(p.skill for p in picks)}"),
+                    lambda r: ([p.get("name") for p in r.get("parts") or []], r.get("method"), r.get("density")) == made_of)
     work = env.folder() / "work" / name
     log = env.folder() / "build.log"
     log.write_text("")
     # linear (averaging what each model learned) is the default: measured on real fine-tunes, it kept
     # every skill, while TIES and DARE left one model's changes at full strength and broke the chat
-    method = getattr(args, "method", None) or "linear"
-    density = float(getattr(args, "density", None) or (1.0 if method == "linear" else 0.5))
     merge(py, base, parts, work, method, density, log)
     f16 = convert(py, work, work.parent / f"{name}-f16.gguf", log)
     threads = max(1, hw.physical_cores or 1)
@@ -269,6 +280,32 @@ def finished(f16: Path, name: str, threads: int) -> Path:
             if n > 20:
                 raise
             out = config.models_dir() / f"{name}-{n}-tlav-llib-{QUANT}.gguf"
+
+
+def own_name(base: str, same, unfinished=lambda name: "") -> str:
+    """The name for what is made now. A finished model made from something else keeps its file (teaching a model new
+    examples once replaced the one taught before, hours of work, without a word): this one becomes -2, -3...
+    same(recipe): was that one made from the same things? Then this is a newer version of it, and takes its place.
+    unfinished(name): "other" when something else is half done under that name (its progress is kept as well), "same"
+    when this very thing is: it goes on there."""
+    n = 1
+    while True:
+        name = base if n == 1 else f"{base}-{n}"
+        out = config.models_dir() / f"{name}-tlav-llib-{QUANT}.gguf"
+        n += 1
+        half = unfinished(name)
+        if half == "same":
+            return name
+        if half:
+            continue
+        if not out.exists():
+            return name
+        try:
+            recipe = json.loads(recipe_path(out).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            recipe = {}
+        if isinstance(recipe, dict) and same(recipe):
+            return name
 
 
 def built_dir(name: str) -> Path:
@@ -439,7 +476,7 @@ def _run_training(py: Path, job: Path, log: Path, steps: int, extra_env: Optiona
                     if done > d0:
                         note += f" · {compress.time_left((time.time() - t0) / (done - d0) * (total - done))} left"
                     step.status(note)
-                elif "[train] resuming" in ln:
+                elif "[train] resuming" in ln or "[train] the saved progress" in ln:
                     step.status(ln.strip()[8:])
             p.wait()
         except KeyboardInterrupt:
@@ -465,7 +502,12 @@ def _run_training(py: Path, job: Path, log: Path, steps: int, extra_env: Optiona
                 from . import cluster_train
                 cluster_train.stop_all(helpers, token)
                 tail += ["The helpers said: " + "; ".join(cluster_train.statuses(helpers, token))]
-                tail += ["The last checkpoint is kept: run the same command again (with or without --cluster) to continue."]
+                if any(re.search(r"Connection (closed|reset)|timed? ?out", t, re.I) for t in tail):
+                    tail = ["One of the computers went away, or its network did."] + tail[-1:]
+            if p.returncode == -9:             # killed from outside, with nothing to say itself
+                tail = ["The system stopped it, most likely because the memory ran out: close other programs, or pick a smaller model."]
+            if (job.parent / "checkpoint").exists():
+                tail += ["Its progress is kept: run the same command again" + (" (with or without --cluster)" if helpers else "") + " to continue."]
             raise RuntimeError("Training didn't work. Details: " + str(log) + "\n  " + "\n  ".join(tail))
         step.done(f"{steps} steps in {compress.time_left(time.time() - began)}")
     return p.returncode
@@ -515,14 +557,26 @@ def train(args) -> None:
         print(ui.c(ui.ORANGE, "  Careful: ") + f"{len(examples)} examples is very few. A model taught this few tends to copy "
               "their wording and can get worse at following what it's told, even while its loss drops. A few hundred "
               "varied examples work far better" + ("" if heldout else ", and --heldout FILE shows whether it helped") + ".")
-    name = slug(m["name"] + "-trained")
+    draft = data.save(examples, env.folder() / "examples.new.jsonl")
+    examples_id = hashlib.sha256(draft.read_bytes()).hexdigest()[:16]
+
+    def stopped_run(n: str) -> str:
+        d = env.folder() / "train" / n
+        if (d / "checkpoint.old").exists() and not (d / "checkpoint").exists():      # the power went out while saving
+            (d / "checkpoint.old").rename(d / "checkpoint")
+        try:
+            was = json.loads((d / "job.json").read_text(encoding="utf-8")).get("examples_id")
+        except (OSError, ValueError, AttributeError):
+            return ""
+        return "" if not (d / "checkpoint").exists() or was is None else "same" if was == examples_id else "other"
+    name = own_name(slug(m["name"] + "-trained"), lambda r: r.get("examples_id") == examples_id, stopped_run)
     tdir = env.folder() / "train" / name
     tdir.mkdir(parents=True, exist_ok=True)
-    data.save(examples, tdir / "examples.jsonl")
+    os.replace(draft, tdir / "examples.jsonl")
     job = {"model": m["folder"], "data": str(tdir / "examples.jsonl"), "work": str(tdir), "out": str(built_dir(name)),
            "steps": steps, "accum": accum, "lr": float(getattr(args, "lr", None) or 2e-4), "rank": 16,
            "max_len": 512, "params_b": m["params_b"], "save_every": 25,
-           "examples_id": hashlib.sha256((tdir / "examples.jsonl").read_bytes()).hexdigest()[:16]}
+           "examples_id": examples_id}
     old = tdir / "job.json"
     if (tdir / "checkpoint").exists():
         why = other_run(old, job)
@@ -562,7 +616,7 @@ def train(args) -> None:
     f16.unlink(missing_ok=True)
     recipe = {"name": name, "trained_from": m["name"], "family": m.get("repo") or "", "parts": [], "method": "LoRA training",
               "training": dict(report, data=origin), "folder": str(built_dir(name)), "params_b": m["params_b"],
-              "skills": m["skills"], "quant": QUANT, "made": time.strftime("%Y-%m-%d")}
+              "skills": m["skills"], "quant": QUANT, "made": time.strftime("%Y-%m-%d"), "examples_id": examples_id}
     if report.get("first_loss") is not None:
         print(f"  Loss (how wrong it was on your examples, lower is better): {report['first_loss']} at the start, "
               f"{report['last_loss']} at the end.")
@@ -633,7 +687,9 @@ def plan_cluster(args, m: dict, examples: List[dict], job: dict, tdir: Path, acc
             try:
                 r = ct.measure(h, token)
             except Exception as e:  # noqa: BLE001 - one helper that doesn't answer doesn't stop the others
-                print(f"  {h['hostname']} didn't answer ({str(e)[:80]}); leaving it out.")
+                why = ("its shared word is another one: give the same  --token  here as there" if getattr(e, "code", 0) == 403
+                       else f"it didn't answer: {str(e)[:80]}")
+                print(f"  Leaving out {h['hostname']}: {why}.")
                 continue
             if r.get("tools") and tag and r["tools"] != tag:
                 print(f"  {r['hostname']} has other LLIB tools ({r['tools']}, this PC {tag}): run  tlav update  there; leaving it out.")
@@ -645,6 +701,7 @@ def plan_cluster(args, m: dict, examples: List[dict], job: dict, tdir: Path, acc
         st.done(f"this PC {local:.0f} GFLOPS" + "".join(f" · {r['hostname']} {r['gflops']:.0f} GFLOPS, {r['mb_s']:.0f} MB/s"
                                                        for r in measured))
     if not measured:
+        print("  So this PC trains alone.")
         return None, None, None
     cfg = json.loads((Path(m["folder"]) / "config.json").read_text(encoding="utf-8"))
     model_gb = sum(f.stat().st_size for f in Path(m["folder"]).glob("*.safetensors")) / 1024 ** 3

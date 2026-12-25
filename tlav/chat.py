@@ -2410,6 +2410,12 @@ class Chat:
             print(dim("  Usage: /read https://example.com what does it cost?" if kind == "read" else
                       "  Usage: /search best budget graphics card"))
             return False
+        if kind == "read":
+            try:
+                online.clean_url(words[0])             # (a typo is said before anything is asked)
+            except online.OnlineError as e:
+                print("  " + accent("!") + f" {e}")
+                return False
         ok = online.allowed()
         if ok is False:
             print(dim("  " + online.OFF))

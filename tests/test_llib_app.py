@@ -193,3 +193,59 @@ def test_a_finished_run_counts_as_running_until_its_last_lines_are_in(monkeypatc
     assert job.running()
     job.done = True
     assert not job.running()
+
+
+def _raw(base, text: bytes) -> bytes:
+    import socket
+    s = socket.create_connection(("127.0.0.1", int(base.rsplit(":", 1)[1])), timeout=5)
+    s.sendall(text)
+    s.shutdown(socket.SHUT_WR)
+    out = b""
+    while True:
+        b = s.recv(65536)
+        if not b:
+            return out
+        out += b
+
+
+def test_a_website_that_points_its_own_name_here_gets_nothing(server):
+    a, call, base = server
+    for path in ("/", "/api/state"):
+        got = _raw(base, f"GET {path} HTTP/1.1\r\nHost: evil.example:8977\r\nX-Tlav-Key: {a.key}\r\nConnection: close\r\n\r\n".encode())
+        assert b" 403 " in got.split(b"\r\n")[0] and (path != "/" or a.key.encode() not in got)
+    assert b" 200 " in _raw(base, b"GET / HTTP/1.1\r\nHost: localhost:8977\r\nConnection: close\r\n\r\n").split(b"\r\n")[0]
+
+
+def test_odd_lengths_and_half_files_are_answered_not_hung_on(server):
+    a, call, base = server
+    head = f"Host: 127.0.0.1\r\nX-Tlav-Key: {a.key}\r\nConnection: close\r\n"
+    for n in ("-5", "abc"):
+        for path in ("/api/run", "/api/upload?name=a.txt"):
+            assert b" 400 " in _raw(base, f"POST {path} HTTP/1.1\r\n{head}Content-Length: {n}\r\n\r\n".encode()).split(b"\r\n")[0]
+    got = _raw(base, f"POST /api/upload?name=half.txt HTTP/1.1\r\n{head}Content-Length: 100\r\n\r\nonly this".encode())
+    assert b"only part of the file" in got and not (a.uploads / "half.txt").exists()
+    for junk in (b"[]", b"null", b'"x"', b'{"action": 5, "args": []}'):
+        assert call("/api/run", raw=junk)[0] in (400, 500)
+
+
+def test_two_quick_clicks_start_one_run(monkeypatch):
+    began = []
+
+    class Slow:
+        def __init__(self, *a, **k):
+            time.sleep(0.05)
+            began.append(1)
+            self.stdout, self.pid = iter(()), 1
+
+        def poll(self):
+            return None
+
+        def wait(self, *a):
+            time.sleep(1)
+            return 0
+    monkeypatch.setattr(app.subprocess, "Popen", Slow)
+    job, said = app.Job(), []
+    ts = [threading.Thread(target=lambda: said.append(job.start("train", []))) for _ in range(6)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(began) == 1 and sum(1 for s in said if s is None) == 1
