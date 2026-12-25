@@ -646,6 +646,8 @@ def damaged(m: MediaModel) -> List[File]:
 
 SD_REPO = "leejet/stable-diffusion.cpp"
 SD_TAG = "master-1154-3d0df00"       # pinned like the chat engine: every computer gets the same build
+SD_BUILDS = ("win-cpu-x64", "win-vulkan-x64", "Linux-Ubuntu-26.04-x86_64", "Linux-Ubuntu-26.04-x86_64-vulkan",
+             "Darwin-macOS-26.7.2-arm64")          # this version's ready-made files (they change with SD_TAG)
 SD_EXE = "sd-server" + runtime.EXE
 
 
@@ -692,25 +694,14 @@ def _sd_asset(names: List[str], hw: Hardware) -> Optional[str]:
 
 
 def _sd_candidates(hw: Hardware) -> List[tuple]:
-    """(name, url) of the ready-made builds to try, best first. On Windows the names are fixed, so no
-    GitHub API call is needed; elsewhere they carry the build system's version and are listed by the API."""
+    """(name, url) of the ready-made builds to try, best first. The version is pinned, so their names are known: asking
+    GitHub for the list failed for people behind a shared address (60 questions an hour for all of them together), and
+    their computer then built the engine itself, for many minutes."""
     base = f"https://github.com/{SD_REPO}/releases/download/{SD_TAG}"
-    short = SD_TAG.rsplit("-", 1)[-1]
-    if hw.os_name == "Windows" and hw.arch == "x86_64":
-        kinds = (["vulkan"] if hw.uses_gpu and hw.gpu in ("vulkan", "cuda") else []) + ["cpu"]
-        return [(n, f"{base}/{n}") for n in (f"sd-master-{short}-bin-win-{k}-x64.zip" for k in kinds)]
-    req = urllib.request.Request(f"https://api.github.com/repos/{SD_REPO}/releases/tags/{SD_TAG}",
-                                 headers={"User-Agent": "tlav", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        assets = {a["name"]: a["browser_download_url"] for a in json.load(r).get("assets", [])}
-    out = []
-    first = _sd_asset(list(assets), hw)
-    if first:
-        out.append((first, assets[first]))
-        plain = _sd_asset(list(assets), dataclasses.replace(hw, gpu_offload=False))
-        if plain and plain != first:
-            out.append((plain, assets[plain]))       # the processor build, if the graphics one won't start
-    return out
+    names = [f"sd-master-{SD_TAG.rsplit('-', 1)[-1]}-bin-{k}.zip" for k in SD_BUILDS]
+    first, plain = _sd_asset(names, hw), _sd_asset(names, dataclasses.replace(hw, gpu_offload=False))
+    # (then the processor build, if the graphics one won't start)
+    return [(n, f"{base}/{n}") for n in dict.fromkeys(x for x in (first, plain) if x)]
 
 
 LAST_SD_BUILD: List[str] = []       # the kind of engine the last install got: "gpu" or "cpu"

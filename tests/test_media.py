@@ -1,4 +1,5 @@
 """Models that make pictures, videos, speech and music: picking, files, engine command lines, page."""
+import pytest
 import dataclasses
 import json
 import re
@@ -223,3 +224,13 @@ def test_minimax_on_a_graphics_card_clamps_to_16_bit_range(tmp_path, monkeypatch
     assert "CPU" in small and "--clamp-fp16" not in small      # too small a card: the processor, no clamp
     ace = media.engine_args(media.by_id("ace-step-xl"), _hw(32, gpu="vulkan", gpu_offload=True, gpu_vram_gb=24.0), tmp_path, "127.0.0.1", 8080)
     assert "--clamp-fp16" not in ace                            # ACE-Step's engine has no such switch
+
+
+def test_no_computer_asks_github_for_the_picture_engines_list(monkeypatch):
+    """People behind a shared address got "too many requests" and then waited for a long build."""
+    monkeypatch.setattr(media.urllib.request, "urlopen", lambda *a, **k: pytest.fail("asked the API"))
+    card = dict(gpu="vulkan", gpu_offload=True, gpu_vram_gb=8)
+    lin = [n for n, _ in media._sd_candidates(_hw(os_name="Linux", arch="x86_64", **card))]
+    assert len(lin) == 2 and lin[0].endswith("x86_64-vulkan.zip") and lin[1].endswith("x86_64.zip")
+    assert "Darwin" in media._sd_candidates(_hw(os_name="macOS", arch="arm64", gpu="metal"))[0][0]
+    assert media._sd_candidates(_hw(os_name="macOS", arch="x86_64")) == []
