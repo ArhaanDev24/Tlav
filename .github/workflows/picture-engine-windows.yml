@@ -38,6 +38,9 @@ jobs:
           git clone -q --depth 1 --branch "$SD_TAG" https://github.com/leejet/stable-diffusion.cpp sd
           git -C sd submodule update -q --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
           sed -i 's/\r$//' sd/ggml/src/ggml-cpu/*.{c,cpp,h} sd/ggml/src/ggml-cpu/arch/x86/*.c sd/ggml/src/ggml-cpu/llamafile/*.cpp
+          # libwebm says what its .dll offers only when it sees Microsoft's compiler
+          sed -i '0,/^if(MSVC)/s//set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)\nif(MSVC)/' sd/thirdparty/libwebm/CMakeLists.txt
+          grep -n -A1 "^set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)" sd/thirdparty/libwebm/CMakeLists.txt
       - uses: actions/checkout@v4
         with:
           path: tlav-src
@@ -70,8 +73,8 @@ jobs:
             -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON -DGGML_NATIVE=OFF `
             -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_LLAMAFILE=ON -DGGML_OPENMP=OFF ${{ matrix.flags }}
           if ($LASTEXITCODE) { exit 1 }
-          cmake --build sd/build -j 4 *> build.txt
-          if ($LASTEXITCODE) { Select-String -Path build.txt -Pattern "error|undefined|unresolved" -Context 0,4 | Select-Object -First 40; exit 1 }
+          cmd /c "cmake --build sd/build -j 4 > build.txt 2>&1"
+          if ($LASTEXITCODE) { bash -c "grep -E 'error:|undefined symbol|FAILED' -A3 build.txt | cut -c1-220 | head -70"; exit 1 }
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item sd/build/bin/sd-server.exe, sd/build/bin/*.dll dist
           # Microsoft's C++ runtime beside the program: not every computer has it, and it may be shipped this way
