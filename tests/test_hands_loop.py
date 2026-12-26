@@ -118,7 +118,7 @@ BUTTONS = [{"kind": "button", "name": "Buy now"}, {"kind": "link", "name": "Lamp
 
 def test_auto_on_the_web():
     p = Page(BUTTONS)
-    _e, cards, _j, _m = go(["click 2 Lamps", "click 3 Prize", "click 1 Buy now", "press enter", "open evil.test/x"], page=p)
+    _e, cards, _j, _m = go(["click 2 Lamps", "click 3 Prize", "click 1 Buy now", "press enter", "press enter", "open evil.test/x"], page=p)
     assert [c["why"].split(" ")[0] for c in cards] == ["going", "the", "Enter", "going"] and "Name: Sam" in cards[1]["detail"]
     assert p.did[0] == ("click", "Lamps")
 
@@ -249,3 +249,42 @@ def test_small_memory_gets_a_small_question(fs):
     job.done = ["z" * 900] * 40
     q = job._question("s" * 90000)
     assert sum(len(m["content"]) for m in q) < 16000
+
+
+class Window:
+    """A pretend desktop: writes down what was opened and pointed at."""
+
+    def __init__(self):
+        self.did = []
+
+    def show(self, folder, right=False):
+        self.did.append(("show", folder.name, right))
+        return {"sx": 1, "sy": 1, "d": 1}
+
+    def spot(self, f):
+        self.did.append(("spot", f.name))
+        return {"sx": 2, "sy": 2, "d": 1}
+
+    def close(self, keep=None):
+        self.did.append(("close", keep and keep.name))
+
+
+def test_the_real_folder_windows(fs):
+    d, seen = Window(), []
+    job = L.Job("x", Script("list Downloads", "move Downloads/*.pdf -> Documents/PDFs", "done: ok", "done: ok"), "files", "auto", fs, None, seen.append, desk=d)
+    assert job.run()["end"] == "done"
+    assert d.did == [("show", "Downloads", False), ("show", "Downloads", False), ("spot", "a.pdf"), ("show", "PDFs", True), ("spot", "b.pdf"), ("close", "PDFs")]
+    step = [e for e in seen if e["ev"] == "step" and e["state"] == "now"][1]
+    assert step["at"]["sx"] == 2 and step["to"]["sx"] == 1
+    assert fs.undo_all() == [] and not (fs.roots["Documents"] / "PDFs").exists()
+
+
+def test_a_desktop_that_fails_doesnt_stop_the_job(fs):
+    class Broken(Window):
+        def spot(self, f):
+            return None
+
+        def show(self, folder, right=False):
+            return None
+    job = L.Job("x", Script("move Downloads/a.pdf -> Documents/", "done: ok", "done: ok"), "files", "auto", fs, desk=Broken())
+    assert job.run()["end"] == "done" and (fs.roots["Documents"] / "a.pdf").exists()

@@ -35,8 +35,8 @@ class Slow:
 
 
 class NoLight:
-    def __init__(self, on_stop):
-        self.said = []
+    def __init__(self, on_stop, on_answer):
+        self.said, self.answer = [], on_answer
 
     def on(self):
         return True
@@ -121,11 +121,25 @@ def test_a_whole_job_with_a_yes_the_light_and_undo(web):
     end = wait_for(web, "end")
     web.thread.join(5)
     assert end["end"] == "done" and end["undo"] and (web.dir / "b.pdf").exists()
+    views = [e for e in web.events if e["ev"] == "view"]
+    assert views[0]["kind"] == "folder" and views[-1]["title"] == "Downloads" and [r[0] for r in views[-1]["rows"]] == ["b.pdf"]
+    assert next(e for e in web.events if e["ev"] == "step" and e["state"] == "now")["files"] == ["a.pdf"] and web.call("/api/view")[0] == 404
     states = [s["state"] for s in web.light.said]
     assert "wait" in states and "work" in states and states[-1] == "off"
     assert web.call("/api/undo", {})[1] == {"left": []} and (web.dir / "a.pdf").exists()
     log = (config.home() / "hands" / "log.jsonl").read_text()
     assert "rename it" in log and config.load_state()["hands_mode"] == "ask"
+
+
+def test_yes_and_no_on_the_bar(web):
+    web.call("/api/start", {"text": "rename it", "where": "files", "mode": "ask"})
+    card = wait_for(web, "ask")
+    said = next(s for s in web.light.said if s["state"] == "wait")
+    assert said["question"] == "Move a.pdf to Downloads/b.pdf?" and "Downloads/a.pdf  ->  Downloads/b.pdf" in said["about"] and said["no"] == card["no"]
+    web.light.answer(card["no"] + 5, True)                 # an old question's button does nothing
+    assert web.job.waiting
+    web.light.answer(card["no"], True)
+    assert wait_for(web, "end")["end"] == "done" and (web.dir / "b.pdf").exists()
 
 
 def test_full_control_isnt_remembered(web):
@@ -175,14 +189,19 @@ def test_small_models(name, small):
 
 
 def test_the_pictures():
-    c = draw.corners(1)
-    px = lambda p, x, y: bytes(p.data[(y * p.w + x) * 4:(y * p.w + x) * 4 + 4])
-    green = draw.bgra("#19a463")
-    assert px(c[0], 0, 0) == px(c[1], 287, 0) == px(c[2], 0, 287) == px(c[3], 287, 287) == green and px(c[0], 200, 200) == b"\0\0\0\0"
+    px = lambda p, x, y: tuple(p.data[(y * p.w + x) * 4:(y * p.w + x) * 4 + 4])
     for k in (1, 2, 3):
-        bar, stop = draw.bar("Full control", "ß 日本 " * 60, "step 12", k)
-        assert bar.w == 820 * k and stop[0] + stop[2] < bar.w and px(bar, stop[0] + 2, stop[1] + 2) == draw.bgra(draw.PALE)
-        assert len(bar.data) == bar.w * bar.h * 4 and draw.label("x" * 44, k).w > 300
+        top, bottom, left, right = draw.side(300, k), draw.side(300, k, far=True), draw.side(300, k, True), draw.side(300, k, True, True)
+        n = draw.DEEP * k
+        assert (top.w, top.h) == (300, n) and (right.w, right.h) == (n, 300)
+        assert px(top, 9, 0)[3] == px(bottom, 9, n - 1)[3] == px(left, 0, 9)[3] == px(right, n - 1, 9)[3] > 140
+        assert px(top, 9, n - 1)[3] == px(bottom, 9, 0)[3] == px(left, n - 1, 9)[3] == px(right, 0, 9)[3] == 0
+        assert all(c[i] <= c[3] for c in (px(top, 0, y) for y in range(n)) for i in range(3))       # colours already mixed
+        ask, at = draw.asks("Put ß.exe in the bin? " * 9, "x" * 200, k)
+        assert ask.h == draw.ASK * k and set(at) == {"yes", "no", "stop"} and all(x >= 0 and x + w <= ask.w and y + h <= ask.h for x, y, w, h in at.values())
+        bar, stop = draw.bar("Full control", "ß 日本 " * 60, "y" * 300, "step 12", k)
+        assert bar.w == draw.BAR[0] * k and stop[0] + stop[2] < bar.w and len(bar.data) == bar.w * bar.h * 4 and px(bar, 0, 0)[3] < 40
+        assert draw.hand(k).w == 48 * k and draw.label("x" * 44, k).w > 300 and draw.ring(3, k).w == 72 * k
 
 
 SCREEN = r"""
@@ -213,10 +232,10 @@ def pixel():
     d = x.XOpenDisplay(None); c = x.XGetPixel(x.XGetImage(d, x.XDefaultRootWindow(d), 2, 2, 1, 1, 0xFFFFFFFF, 2), 0, 0); return [c >> 16 & 255, c >> 8 & 255, c & 255]
 if l.on():
     out["before"] = pixel()
-    l.show(state="wait", mode="ask", job="Käse", step=1, label="Waiting for you"); time.sleep(1); out["lit"] = pixel()
+    l.show(state="wait", mode="ask", job="Käse", step=1, label="Waiting for you"); time.sleep(1.3); out["lit"] = pixel()
     l.show(state="work", mode="auto", job="x", step=2, label="Tapping", at={"sx": 300, "sy": 200, "d": 1}); time.sleep(.7)
-    l.show(state="off"); time.sleep(.6); out["after"] = pixel(); out["alive"] = l.on()
-    l.show(state="wait", mode="ask", job="x", step=1); time.sleep(.6); out["again"] = pixel()
+    l.show(state="off"); time.sleep(1.2); out["after"] = pixel(); out["alive"] = l.on()
+    l.show(state="wait", mode="ask", job="x", step=1); time.sleep(1.2); out["again"] = pixel()
     l.p.stdin.close(); time.sleep(1); out["gone"] = pixel(); out["exit"] = l.p.poll()
 print("RESULT" + json.dumps(out))
 """
@@ -235,11 +254,11 @@ def test_the_light_on_a_real_screen():
     if not got["on"] and platform.system() == "Darwin" and "screen" in got["why"]:
         pytest.skip("this Mac has no screen")
     assert got["on"], got
-    green = lambda c: c and c[1] > 110 and c[1] > c[0] + 60 and c[1] > c[2] + 30
+    greener = lambda a, b: a and b and (a[1] - (a[0] + a[2]) / 2) - (b[1] - (b[0] + b[2]) / 2) > 25       # than before
     assert got["exit"] == 0 and got["alive"]
     if platform.system() == "Darwin" and not got["lit"]:
         return                                            # this Mac doesn't let programs look at the screen
-    assert green(got["lit"]) and not green(got["before"]) and not green(got["after"]) and green(got["again"]) and not green(got["gone"]), got
+    assert all(greener(got[x], got["before"]) for x in ("lit", "again")) and not any(greener(got[x], got["before"]) for x in ("after", "gone")), got
 
 
 def test_no_screen_no_light():
@@ -254,3 +273,31 @@ def test_the_chat_button_only_works_at_this_computer():
     page = open(os.path.join(os.path.dirname(A.__file__), "..", "web", "index.html"), encoding="utf-8").read()
     assert 'id="handsBtn" type="button" hidden' in page and '$("handsBtn").hidden = !j.here' in page
     assert server.has_screen() in (True, False)
+
+
+DESK = r"""
+import json, pathlib, sys, tempfile, time
+sys.path.insert(0, ".")
+from tlav.hands.desk import Desk
+h = pathlib.Path(tempfile.mkdtemp()).resolve()
+for n in ("From here", "To there"): (h / n).mkdir()
+for n in ("a.txt", "b.txt", "K\u00e4se.txt"): (h / "From here" / n).write_text("x")
+d = Desk(); t = time.time(); out = {}
+out["show"] = d.show(h / "From here"); out["right"] = d.show(h / "To there", True)
+out["spots"] = [d.spot(h / "From here" / n) for n in ("a.txt", "b.txt", "K\u00e4se.txt")]
+out["none"] = d.spot(h / "From here" / "gone.txt"); out["seconds"] = round(time.time() - t, 1); out["off"] = d.off; d.close(); print("RESULT" + json.dumps(out))
+"""
+
+
+@pytest.mark.skipif(sys.platform.startswith("linux"), reason="needs a whole desktop: filmed and checked by hand")
+def test_the_real_folder_windows():
+    r = subprocess.run([sys.executable, "-c", DESK], capture_output=True, text=True, timeout=150, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    assert "RESULT" in r.stdout, r.stderr[-3000:]
+    got = json.loads(r.stdout.split("RESULT")[1])
+    print(got)
+    if got["off"] or not got["show"]:
+        pytest.skip(f"this computer has no folder windows to look at: {got}")       # (it goes on without them)
+    assert got["right"]["sx"] > got["show"]["sx"]
+    if sys.platform == "win32":
+        a, b, c = got["spots"]
+        assert a["sure"] and b["sure"] and c["sure"] and len({(s["sx"], s["sy"]) for s in got["spots"]}) == 3, got

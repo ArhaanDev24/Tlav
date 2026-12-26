@@ -6,9 +6,11 @@ Windows, macOS and Linux (X11, and Wayland desktops that still show X11 windows)
 """
 import ctypes
 import json
+import math
 import os
 import platform
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -23,7 +25,7 @@ MODE = {"ask": "Ask me", "auto": "Auto", "full": "Full control"}
 # ------------------------------------------------------------------ Linux: X11
 
 class X11:
-    """Windows cut to shape (no see-through colours needed: every dot is on or off)."""
+    """See-through windows where the desktop mixes them (almost all do); elsewhere windows cut to a fine pattern of dots."""
 
     class Attr(ctypes.Structure):
         _fields_ = [("background_pixmap", ctypes.c_ulong), ("background_pixel", ctypes.c_ulong), ("border_pixmap", ctypes.c_ulong), ("border_pixel", ctypes.c_ulong),
@@ -47,7 +49,9 @@ class X11:
                              ("XClearWindow", I, [P, L]), ("XFreePixmap", I, [P, L]), ("XFree", I, [P]), ("XMapRaised", I, [P, L]), ("XUnmapWindow", I, [P, L]), ("XRaiseWindow", I, [P, L]),
                              ("XMoveResizeWindow", I, [P, L, I, I, U, U]), ("XMoveWindow", I, [P, L, I, I]), ("XFlush", I, [P]), ("XPending", I, [P]), ("XNextEvent", I, [P, P]),
                              ("XQueryKeymap", I, [P, P]), ("XKeysymToKeycode", ctypes.c_ubyte, [P, L]), ("XCreateBitmapFromData", L, [P, L, ctypes.c_char_p, U, U]),
-                             ("XDisplayWidth", I, [P, I]), ("XDisplayHeight", I, [P, I]), ("XCloseDisplay", I, [P]), ("XStoreName", I, [P, L, ctypes.c_char_p])):
+                             ("XDisplayWidth", I, [P, I]), ("XDisplayHeight", I, [P, I]), ("XCloseDisplay", I, [P]), ("XStoreName", I, [P, L, ctypes.c_char_p]), ("XInternAtom", L, [P, ctypes.c_char_p, I]),
+                             ("XGetSelectionOwner", L, [P, L]), ("XMatchVisualInfo", I, [P, I, I, I, P]), ("XCreateColormap", L, [P, L, P, I]),
+                             ("XChangeProperty", I, [P, L, L, L, I, I, P, I])):
             g = getattr(x, f)
             g.restype, g.argtypes = res, args
         self.e.XShapeCombineMask.argtypes = [P, L, I, I, I, L, I]
@@ -59,6 +63,15 @@ class X11:
         self.root, self.visual, self.depth = x.XDefaultRootWindow(self.d), x.XDefaultVisual(self.d, self.screen), x.XDefaultDepth(self.d, self.screen)
         if self.depth not in (24, 32):
             raise OSError("too few colours")
+
+        class Visual(ctypes.Structure):
+            _fields_ = [("visual", P), ("id", L), ("screen", I), ("depth", I), ("cls", I), ("r", L), ("g", L), ("b", L), ("size", I), ("bits", I)]
+        got, mixes = Visual(), x.XGetSelectionOwner(self.d, x.XInternAtom(self.d, f"_NET_WM_CM_S{self.screen}".encode(), 0))
+        self.mixes, self.cmap = bool(mixes and x.XMatchVisualInfo(self.d, self.screen, 32, 4, ctypes.byref(got))), 0
+        if self.mixes:
+            self.visual, self.depth = got.visual, 32
+            self.cmap = x.XCreateColormap(self.d, self.root, self.visual, 0)
+        self.opacity = x.XInternAtom(self.d, b"_NET_WM_WINDOW_OPACITY", 0)
         self.esc, self.k, self.size, self.at = x.XKeysymToKeycode(self.d, 0xFF1B), 1, {}, {}
         self.k = 2 if self.monitors()[0][3] >= 1900 else 1             # a very sharp screen: twice the size
 
@@ -83,8 +96,8 @@ class X11:
 
     def window(self, clicks: bool = False) -> int:
         a = self.Attr()
-        a.override_redirect, a.event_mask = 1, 4 if clicks else 0           # button presses, for Stop
-        w = self.x.XCreateWindow(self.d, self.root, 0, 0, 8, 8, 0, self.depth, 1, self.visual, (1 << 9) | (1 << 11), ctypes.byref(a))
+        a.override_redirect, a.event_mask, a.colormap = 1, 4 if clicks else 0, self.cmap           # button presses, for Stop
+        w = self.x.XCreateWindow(self.d, self.root, 0, 0, 8, 8, 0, self.depth, 1, self.visual, (1 << 3) | (1 << 9) | (1 << 11) | ((1 << 13) if self.cmap else 0), ctypes.byref(a))
         self.x.XStoreName(self.d, w, b"Tlav Hands")
         if not clicks:
             self.e.XShapeCombineRectangles(self.d, w, 2, 0, 0, None, 0, 0, 0)          # no part of it takes a click
@@ -92,7 +105,7 @@ class X11:
 
     def paint(self, w: int, p: draw.Picture) -> None:
         x, d, n = self.x, self.d, len(p.data)
-        buf = (ctypes.c_char * n).from_buffer_copy(bytes(p.data))
+        buf = (ctypes.c_char * n).from_buffer_copy(bytes(p.data) if self.mixes else _full(p))
         img = x.XCreateImage(d, self.visual, self.depth, 2, 0, buf, p.w, p.h, 32, p.w * 4)
         pix = x.XCreatePixmap(d, self.root, p.w, p.h, self.depth)
         gc = x.XCreateGC(d, pix, 0, None)
@@ -100,17 +113,10 @@ class X11:
         x.XFreeGC(d, gc)
         x.XFree(img)                                                       # (the picture's own memory is Python's)
         if self.size.get(w) != (p.w, p.h):
-            row, bits = (p.w + 7) // 8, bytearray()
-            alpha = p.data[3::4]
-            for y in range(p.h):
-                line, out = alpha[y * p.w:(y + 1) * p.w], bytearray(row)
-                for i, a in enumerate(line):
-                    if a:
-                        out[i >> 3] |= 1 << (i & 7)
-                bits += out
-            mask = x.XCreateBitmapFromData(d, self.root, bytes(bits), p.w, p.h)
-            self.e.XShapeCombineMask(d, w, 0, 0, 0, mask, 0)
-            x.XFreePixmap(d, mask)
+            if not self.mixes:
+                mask = x.XCreateBitmapFromData(d, self.root, _pattern(p), p.w, p.h)
+                self.e.XShapeCombineMask(d, w, 0, 0, 0, mask, 0)
+                x.XFreePixmap(d, mask)
             x.XMoveResizeWindow(d, w, *self.at.get(w, (0, 0)), p.w, p.h)
             self.size[w] = (p.w, p.h)
         x.XSetWindowBackgroundPixmap(d, w, pix)
@@ -122,6 +128,11 @@ class X11:
     def move(self, w: int, x: int, y: int) -> None:
         self.at[w] = (x, y)
         self.x.XMoveWindow(self.d, w, x, y)
+
+    def fade(self, w: int, much: float) -> None:
+        """How much of a window is seen, 0 to 1."""
+        v = ctypes.c_ulong(int(max(0.0, min(1.0, much)) * 0xFFFFFFFF))
+        self.x.XChangeProperty(self.d, w, self.opacity, 6, 32, 0, ctypes.byref(v), 1)
 
     def show(self, w: int, on: bool) -> None:
         (self.x.XMapRaised if on else self.x.XUnmapWindow)(self.d, w)
@@ -149,6 +160,33 @@ class X11:
 
     def calm(self) -> bool:
         return False
+
+
+def _full(p: draw.Picture) -> bytes:
+    """The colours at full strength (the pattern of dots does the thinning)."""
+    seen: Dict[bytes, bytes] = {}
+    out = []
+    for i in range(0, len(p.data), 4):
+        c = bytes(p.data[i:i + 4])
+        if c not in seen:
+            seen[c] = bytes(min(255, v * 255 // c[3]) for v in c[:3]) + b"\xff" if c[3] else c
+        out.append(seen[c])
+    return b"".join(out)
+
+
+def _pattern(p: draw.Picture) -> bytes:
+    """Which dots are there, when nothing can be half see-through: more of them where the picture is stronger."""
+    order = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+    alpha, bits = p.data[3::4], bytearray()
+    for y in range(p.h):
+        line, out = alpha[y * p.w:(y + 1) * p.w], bytearray((p.w + 7) // 8)
+        if any(line):
+            need = [order[(y & 3) * 4 + i] * 16 + 8 for i in range(4)]
+            for i, a in enumerate(line):
+                if a > need[i & 3]:
+                    out[i >> 3] |= 1 << (i & 7)
+        bits += out
+    return bytes(bits)
 
 
 # ------------------------------------------------------------------ Windows
@@ -204,6 +242,8 @@ class Windows:
         self.k = max(1, min(4, round(g.GetDeviceCaps(dc, 88) / 96)))
         u.ReleaseDC(None, dc)
         self.at: Dict[int, Tuple[int, int]] = {}
+        self.kept: Dict[int, tuple] = {}
+        self.much: Dict[int, float] = {}
 
     def monitors(self) -> List[Tuple[int, int, int, int]]:
         W, out = self.W, []
@@ -238,16 +278,26 @@ class Windows:
         mem, dots = g.CreateCompatibleDC(screen), ctypes.c_void_p()
         head = HEAD(40, p.w, -p.h, 1, 32, 0, 0, 0, 0, 0, 0)
         bmp = g.CreateDIBSection(screen, ctypes.byref(head), 0, ctypes.byref(dots), None, 0)
-        if bmp:
-            ctypes.memmove(dots, bytes(p.data), len(p.data))
-            old = g.SelectObject(mem, bmp)
-            pos, size, src = W.POINT(*self.at.get(w, (0, 0))), W.SIZE(p.w, p.h), W.POINT(0, 0)
-            blend = (ctypes.c_ubyte * 4)(0, 0, 255, 1)
-            u.UpdateLayeredWindow(w, screen, ctypes.byref(pos), ctypes.byref(size), mem, ctypes.byref(src), 0, ctypes.byref(blend), 2)
-            g.SelectObject(mem, old)
-            g.DeleteObject(bmp)
-        g.DeleteDC(mem)
         u.ReleaseDC(None, screen)
+        if not bmp:
+            g.DeleteDC(mem)
+            return
+        ctypes.memmove(dots, bytes(p.data), len(p.data))
+        old, was = g.SelectObject(mem, bmp), self.kept.get(w)
+        self.kept[w] = (mem, bmp, old, p.w, p.h)
+        if was:
+            g.SelectObject(was[0], was[2])
+            g.DeleteObject(was[1])
+            g.DeleteDC(was[0])
+        self.fade(w, self.much.get(w, 1.0))
+
+    def fade(self, w: int, much: float) -> None:
+        W, got = self.W, self.kept.get(w)
+        self.much[w] = much
+        if got:
+            pos, size, src = W.POINT(*self.at.get(w, (0, 0))), W.SIZE(got[3], got[4]), W.POINT(0, 0)
+            blend = (ctypes.c_ubyte * 4)(0, 0, int(max(0.0, min(1.0, much)) * 255), 1)
+            self.u.UpdateLayeredWindow(w, None, ctypes.byref(pos), ctypes.byref(size), got[0], ctypes.byref(src), 0, ctypes.byref(blend), 2)
 
     def move(self, w: int, x: int, y: int) -> None:
         self.at[w] = (x, y)
@@ -368,6 +418,9 @@ class Mac:
         self.cg.CGImageRelease(img)
         self.cg.CGDataProviderRelease(src)
 
+    def fade(self, w: int, much: float) -> None:
+        self.m(w, "setAlphaValue:", max(0.0, min(1.0, much)), types=[ctypes.c_double], res=None)
+
     def _place(self, w: int) -> None:
         (x, y), (W, H) = self.at.get(w, (0, 0)), self.size.get(w, (8, 8))
         self.m(w, "setFrame:display:", self.Rect(x, self.top - y - H, W, H), True, types=[self.Rect, ctypes.c_bool], res=None)
@@ -410,113 +463,191 @@ class Mac:
 # ------------------------------------------------------------------ what is shown
 
 class Show:
-    """The corners on every screen, the bar, the hand with its label and trail."""
+    """The light around every screen, the bar, the hand with its label, and the ring of a tap."""
 
     def __init__(self, sys_, say: Callable[[str], None]):
         self.s, self.say, k = sys_, say, sys_.k
         self.k, self.on, self.state = k, False, {}
         self.calm = sys_.calm()
         self.screens = sys_.monitors()
-        self.breath = [draw.corners(k, b) for b in ((0.0,) if self.calm else (0.0, .2, .4, .6, .4, .2))]
-        self.corner_windows = []
-        n = draw.CORNER * k
+        self.sides, n = [], draw.DEEP * k
         for x, y, w, h in self.screens:
-            for i, (cx, cy) in enumerate(((x, y), (x + w - n, y), (x, y + h - n), (x + w - n, y + h - n))):
-                win = sys_.window()
-                sys_.move(win, cx, cy)
-                sys_.paint(win, self.breath[0][i])
-                self.corner_windows.append((win, i))
-        self.dots = [sys_.window() for _ in range(0 if self.calm else 6)]
-        for i, d in enumerate(self.dots):
-            sys_.paint(d, draw.dot(k, i))
+            for at, pic in (((x, y), draw.side(w, k)), ((x, y + h - n), draw.side(w, k, far=True)), ((x, y), draw.side(h, k, True)), ((x + w - n, y), draw.side(h, k, True, True))):
+                self.sides.append(self._window(at, pic))
+        # the brighter part walks around the main screen (only there: at a border it would show on the next one)
+        self.sparks = [self._window((-4000, -4000), draw.spark(k, up, far)) for up, far in ((False, False), (True, True), (False, True), (True, False))] \
+            if not self.calm and len(self.screens) == 1 and getattr(sys_, "mixes", True) else []
+        self.ring, self.rings, self.ringed = sys_.window(), [draw.ring(i, k) for i in range(draw.RINGS)], 0.0
         self.hand, self.label, self.bar = sys_.window(), sys_.window(), sys_.window(True)
         sys_.paint(self.hand, draw.hand(k))
+        self.load, self.to, self.carries = sys_.window(), None, False        # the file it carries, and where to
+        sys_.paint(self.load, draw.sheet(k))
         x, y, w, h = self.screens[0]
         self.bar_w = min(draw.BAR[0], (w - 40 * k) // k)
-        self.bar_at = (x + (w - self.bar_w * k) // 2, y + h - (draw.BAR[1] + 52) * k)
+        self.bar_at = (x + (w - self.bar_w * k) // 2, y + h - (draw.BAR[1] + 56) * k)
         sys_.move(self.bar, *self.bar_at)
-        self.home = (self.bar_at[0] + 60 * k, self.bar_at[1] - 92 * k)          # where it rests when nothing is tapped
+        self.home = (self.bar_at[0] + 34 * k, self.bar_at[1] - 58 * k)
+        self.above = self.home          # where it rests when nothing is tapped
         self.pos = self.start = self.goal = self.home
-        self.moved, self.frame, self.words, self.trail, self.stop_at = 0.0, 0, None, [], (0, 0, 0, 0)
-        self.esc_was, self.raised = True, 0.0
+        self.moved, self.words, self.press, self.tap, self.asked = 0.0, None, {}, False, 0.0
+        self.esc_was, self.raised, self.seen, self.since, self.painted = True, 0.0, 0.0, 0.0, None
+        self.turn, self.bar_pic = 0, None
+
+    def _window(self, at, pic) -> int:
+        w = self.s.window()
+        self.s.move(w, *at)
+        self.s.paint(w, pic)
+        self.s.fade(w, 0)
+        return w
+
+    def _front(self) -> List[int]:
+        return [self.bar, self.label, self.hand]
 
     def set(self, st: dict) -> None:
         now = st.get("state") not in (None, "off")
         s, k = self.s, self.k
         at = st.get("at")
-        goal = s.scale(at) if at else self.home if not st.get("stay") else self.goal
+        up = (draw.ASK - draw.BAR[1]) * k if st.get("question") and st.get("state") == "wait" else 0
+        resting = self.goal[0] == self.home[0]
+        goal = s.scale(at) if at else (self.home[0], self.home[1] - up) if resting or not st.get("stay") else self.goal
         if goal != self.goal:
             self.start, self.goal, self.moved = self.pos, goal, time.time()
+        if at:
+            self.tap = not st.get("hover")                  # it only points while it asks
+        self.to = s.scale(st["to"]) if st.get("to") and at else None
+        self._drop()
         if now:
-            p, self.stop_at = draw.bar(MODE.get(st.get("mode"), ""), st.get("job") or "", f"step {st.get('step') or 1}", k, st["state"] == "wait", self.bar_w)
-            s.paint(self.bar, p)
+            ask = st["state"] == "wait" and st.get("question")
+            bar = (ask, st.get("about") or "", k, self.bar_w) if ask else (MODE.get(st.get("mode"), ""), st.get("title") or "", st.get("job") or "", f"step {st.get('step') or 1}", k, self.bar_w)
+            if bar != self.painted:
+                if ask:
+                    self.bar_pic, self.press = draw.asks(*bar)
+                else:
+                    self.bar_pic, stop = draw.bar(*bar)
+                    self.press = {"stop": stop}
+                    draw.logo(self.bar_pic, k, self.turn)
+                s.move(self.bar, self.bar_at[0], self.bar_at[1] + draw.BAR[1] * k - self.bar_pic.h)       # it grows upwards
+                s.paint(self.bar, self.bar_pic)
+                self.painted, self.asked = bar, time.time()
             words = st.get("label") or ("Waiting for you" if st["state"] == "wait" else "Thinking")
             if words != self.words:
                 s.paint(self.label, draw.label(draw.cut(words, 44), k))
                 self.words = words
         if now != self.on:
-            self.on, self.esc_was = now, True                     # an Esc held down from before doesn't count
+            self.on, self.esc_was, self.since = now, True, time.time()          # an Esc held down from before doesn't count
             self._place()
-            for w in [w for w, _i in self.corner_windows] + [self.bar, self.hand, self.label]:
-                s.show(w, now)
-            if not now:
-                for d in self.dots:
-                    s.show(d, False)
+            if now:
+                for w in self.sides + self.sparks + self._front():
+                    s.fade(w, 0)
+                    s.show(w, True)
+            else:
+                s.show(self.ring, False)
+                self._drop()
+                for w in self._front():
+                    s.show(w, False)
         self.state = st
+
+    def _drop(self) -> None:
+        if self.carries:
+            self.carries = False
+            self.s.show(self.load, False)
 
     def _place(self) -> None:
         k, (x, y) = self.k, self.pos
+        if self.carries:
+            self.s.move(self.load, x - 16 * k, y - 22 * k)
         self.s.move(self.hand, x - draw.TIP[0] * k, y - draw.TIP[1] * k)
-        lx, ly = x + 62 * k, y + 70 * k
+        lx, ly = x + 34 * k, y + 28 * k
         sx, sy, sw, sh = next((m for m in self.screens if m[0] <= x < m[0] + m[2] and m[1] <= y < m[1] + m[3]), self.screens[0])
-        lw = (9 * len(draw.cut(self.words or "", 44)) + 26) * k
-        self.s.move(self.label, lx if lx + lw < sx + sw else x - lw - 50 * k, min(ly, sy + sh - 40 * k))
+        lw = (9 * len(draw.cut(self.words or "", 44)) + 22) * k
+        self.s.move(self.label, lx if lx + lw < sx + sw else x - lw - 28 * k, min(ly, sy + sh - 34 * k))
+
+    def _walk(self, t: float) -> None:
+        """The brighter part, once around in 14 seconds."""
+        (x, y, w, h), n, m = self.screens[0], draw.DEEP * self.k, 420 * self.k
+        whole = 2 * (w + h)
+        at = (t / 14 % 1) * whole
+        for i, win in enumerate(self.sparks):              # top to the right, right side down, bottom to the left, left side up
+            start, long = (0, w, w + h, 2 * w + h)[i], (w, h, w, h)[i]
+            d = (at - start + whole / 2) % whole - whole / 2           # how far along this side
+            if not -m < d < long + m:
+                d = -4000 * self.k
+            pos = ((x + d - m // 2, y), (x + w - n, y + d - m // 2), (x + w - d - m // 2, y + h - n), (x, y + h - d - m // 2))[i]
+            self.s.move(win, round(pos[0]), round(pos[1]))
 
     def tick(self) -> float:
         """One moment. Returns how long to sleep."""
-        s = self.s
+        s, t = self.s, time.time()
         for w, x, y in s.pump():
-            bx, by, bw, bh = self.stop_at
-            if w == self.bar and self.on and bx <= x < bx + bw and by <= y < by + bh:
-                self.say("stop")
-        if not self.on:
+            for what, (bx, by, bw, bh) in self.press.items():
+                if w == self.bar and self.on and bx <= x < bx + bw and by <= y < by + bh:
+                    if what == "stop":
+                        self.say("stop")
+                    elif t - self.asked > .5:                     # (a click meant for something else, just as it came up, says nothing)
+                        self.say(f"{what} {self.state.get('no')}")
+        # in and out softly, and a slow breath while it works (it holds still while it waits for the person)
+        want = 1.0 if self.on else 0.0
+        if self.seen != want:
+            step = min(1.0, (t - self.since) / .35)
+            self.seen = step if self.on else 1 - step
+            for w in self._front() if self.on else []:
+                s.fade(w, self.seen)
+            if not self.on and self.seen <= 0:
+                self.seen = 0.0
+                for w in self.sides + self.sparks:
+                    s.show(w, False)
+        if not self.on and not self.seen:
             return .1
+        breath = 1.0 if self.calm or self.state.get("state") != "work" else .74 + .26 * math.cos((t - self.since) * 2 * math.pi / 3.4)
+        for w in self.sides:
+            s.fade(w, self.seen * breath)
+        for w in self.sparks:
+            s.fade(w, self.seen * (1.0 if self.state.get("state") == "work" else 0.0))
+        if self.sparks and self.state.get("state") == "work":
+            self._walk(t)
+        if not self.on:
+            return .03
+        turn = int((t - self.since) / .55) % 4 if self.state.get("state") == "work" and not self.calm else self.turn
+        if turn != self.turn and self.bar_pic:
+            self.turn = turn
+            draw.logo(self.bar_pic, self.k, turn)
+            s.paint(self.bar, self.bar_pic)
         esc = s.escape()
         if esc and not self.esc_was:
             self.say("stop")
         self.esc_was = esc
-        t = time.time()
         if t - self.raised > 2:                                   # another program put itself on top
             self.raised = t
-            for w in [w for w, _i in self.corner_windows] + [self.bar, self.label, self.hand]:
+            for w in self.sides + self.sparks + self._front():
                 s.raise_(w)
-        part = min(1.0, (t - self.moved) / .4) if not self.calm else 1.0
-        if self.pos != self.goal:
-            ease = 1 - (1 - part) ** 3
-            self.pos = tuple(round(a + (b - a) * ease) for a, b in zip(self.start, self.goal))
+        moving = self.pos != self.goal
+        if moving:
+            part = max(0.0, min(1.0, (t - self.moved) / (.7 if self.carries else .42))) if not self.calm else 1.0
+            if part >= 1:
+                self._drop()
+            ease = part * part * (3 - 2 * part)
+            bend = math.sin(math.pi * part) * min(60 * self.k, .12 * math.hypot(self.goal[0] - self.start[0], self.goal[1] - self.start[1]))     # a slight curve, as a real hand moves
+            self.pos = (round(self.start[0] + (self.goal[0] - self.start[0]) * ease), round(self.start[1] + (self.goal[1] - self.start[1]) * ease - bend)) if part < 1 else self.goal
             self._place()
-            far = abs(self.goal[0] - self.start[0]) + abs(self.goal[1] - self.start[1]) > 200 * self.k
-            for i, d in enumerate(self.dots):
-                q = part * (i + 1) / (len(self.dots) + 1)
-                s.move(d, *(round(a + (b - a) * (1 - (1 - q) ** 3)) for a, b in zip(self.start, self.goal)))
-                if far and not self.trail:
-                    s.show(d, True)
-            if far and not self.trail:
-                s.raise_(self.label)
+        elif self.tap:
+            self.tap = False
+            if self.to:                                     # taken: now over to the other window with it
+                self.start, self.goal, self.moved, self.to, self.carries = self.pos, self.to, t + .15, None, True
+                self._place()
+                s.show(self.load, True)
+            if not self.calm:
+                self.ringed = t
+                s.move(self.ring, self.pos[0] - 36 * self.k, self.pos[1] - 36 * self.k)
+                s.show(self.ring, True)
                 s.raise_(self.hand)
-            self.trail = [t + .5]
-            return .02
-        if self.trail and t > self.trail[0]:
-            self.trail = []
-            for d in self.dots:
-                s.show(d, False)
-        if not self.calm and self.state.get("state") == "work":   # waiting for the person: it holds still
-            f = int(t / .45) % len(self.breath)
-            if f != self.frame:
-                self.frame = f
-                for w, i in self.corner_windows:
-                    s.paint(w, self.breath[f][i])
-        return .05
+        if self.ringed:
+            i = int((t - self.ringed) / .05)
+            if i >= draw.RINGS:
+                self.ringed = 0.0
+                s.show(self.ring, False)
+            else:
+                s.paint(self.ring, self.rings[i])
+        return .016 if moving else .04
 
 
 def backend():
@@ -561,9 +692,9 @@ def main() -> int:
 # ------------------------------------------------------------------ from Hands' side
 
 class Light:
-    """Starts the light's program and tells it what to show. `on_stop` runs when the person presses Stop or Esc."""
+    """Starts the light's program and tells it what to show. `on_stop` runs when the person presses Stop or Esc, `on_answer` for Yes and No on the bar."""
 
-    def __init__(self, on_stop: Callable[[], None]):
+    def __init__(self, on_stop: Callable[[], None], on_answer: Callable[[int, bool], None] = lambda no, yes: None):
         self.why, self.p, self.on_stop = "", None, on_stop
         self.ready = threading.Event()
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
@@ -575,14 +706,16 @@ class Light:
         except OSError as e:
             self.why = str(e)
             return
-        threading.Thread(target=self._listen, daemon=True).start()
+        threading.Thread(target=self._listen, args=(on_answer,), daemon=True).start()
         self.ready.wait(15)
 
-    def _listen(self) -> None:
+    def _listen(self, on_answer) -> None:
         for line in self.p.stdout:
             line = line.strip()
             if line == "stop":
                 self.on_stop()
+            elif re.fullmatch(r"(yes|no) \d+", line):
+                on_answer(int(line.split()[1]), line.startswith("yes"))
             elif line.startswith("no: "):
                 self.why = line[4:]
             if line == "ready" or line.startswith("no: "):

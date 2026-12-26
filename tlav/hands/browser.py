@@ -329,6 +329,25 @@ class Browser:
         o = " choices: " + ", ".join(it["options"]) if it.get("options") else ""
         return f'[{it["n"]}] {it["kind"]} "{it["name"]}"{v}{o}'
 
+    shots = True
+
+    def shot(self) -> Optional[bytes]:
+        """A small picture of the page, for the person to follow along (it stays on this computer). None when there's none."""
+        if not self.shots or self.dialog or not self.ws:
+            return None
+        try:
+            if self.js("document.hidden") is not False:           # (a window that's put away can't be photographed)
+                return None
+            self.ws.s.settimeout(6)
+            got = self.call("Page.captureScreenshot", _soft=True, format="jpeg", quality=60, optimizeForSpeed=True)
+            return base64.b64decode(got["data"]) if got.get("data") else None
+        except (BrowserGone, ValueError):
+            self.shots = False                                    # it goes on without pictures
+            return None
+        finally:
+            if self.ws:
+                self.ws.s.settimeout(40)
+
     def item(self, n) -> Optional[dict]:
         return next((i for i in self.last["items"] if i.get("n") == n), None)
 
@@ -341,7 +360,7 @@ class Browser:
             return None
         return self.js(f"(()=>{{const e=__tlavEls[{int(n) - 1}];if(!e||!e.isConnected)return null;e.scrollIntoView({{block:'center',inline:'nearest',behavior:'instant'}});"
                        "const r=e.getBoundingClientRect(),x=Math.min(Math.max(r.left+r.width/2,2),innerWidth-2),y=Math.min(Math.max(r.top+r.height/2,2),innerHeight-2);"
-                       "return {x,y,sx:screenX+(outerWidth-innerWidth)/2+x,sy:screenY+(outerHeight-innerHeight)-(outerWidth-innerWidth)/2+y,d:devicePixelRatio};})()")
+                       "return {x,y,vw:innerWidth,vh:innerHeight,sx:screenX+(outerWidth-innerWidth)/2+x,sy:screenY+(outerHeight-innerHeight)-(outerWidth-innerWidth)/2+y,d:devicePixelRatio};})()")
 
     # doing
 

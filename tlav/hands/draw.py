@@ -1,21 +1,24 @@
-"""The look of Hands, drawn dot by dot into small pictures: the stepped green corners, the white pixel hand with the
-green cuff, its label, the trail, and the dark bar with Stop. Every system shows these same pictures (light.py)."""
+"""The look of Hands, drawn dot by dot into small pictures: the soft light along the four sides of the screen, the small
+white pixel hand with the green cuff, its label, the ring of a tap, and the slim dark bar with Stop. Every system shows
+these same pictures (light.py). Colours are kept already mixed with their see-through part, as all three systems want."""
 import json
+import math
 import struct
 import zlib
 from functools import lru_cache
 from pathlib import Path
-from typing import List, Tuple
+from typing import Tuple
 
-GREENS = ("#19a463", "#35c07c", "#6fd8a3", "#a9e9c8")
-DARK, PALE, BRIGHT = "#12301f", "#eafff3", "#35e08c"
+GLOW = "#6cf0ab"                   # the light along the four sides of the screen
+DARK, PALE, BRIGHT, GREY = "#17191c", "#f4f5f3", "#4fdc95", "#a4a8ab"
 HAND = (".....XX.........", "....X11X........", "....X11X........", "....X11X........", "....X11XXX......", "....X11X11XXX...", "....X11X11X11XX.",
         "XXX.X11X11X11X1X", "X11XX1111111112X", "X111X1111111112X", ".X1111111111112X", "..X111111111122X", "..X11111111122X.", "...X111111112X..",
         "...XGGGGGGGGGX..", "...XGGGGGGGGGX..", "...XXXXXXXXXXX..")
-INK = {"X": DARK, "1": "#ffffff", "2": "#cfe9da", "G": "#19a463"}
-TIP = (39, 3)                     # where the finger points, in the hand's picture
-CORNER = 288
-BAR = (820, 58)
+INK = {"X": "#12301f", "1": "#ffffff", "2": "#cfe9da", "G": "#19a463"}
+DOT = 3                           # screen dots for one dot of the hand
+TIP = (20, 2)                     # where the finger points, in the hand's picture
+DEEP = 84                         # how far the light reaches into the screen
+BAR = (680, 62)
 
 
 def bgra(color: str) -> bytes:
@@ -56,14 +59,6 @@ class Picture:
             x += w
         return x
 
-    def flip(self, sideways: bool, down: bool) -> "Picture":
-        p, n = Picture(self.w, self.h), self.w * 4
-        rows = [bytes(self.data[i:i + n]) for i in range(0, len(self.data), n)]
-        if sideways:
-            rows = [b"".join(r[i:i + 4] for i in range(n - 4, -1, -4)) for r in rows]
-        p.data = bytearray(b"".join(reversed(rows) if down else rows))
-        return p
-
 
 @lru_cache(None)
 def _all():
@@ -79,35 +74,68 @@ def _font(k: int, bold: bool) -> tuple:
     return s["w"], s["h"], blob[s["at"]:s["at"] + s["w"] * s["h"] * s["n"]], head["chars"]
 
 
-def dim(color: str, by: float) -> str:
-    """A little closer to the deepest green, for the slow breathing."""
-    deep = GREENS[0]
-    return "#" + "".join(f"{round(int(color[i:i + 2], 16) * (1 - by) + int(deep[i:i + 2], 16) * by):02x}" for i in (1, 3, 5))
+def clear(color: str, a: float) -> bytes:
+    """A colour with a see-through part (0 to 1)."""
+    b, g, r, _ = bgra(color)
+    return bytes((round(b * a), round(g * a), round(r * a), round(255 * a)))
 
 
-def corner(k: int = 1, breath: float = 0.0) -> Picture:
-    """The top left one: stepped rings and four loose dots along each edge."""
-    p, s = Picture(CORNER * k, CORNER * k), 12 * k
-    for r in (3, 2, 1, 0):
-        c = dim(GREENS[r], breath * (r + 1) / 4)
-        for i in range((16, 12, 8, 5)[r]):
-            p.rect(i * s, r * s, s, s, c)
-            p.rect(r * s, i * s, s, s, c)
-    for i in range(4):
-        c = dim(GREENS[i], breath * (i + 1) / 4)
-        p.rect((17 + i * 2) * s, 0, s, s, c)
-        p.rect(0, (17 + i * 2) * s, s, s, c)
+def side(length: int, k: int = 1, upright: bool = False, far: bool = False, strong: float = .62) -> Picture:
+    """One side of the light: strongest at the very edge, gone after DEEP dots."""
+    n = DEEP * k
+    steps = [clear(GLOW, strong * (1 - i / n) ** 2.3) for i in range(n)]
+    if far:                                       # right and bottom: the edge is at the other end
+        steps.reverse()
+    p = Picture(1, 1)
+    p.w, p.h = (n, length) if upright else (length, n)
+    p.data = bytearray(b"".join(steps) * length if upright else b"".join(s * length for s in steps))
     return p
 
 
-def corners(k: int = 1, breath: float = 0.0) -> List[Picture]:
-    """Top left, top right, bottom left, bottom right."""
-    p = corner(k, breath)
-    return [p, p.flip(True, False), p.flip(False, True), p.flip(True, True)]
+def spark(k: int = 1, upright: bool = False, far: bool = False) -> Picture:
+    """The brighter part that wanders slowly around the screen."""
+    n, m = DEEP * k, 420 * k
+    p = Picture(n if upright else m, m if upright else n)
+    along = [math.sin(math.pi * (i + .5) / m) ** 2 for i in range(m)]
+    down = [.5 * (1 - i / n) ** 2 for i in range(n)]
+    if far:
+        down.reverse()
+    mix = [clear("#b9ffd9", a / 255) for a in range(256)]
+    if upright:
+        p.data = bytearray(b"".join(b"".join(mix[int(255 * a * d)] for d in down) for a in along))
+    else:
+        p.data = bytearray(b"".join(b"".join(mix[int(255 * a * d)] for a in along) for d in down))
+    return p
+
+
+def rounded(w: int, h: int, r: int, color: str, a: float = 1.0) -> Picture:
+    """A box with soft round corners."""
+    p = Picture(w, h)
+    row = clear(color, a) * w
+    p.data = bytearray(row * h)
+    for y in range(r):
+        for x in range(r):
+            d = r - math.hypot(r - x - .5, r - y - .5) + .5
+            if d < 1:
+                c = clear(color, a * max(0.0, d))
+                for X, Y in ((x, y), (w - 1 - x, y), (x, h - 1 - y), (w - 1 - x, h - 1 - y)):
+                    p.data[(Y * w + X) * 4:(Y * w + X) * 4 + 4] = c
+    return p
+
+
+def put(p: Picture, q: Picture, x: int, y: int) -> None:
+    """q on top of p."""
+    for r in range(q.h):
+        for c in range(q.w):
+            i = (r * q.w + c) * 4
+            a = q.data[i + 3]
+            if a:
+                j = ((y + r) * p.w + x + c) * 4
+                p.data[j:j + 4] = q.data[i:i + 4] if a == 255 else bytes(q.data[i + n] + p.data[j + n] * (255 - a) // 255 for n in range(4))
 
 
 def hand(k: int = 1) -> Picture:
-    s = 6 * k
+    s = DOT * k
     p = Picture(len(HAND[0]) * s, len(HAND) * s)
     for y, row in enumerate(HAND):
         for x, c in enumerate(row):
@@ -116,15 +144,33 @@ def hand(k: int = 1) -> Picture:
     return p
 
 
-def dot(k: int = 1, i: int = 0) -> Picture:
-    n = (8 + i) * k
-    return Picture(n, n, GREENS[max(0, 3 - i // 2)])
+def sheet(k: int = 1) -> Picture:
+    """The file in the hand while it's carried."""
+    p = rounded(24 * k, 30 * k, 4 * k, "#17191c", .55)
+    put(p, rounded(22 * k, 28 * k, 3 * k, "#ffffff"), k, k)
+    p.rect(5 * k, 16 * k, 14 * k, 6 * k, "#f26b3a")
+    return p
+
+
+RINGS = 9
+
+
+def ring(i: int, k: int = 1) -> Picture:
+    """A tap: a soft ring that grows and fades (i: 0 to RINGS - 1)."""
+    n, part = 72 * k, (i + 1) / RINGS
+    p, r, thick = Picture(n, n), (6 + 28 * part ** .6) * k, 3.2 * k
+    for y in range(n):
+        for x in range(n):
+            d = abs(math.hypot(x - n / 2 + .5, y - n / 2 + .5) - r)
+            if d < thick:
+                p.data[(y * n + x) * 4:(y * n + x) * 4 + 4] = clear(BRIGHT, (1 - d / thick) * .95 * (1 - part) ** .8)
+    return p
 
 
 def label(words: str, k: int = 1) -> Picture:
     w, h, _g, _c = _font(min(k, 2), False)
-    p = Picture(w * len(words) + 26 * k, h + 16 * k, DARK)
-    p.text(13 * k, 8 * k, words, PALE, DARK, k)
+    p = rounded(w * len(words) + 22 * k, h + 10 * k, 8 * k, DARK)
+    p.text(11 * k, 5 * k, words, PALE, DARK, k)
     return p
 
 
@@ -132,21 +178,61 @@ def cut(words: str, n: int) -> str:
     return words if len(words) <= n else words[:max(1, n - 1)].rstrip() + "…"
 
 
-def bar(mode: str, job: str, step: str, k: int = 1, waiting: bool = False, width: int = 0) -> Tuple[Picture, Tuple[int, int, int, int]]:
-    """(the bar, where Stop is on it)."""
+CORNERS = ((1, 0), (1, 1), (0, 1), (0, 0))            # where the orange quarter of Tlav's sign goes, clockwise
+
+
+def logo(p: Picture, k: int, turn: int = 0, at: int = -1) -> None:
+    """Tlav's own sign at the start of the bar. While Hands works, its orange quarter walks from corner to corner."""
+    n, x, y = 7 * k, 16 * k, (p.h - 14 * k) // 2 if at < 0 else at
+    p.rect(x, y, 2 * n, 2 * n, PALE)
+    cx, cy = CORNERS[turn % 4]
+    p.rect(x + cx * n, y + cy * n, n, n, "#f26b3a")
+
+
+def bar(mode: str, title: str, why: str, step: str, k: int = 1, width: int = 0) -> Tuple[Picture, Tuple[int, int, int, int]]:
+    """(the bar: what it does now, and why; where Stop is on it)."""
     W, H = (width or BAR[0]) * k, BAR[1] * k
-    p = Picture(W, H, GREENS[0])
-    p.rect(4 * k, 4 * k, W - 8 * k, H - 8 * k, DARK)
+    p = rounded(W, H, 16 * k, DARK)
     w, h, _g, _c = _font(min(k, 2), False)
-    y, grey = (H - h) // 2, "#a5b8ac"
-    p.rect(24 * k, H // 2 - 7 * k, 14 * k, 14 * k, "#f26b3a" if waiting else BRIGHT)
-    x = p.text(60 * k, y, "Hands", PALE, DARK, k, True) + 22 * k
-    x = p.text(x, y, mode, grey, DARK, k) + 22 * k
-    sw = 8 * w + 28 * k
-    stop = (W - sw - 24 * k, H // 2 - 16 * k, sw, 32 * k)
-    room = (stop[0] - 24 * k - x - (len(step) * w + 22 * k)) // w
-    x = p.text(x, y, cut(job, max(4, room)), PALE, DARK, k) + 22 * k
-    p.text(x, y, step, grey, DARK, k)
-    p.rect(*stop, PALE)
-    p.text(stop[0] + 14 * k, y, "Stop Esc", DARK, PALE, k, True)
+    logo(p, k)
+    sw = 8 * w + 22 * k
+    stop = (W - sw - 11 * k, (H - 32 * k) // 2, sw, 32 * k)
+    side_ = f"{mode}, {step}"
+    x = stop[0] - 16 * k - len(side_) * w
+    p.text(x, (H - h) // 2, side_, GREY, DARK, k)
+    room = (x - 60 * k) // w
+    p.text(43 * k, 11 * k if why else (H - h) // 2, cut(title, room), PALE, DARK, k, True)
+    p.text(43 * k, 33 * k, cut(why, room), GREY, DARK, k)
+    _button(p, stop, "Stop Esc", k)
     return p, stop
+
+
+def _button(p: Picture, at: Tuple[int, int, int, int], words: str, k: int, strong: bool = False) -> None:
+    back, ink = (PALE, DARK) if strong else ("#34383d", PALE)
+    w, h, _g, _c = _font(min(k, 2), False)
+    put(p, rounded(at[2], at[3], 8 * k, back), at[0], at[1])
+    first, _, rest = words.partition(" ")
+    y = at[1] + (at[3] - h) // 2
+    x = p.text(at[0] + (at[2] - len(words) * w) // 2, y, first, ink, back, k, True)
+    if rest:
+        p.text(x + w, y, rest, GREY, back, k)
+
+
+ASK = 116                         # the bar's height while it asks
+
+
+def asks(question: str, about: str, k: int = 1, width: int = 0) -> Tuple[Picture, dict]:
+    """(the bar with a question on it, where Yes, No and Stop are)."""
+    W, H = (width or BAR[0]) * k, ASK * k
+    p = rounded(W, H, 16 * k, DARK)
+    w, h, _g, _c = _font(min(k, 2), False)
+    logo(p, k, at=16 * k)
+    room = (W - 62 * k) // w
+    p.text(43 * k, 14 * k, cut(question, room), PALE, DARK, k, True)
+    p.text(43 * k, 38 * k, cut(about, room), GREY, DARK, k)
+    y, tall = H - 43 * k, 32 * k
+    where = {"yes": (43 * k, y, 74 * k, tall), "no": (125 * k, y, 66 * k, tall), "stop": (W - (8 * w + 22 * k) - 11 * k, y, 8 * w + 22 * k, tall)}
+    _button(p, where["yes"], "Yes", k, True)
+    _button(p, where["no"], "No", k)
+    _button(p, where["stop"], "Stop Esc", k)
+    return p, where

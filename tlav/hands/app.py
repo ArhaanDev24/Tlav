@@ -20,6 +20,7 @@ from typing import List, Optional
 
 from .. import __version__, config, server
 from . import browser
+from .desk import Desk
 from .files import FileError, Files, folders, open_folder
 from .light import Light
 from .loop import MODES, Job, Model, ModelError
@@ -82,10 +83,14 @@ class App:
         self.looked = time.time()                  # when a page last asked for news
         self.used = self.asked = time.time()
         self.own_engine, self.files, self.step, self.web = False, None, 0, None
+        self.shot: Optional[bytes] = None           # what the browser window looks like now (kept in memory only)
+        self.now = ("", "")                         # what it does, and why
 
     # what the page is told
 
     def add(self, e: dict) -> None:
+        if e.get("ev") == "view" and "shot" in e:          # the picture itself is fetched on its own
+            self.shot, e["shot"] = e["shot"], bool(e["shot"])
         with self.lock:
             e["id"] = len(self.events)
             e["t"] = round(time.time(), 1)
@@ -118,12 +123,18 @@ class App:
         kind = e.get("ev")
         if kind == "end":
             return li.show(state="off")
-        base = {"mode": job.mode, "job": job.text, "step": self.step or 1}
+        if kind == "begin":
+            self.now = (job.text, "")
         if kind == "step" and e.get("state") == "now":
             self.step += 1
-            li.show(state="work", label=e.get("label"), at=e.get("at"), **dict(base, step=self.step))
+            self.now = (e.get("label") or "", e.get("why") or job.text)
+        base = {"mode": job.mode, "title": self.now[0], "job": self.now[1] or job.text, "step": self.step or 1}
+        if kind == "step" and e.get("state") == "now":
+            li.show(state="work", label=e.get("label"), at=e.get("at"), to=e.get("to"), **base)
         elif kind == "ask":
-            li.show(state="wait", label="Waiting for you", stay=True, **base)
+            more = [x.strip() for x in str(e.get("detail") or "").split("\n") if x.strip()]
+            about = ("  ".join(more[:2]) + (f"  and {len(more) - 2} more" if len(more) > 2 else "")) if more else e.get("think") or "It needs your yes for this."
+            li.show(state="wait", label="Waiting for you", at=e.get("at"), hover=True, stay=True, **dict(base, **({"question": e["text"], "about": about, "no": e["no"]} if e["kind"] == "approve" else {})))
         elif kind in ("thinking", "answered", "begin"):
             li.show(state="work", label="Thinking", stay=True, **base)
 
@@ -157,9 +168,9 @@ class App:
             if mode != "full":                     # full control is chosen anew for every job
                 config.save_state(hands_mode=mode)
             with self.lock:
-                self.events = []
+                self.events, self.shot = [], None
             self.files, self.step, self.looked = Files(), 0, time.time()
-            self.job = Job(text, None, where, mode, self.files, self._browser, self.add)
+            self.job = Job(text, None, where, mode, self.files, self._browser, self.add, desk=Desk() if where == "files" and server.has_screen() else None)
             self.thread = threading.Thread(target=self._work, args=(self.job,), daemon=True)
             self.thread.start()
         return None
@@ -173,7 +184,7 @@ class App:
     def _work(self, job: Job) -> None:
         self.add({"ev": "begin", "text": job.text, "where": job.where, "mode": job.mode})
         if not (self.light and self.light.on()):
-            self.light = Light(self.stop)
+            self.light = Light(self.stop, lambda no, yes: self.job and self.job.answer(no, yes))
         threading.Thread(target=self._guard, args=(job,), daemon=True).start()
         try:
             job.model = engine_ready()
@@ -242,7 +253,7 @@ class App:
                 data = body if isinstance(body, bytes) else json.dumps(body).encode()
                 self.send_response(code)
                 for k, v in (("Content-Type", ctype), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
-                             ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")):
+                             ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'")):
                     self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(data)
@@ -273,11 +284,13 @@ class App:
                 if u.path in ("/", "/index.html"):
                     return self._send(200, app.page(), "text/html; charset=utf-8") if self._here() else None
                 app.asked = time.time()
-                if u.path not in ("/api/state", "/api/events"):
+                if u.path not in ("/api/state", "/api/events", "/api/view"):
                     return self._send(404, {"error": "no such page"})
                 if not self._ok():
                     return None
                 try:
+                    if u.path == "/api/view":
+                        return self._send(200, app.shot, "image/jpeg") if app.shot else self._send(404, {"error": "no picture"})
                     if u.path == "/api/state":
                         return self._send(200, app.state())
                     after = re.search(r"after=(-?\d+)", u.query)

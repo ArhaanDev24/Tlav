@@ -6,10 +6,12 @@ import socket
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from .. import server
 from .browser import Browser, BrowserGone, address, search_address
+from .desk import Desk
 from .files import NAMES, FileError, Files
 from .rules import risk, secret, site
 
@@ -215,17 +217,19 @@ class Job:
     """Runs in a thread of its own. `see(event)` gets everything that happens; answer() and stop() come from the person."""
 
     def __init__(self, text: str, model: Model, where: str = "files", mode: str = "ask", files: Optional[Files] = None,
-                 browser: Optional[Callable[[], Browser]] = None, see: Callable[[dict], None] = lambda e: None, steps: int = STEPS):
+                 browser: Optional[Callable[[], Browser]] = None, see: Callable[[dict], None] = lambda e: None, steps: int = STEPS, desk: Optional[Desk] = None):
         if mode not in MODES or where not in ("files", "web"):
             raise ValueError("no such option")
         self.text, self.model, self.where, self.mode, self.steps = " ".join(text.split())[:1500], model, where, mode, steps
         self.files, self._open_browser, self.see = files or Files(), browser, see
         self.web: Optional[Browser] = None
+        self.desk, self.result = desk, None            # the real folder windows on the screen, and the one the result is in
         self._stop, self._answered = threading.Event(), threading.Event()
         self.waiting: Optional[dict] = None
         self._reply, self._ask_no = None, 0
         self._lock = threading.Lock()
         self.always: set = set()                       # reasons the person said yes to for the rest of this job
+        self.shown = ""                                # the folder on the person's page
         self.done: List[str] = []
         self.did: List[str] = []                       # what really changed something, for the list at the end
 
@@ -278,6 +282,8 @@ class Job:
             end, answer = "failed", f"Something went wrong inside Hands: {type(e).__name__}: {str(e)[:200]}"
         finally:
             self.waiting = None
+            if self.desk:
+                self.desk.close(self.result)
         out = {"ev": "end", "end": end, "answer": answer, "did": self.did, "seconds": round(time.time() - t0, 1), "undo": bool(self.files.undo)}
         self.see(out)
         return out
@@ -299,9 +305,11 @@ class Job:
 
     def _run(self) -> tuple:
         if self.where == "web":
-            self.see({"ev": "step", "label": "Opening a browser", "state": "now"})
+            self.see({"ev": "step", "label": "Opening a browser", "action": "open", "state": "now"})
             self.web = self._open_browser() if self._open_browser else Browser()
+            self.see({"ev": "step", "label": "Opening a browser", "action": "open", "state": "done"})
         screen = self._look() if self.web else self.files.home()
+        self._show("list", ["home"], screen)
         bad = 0                                        # answers that led nowhere, in a row
         last, checked, pushed, box, count = None, False, False, None, {}
 
@@ -318,6 +326,7 @@ class Job:
             text = self.model.ask(self._question(screen), self.stopped, 0.0 if not bad else 0.5)
             self._check()
             why = re.search(r"WHY:\s*(.+)", text)
+            why = why.group(1).strip()[:200] if why else ""
             act = parse(text)
             if not act or act[0] in (("click", "type", "choose", "press", "open", "search", "scroll", "back") if self.where == "files" else
                                      ("list", "find", "read", "make folder", "move", "copy", "write", "add", "same", "trash")):
@@ -375,16 +384,22 @@ class Job:
                 new = [i["name"] for i in self._items() if i["kind"] == "link" and f'click link "{i["name"]}"' not in count]
                 nothing(f"({say}: you were there {count[say] - 1} times and it didn't help, not clicked. Not tried yet: {', '.join(new[:12]) or 'nothing'})")
                 continue
+            if v == "press" and a[0].lower() in ("enter", "return") and not (box or {}).get("search") and count[say] == 1:
+                nothing("(Enter only sends a search. For anything else, click the button on the page)")
+                continue
             # may it?
             why_ask, detail = self._risk(v, a, item, box)
             if isinstance(why_ask, Exception):
                 nothing(f"{say} -> didn't work: {why_ask}")
                 continue
+            self._source(v, a)
+            at = self.web.where(a[0]) if item and not self.web.dialog else self._point(v, a)
             if self.mode == "ask" and v not in ("scroll",) or self.mode == "auto" and why_ask:
                 reason = why_ask.split(" (")[0] if why_ask.startswith("going to") else ""
                 if not (reason and reason in self.always):
-                    reply = self._person(kind="approve", text=question(v, a, item), action=say, why=why_ask, detail=detail, all=bool(reason),
-                                         think=(why.group(1)[:200] if why else ""))
+                    reply = self._person(kind="approve", text=question(v, a, item), action=say, why=why_ask, detail=detail, files=self._touched(v, a), all=bool(reason),
+                                         think=why,
+                                         at=at)
                     if reply == "all" and reason:
                         self.always.add(reason)
                     if not reply:
@@ -393,10 +408,12 @@ class Job:
             self._check()
             # do it
             last, checked = (say, screen), False
-            where = self.web.where(a[0]) if item and not self.web.dialog else None
-            self.see({"ev": "step", "label": label(v, a, item), "action": say, "at": where, "state": "now", "pose": "tap" if self.web else "rest"})
-            if where:
-                time.sleep(.45)                        # the hand gets there first, so the person sees what is touched
+            if item:
+                at = self.web.where(a[0]) if not self.web.dialog else None
+            to = self._target(v, a)
+            self.see({"ev": "step", "label": label(v, a, item), "action": say, "at": at, "to": to, "state": "now", "why": why, "files": self._touched(v, a)})
+            if at:
+                time.sleep(1.35 if to else .5)                        # the hand gets there first, so the person sees what is touched
             try:
                 res = self._do(v, a, item)
             except (FileError, RuntimeError, OSError) as e:
@@ -430,11 +447,89 @@ class Job:
                     screen = self.files.list(str(a[-1]) if v in ("move", "copy") and self.files.path(a[-1]).is_dir() else str(a[-1 if v in ("move", "copy") else 0]).split(",")[0].rstrip("/").rsplit("/", 1)[0])
                 except (FileError, OSError):
                     screen = self.files.home()
+            self._show(v, a, screen)
+            self._after(v, a)
             bad = 0 if res != "nothing changed on the screen" else bad + 1
             if changed:
                 self.did.append(res if not self.web else say)
             self.see({"ev": "step", "label": label(v, a, item), "action": say, "state": "done", "text": res[:300], "changed": changed})
         return "stuck", f"It wasn't finished after {self.steps} steps, so it stopped."
+
+    def _touched(self, v: str, a: list) -> List[str]:
+        """The names of the files an action is about, for the picture on the page."""
+        try:
+            return [f.name for f in self.files.many(a[0])][:40] if not self.web and v in ("move", "copy", "trash", "read", "add") else []
+        except (FileError, OSError):
+            return []
+
+    # the real windows
+
+    def _point(self, v: str, a: list) -> Optional[dict]:
+        """Open the real folder this is about, and say where the hand should go."""
+        if not self.desk or self.web:
+            return None
+        try:
+            if v == "list":
+                p = self.files.path(a[0]) if a[0].strip("\"'`/~. ").lower() not in ("", "home") else None
+                return self.desk.show(p) if p and p.is_dir() else None
+            if v in ("read", "move", "copy", "trash", "add", "same"):
+                f = self.files.many(a[0])[0] if v != "same" else self.files.path(a[0])
+                self.desk.show(f.parent)
+                return self.desk.spot(f)
+            if v in ("write", "make folder"):
+                up = self.files.path(a[0], True).parent
+                return self.desk.show(up) if up.is_dir() else None
+        except (FileError, OSError):
+            pass
+        return None
+
+    def _target(self, v: str, a: list) -> Optional[dict]:
+        """For moving and copying: the window it goes to, opened next to the first one."""
+        if not self.desk or self.web or v not in ("move", "copy"):
+            return None
+        try:
+            f, t = self.files.pairs(*a)[0]
+            if f.parent == t.parent:
+                return None                            # only a new name
+            self.files._folder(t.parent)
+            return self.desk.show(t.parent, right=True)
+        except (FileError, OSError):
+            return None
+
+    def _after(self, v: str, a: list) -> None:
+        """The result, marked in its window."""
+        if not self.desk or self.web or v not in ("move", "copy", "write", "add", "make folder"):
+            return
+        step = next((u for u in reversed(self.files.undo) if u[0] != "folder"), None) if v != "make folder" else ("made", str(self.files.path(a[0], True)))
+        if step:
+            f = Path(step[2] if step[0] == "move" else step[1])
+            self.result = f.parent
+            self.desk.spot(f)
+
+    def _source(self, v: str, a: list) -> None:
+        """Before files are touched: the folder they are in, so the person sees which ones."""
+        if self.web or v not in ("move", "copy", "trash", "add"):
+            return
+        try:
+            folder = self.files.rel(self.files.many(a[0])[0].parent)
+            if folder != self.shown:
+                self._show("list", [folder], self.files.list(folder))
+        except (FileError, OSError):
+            pass
+
+    def _show(self, v: str, a: list, screen: str) -> None:
+        """What Hands sees now, for the person."""
+        self.shown = ""
+        if self.web:
+            w = self.web
+            self.see({"ev": "view", "kind": "page", "title": w.last.get("title") or "", "url": site(w.last.get("url") or ""), "shot": getattr(w, "shot", lambda: None)()})
+        elif v == "read" and '"""' in screen:
+            self.see({"ev": "view", "kind": "text", "title": str(a[0]).rsplit("/", 1)[-1], "text": screen.split('"""')[1].strip()[:1500]})
+        else:
+            rows = [x.strip() for x in screen.split("\n") if x.startswith("  ")][:48]
+            title = f"Found for {a[0]}" if v == "find" else re.sub(r"^In (.*) \(\d+\):$", r"\1", screen.split("\n")[0]) if screen.startswith("In ") else "Your folders"
+            self.shown = title if screen.startswith("In ") and v not in ("move", "copy", "trash", "add") else ""        # (looked at again after a change)
+            self.see({"ev": "view", "kind": "folder", "title": title, "rows": [re.match(r"(.*?)(/?)(?: \((.*)\))?$", r).groups("") for r in rows if r != "(empty)"]})
 
     def _risk(self, v: str, a: list, item: Optional[dict], box: Optional[dict]) -> tuple:
         """(why the person is asked, what exactly it would touch), or (an error, "")."""
