@@ -301,3 +301,13 @@ def test_the_real_folder_windows():
     if sys.platform == "win32":
         a, b, c = got["spots"]
         assert a["sure"] and b["sure"] and c["sure"] and len({(s["sx"], s["sy"]) for s in got["spots"]}) == 3, got
+
+
+def test_the_last_job(web):
+    log = config.home() / "hands" / "log.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("\n".join([json.dumps({"when": "x", "job": "old", "end": "done"}), json.dumps({"when": "x", "job": "new", "end": "stuck", "where": "web"}), "broken"]))
+    st = web.call("/api/state")[1]
+    assert st["last"] == {"job": "new", "where": "web"} and st["chat"] == ""
+    log.unlink()
+    assert web.call("/api/state")[1]["last"] is None

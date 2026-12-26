@@ -19,29 +19,33 @@ button, textarea, input { font: inherit; color: inherit; } button { cursor: poin
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 8px; }
 h1, h2, p { margin: 0; }
 #land { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; image-rendering: pixelated; }
-.wrap { max-width: 700px; margin: 0 auto; padding: 22px 24px 90px; transition: max-width .6s var(--ease); } .wrap.wide { max-width: 1180px; }
+.wrap { max-width: 1020px; margin: 0 auto; padding: 22px 24px 90px; transition: max-width .6s var(--ease); } .wrap.wide { max-width: 1180px; }
 .top { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16.5px; letter-spacing: -.015em; }
+.top .back { width: auto; display: flex; align-items: center; gap: 7px; padding: 0 13px 0 9px; margin-right: 6px; height: 36px; font-size: 14.5px; font-weight: 550; letter-spacing: 0; color: var(--ink); background: color-mix(in srgb, var(--card) 86%, transparent); border-radius: 11px; } .top .back:hover { background: var(--card); } .top .back svg { width: 16px; height: 16px; transform: none !important; transition: transform .3s var(--ease); } .top .back:hover svg { transform: translateX(-3px) !important; }
 .top .logo { width: 17px; height: 17px; shape-rendering: crispEdges; }
 .top .model { margin-left: auto; font-size: 13.5px; font-weight: 400; letter-spacing: 0; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .top button { border: 0; background: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); transition: background .2s, color .2s; } .top button:hover { background: var(--soft); color: var(--ink); } .top button svg { width: 18px; height: 18px; transition: transform .6s var(--spring); } [data-theme="dark"] .top button svg { transform: rotate(180deg); }
-h1 { font-size: clamp(30px, 5.4vw, 42px); line-height: 1.12; letter-spacing: -.035em; font-weight: 650; margin-top: clamp(44px, 11vh, 104px); }
+h1 { font-size: clamp(30px, 5.4vw, 42px); line-height: 1.12; letter-spacing: -.035em; font-weight: 650; margin-top: clamp(40px, 12vh, 120px); text-align: center; }
 #ask > *, #form > * { animation: in .7s var(--ease) both; } #form > :nth-child(1) { animation-delay: .06s; } #form > :nth-child(2) { animation-delay: .12s; } #form > :nth-child(3) { animation-delay: .2s; } @keyframes in { from { opacity: 0; transform: translateY(14px); } }
 /* Tlav's sign: its orange quarter walks from corner to corner while it works, and stands still while it waits */
 .busy:not(.asking) .q4 { animation: quarter 2.2s steps(1) infinite; } @keyframes quarter { 25% { transform: translate(0, 2px); } 50% { transform: translate(-2px, 2px); } 75% { transform: translate(-2px, 0); } }
 /* where the job is written */
-.box { margin-top: 22px; max-width: 580px; background: var(--card); border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); transition: border-color .25s, box-shadow .25s; } .box:focus-within { border-color: color-mix(in srgb, var(--ink) 34%, var(--line)); }
-textarea:focus-visible { outline: none; } textarea { display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; font-size: 16.5px; line-height: 1.45; padding: 14px 17px 4px; min-height: 42px; max-height: 200px; } textarea::placeholder { color: var(--faint); }
-.tools { display: flex; align-items: center; gap: 10px; padding: 5px 8px 8px 9px; } .tools .seg label { padding: 5px 11px; font-size: 13.5px; }
+.box { margin: 20px auto 0; max-width: 720px; background: var(--card); border: 1px solid var(--line); border-radius: 19px; box-shadow: var(--shadow); transition: border-color .25s, box-shadow .25s; } .box:focus-within { border-color: color-mix(in srgb, var(--ink) 34%, var(--line)); }
+textarea:focus-visible { outline: none; } textarea { display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; font-size: 18.5px; line-height: 1.45; padding: 18px 21px 6px; min-height: 66px; max-height: 240px; } textarea::placeholder { color: var(--faint); }
+.tools { display: flex; align-items: center; gap: 10px; padding: 6px 10px 10px 11px; }
 /* a switch whose thumb slides */
 .may .seg { background: color-mix(in srgb, var(--card) 82%, transparent); } .may .seg .thumb { background: var(--ink); } .may .seg label:has(input:checked) { color: var(--bg); } .may .what { color: color-mix(in srgb, var(--ink) 74%, transparent); }
 .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--soft); border-radius: 12px; padding: 3px; isolation: isolate; }
 .seg .thumb { position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 9px; background: var(--thumb); box-shadow: 0 1px 3px rgba(10, 15, 12, .16); transition: transform .45s var(--spring), width .45s var(--spring); }
 .seg label { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; font-size: 14.5px; color: var(--muted); cursor: pointer; white-space: nowrap; border-radius: 9px; transition: color .25s; } .seg label:hover, .seg label:has(:checked) { color: var(--ink); } .seg label:has(:checked) { font-weight: 550; } .seg label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; } .seg svg { width: 15px; height: 15px; }
-.go { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: 11px; background: var(--ink); color: var(--bg); display: grid; place-items: center; transition: transform .25s var(--spring), opacity .2s; } .go:hover { transform: scale(1.06); } .go:active { transform: scale(.94); } .go:disabled { opacity: .35; cursor: default; transform: none; } .go svg { width: 18px; height: 18px; }
-.may { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin-top: 20px; min-height: 44px; } .may .what { font-size: 14.5px; color: var(--muted); flex: 1 1 260px; min-width: 0; } .swap { animation: swap .35s var(--ease); } @keyframes swap { from { opacity: 0; transform: translateX(-6px); } } .what.hot { color: var(--warm); }
-.ideas { margin-top: 24px; max-width: 580px; display: grid; background: color-mix(in srgb, var(--card) 82%, transparent); border-radius: 18px; padding: 6px; } .ideas button { display: flex; align-items: center; gap: 13px; border: 0; background: none; text-align: left; padding: 11px 14px; border-radius: 13px; color: color-mix(in srgb, var(--ink) 78%, transparent); font-size: 15px; transition: background .2s, color .2s, transform .3s var(--ease); animation: in .5s var(--ease) both; } .ideas button:nth-child(2) { animation-delay: .05s; } .ideas button:nth-child(3) { animation-delay: .1s; }
-.ideas button:hover { background: var(--soft); color: var(--ink); transform: translateX(3px); } .ideas svg { width: 17px; height: 17px; flex: none; opacity: .75; }
+.go { margin-left: auto; width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg); display: grid; place-items: center; transition: transform .25s var(--spring), opacity .2s; } .go:hover { transform: scale(1.06); } .go:active { transform: scale(.94); } .go:disabled { opacity: .35; cursor: default; transform: none; } .go svg { width: 18px; height: 18px; }
+.may { max-width: 720px; margin: 14px auto 0 !important; display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin-top: 20px; min-height: 44px; } .may .what { font-size: 14.5px; color: var(--muted); flex: 1 1 260px; min-width: 0; } .swap { animation: swap .35s var(--ease); } @keyframes swap { from { opacity: 0; transform: translateX(-6px); } } .what.hot { color: var(--warm); }
+/* below: three jobs to pick, and the last one again. Nothing more */
+.ideas { max-width: 720px; margin: 30px auto 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.idea { border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); background: color-mix(in srgb, var(--card) 74%, transparent); border-radius: 14px; padding: 13px 15px; text-align: left; font-size: 14px; line-height: 1.42; color: color-mix(in srgb, var(--ink) 82%, transparent); transition: background .25s, transform .35s var(--ease), color .2s; animation: in .55s var(--ease) both; } .idea:nth-child(2) { animation-delay: .06s; } .idea:nth-child(3) { animation-delay: .12s; }
+.idea:hover { background: var(--card); color: var(--ink); transform: translateY(-2px); }
+.last { max-width: 720px; margin: 14px auto 0; display: flex; justify-content: center; align-items: baseline; gap: 10px; font-size: 13.5px; color: color-mix(in srgb, var(--ink) 66%, transparent); min-width: 0; } .last span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .last button { border: 0; background: none; padding: 6px 2px; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); white-space: nowrap; } .last button:hover { text-decoration-color: currentColor; }
 .hint { font-size: 14px; color: var(--muted); margin-top: 14px; } .err { color: var(--danger); font-size: 15px; margin-top: 14px; }
 /* while it works: what it does on the left, what it sees on the right */
 .job { margin-top: 22px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; }
@@ -76,19 +80,19 @@ textarea:focus-visible { outline: none; } textarea { display: block; width: 100%
 /* the light, on this page too when the screen itself can't show it */
 #glow { position: fixed; inset: 0; z-index: 9; pointer-events: none; opacity: 0; transition: opacity .6s; box-shadow: inset 0 0 80px 0 rgba(var(--glow), .36), inset 0 0 18px 0 rgba(var(--glow), .34); } .busy #glow { opacity: 1; animation: breathe 3.4s ease-in-out infinite; } .busy.lit #glow { opacity: 0; animation: none; } .asking #glow { animation: none; } @keyframes breathe { 50% { opacity: .62; } }
 @media (max-width: 860px) { .job { grid-template-columns: minmax(0, 1fr); } .right { position: relative; top: 0; order: -1; } .stage { height: 250px; min-height: 0; } }
-@media (max-width: 560px) { .wrap { padding: 18px 16px 90px; } .may .seg { width: 100%; } .seg label { padding: 8px 10px; } .may .what { flex-basis: 100%; } }
+@media (max-width: 560px) { .ideas { grid-template-columns: minmax(0, 1fr); } .top .model { display: none; } .top #theme { margin-left: auto; } .wrap { padding: 18px 16px 90px; } .may .seg { width: 100%; } .seg label { padding: 8px 10px; } .may .what { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .busy .state { color: var(--ink); background: none; } }
 </style>
 <body>
 <canvas id="land" aria-hidden="true"></canvas>
 <div class="wrap" id="wrap">
-  <header class="top"><svg class="logo" viewBox="0 0 4 4" aria-hidden="true"><path fill="currentColor" d="M0 0h4v4H0z"/><path class="q4" fill="#f26b3a" d="M2 0h2v2H2z"/></svg>Hands
+  <header class="top"><button class="back" id="back" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4.500M9 5l-5 5l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to chat</button><svg class="logo" viewBox="0 0 4 4" aria-hidden="true"><path fill="currentColor" d="M0 0h4v4H0z"/><path class="q4" fill="#f26b3a" d="M2 0h2v2H2z"/></svg>Hands
     <span class="model" id="model"></span>
     <button id="theme" type="button" aria-label="Dark or light" title="Dark or light"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg></button></header>
   <main id="ask">
     <h1>What should I do for you?</h1>
     <form id="form">
-      <div class="box"><textarea id="text" rows="1" maxlength="1500" aria-label="The job" placeholder="Put all the PDFs from Downloads into one folder"></textarea>
+      <div class="box"><textarea id="text" rows="2" maxlength="1500" aria-label="The job" placeholder="Put all the PDFs from Downloads into one folder"></textarea>
         <div class="tools"><div class="seg" role="radiogroup" aria-label="Where"><i class="thumb"></i>
             <label><input type="radio" name="where" value="files" checked><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 5.500a1.500 1.500 0 0 1 1.500-1.500h3.500l2 2H16a1.500 1.500 0 0 1 1.500 1.500v7A1.500 1.500 0 0 1 16 16H4a1.500 1.500 0 0 1-1.500-1.500z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>My files</label>
             <label><input type="radio" name="where" value="web"><svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="7.200"/><path d="M2.800 10h14.400M10 2.800c4.500 4.600 4.500 9.800 0 14.400c-4.500-4.600-4.500-9.800 0-14.400z"/></g></svg>The web</label></div>
@@ -96,7 +100,7 @@ textarea:focus-visible { outline: none; } textarea { display: block; width: 100%
       <div class="may"><div class="seg" role="radiogroup" aria-label="How much it may do alone"><i class="thumb"></i>
           <label><input type="radio" name="mode" value="ask" checked>Ask me</label><label><input type="radio" name="mode" value="auto">Auto</label><label><input type="radio" name="mode" value="full">Full control</label></div>
         <div class="what" id="what" aria-live="polite"></div></div>
-      <div><p class="err" id="err" role="alert" hidden></p><p class="hint" id="hint" hidden></p><div class="ideas" id="ideas"></div></div>
+      <div><p class="err" id="err" role="alert" hidden></p><p class="hint" id="hint" hidden></p><div class="ideas" id="ideas"></div><div class="last" id="last" hidden></div></div>
     </form>
   </main>
   <main id="job" class="job" hidden>
@@ -139,7 +143,7 @@ let HAND = "";
     const cx = tx(tall) + 1, cy = y - tall, L = tall * .62; [[-2.95, 1], [-.2, 1], [-2.45, 1.05], [-.72, 1.05], [-1.95, .85], [-1.2, .85], [2.75, .7], [.38, .7]].forEach(([a, m], f) => { const len = L * m; for (let s = 0; s < len; s += .7) { const q = s / len, X = cx + Math.cos(a) * s + sway * q * 1.6, Y = cy + Math.sin(a) * s * .8 + q * q * len * .62; r(X, Y, 1, 1, P.leaf[f % 3 === 0 ? 2 : 1]); const d = Math.round((1 - Math.abs(q - .45) * 1.5) * tall * .13); if (d > 0) r(X, Y + 1, 1, d, P.leaf[(Math.round(s) + f) & 1]); } }); r(cx - 2, cy + 1, 2, 2, P.trunk[1]); r(cx + 1, cy + 2, 2, 2, P.trunk[0]); };
   const camel = (x, y, s) => { const c = P.walker, k = s & 1; r(x, y - 5, 7, 2, c); r(x + 2, y - 7, 3, 2, c); r(x + 7, y - 7, 1, 3, c); r(x + 7, y - 8, 3, 1, c); r(x + k, y - 3, 1, 3, c); r(x + 2 - k, y - 3, 1, 2, c); r(x + 5 + k, y - 3, 1, 3, c); r(x + 6 - k, y - 3, 1, 2, c); r(x + 3, y - 8, 2, 1, P.disc); };
   const paint = () => { g.drawImage(skyC, 0, 0); const up = 1 - (1 - rise) ** 3, R = Math.max(6, Math.round(Math.min(w, h) * .062)), dx = Math.round(w * (.93 - .09 * up)), dy = Math.round(h * (.80 - .46 * up));
-    if (night) for (let i = 0; i < w * h / 260; i++) { const x = i * 7919 % w, y = i * 104729 % Math.round(h * .56); if (i % 17 / 17 < rise && (i + Math.floor(t * 1.5)) % 13) r(x, y, 1, 1, i % 5 ? "#8fa3b5" : "#e9eef2"); }
+    if (night) for (let i = 0; i < w * h / 260; i++) { const x = i * 7919 % w, y = i * 104729 % Math.round(h * .56); if ((y < h * .1 || Math.abs(x / w - .5) > .34) && i % 17 / 17 < rise && (i + Math.floor(t * 1.5)) % 13) r(x, y, 1, 1, i % 5 ? "#8fa3b5" : "#e9eef2"); }
     // the light around it, in dots
     for (let y = -R * 2; y <= R * 2; y++) for (let x = -R * 2; x <= R * 2; x++) { const d = Math.hypot(x + .5, y + .5) / R; if (d <= 1) r(dx + x, dy + y, 1, 1, d > .86 ? P.rim : P.disc); else if (d < 2 && (2 - d) * 7 > B[((dy + y) & 3) * 4 + ((dx + x) & 3)]) { g.globalAlpha = .42; r(dx + x, dy + y, 1, 1, P.rim); g.globalAlpha = 1; } }
     if (night) [[-.35, -.3, .22], [.3, .1, .16], [-.1, .45, .18], [.42, -.42, .1]].forEach(([a, b, c]) => { for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (Math.hypot(x / R - a, y / R - b) < c) r(dx + x, dy + y, 1, 1, P.rim); });
@@ -166,14 +170,20 @@ const text = $("#text"), pick = n => document.querySelector(`input[name=${n}]:ch
 let S = {}, touched = false, after = -1, busy = false, waking = false, timer = 0;
 const grow = () => { $("#go").disabled = !text.value.trim(); text.style.height = "auto"; text.style.height = text.scrollHeight + 2 + "px"; };
 const SITE = /\b(?:https?:\/\/|www\.)\S|(?:^|[\s"\'(])(?:[a-z0-9-]+\.)+(?!(?:txt|pdf|docx?|xlsx?|pptx?|csv|md|jpe?g|png|gif|webp|heic|mp3|mp4|mov|wav|zip|rar|7z|exe|msi|dmg|iso|json|html?|py|js|log)\b)[a-z]{2,}\b/i, WEB = /\b(web|websites?|online|internet|google|browser|shop|store|price of|news|weather|wikipedia|youtube|buy|order|book a)\b/i, MINE = /\b(files?|folders?|downloads?|documents?|desktop|pictures?|photos?|pdfs?|rename|bin)\b/i;
-const IDEAS = { files: [["move", "Put all the PDFs from Downloads into one folder"], ["find", "Which file in Downloads is the biggest?"], ["read", "Find my notes about the dentist"]],
-  web: [["web", "Look up on wikipedia.org how high Mount Everest is"], ["find", "Find out what the weather in Lisbon is like today"]] };
+const IDEAS = { files: ["Put all the PDFs from Downloads into one folder", "Find my notes about the dentist", "Which file in Downloads is the biggest?"],
+  web: ["Look up on wikipedia.org how high Mount Everest is", "Find out what the weather in Lisbon is like today", "Tell me what is in the news on wikipedia.org"] };
+const put = (t, where) => { text.value = t; if (where) { document.querySelector(`input[name=where][value=${where}]`).checked = true; options(); } touched = true; grow(); text.focus(); };
+function home() {
+  $("#back").hidden = !S.chat; const l = S.last, box = $("#last"); box.hidden = !l; if (!l) return;
+  const b = el("button", "", "Do it again"); b.type = "button"; b.onclick = () => put(l.job, l.where); box.replaceChildren(el("span", "", "Last job: " + l.job), b); }
+$("#back").onclick = () => { if (busy) return window.open(S.chat, "_blank"); if (window.opener && !window.opener.closed) { try { window.opener.focus(); } catch (e) { /* another page by now */ } window.close(); setTimeout(() => location.href = S.chat, 250); } else location.href = S.chat; };
 const slide = () => document.querySelectorAll(".seg").forEach(s => { const l = s.querySelector("label:has(:checked)"), t = s.querySelector(".thumb"); t.style.width = l.offsetWidth + "px"; t.style.transform = `translateX(${l.offsetLeft}px)`; });
 const WHAT = { ask: "Shows you every action and waits for your yes.", auto: "Does safe things alone. Asks before it deletes, sends or buys.", full: "Never asks, for this one job. It can delete, send and buy by mistake. Esc stops it." };
 let shown = "", ideasFor = "";
 function options() {
   const where = pick("where"), mode = pick("mode"), box = $("#ideas"); slide();
-  if (ideasFor !== where) { ideasFor = where; box.replaceChildren(...IDEAS[where].map(([ic, t]) => { const b = el("button"); b.type = "button"; b.innerHTML = ICON(I[ic]); b.append(t); b.onclick = () => { text.value = t; touched = true; grow(); text.focus(); }; return b; })); }
+  if (ideasFor !== where) { ideasFor = where; box.replaceChildren(...IDEAS[where].map(t => { const b = el("button", "idea", t); b.type = "button"; b.onclick = () => put(t); return b; })); }
+  text.placeholder = where === "web" ? "Tell me what to do on the web" : "Tell me what to do with your files";
   if (shown !== mode) { shown = mode; const w = $("#what"), n = el("div", "swap", WHAT[mode]); w.classList.toggle("hot", mode === "full"); w.replaceChildren(n); }
   let h = ""; if (where === "web" && !S.browser) h = "The web needs Chrome, Edge, Brave or Chromium on this computer."; else if (!S.model) h = "There's no AI model here yet. Run  tlav setup  first.";
   else if (S.small) h = "Your model is very small for this and may give up often. A 4B model or bigger does better."; $("#hint").textContent = h; $("#hint").hidden = !h; }
@@ -238,7 +248,7 @@ const why = w => !w ? "" : w === "deleting" ? "Deleting always needs your yes. I
 function end(e) {
   work(false); phase(-1); $("#round").hidden = true; hand.className = ""; $("#card").hidden = true; $("#stop").hidden = true; if (live) { live.className = "bad"; live = null; } const took = clock(); state({ done: "Finished in " + took, stopped: "Stopped", stuck: "Stopped by itself", failed: "It couldn't go on" }[e.end] || "Finished");
   const box = $("#end"), a = el("p", "a"); e.answer.split(/(\s+)/).forEach((w, n) => { if (!w.trim()) return a.append(w); const i = el("i", "", w); i.style.animationDelay = Math.min(n, 60) * 14 + "ms"; a.append(i); }); box.replaceChildren(a); box.hidden = false;
-  const r = el("div", "row"), again = el("button", "btn", "Another job"); again.onclick = () => morph(() => { $("#job").hidden = true; $("#ask").hidden = false; $("#wrap").classList.remove("wide"); if (e.end === "done") text.value = ""; touched = false; grow(); options(); text.focus(); }); r.append(again);
+  const r = el("div", "row"), again = el("button", "btn", "Another job"); again.onclick = () => morph(() => { $("#job").hidden = true; $("#ask").hidden = false; $("#wrap").classList.remove("wide"); if (e.end === "done") text.value = ""; touched = false; grow(); options(); text.focus(); call("/api/state").then(j => { S = j; home(); }, () => 0); }); r.append(again);
   if (e.undo) { const u = el("button", "link", "Undo everything"); u.onclick = async () => { u.disabled = true; try { const j = await call("/api/undo", { yes: true }); u.replaceWith(el("span", "say swap", j.error || (j.left.length ? "Undone, except: " + j.left.join("; ") : "Everything is back as it was."))); } catch (x) { u.disabled = false; fail(x.message); } }; r.append(u); }
   box.append(r); again.focus({ preventScroll: true }); if (r.getBoundingClientRect().bottom > innerHeight) r.scrollIntoView({ block: "end", behavior: "smooth" }); }
 $("#stop").onclick = async () => { $("#stop").disabled = true; state("Stopping"); try { await call("/api/stop", { yes: true }); } catch (x) { $("#stop").disabled = false; state(x.message); } };
@@ -246,8 +256,8 @@ addEventListener("keydown", e => { if (e.key === "Escape" && busy) $("#stop").cl
 async function news() { let j; try { j = await call("/api/events?after=" + after); } catch (x) { if (x.code === 403) return state("Reload this page: Hands was started again."); state("Hands doesn't answer. Is it still running?"); timer = setTimeout(news, 2000); return; }
   document.body.classList.toggle("lit", j.light); for (const e of j.events) { after = e.id; try { one(e); } catch (x) { console.error(x); } } if (j.running || busy) timer = setTimeout(news, document.hidden ? 1500 : 350); }
 (async () => { try { S = await call("/api/state"); } catch (x) { return fail(x.message); }
-  $("#model").textContent = S.model; document.querySelector(`input[name=mode][value=${S.mode}]`).checked = true; options(); grow();
-  if (S.running) begin(); else text.focus(); setInterval(() => call("/api/state").then(j => { S = j; if (!busy) options(); }, () => 0), 60000); })();
+  $("#model").textContent = S.model; document.querySelector(`input[name=mode][value=${S.mode}]`).checked = true; home(); options(); grow();
+  if (S.running) begin(); else text.focus(); setInterval(() => call("/api/state").then(j => { S = j; if (!busy) { options(); home(); } }, () => 0), 60000); })();
 </script>
 </body>
 </html>

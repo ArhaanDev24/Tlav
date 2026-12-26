@@ -72,6 +72,21 @@ def small(name: str) -> bool:
     return bool(m) and float(m.group(1)) < 3.5
 
 
+def last_job() -> Optional[dict]:
+    """The newest job, for "Do it again" on the page."""
+    try:
+        lines = (config.home() / "hands" / "log.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines[-20:]):
+        try:
+            r = json.loads(line)
+            return {"job": str(r["job"]), "where": r.get("where") if r.get("where") in ("files", "web") else "files"}
+        except (ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
 class App:
     def __init__(self, port: int = PORT):
         self.key, self.port = secrets.token_urlsafe(24), port
@@ -103,7 +118,8 @@ class App:
     def state(self) -> dict:
         row, st = which_model(), server.status()
         from .. import online
-        return {"version": __version__, "folders": list(folders()), "browser": bool(browser.installed()), "online": online.allowed() is True,
+        chat = server.browser_url(st["url"]) if st["running"] and st.get("url") else ""
+        return {"version": __version__, "last": last_job(), "chat": chat, "browser": bool(browser.installed()), "online": online.allowed() is True,
                 "model": row["name"] if row else "", "small": bool(row) and small(row["name"]), "awake": bool(st["running"] and st.get("ctx")) or self.own_engine,
                 "mode": config.load_state().get("hands_mode") if config.load_state().get("hands_mode") in ("ask", "auto") else "ask",
                 "running": self.running(), "undo": bool(self.files and self.files.undo) and not self.running()}
@@ -205,7 +221,7 @@ class App:
         try:
             f.parent.mkdir(parents=True, exist_ok=True)
             old = f.read_text(encoding="utf-8").splitlines()[-LOG_LINES:] if f.exists() else []
-            old.append(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M"), "job": job.text, "option": job.mode, "end": end["end"], "did": end["did"][:60]}, ensure_ascii=False))
+            old.append(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M"), "job": job.text, "where": job.where, "option": job.mode, "end": end["end"], "did": end["did"][:60]}, ensure_ascii=False))
             f.write_text("\n".join(old) + "\n", encoding="utf-8")
         except OSError:
             pass
