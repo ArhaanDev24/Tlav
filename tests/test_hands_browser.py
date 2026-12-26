@@ -2,6 +2,7 @@
 import http.server
 import json
 import os
+import re
 import threading
 import urllib.parse
 
@@ -31,6 +32,8 @@ PAGES = {
         <form action="/find" role="search"><input name="q" placeholder="Search here"><button>Go</button></form>
         <input id="react"><p id="seen"></p><script>react.addEventListener('input',e=>seen.textContent='seen '+e.target.value)</script>""",
     "/long": "<title>Long</title>" + "".join(f"<p>Line {i} of a very long page with some words in it</p>" for i in range(400)) + "<a href='/two'>The end</a>",
+    "/rows": """<title>Rows</title><nav><ul><li><a href="/a">Menu one</a></li><li><a href="/b">Menu two</a></li></ul></nav><table><tr><th>From</th><th>Subject</th></tr><tr><td>City Library</td><td><a href="/m3">Book due</a></td><td>May 2</td></tr>
+        <tr><td>Anna</td><td><a href="/m4">Dinner</a></td><td>May 3</td></tr></table><ul><li><a href="/k">Kettle</a> <span>34.50</span> <ul><li><a href="/k2">Small kettle</a> 20.00</li></ul></li></ul><p>End</p>""",
     "/cover": """<title>Cover</title><button>Behind</button><p>Words behind</p><div style="position:fixed;inset:0;background:#fff"><p>We use cookies</p><button onclick="this.parentNode.remove()">Reject all</button></div>""",
 }
 
@@ -76,6 +79,13 @@ def test_the_list(web):
     text = web.look()
     assert "invisible" not in text and "One two three" in text and '"Off"' not in text and "## Hello" in text
     assert '"In the shadow"' in text and '"Inside a card"' in text
+
+
+def test_a_row_stays_in_one_line(web):
+    web.open(web.base + "/rows")
+    text = [re.sub(r"\[\d+\] ", "", x.strip()) for x in web.look().split("\n")]
+    assert 'City Library | link "Book due" | May 2' in text and 'Anna | link "Dinner" | May 3' in text
+    assert 'link "Menu one"' in text and 'link "Menu two"' in text and 'link "Kettle" | 34.50' in text and 'link "Small kettle" | 20.00' in text and "End" in text
 
 
 def test_clicks(web):

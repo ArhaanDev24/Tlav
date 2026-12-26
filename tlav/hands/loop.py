@@ -260,6 +260,7 @@ class Job:
         self._reply, self._ask_no = None, 0
         self._lock = threading.Lock()
         self.always: set = set()                       # reasons the person said yes to for the rest of this job
+        self.seen: dict = {}                           # address -> (title, the lines on it that matter for the job)
         self.made: set = set()                         # text files this job wrote new
         self.known: set = set()                        # files it has looked into: only those may be written over
         self.shown = ""                                # the folder on the person's page
@@ -321,6 +322,19 @@ class Job:
         self.see(out)
         return out
 
+    def _remember(self, screen: str) -> None:
+        """Small models forget a page as soon as they leave it: keep the few lines that have words of the job in them."""
+        want = {w for w in re.findall(r"\w{4,}", self.text.lower()) if w not in COMMON}
+        lines = []
+        for line in screen.split("\n")[1:]:
+            x = line.strip()
+            if x and not x.startswith("##") and not re.fullmatch(r'\[\d+\] [\w ]+"[^"]*".{0,12}', x) and want & {w for w in re.findall(r"\w{4,}", x.lower())}:
+                lines.append(re.sub(r"\[\d+\] (?:link|button|box|choice|tick box|option) ", "", x)[:140])
+        u = self.web.last["url"]
+        if lines:
+            old = self.seen.pop(u, ("", []))[1]
+            self.seen[u] = (str(self.web.last["title"])[:40], (old + [x for x in lines if x not in old])[-5:])
+
     def _known(self, a: str) -> str:
         """Remember a file as looked into. Its short name, or "" when there's no such file."""
         try:
@@ -342,7 +356,10 @@ class Job:
         return self._known(a)
 
     def _look(self) -> str:
-        return self.web.look()
+        screen = self.web.look()
+        if not self.web.dialog:
+            self._remember(screen)
+        return screen
 
     def _items(self) -> List[dict]:
         return [i for i in self.web.last["items"] if i.get("n")] if self.web else []
@@ -353,6 +370,9 @@ class Job:
         done = self.done[-14:]
         text = "\n".join(f"{i}. {d[:420]}" for i, d in enumerate(done, len(self.done) - len(done) + 1)) or "(nothing yet)"
         screen = screen[:max(1500, room - len(text) - 2 * len(self.text))]
+        seen = [f"{x}  (on: {t})" for u, (t, xs) in self.seen.items() if self.web and u != self.web.last["url"] for x in xs][-10:]
+        if seen:
+            text += "\n\nSEEN ON OTHER PAGES (you don't need to go back for these):\n" + "\n".join(seen)
         return [{"role": "system", "content": SYSTEM % (acts, DIGITS if self.where == "web" else "")},
                 {"role": "user", "content": f"JOB: {self.text}\n\nDONE SO FAR:\n{text}\n\nSCREEN NOW:\n{screen}\n\nJOB again: {self.text}\nNext action?"}]
 
@@ -655,6 +675,11 @@ class Job:
         elif v in ("open", "search"):
             return w.open(a[0] if v == "open" else search_address(a[0]))
         return ""
+
+
+COMMON = set("""about after again also away back before both call come could does done down each else every find first from give goes have here into item just know last leave list look make many mine more most
+much must need next only open order other over page pages please read right same save search second send should show site some take tell than that their them then there these they thing this those three through today
+turn using very want website week well were what when where which while will with without word words work would write year your yours""".split())
 
 
 def one_site(job: str) -> str:

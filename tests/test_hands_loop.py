@@ -360,3 +360,17 @@ def test_the_named_site_opens_at_once_but_ask_me_asks():
                                       ("compare a-shop.com and b-shop.com", ""), ("write to eva@mail.test please", ""), ("what is in notes.txt", ""), ("open report.pdf", ""), ("find the weather in Lisbon", ""), ("version 2.5 of it", "")])
 def test_the_site_a_job_names(job, want):
     assert L.one_site(job) == want
+
+
+def test_it_remembers_what_other_pages_said():
+    p = Page([])
+    pages = {"https://w.test/1": "Web page: Weather\n[1] link \"Weather of Cairo\"\n   Cairo | 21 C\n   Oslo | 2 C\n[9] link \"Next page\"", "https://w.test/2": "Web page: Weather 2\n## Helsinki and Cairo\n   Helsinki | -6 C"}
+    p.last["url"] = "https://w.test/1"
+    p.look = lambda: pages[p.last["url"]]
+
+    def click(n):
+        p.last["url"] = "https://w.test/2"
+    p.last["items"], p.click = [{"n": 9, "kind": "link", "name": "Next page", "href": "https://w.test/2"}], click
+    _e, _c, _j, m = go(["click 9 Next page", "done: Helsinki -6 C, Cairo 21 C"] * 2, page=p, text="How cold is Helsinki, and how warm is Cairo?")
+    first, second = m.asked[0][1]["content"], m.asked[1][1]["content"]
+    assert "SEEN ON" not in first and "Cairo | 21 C  (on: " in second and "Oslo" not in second and "Weather of Cairo" not in second

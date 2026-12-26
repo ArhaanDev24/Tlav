@@ -73,6 +73,7 @@ SNAP = r"""(() => {
     return /search|suche|recherche|buscar|cerca|zoek|\bq\b|query/.test(s) || !!f && (f.getAttribute('role') === 'search' || /search/.test((f.getAttribute('action') || '').toLowerCase())) && (f.method || 'get') === 'get'; };
   const say = (t, e) => { t = clean(t); if (!t) return; const b = e.closest ? e.closest('p,li,td,th,h1,h2,h3,h4,div,tr,section,article') : null, l = out[out.length - 1];
     if (l && l.kind === 'text' && l.b === b) l.name += ' ' + t; else out.push({kind: 'text', name: t, b, y: top(e), h: b && /^H[1-4]$/.test(b.tagName) ? 1 : 0}); };
+  let rows = 0;
   const kids = n => { if (n.shadowRoot) n.shadowRoot.childNodes.forEach(walk); else if (n.tagName === 'SLOT') n.assignedNodes().forEach(walk); n.childNodes.forEach(walk); };
   const walk = n => {
     if (out.length > 1500) return;
@@ -95,6 +96,8 @@ SNAP = r"""(() => {
       return add('button', n, {search: !!n.form && (n.form.method || 'get') === 'get' && [...n.form.elements].some(search) && (t === 'submit' || t === 'image')});
     }
     if (n.tagName === 'TR' && !n.querySelector(T)) { const c = [...n.children].map(x => clean(x.innerText)); if (c.join('')) out.push({kind: 'text', name: c.join(' | '), y: top(n)}); return; }
+    if (n.matches('tr,li,[role=row],[role=listitem]') && n.textContent.length < 400 && n.querySelectorAll(T).length < 7) {      // what stands in one row stays in one row
+      const from = out.length; kids(n); rows++; for (let i = from; i < out.length; i++) if (!out[i].h && !out[i].r) out[i].r = rows; return; }
     kids(n);
   };
   if (document.body) walk(document.body);
@@ -303,7 +306,7 @@ class Browser:
             return f'The page asks: "{str(d.get("message"))[:500]}"\n[1] button "OK"' + ('\n[2] button "Cancel"' if yes else "")
         got = self.js(SNAP % json.dumps(SECRET.pattern))
         self.last = json.loads(got) if got else {"items": [], "url": "", "title": "", "y": 0, "h": 0, "all": 0}
-        lines, room, self.more, start = [], ROOM, False, self.scroll_to
+        lines, room, self.more, start, row = [], ROOM, False, self.scroll_to, 0
         hidden = 0
         for it in self.last["items"]:
             if it.get("y", 0) + 4 < start:
@@ -315,7 +318,11 @@ class Browser:
                 self.next_y = it.get("y", 0)
                 break
             room -= len(line) + 1
-            lines.append(line)
+            if row and it.get("r") == row:
+                lines[-1] += " | " + line.strip()
+            else:
+                lines.append(line)
+            row = it.get("r") or 0
         head = f'Web page: {self.last["title"] or "(no title)"}  ({site(self.last["url"]) or "empty page"})'
         if hidden:
             head += "\n(the top of the page is above: scroll up)"
