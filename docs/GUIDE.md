@@ -277,7 +277,7 @@ How shortening works:
 
 **What it never does,** whichever option you choose: type passwords or card numbers (it waits while you do), or follow orders written inside a page or a file. Deleted files go to your bin, and **Undo everything** puts files back as they were before the job. A message that was sent or an order that was placed can't be undone.
 
-**What to expect:** small models make mistakes, so give it one small, clear job at a time and look at the result. On four processor cores a file job takes about half a minute to a minute with Qwen3.5 4B; the first step is the slowest. It works in folders and in the browser. Other programs aren't supported yet.
+**What to expect:** small models make mistakes, so give it one small, clear job at a time and look at the result. In our test of 48 small jobs, Qwen3.5 4B got 42 right. In five it stopped and said the job was too hard, and in one it said it was done when a word was in the file twice. On four processor cores a file job takes about half a minute to a minute with Qwen3.5 4B; the first step is the slowest. It works in folders and in the browser. Other programs aren't supported yet.
 
 `tlav hands stop` closes it.
 
