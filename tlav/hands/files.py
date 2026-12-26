@@ -5,6 +5,7 @@ another language, another disk). Deleting means the system's own bin. Everything
 """
 import ctypes
 import filecmp
+import difflib
 import fnmatch
 import os
 import platform
@@ -184,8 +185,18 @@ class Files:
 
     def _near(self, s: str) -> str:
         want = s.rstrip("/").rsplit("/", 1)[-1].lower()
-        near = [self.rel(f) for f in self._all() if f.name.lower() == want][:3] if want else []
-        return f" Did you mean: {', '.join(near)}?" if near else ""
+        if not want or any(c in want for c in "*?"):
+            return ""
+        same, alike, end = [], [], Path(want).suffix
+        for f in self._all():
+            n = f.name.lower()
+            if n == want:
+                same.append(self.rel(f))
+            elif len(alike) < 200 and (end and f.suffix.lower() == end or difflib.SequenceMatcher(None, n, want).ratio() > .75):
+                alike.append((-difflib.SequenceMatcher(None, n, want).ratio(), self.rel(f)))
+        if same:
+            return f" Did you mean: {', '.join(same[:3])}?"
+        return f" There is: {', '.join(x for _r, x in sorted(alike)[:4])}." if alike else ""
 
     def _all(self):
         """Every visible file and folder, for at most a few seconds."""

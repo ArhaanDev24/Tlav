@@ -145,3 +145,15 @@ def test_links_sites_keys_and_secrets():
     for n in ("Password", "Card number", "CVV", "Passwort", "PIN", "IBAN"):
         assert secret(item("box", n)), n
     assert not secret(item("box", "Shipping town")) and not secret(item("box", "Search"))
+
+
+def test_a_wrong_path_says_what_there_is(fs):
+    (fs.roots["Downloads"] / "setup.exe").write_text("x")
+    (fs.roots["Downloads"] / "Holiday photos.zip").write_text("x")
+    for wrong, right in (("Documents/Installer.exe", "Downloads/setup.exe"), ("Downloads/Holliday photo.zip", "Downloads/Holiday photos.zip"), ("Documents/setup.exe", "Did you mean: Downloads/setup.exe")):
+        with pytest.raises(F.FileError) as e:
+            fs.path(wrong)
+        assert right in str(e.value)
+    with pytest.raises(F.FileError) as e:
+        fs.path("Documents/zzz")
+    assert str(e.value) == "There is no 'Documents/zzz'."

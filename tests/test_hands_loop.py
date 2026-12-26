@@ -304,6 +304,9 @@ def test_a_desktop_that_fails_doesnt_stop_the_job(fs):
     ("add call grandma to Desktop/todo.txt", ("add", ["Desktop/todo.txt", "call grandma"])),
     ("add Desktop/todo.txt: give this to Documents/x.txt", ("add", ["Desktop/todo.txt", "give this to Documents/x.txt"])),
     ("read Desktop/todo.txt to see its current contents.", ("read", ["Desktop/todo.txt"])),
+    ("find *.exe -> /home/", ("find", ["*.exe"])),
+    ("find *.pdf in Downloads and Documents", ("find", ["*.pdf"])),
+    ("find letters in a bottle", ("find", ["letters in a bottle"])),
     ("read Desktop/how to swim.txt", ("read", ["Desktop/how to swim.txt"])),
     ("Go back to the Shop page and review the results", ("back", [""])),
     ("fly to the moon", None), ("rm -rf /", None), ("run cmd.exe", None)])

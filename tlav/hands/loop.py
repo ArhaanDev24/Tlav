@@ -127,6 +127,9 @@ def parse(text: str) -> Optional[tuple]:
         t = re.split(r"\n(?:WHY|DO):", p[1])[0].strip()
         t = t[1:-1] if len(t) > 1 and t[0] == t[-1] and t[0] in "\"'" else t
         return v, [p[0].strip().strip("\"'"), t.replace("\\n", "\n")]
+    if v == "find":                            # it always looks everywhere: "find *.exe -> /", "find *.pdf in Downloads"
+        a = re.split(r"\s+(?:->|→|=>)", a)[0]
+        a = re.sub(r"(?<=[*?])(\.?\w*)\s+(?:in|inside|from|to)\s.*$", r"\1", a).strip()
     if v in ("read", "list") and not re.search(r"[*?]", a):                   # "read Desktop/a.txt to see what is in it"
         a = re.split(r"(?<=\.\w\w\w)\s+(?:to|and|for|so)\s|(?<=\.\w\w\w\w)\s+(?:to|and|for|so)\s|\s+to (?:see|find|check|look)\b", a)[0].strip()
     if v == "back":
