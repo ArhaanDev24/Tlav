@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tlav Hands</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%2313170f'/%3E%3Crect x='2' width='2' height='2' fill='%23f26b3a'/%3E%3C/svg%3E">
+<style>
+/* Tlav Hands. The colours and stepped corners of the web chat and LLIB, and Hands' own green while it works.
+   Offline: system fonts only. */
+:root {
+  --ease: cubic-bezier(.2, .7, .1, 1);
+  --notch: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+    100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%,
+    4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --bg: #f7f9f4; --ink: #13170f; --muted: #5d6656; --faint: #7d8676; --line: #dfe6d9; --soft: #eef3ea; --deep: #12301f; --on-deep: #eafff3; --pixel: #f26b3a; --danger: #b3412b; --good: #19a463;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color-scheme: light;
+}
+:root[data-theme="dark"] { --bg: #0a0b0d; --ink: #eceae4; --muted: #9a9da3; --faint: #7a7e85; --line: #24272c; --soft: #14161a; --deep: #35e08c; --on-deep: #08130c; --pixel: #ff6d3a; --danger: #ef7d6a; --good: #35c07c; color-scheme: dark; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+body { background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.3px); background-size: 22px 22px; }
+button, textarea, input { font: inherit; color: inherit; } button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--good); outline-offset: 3px; }
+h1, h2, p { margin: 0; } h1, h2 { letter-spacing: -.035em; line-height: 1.1; }
+.wrap { max-width: 780px; margin: 0 auto; padding: 30px 28px 120px; }
+.top { display: flex; align-items: center; gap: 11px; font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+.top svg.logo { width: 18px; height: 18px; shape-rendering: crispEdges; }
+.top .model { margin-left: auto; font: 12.5px var(--mono); letter-spacing: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.top button { border: 0; background: none; padding: 8px; display: grid; } .top button svg { width: 17px; height: 17px; shape-rendering: crispEdges; }
+h1 { font-size: clamp(32px, 6vw, 50px); margin-top: 58px; font-weight: 700; }
+textarea { width: 100%; margin-top: 26px; border: 0; border-bottom: 2px solid var(--line); background: transparent; resize: none; outline: none; font-size: 21px; line-height: 1.4; padding: 6px 0 12px; min-height: 48px; overflow: hidden; transition: border-color .2s; }
+textarea:focus { border-color: var(--good); outline: none; } textarea::placeholder { color: var(--faint); }
+.ideas { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 12px; }
+.ideas button { border: 0; background: none; padding: 5px 0; color: var(--muted); font-size: 14.5px; text-align: left; } .ideas button:hover { color: var(--ink); }
+.ideas button::before { content: ""; display: inline-block; width: 6px; height: 6px; background: var(--good); margin-right: 9px; vertical-align: 2px; }
+fieldset { border: 0; margin: 34px 0 0; padding: 0; min-width: 0; } legend { padding: 0; font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 2px solid var(--line); } .opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opts label { padding: 14px 16px 15px; cursor: pointer; position: relative; transition: background .2s; } .opts label + label { border-left: 2px solid var(--line); }
+.opts input { position: absolute; opacity: 0; } .opts b { display: block; font-size: 16.5px; letter-spacing: -.02em; } .opts span { display: block; color: var(--muted); font-size: 13.5px; line-height: 1.4; margin-top: 3px; }
+.opts label:hover { background: var(--soft); } .opts label:has(:checked) { background: color-mix(in srgb, var(--good) 15%, var(--bg)); box-shadow: inset 0 0 0 2px var(--good); }
+.opts label.full:has(:checked) { background: color-mix(in srgb, var(--pixel) 13%, var(--bg)); box-shadow: inset 0 0 0 2px var(--pixel); }
+.opts label:has(:focus-visible) { outline: 2px solid var(--good); outline-offset: 3px; }
+.warn { margin-top: 14px; border-left: 4px solid var(--pixel); padding: 2px 0 2px 14px; font-size: 15px; }
+.go { display: flex; align-items: center; gap: 20px; margin-top: 32px; flex-wrap: wrap; }
+.btn { border: 0; clip-path: var(--notch); background: var(--deep); color: var(--on-deep); font-weight: 650; padding: 13px 26px; transition: transform .2s var(--ease), filter .2s; } .btn:hover { filter: brightness(1.12); } .btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: default; } .btn.no { background: var(--soft); color: var(--ink); } .btn.stop { background: var(--pixel); color: #1c0a03; }
+.text { border: 0; background: none; padding: 6px 0; font-weight: 600; border-bottom: 2px solid currentColor; line-height: 1.2; }
+.say { font-size: 14.5px; color: var(--muted); } .err { color: var(--danger); font-size: 15px; }
+/* while it works */
+.job h2 { font-size: clamp(24px, 4vw, 33px); margin-top: 44px; overflow-wrap: anywhere; }
+.now { display: flex; align-items: center; gap: 14px; margin-top: 20px; flex-wrap: wrap; } .now .state { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 15.5px; } .now .btn { margin-left: auto; }
+.sq { width: 12px; height: 12px; background: var(--good); flex: none; } .busy .sq.live { animation: breathe 1.4s steps(4) infinite; } @keyframes breathe { 50% { opacity: .35; } }
+.steps { list-style: none; margin: 26px 0 0; padding: 0; } .steps li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 15px; padding: 10px 0; animation: rise .3s var(--ease); } @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.steps i { width: 12px; height: 12px; margin-top: 6px; background: var(--good); } .steps .now_ i { background: var(--pixel); } .steps .bad i { background: none; box-shadow: inset 0 0 0 2px var(--faint); }
+.steps span { display: block; color: var(--muted); font-size: 14.5px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 6em; overflow: hidden; } .steps .bad b { font-weight: 500; color: var(--muted); }
+.card { margin-top: 26px; border: 3px solid var(--good); padding: 22px 24px 24px; background: var(--bg); animation: rise .25s var(--ease); } .card p.q { font-size: 23px; font-weight: 700; letter-spacing: -.025em; line-height: 1.2; overflow-wrap: anywhere; }
+.card .why { color: var(--muted); font-size: 15px; margin-top: 7px; } .card pre { margin: 15px 0 0; padding: 13px 15px; background: var(--soft); font: 13.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 230px; overflow: auto; }
+.card input { width: 100%; margin-top: 16px; border: 0; border-bottom: 2px solid var(--line); background: transparent; outline: none; font-size: 18px; padding: 8px 0; } .card input:focus { border-color: var(--good); }
+.card .row { display: flex; gap: 12px 14px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+.end { margin-top: 28px; padding-top: 24px; border-top: 2px solid var(--line); } .end p.a { font-size: 21px; line-height: 1.4; letter-spacing: -.015em; overflow-wrap: anywhere; white-space: pre-wrap; } .end ul { margin: 14px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 14.5px; } .end li { padding: 3px 0; overflow-wrap: anywhere; }
+/* the green corners, on this page too */
+.cor { position: fixed; width: 192px; height: 192px; pointer-events: none; z-index: 9; opacity: 0; transition: opacity .3s; } .busy .cor { opacity: 1; } .cor svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+.cor.a { top: 0; left: 0; } .cor.b { top: 0; right: 0; transform: scaleX(-1); } .cor.c { bottom: 0; left: 0; transform: scaleY(-1); } .cor.d { bottom: 0; right: 0; transform: scale(-1); }
+@media (max-width: 640px) { .wrap { padding: 20px 18px 90px; } h1 { margin-top: 38px; } .opts, .opts.two { grid-template-columns: minmax(0, 1fr); } .opts label + label { border-left: 0; border-top: 2px solid var(--line); } .cor { width: 110px; height: 110px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+<body>
+<div class="wrap">
+  <header class="top"><svg class="logo" viewBox="0 0 4 4" aria-hidden="true"><path fill="currentColor" d="M0 0h4v4H0z"/><path fill="#f26b3a" d="M2 0h2v2H2z"/></svg>Hands
+    <span class="model" id="model"></span>
+    <button id="theme" type="button" aria-label="Dark or light" title="Dark or light"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill="currentColor" d="M3 0h3v1H4v1H3v4h1v1h2v1H3V7H2V6H1V2h1V1h1z"/></svg></button></header>
+  <main id="ask">
+    <h1>What should Hands do?</h1>
+    <form id="form">
+      <textarea id="text" rows="1" maxlength="1500" aria-label="The job" placeholder="Put all the PDFs from Downloads into one folder"></textarea>
+      <div class="ideas" id="ideas"></div>
+      <fieldset><legend>Where</legend><div class="opts two">
+        <label><input type="radio" name="where" value="files" checked><b>My files</b><span id="folders">Your own folders on this computer</span></label>
+        <label><input type="radio" name="where" value="web"><b>The web</b><span>A browser window of its own, signed in to nothing</span></label></div></fieldset>
+      <fieldset><legend>How much it may do alone</legend><div class="opts">
+        <label><input type="radio" name="mode" value="ask" checked><b>Ask me</b><span>Shows you every action and waits for your yes</span></label>
+        <label><input type="radio" name="mode" value="auto"><b>Auto</b><span>Asks before deleting, sending, buying and other risky things</span></label>
+        <label class="full"><input type="radio" name="mode" value="full"><b>Full control</b><span>Never asks. Only for this one job</span></label></div>
+        <p class="warn" id="fullWarn" hidden>It will delete, send and buy without asking if it thinks the job needs it, and small models make mistakes. Stop or Esc ends it at any moment. It still never types passwords or card numbers.</p></fieldset>
+      <div class="go"><button class="btn" id="go" type="submit">Start</button><span class="say" id="hint"></span></div>
+      <p class="err" id="err" role="alert" hidden style="margin-top:16px"></p>
+    </form>
+  </main>
+  <main id="job" class="job" hidden>
+    <h2 id="jobText"></h2>
+    <div class="now"><div class="state" role="status"><i class="sq live"></i><span id="state">Starting</span></div><button class="btn stop" id="stop" type="button">Stop</button></div>
+    <ol class="steps" id="steps"></ol>
+    <section class="card" id="card" hidden aria-live="assertive"></section>
+    <section class="end" id="end" hidden></section>
+  </main>
+</div>
+<div class="cor a"></div><div class="cor b"></div><div class="cor c"></div><div class="cor d"></div>
+<script>
+const T = /*TLAV_HANDS*/null || { key: "", version: "" }, $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+// the look
+{ const saved = localStorage.getItem("tlav-hands-theme"), dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("#theme").onclick = () => { const d = document.documentElement.dataset.theme !== "dark"; document.documentElement.dataset.theme = d ? "dark" : "light"; localStorage.setItem("tlav-hands-theme", d ? "dark" : "light"); };
+  const G = ["#19a463", "#35c07c", "#6fd8a3", "#a9e9c8"]; let p = ""; const r = (x, y, c) => p += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${c}"/>`;
+  [3, 2, 1, 0].forEach(k => { for (let i = 0; i < [16, 12, 8, 5][k]; i++) { r(i, k, G[k]); r(k, i, G[k]); } }); for (let i = 0; i < 4; i++) { r(17 + i * 2, 0, G[i]); r(0, 17 + i * 2, G[i]); }
+  document.querySelectorAll(".cor").forEach(c => c.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`); }
+const call = async (path, body) => { const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Tlav-Key": T.key, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || "Something went wrong."), { code: r.status }); return j; };
+const text = $("#text"), pick = n => document.querySelector(`input[name=${n}]:checked`).value;
+let S = {}, touched = false, after = -1, busy = false, waking = false, timer = 0;
+const grow = () => { text.style.height = "auto"; text.style.height = text.scrollHeight + 2 + "px"; };
+const WEB = /\b(web|website|web ?site|online|internet|google|browser|shop|store|price of|news|weather|url|https?|www|wikipedia|youtube|[a-z0-9-]+\.(com|org|net|io|de|in|co|uk|fr|es|it|nl|eu|gov|edu|online))\b/i, MINE = /\b(files?|folders?|downloads?|documents?|desktop|pictures?|photos?|pdfs?|rename|bin)\b/i;
+const IDEAS = { files: ["Put all the PDFs from Downloads into one folder", "Which file in Downloads is the biggest?", "Find my notes about the dentist"],
+  web: ["Look up on wikipedia.org how high Mount Everest is", "Find out what the weather in Lisbon is like today"] };
+function options() {
+  const where = pick("where"), box = $("#ideas"); box.replaceChildren(...IDEAS[where].map(t => { const b = el("button", "", t); b.type = "button"; b.onclick = () => { text.value = t; touched = true; grow(); text.focus(); }; return b; }));
+  $("#fullWarn").hidden = pick("mode") !== "full"; let h = ""; if (where === "web" && !S.browser) h = "The web needs Chrome, Edge, Brave or Chromium on this computer."; else if (!S.model) h = "There's no AI model here yet: run  tlav setup  first.";
+  else if (S.small) h = "Your model is very small for this. It may give up often. A 4B model or bigger does better."; else if (!S.awake) h = "The AI is asleep. Waking it takes a moment."; $("#hint").textContent = h; }
+const guess = () => { if (touched) return; const t = text.value, w = WEB.test(t) && !MINE.test(t) ? "web" : "files"; if (pick("where") !== w) { document.querySelector(`input[name=where][value=${w}]`).checked = true; options(); } };
+text.oninput = () => { grow(); guess(); }; text.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); } };
+document.querySelectorAll("input[type=radio]").forEach(r => r.onchange = () => { if (r.name === "where") touched = true; options(); });
+const fail = m => { $("#err").hidden = !m; $("#err").textContent = m || ""; };
+$("#form").onsubmit = async e => { e.preventDefault(); fail("");
+  if (!text.value.trim()) return text.focus();
+  if (pick("where") === "web" && !S.online) { if (!confirm("Hands goes online for this job: the pages it opens see this computer, like in any browser. Allow Tlav to go online?")) return; try { await call("/api/online", { yes: true }); S.online = true; } catch (x) { return fail(x.message); } }
+  $("#go").disabled = true; try { await call("/api/start", { text: text.value, where: pick("where"), mode: pick("mode") }); begin(); } catch (x) { fail(x.message); } $("#go").disabled = false; };
+// while it works
+function begin() { after = -1; steps = []; $("#steps").replaceChildren(); $("#card").hidden = $("#end").hidden = true; $("#ask").hidden = true; $("#job").hidden = false; $("#stop").hidden = false; $("#stop").disabled = false; work(true); clearTimeout(timer); news(); scrollTo(0, 0); }
+let steps = [], live = null;
+function work(on) { busy = on; document.body.classList.toggle("busy", on); $("#job .sq").style.background = on ? "" : "var(--faint)"; }
+const state = t => $("#state").textContent = t;
+function row(cls, title, sub) { const li = el("li", cls); li.append(el("i"), el("div")); li.lastChild.append(el("b", "", title)); if (sub) li.lastChild.append(el("span", "", sub)); $("#steps").append(li); return li; }
+function one(e) {
+  if (e.ev === "begin") { $("#jobText").textContent = e.text; state("Starting"); }
+  else if (e.ev === "waking") state("Waking up the AI. This can take a minute.");
+  else if (e.ev === "thinking") state("Thinking about the next step");
+  else if (e.ev === "answered") { $("#card").hidden = true; state("Going on"); }
+  else if (e.ev === "ask") { card(e); state(e.kind === "approve" ? "Waiting for your yes" : "Waiting for you"); }
+  else if (e.ev === "step" && e.state === "now") { live = row("now_", e.label); state(e.label); }
+  else if (e.ev === "step") { const li = live || row("", e.label); li.className = e.state === "failed" ? "bad" : ""; const t = (e.text || "").trim(); if (t && t !== "done") { li.lastChild.querySelector("span")?.remove(); li.lastChild.append(el("span", "", t)); } live = null; }
+  else if (e.ev === "note" && !/CHECK FIRST/.test(e.text)) row("bad", "Tried something else", "");
+  else if (e.ev === "end") end(e); }
+function card(e) {
+  const c = $("#card"); c.replaceChildren(); c.hidden = false; const answer = async reply => { c.querySelectorAll("button").forEach(b => b.disabled = true); try { await call("/api/answer", { no: e.no, reply }); } catch (x) { if (x.code !== 409) fail(x.message); } };
+  const btn = (t, cls, f) => { const b = el("button", cls, t); b.type = "button"; b.onclick = f; return b; }, r = el("div", "row");
+  if (e.kind === "approve") { c.append(el("p", "q", e.text), el("p", "why", why(e.why) || e.think || ""));
+    if (e.detail) c.append(el("pre", "", e.detail)); r.append(btn("Yes", "btn", () => answer(true)), btn("No", "btn no", () => answer(false))); if (e.all) r.append(btn("Yes to other sites too, for this job", "text", () => answer("all"))); c.append(r); r.firstChild.focus({ preventScroll: true }); }
+  else if (e.kind === "secret") { c.append(el("p", "q", "This part is yours"), el("p", "why", e.text)); r.append(btn("Go on", "btn", () => answer(true)), btn("Stop here", "btn no", () => answer(false))); c.append(r); }
+  else { c.append(el("p", "q", e.text)); const i = el("input"); i.setAttribute("aria-label", "Your answer"); i.maxLength = 300; i.onkeydown = k => { if (k.key === "Enter" && i.value.trim()) answer(i.value); }; c.append(i); r.append(btn("Answer", "btn", () => i.value.trim() ? answer(i.value) : i.focus())); c.append(r); i.focus({ preventScroll: true }); }
+  c.scrollIntoView({ block: "nearest" }); }
+const why = w => !w ? "" : w === "deleting" ? "Deleting always needs your yes. It goes to the bin, so you can get it back." : /^changing/.test(w) ? "This changes a file you already have." : /^going/.test(w) ? "The job didn't name this site." :
+  /^Enter/.test(w) ? "Pressing Enter can send what was typed." : /^the page asks/.test(w) ? w[0].toUpperCase() + w.slice(1) : /^(the button|the link|a button|")/.test(w) ? "This may send, buy or change something." : "Hands doesn't do this without your yes.";
+function end(e) {
+  work(false); $("#card").hidden = true; $("#stop").hidden = true; if (live) { live.className = "bad"; live = null; } state({ done: "Finished", stopped: "Stopped", stuck: "Stopped by itself", failed: "It couldn't go on" }[e.end] || "Finished");
+  const box = $("#end"); box.replaceChildren(el("p", "a", e.answer)); box.hidden = false;
+  const r = el("div", "go"), again = el("button", "btn", "Another job"); again.onclick = () => { $("#job").hidden = true; $("#ask").hidden = false; if (e.end === "done") text.value = ""; touched = false; grow(); options(); text.focus(); }; r.append(again);
+  if (e.undo) { const u = el("button", "text", "Undo everything it did"); u.onclick = async () => { u.disabled = true; try { const j = await call("/api/undo", { yes: true }); u.replaceWith(el("span", "say", j.error || (j.left.length ? "Undone, except: " + j.left.join("; ") : "Everything is back as it was."))); } catch (x) { u.disabled = false; fail(x.message); } }; r.append(u); }
+  box.append(r); again.focus({ preventScroll: true }); box.scrollIntoView({ block: "nearest" }); }
+$("#stop").onclick = async () => { $("#stop").disabled = true; state("Stopping"); try { await call("/api/stop", { yes: true }); } catch (x) { $("#stop").disabled = false; state(x.message); } };
+addEventListener("keydown", e => { if (e.key === "Escape" && busy) $("#stop").click(); });
+async function news() { let j; try { j = await call("/api/events?after=" + after); } catch (x) { if (x.code === 403) return state("Reload this page: Hands was started again."); state("Hands doesn't answer. Is it still running?"); timer = setTimeout(news, 2000); return; }
+  for (const e of j.events) { after = e.id; one(e); } if (j.running || busy) timer = setTimeout(news, document.hidden ? 1500 : 350); }
+(async () => { try { S = await call("/api/state"); } catch (x) { return fail(x.message); }
+  $("#model").textContent = S.model; if (S.folders.length) $("#folders").textContent = S.folders.join(", "); document.querySelector(`input[name=mode][value=${S.mode}]`).checked = true; options(); grow();
+  if (S.running) begin(); else text.focus(); setInterval(() => call("/api/state").then(j => { S = j; if (!busy) options(); }, () => 0), 60000); })();
+</script>
+</body>
+</html>

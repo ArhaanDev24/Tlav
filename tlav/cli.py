@@ -2300,6 +2300,8 @@ def _api(args, apps):
 
 def cmd_stop(args):
     from . import switcher
+    from .hands import app as hands
+    hands.quit_running()                  # Hands can't work without a model: its light goes out too
     switcher.stop()                       # the web chat's model menu goes with the model
     print("Stopped." if server.stop() else "Tlav was not running.")
 
@@ -3886,6 +3888,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-y", "--yes", action="store_true", help="don't ask, take the best options")
     s.set_defaults(func=cmd_llib)
 
+    s = sub.add_parser("hands", help="let the AI do small jobs on this computer: tidy files, look things up on the web (Tlav Hands)")
+    s.add_argument("action", nargs="?", choices=["open", "stop"], help="open (the default: its page in your browser) or stop (whatever it's doing, and close it)")
+    s.add_argument("--port", type=_port, help="the port for the Hands page (default 8979)")
+    s.add_argument("--no-browser", action="store_true", help="don't open the page")
+    s.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)        # started by the web chat's button
+    s.set_defaults(func=cmd_hands)
+
     s = sub.add_parser("make", help="make pictures, videos, speech or music (opens in your browser)")
     s.add_argument("kind", choices=list(media.KINDS), help="pictures, video, voice, listen or music")
     s.add_argument("--again", action="store_true", help="pick and download a model again even if one is here")
@@ -4540,6 +4549,17 @@ def cmd_llib(args):
         sys.exit("--density is the share of each model's changes kept: between 0.05 and 1.")
     try:
         flow.run(args)
+    except RuntimeError as e:
+        sys.exit(str(e))
+
+
+def cmd_hands(args):
+    """`tlav hands`: the AI does small jobs on this computer, asking first."""
+    from .hands import app
+    if args.action == "stop":
+        return print("  Hands stopped." if app.quit_running() else "  Hands wasn't running.")
+    try:
+        app.run(args.port or app.PORT, open_browser=not args.no_browser, quiet=args.quiet)
     except RuntimeError as e:
         sys.exit(str(e))
 

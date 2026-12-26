@@ -23,6 +23,7 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "webtools", "web_search.json",                  # /read and /search: their tools and the search key
                "state.lock", "apps", "apps.json", "apps.lock",                            # models your own apps run (tlav api)
                "skills",                                       # the person's own skills
+               "hands", "hands.log",                           # Tlav Hands: its browser window's own profile, and what it did
                "checksums.json")                               # what each download was checked against
 
 
@@ -330,6 +331,8 @@ def uninstall(keep_models: bool = False) -> List[str]:
     notes = []
     try:
         from . import switcher
+        from .hands import app as hands
+        hands.quit_running()
         switcher.stop()
     except Exception:  # noqa: BLE001 - never let it stop the uninstall
         pass

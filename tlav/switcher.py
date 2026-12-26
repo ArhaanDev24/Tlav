@@ -449,6 +449,14 @@ def make_handler(switch: Switch, bound: str = HOST):
         def do_POST(self):
             if not self._allowed():
                 return
+            if self.path == "/hands":             # the chat's Hands button: only for the person at this computer
+                if self._remote():
+                    return self._send(403, {"error": "Hands works at the computer running Tlav."})
+                try:
+                    from .hands import app
+                    return self._send(200, {"url": app.in_background()})
+                except (RuntimeError, OSError) as e:
+                    return self._send(500, {"error": str(e)[:300]})
             ours = self.path in ("/skills/look", "/skills/read", "/skills/save", "/skills/remove")
             if not ours and self.path not in ("/switch", "/online/allow", "/online/read", "/online/search"):
                 return self._send(404, {"error": "unknown"})

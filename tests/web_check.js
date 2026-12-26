@@ -17,6 +17,11 @@ assert(english.length > packed.length * 1.5, "plain English keeps more character
 // the LLIB app's page parses
 new Function(fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "llib.html"), "utf8").split("<script>")[1].split("</script>")[0]);
 
+// the Hands page parses, and asks nothing from elsewhere
+const hands = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "hands.html"), "utf8");
+new Function(hands.split("<script>")[1].split("</script>")[0]);
+assert(!/(?:href|src)="https?:/.test(hands), "the Hands page loads nothing from the internet");
+
 // the studio page (pictures, video, speech, music) parses
 const studio = fs.readFileSync(path.join(__dirname, "..", "tlav", "web", "studio.html"), "utf8");
 new Function(studio.split("<script>")[1].split("</script>")[0]);
