@@ -69,8 +69,8 @@ def risk(verb: str, args: list, item: Optional[dict] = None, job: str = "", here
         if FREE_KEYS.match(args[0]):
             return ""
         return "" if args[0].lower() in ("enter", "return") and item and item.get("search") else "Enter can send what was typed"
-    if verb == "type":
-        return "" if item and item["kind"] in ("box", "choice") else "typing somewhere unusual"
+    if verb in ("type", "choose"):
+        return "" if item and item["kind"] in ("box", "choice") else "filling in something unusual"
     if verb == "click" and item:
         name, kind = item.get("name") or "", item["kind"]
         if kind == "link":

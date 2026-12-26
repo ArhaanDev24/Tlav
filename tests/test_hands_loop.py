@@ -304,6 +304,11 @@ def test_a_desktop_that_fails_doesnt_stop_the_job(fs):
     ("add call grandma to Desktop/todo.txt", ("add", ["Desktop/todo.txt", "call grandma"])),
     ("add Desktop/todo.txt: give this to Documents/x.txt", ("add", ["Desktop/todo.txt", "give this to Documents/x.txt"])),
     ("read Desktop/todo.txt to see its current contents.", ("read", ["Desktop/todo.txt"])),
+    ("type 2: 2 in box 9", ("type", [9, "2"])),
+    ("type 3: put it in the box", ("type", [3, "put it in the box"])),
+    ("type Sam Reed: 9", ("type", [9, "Sam Reed"])),
+    ("choose 10: OPTION Repairs", ("choose", [10, "Repairs"])),
+    ("type 4: 12:30", ("type", [4, "12:30"])),
     ("find *.exe -> /home/", ("find", ["*.exe"])),
     ("find *.pdf in Downloads and Documents", ("find", ["*.pdf"])),
     ("find letters in a bottle", ("find", ["letters in a bottle"])),
@@ -331,3 +336,27 @@ def test_a_file_with_text_is_never_replaced_unseen(fs):
     assert len(cards) == 1 and f.read_text() == "new\n" and fs.undo_all() == [] and "plants" in f.read_text()
     end, cards, _j, m = go(["write Documents/n.txt: a", "write Documents/n.txt: b", "done: ok", "done: ok"], fs)
     assert (fs.roots["Documents"] / "n.txt").read_text() == "b\n"                 # its own file from this job
+
+
+def test_its_own_new_file_needs_no_second_yes(fs):
+    end, cards, _j, m = go(["write Documents/new.txt: milk", "add Documents/new.txt: eggs", "write Documents/new.txt: milk\\neggs", "done: ok", "done: ok"], fs, say=False)
+    assert not cards and (fs.roots["Documents"] / "new.txt").read_text() == "milk\neggs\n" and fs.undo_all() == [] and not (fs.roots["Documents"] / "new.txt").exists()
+
+
+def test_a_wrong_number_to_type_in_names_the_boxes():
+    p = Page([{"kind": "link", "name": "Home", "href": "https://a.test/"}, {"kind": "box", "name": "Quantity"}])
+    _e, _c, _j, m = go(["type 1: 2", "type 2: 2", "done: ok", "done: ok"], page=p, mode="full")
+    assert "[2] Quantity" in m.asked[1][1]["content"] and p.did
+
+
+def test_the_named_site_opens_at_once_but_ask_me_asks():
+    for mode, say, cards_n, opened in (("auto", False, 0, True), ("ask", True, 1, True), ("ask", False, 1, False)):
+        p = Page([])
+        _e, cards, _j, m = go(["done: ok"] * 2, page=p, mode=mode, say=say, text="read shop.test and tell me")
+        assert len(cards) == cards_n and any(d[0] == "open" for d in p.did) is opened, (mode, say, cards, p.did)
+
+
+@pytest.mark.parametrize("job,want", [("Look up on wikipedia.org how high it is", "wikipedia.org"), ("On cornertown.example: order one", "cornertown.example"), ("go to https://a.test/x?y=1 and read", "https://a.test/x?y=1"),
+                                      ("compare a-shop.com and b-shop.com", ""), ("write to eva@mail.test please", ""), ("what is in notes.txt", ""), ("open report.pdf", ""), ("find the weather in Lisbon", ""), ("version 2.5 of it", "")])
+def test_the_site_a_job_names(job, want):
+    assert L.one_site(job) == want

@@ -100,11 +100,19 @@ def parse(text: str) -> Optional[tuple]:
         name = re.sub(r'^(link|button|tick box|option|choice|box|file button)\b\s*', "", name, flags=re.I).strip().strip('".').strip()
         return v, [int(n.group(1)), name]
     if v in ("type", "choose"):
+        a = re.sub(r"^(?:TEXT|OPTION)\s+", "", a)
+        turned = re.fullmatch(r"([^\d\[:][^:\n]*):\s*\[?(\d{1,3})\]?", a)           # "type Sam Reed: 9"
+        if turned:
+            return v, [int(turned.group(2)), turned.group(1).strip().strip('"')]
         n = re.match(r'\[?(\d+)\]?\s*(?:[:=]|(?<=\])|\s(?=[^\d\s+*/=.,-]))\s*(.*)', a, re.S)
         if not n:
             return None
         t = re.split(r"\n(?:WHY|DO):", n.group(2))[0].strip()
         t = NEXT.split(t)[0].strip()
+        t = re.sub(r"^(?:TEXT|OPTION):?\s+(?=\S)", "", t)
+        turned = re.fullmatch(r"(.+?)\s+(?:in|into)\s+(?:the\s+)?box\s+\[?(\d+)\]?\.?", t, re.S | re.I)          # "type 2: 2 in box 9"
+        if turned:
+            return v, [int(turned.group(2)), turned.group(1).strip().strip('"')]
         t = t[1:-1] if len(t) > 1 and t[0] == t[-1] == '"' else t
         return v, [int(n.group(1)), t.replace("\\n", "\n")]
     if v in ("move", "copy"):
@@ -252,6 +260,7 @@ class Job:
         self._reply, self._ask_no = None, 0
         self._lock = threading.Lock()
         self.always: set = set()                       # reasons the person said yes to for the rest of this job
+        self.made: set = set()                         # text files this job wrote new
         self.known: set = set()                        # files it has looked into: only those may be written over
         self.shown = ""                                # the folder on the person's page
         self.done: List[str] = []
@@ -352,7 +361,18 @@ class Job:
             self.see({"ev": "step", "label": "Opening a browser", "action": "open", "state": "now"})
             self.web = self._open_browser() if self._open_browser else Browser()
             self.see({"ev": "step", "label": "Opening a browser", "action": "open", "state": "done"})
+        first = one_site(self.text) if self.web else ""
+        if first and self.mode == "ask" and not self._person(kind="approve", text=question("open", [first], None), action="open " + first, why="", detail=address(first), files=[], all=False, think="You named this website.", at=None):
+            self.done.append(f"open {first} -> the person said NO. Don't do this")
+            first = ""
+        if first:                                      # the person named the website: straight there, no thinking needed
+            self.see({"ev": "step", "label": label("open", [first]), "action": "open " + first, "state": "now"})
+            res = self.web.open(address(first)) or "it is open"
+            self.done.append(f"open {first} -> {res}")
+            self.see({"ev": "step", "label": label("open", [first]), "action": "open " + first, "state": "done"})
         screen = self._look() if self.web else self.files.home()
+        if self.web and not first:
+            screen = "(The browser is open, but no website yet. Your first action must be: search WORDS, or: open ADDRESS)"
         self._show("list", ["home"], screen)
         bad = 0                                        # answers that led nowhere, in a row
         last, checked, pushed, box, count = None, False, False, None, {}
@@ -407,7 +427,8 @@ class Job:
                     nothing(f'(not clicked: number {a[0]} is {item["kind"]} "{item["name"]}", not "{a[1]}". Look at the numbers again)')
                     continue
                 if v == "choose" and item["kind"] != "choice" or v == "type" and item["kind"] not in ("box", "password box", "choice"):
-                    nothing(f'({v}: number {a[0]} is a {item["kind"]}, nothing done)')
+                    fit = [f'[{i["n"]}] {i["name"]}' for i in self._items() if i["kind"] in (("choice",) if v == "choose" else ("box", "choice"))]
+                    nothing(f'({v}: number {a[0]} is a {item["kind"]}, nothing done. ' + (f"What you can {v} in here: {', '.join(fit[:8])})" if fit else f"There is nothing to {v} in on this page)"))
                     continue
                 if v != "click" and secret(item) or v == "click" and item["kind"] == "password box":
                     reply = self._person(kind="secret", text=f'"{item["name"]}" is yours to fill in: Hands never types passwords, card numbers or codes. Fill it in in the browser window, then press Go on.')
@@ -465,7 +486,11 @@ class Job:
             if at:
                 time.sleep(1.35 if to else .5)                        # the hand gets there first, so the person sees what is touched
             try:
+                fresh = self.files.path(a[0], True) if v in ("write", "add") else None
+                fresh = fresh if fresh and not fresh.exists() else None
                 res = self._do(v, a, item)
+                if fresh:
+                    self.made.add(str(fresh))
             except (FileError, RuntimeError, OSError) as e:
                 if isinstance(e, BrowserGone):
                     raise
@@ -594,7 +619,8 @@ class Job:
                 fs = self.files.many(a[0])
                 detail = "\n".join(self.files.rel(f) + ("  (a folder with everything in it)" if f.is_dir() else "") for f in fs[:30]) + (f"\n...and {len(fs) - 30} more" if len(fs) > 30 else "")
             elif v in ("write", "add"):
-                exists = self.files.path(a[0], True).exists()
+                f = self.files.path(a[0], True)
+                exists = f.exists() and str(f) not in self.made       # (a file this job made itself needs no second yes)
                 detail = a[1][:1500]
             elif v == "open":
                 a[0] = address(a[0])
@@ -629,6 +655,14 @@ class Job:
         elif v in ("open", "search"):
             return w.open(a[0] if v == "open" else search_address(a[0]))
         return ""
+
+
+def one_site(job: str) -> str:
+    """The website the job names, when it's exactly one: "look up on wikipedia.org how ..." """
+    from .files import TEXT
+    found = {x.lower().rstrip(".") for x in re.findall(r"(?<![\w@./-])(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,12}(?![\w@-])(?:/[^\s,;\"']*)?", job, re.I)}
+    found = {x for x in found if "." + x.split("/")[0].rsplit(".", 1)[-1] not in TEXT and not re.search(r"\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|zip|exe|msi|mp[34])$", x)}
+    return found.pop() if len(found) == 1 else ""
 
 
 def _fits(said: str, name: str) -> bool:
