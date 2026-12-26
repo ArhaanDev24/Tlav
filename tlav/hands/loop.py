@@ -454,6 +454,12 @@ class Job:
                     if len(same) == 1:
                         a = [same[0]["n"]] + a[1:]
                 item = self.web.item(a[0])
+                if v != "click" and item and item["kind"] in ("tick box", "option") and re.fullmatch(r"(?i)(on|off|option|un)?(tick|check|select)?(ed)?|yes|no", a[1].strip()):
+                    want = "off" if re.match(r"(?i)off|un|no$", a[1].strip()) else "on" if re.match(r"(?i)on|yes|tick|check|select", a[1].strip()) else ""      # "choose 9: OFF" on a tick box
+                    if want and item.get("value") == want:
+                        nothing(f'("{item["name"]}" is already {want}, nothing done)')
+                        continue
+                    v, a = "click", [a[0], ""]
                 if v != "click" and (not item or item["kind"] not in ("box", "password box", "choice")):
                     meant = self._meant(v, a[1])       # "type 2: 2" where 2 is a link, and the page has one box
                     if meant:

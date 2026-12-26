@@ -390,3 +390,16 @@ def test_a_mixed_up_number_goes_where_it_can_only_go():
 def test_after_writing_it_sees_what_the_file_says(fs):
     _e, _c, _j, m = go(["write Documents/a.txt: milk\\nbread", "done: ok", "done: ok"], fs)
     assert "It now says: milk / bread" in m.asked[1][1]["content"] and "milk" not in " ".join(_e["did"])
+
+
+def test_choosing_on_a_tick_box_clicks_it():
+    tick = {"kind": "tick box", "name": "Weekly newsletter", "value": "on"}
+    p = Page([tick])
+    go(["choose 1: OFF", "done: ok", "done: ok"], page=p)
+    assert p.did == [("click", "Weekly newsletter")]
+    p = Page([tick])
+    _e, _c, _j, m = go(["choose 1: ON", "done: ok", "done: ok"], page=p)
+    assert not p.did and "already on" in m.asked[1][1]["content"]
+    p = Page([dict(tick, name="I agree to pay")])                    # a risky one is still asked about
+    _e, cards, _j, _m = go(["choose 1: OPTION"] * 4, page=p, say=False)
+    assert cards and not p.did
