@@ -1,4 +1,9 @@
 [
+ {"version": "0.23.0", "date": "2026-12-26", "changes": [
+  {"type": "New", "text": "`tlav hands`: write a small job, and your own AI does it with your files or on the web while you watch."},
+  {"type": "New", "text": "Hands: choose Ask me, Auto or Full control. A light around the screen and a hand show what it does, and Esc stops it."},
+  {"type": "New", "text": "Hands: deleted files go to the bin, and Undo everything puts your files back. It never types passwords."},
+  {"type": "New", "text": "A Hands button in the web chat, under Skills."}]},
  {"version": "0.22.9", "date": "2026-12-25", "changes": [
   {"type": "Improved", "text": "Windows: pictures are about four times faster on processors from before 2012, and a little faster on newer ones."},
   {"type": "Fixed", "text": "Windows: the picture engine brings Microsoft's runtime files along, so it also starts on a freshly installed PC."}]},
