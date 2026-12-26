@@ -344,7 +344,7 @@ def test_its_own_new_file_needs_no_second_yes(fs):
 
 
 def test_a_wrong_number_to_type_in_names_the_boxes():
-    p = Page([{"kind": "link", "name": "Home", "href": "https://a.test/"}, {"kind": "box", "name": "Quantity"}])
+    p = Page([{"kind": "link", "name": "Home", "href": "https://a.test/"}, {"kind": "box", "name": "Quantity"}, {"kind": "box", "name": "Colour"}])
     _e, _c, _j, m = go(["type 1: 2", "type 2: 2", "done: ok", "done: ok"], page=p, mode="full")
     assert "[2] Quantity" in m.asked[1][1]["content"] and p.did
 
@@ -374,3 +374,19 @@ def test_it_remembers_what_other_pages_said():
     _e, _c, _j, m = go(["click 9 Next page", "done: Helsinki -6 C, Cairo 21 C"] * 2, page=p, text="How cold is Helsinki, and how warm is Cairo?")
     first, second = m.asked[0][1]["content"], m.asked[1][1]["content"]
     assert "SEEN ON" not in first and "Cairo | 21 C  (on: " in second and "Oslo" not in second and "Weather of Cairo" not in second
+
+
+def test_a_mixed_up_number_goes_where_it_can_only_go():
+    link, box, pick = {"kind": "link", "name": "Shop", "href": "https://shop.test/a"}, {"kind": "box", "name": "Quantity"}, {"kind": "choice", "name": "Topic", "options": ["General", "Delivery"]}
+    p = Page([link, link, box, pick])
+    go(["type 2: 2", "choose 2: delivery", "done: ok", "done: ok"], page=p)
+    assert p.did == [("type", "Quantity", "2"), ("type", "Topic", "delivery")]
+    for items in ([link, link, box, dict(box, name="Name")], [link, link, dict(box, name="Card number")], [link, link, {"kind": "password box", "name": "Password"}]):      # two boxes, or a secret one: not guessed
+        p = Page(items)
+        go(["type 2: 2"] * 4, page=p, mode="full")
+        assert not p.did
+
+
+def test_after_writing_it_sees_what_the_file_says(fs):
+    _e, _c, _j, m = go(["write Documents/a.txt: milk\\nbread", "done: ok", "done: ok"], fs)
+    assert "It now says: milk / bread" in m.asked[1][1]["content"] and "milk" not in " ".join(_e["did"])

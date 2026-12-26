@@ -322,6 +322,16 @@ class Job:
         self.see(out)
         return out
 
+    def _meant(self, v: str, text: str) -> Optional[dict]:
+        """The one place on the page this can go into, when there's exactly one."""
+        if self.web.dialog:
+            return None
+        if v == "choose":
+            can = [i for i in self._items() if i["kind"] == "choice" and text.strip().lower() in [str(o).lower() for o in i.get("options") or []]]
+        else:
+            can = [i for i in self._items() if i["kind"] in ("box", "password box")]
+        return can[0] if len(can) == 1 and not secret(can[0]) else None
+
     def _remember(self, screen: str) -> None:
         """Small models forget a page as soon as they leave it: keep the few lines that have words of the job in them."""
         want = {w for w in re.findall(r"\w{4,}", self.text.lower()) if w not in COMMON}
@@ -331,6 +341,10 @@ class Job:
             if x and not x.startswith("##") and not re.fullmatch(r'\[\d+\] [\w ]+"[^"]*".{0,12}', x) and want & {w for w in re.findall(r"\w{4,}", x.lower())}:
                 lines.append(re.sub(r"\[\d+\] (?:link|button|box|choice|tick box|option) ", "", x)[:140])
         u = self.web.last["url"]
+        if not any(re.search(r"\d", x) for x in lines):          # a small table: to compare it with the next page's
+            rows = [x.strip() for x in screen.split("\n") if " | " in x and re.search(r"\d", x) and not re.search(r"\[\d+\] ", x)]
+            if 1 < len(rows) <= 25:
+                lines = ["; ".join(rows)[:700]]
         if lines:
             old = self.seen.pop(u, ("", []))[1]
             self.seen[u] = (str(self.web.last["title"])[:40], (old + [x for x in lines if x not in old])[-5:])
@@ -440,6 +454,10 @@ class Job:
                     if len(same) == 1:
                         a = [same[0]["n"]] + a[1:]
                 item = self.web.item(a[0])
+                if v != "click" and (not item or item["kind"] not in ("box", "password box", "choice")):
+                    meant = self._meant(v, a[1])       # "type 2: 2" where 2 is a link, and the page has one box
+                    if meant:
+                        a, item = [meant["n"]] + a[1:], meant
                 if not item:
                     nothing(f"{words(v, a)} -> there is no number {a[0]} on the screen")
                     continue
@@ -537,7 +555,13 @@ class Job:
                 self.done.append(f"{say} -> " + " ".join(res.split())[:260])
                 screen = res
             else:
-                self.done.append(f"{say} -> {res}")
+                now = ""                               # (for the AI only: the list of what was done never says what's in a file)
+                if v in ("write", "add"):
+                    try:
+                        now = " It now says: " + " / ".join(self.files.path(a[0]).read_text(encoding="utf-8", errors="replace").split("\n"))[:300].strip(" /")
+                    except (FileError, OSError):
+                        pass
+                self.done.append(f"{say} -> {res}{now}")
                 try:
                     screen = self.files.list(str(a[-1]) if v in ("move", "copy") and self.files.path(a[-1]).is_dir() else str(a[-1 if v in ("move", "copy") else 0]).split(",")[0].rstrip("/").rsplit("/", 1)[0])
                 except (FileError, OSError):
