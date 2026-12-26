@@ -209,6 +209,8 @@ class App:
                 job.model = start_engine()
                 self.own_engine = True
         except Exception as e:  # noqa: BLE001 - told on the page
+            if job.desk:
+                job.desk.close()                       # its helper program too
             self.add({"ev": "end", "end": "failed", "answer": str(e)[:400], "did": [], "undo": False, "seconds": 0})
             return
         end = job.run()

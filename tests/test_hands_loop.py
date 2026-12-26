@@ -102,7 +102,7 @@ def test_no_means_no(fs):
 
 def test_auto_moves_alone_but_asks_before_deleting_and_changing(fs):
     (fs.roots["Documents"] / "n.txt").write_text("old")
-    end, cards, _j, _m = go(["move Downloads/a.pdf -> Documents/", "trash Downloads/x.exe", "write Documents/n.txt: new", "write Documents/fresh.txt: new", "done: x", "done: x"], fs)
+    end, cards, _j, _m = go(["move Downloads/a.pdf -> Documents/", "trash Downloads/x.exe", "write Documents/n.txt: new", "write Documents/n.txt: new", "write Documents/fresh.txt: new", "done: x", "done: x"], fs)
     assert [c["why"] for c in cards] == ["deleting", "changing a file you already have"] and cards[0]["detail"] == "Downloads/x.exe"
     assert end["undo"] and len(end["did"]) == 4
 
@@ -316,3 +316,15 @@ def test_several_files_and_folders_at_once(fs):
     assert fs.move("Downloads/a.pdf Downloads/b.pdf", "Downloads/Papers").startswith("Moved 2")
     assert (fs.roots["Downloads"] / "Papers" / "a.pdf").exists() and (fs.roots["Documents"] / "Old").is_dir()
     assert [p.name for p in fs.many("Downloads/Papers/a.pdf and Downloads/x.exe")] == ["a.pdf", "x.exe"]
+
+
+def test_a_file_with_text_is_never_replaced_unseen(fs):
+    f = fs.roots["Documents"] / "todo.txt"
+    f.write_text("rent\nplants\n")
+    end, cards, _j, m = go(["write Documents/todo.txt: call grandma", "add Documents/todo.txt: call grandma", "done: ok", "done: ok"], fs)
+    assert f.read_text() == "rent\nplants\ncall grandma\n" and len(cards) == 1 and end["end"] == "done"
+    assert "REPLACE" in m.asked[1][1]["content"] and "plants" in m.asked[1][1]["content"]
+    end, cards, _j, m = go(["write Documents/todo.txt: new", "write Documents/todo.txt: new", "done: ok", "done: ok"], fs)      # it means it: the person is asked
+    assert len(cards) == 1 and f.read_text() == "new\n" and fs.undo_all() == [] and "plants" in f.read_text()
+    end, cards, _j, m = go(["write Documents/n.txt: a", "write Documents/n.txt: b", "done: ok", "done: ok"], fs)
+    assert (fs.roots["Documents"] / "n.txt").read_text() == "b\n"                 # its own file from this job

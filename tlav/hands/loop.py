@@ -249,6 +249,7 @@ class Job:
         self._reply, self._ask_no = None, 0
         self._lock = threading.Lock()
         self.always: set = set()                       # reasons the person said yes to for the rest of this job
+        self.known: set = set()                        # files it has looked into: only those may be written over
         self.shown = ""                                # the folder on the person's page
         self.done: List[str] = []
         self.did: List[str] = []                       # what really changed something, for the list at the end
@@ -307,6 +308,26 @@ class Job:
         out = {"ev": "end", "end": end, "answer": answer, "did": self.did, "seconds": round(time.time() - t0, 1), "undo": bool(self.files.undo)}
         self.see(out)
         return out
+
+    def _known(self, a: str) -> str:
+        """Remember a file as looked into. Its short name, or "" when there's no such file."""
+        try:
+            f = self.files.path(a)
+        except (FileError, OSError):
+            return ""
+        self.known.add(str(f))
+        return self.files.rel(f)
+
+    def _unseen(self, a: str) -> str:
+        """A file with something in it that `write` would replace, though this job never looked into it."""
+        try:
+            f = self.files.path(a)
+            if str(f) in self.known or not f.is_file() or not f.stat().st_size:
+                return ""
+            self.files.read(a)
+        except (FileError, OSError):
+            return ""                                  # (writing itself says what's wrong)
+        return self._known(a)
 
     def _look(self) -> str:
         return self.web.look()
@@ -407,6 +428,12 @@ class Job:
             if v == "press" and a[0].lower() in ("enter", "return") and not (box or {}).get("search") and count[say] == 1:
                 nothing("(Enter only sends a search. For anything else, click the button on the page)")
                 continue
+            if v == "write":
+                old = self._unseen(a[0])
+                if old:
+                    nothing(f"(not written: {old} is there already, with the text on the SCREEN. write would REPLACE all of it. To put something into it, use add {old}: the new text. Only if the JOB wants the old text gone, write it again)")
+                    screen = self.files.read(old)
+                    continue
             # may it?
             why_ask, detail = self._risk(v, a, item, box)
             if isinstance(why_ask, Exception):
@@ -469,6 +496,8 @@ class Job:
                     screen = self.files.home()
             self._show(v, a, screen)
             self._after(v, a)
+            if v in ("read", "write", "add"):
+                self._known(a[0])
             bad = 0 if res != "nothing changed on the screen" else bad + 1
             if changed:
                 self.did.append(res if not self.web else say)
