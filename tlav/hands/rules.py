@@ -76,7 +76,7 @@ def risk(verb: str, args: list, item: Optional[dict] = None, job: str = "", here
         if kind == "link":
             to = unwrap(item.get("href") or "")
             if not to.startswith(("http://", "https://")):
-                return "" if LOOKING.match(name) else f'the link "{name}"'
+                return "" if LOOKING.match(name) and (not to or to.startswith(("javascript:", "#"))) else f'the link "{name}"'
             u = urlsplit(to)
             if ACTS.search(u.path + "?" + u.query) and not same_page(to, here):
                 return f'the link "{name}"'

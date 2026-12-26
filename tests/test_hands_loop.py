@@ -288,3 +288,31 @@ def test_a_desktop_that_fails_doesnt_stop_the_job(fs):
             return None
     job = L.Job("x", Script("move Downloads/a.pdf -> Documents/", "done: ok", "done: ok"), "files", "auto", fs, desk=Broken())
     assert job.run()["end"] == "done" and (fs.roots["Documents"] / "a.pdf").exists()
+
+
+@pytest.mark.parametrize("said,want", [
+    ("choose 10: Repairs, type 11: My lamp is broken, then click 12: Send message.", ("choose", [10, "Repairs"])),
+    ("type 11: My lamp is broken, then click 12 Send message", ("type", [11, "My lamp is broken"])),
+    ("type 3: milk, eggs, and bread", ("type", [3, "milk, eggs, and bread"])),
+    ("click 9 to change the quantity to 2, then click 10 Add to basket.", ("click", [9, ""])),
+    ("click 10 Add to basket", ("click", [10, "Add"])),
+    ("click 14 Desk lamp to view its details and confirm the price", ("click", [14, "Desk lamp"])),
+    ("move Downloads/a.pdf -> Documents/PDFs and move Downloads/b.pdf -> Documents/PDFs", ("move", ["Downloads/a.pdf", "Documents/PDFs"])),
+    ("move Downloads/*.pdf -> Downloads/Papers, Downloads/*.jpg -> Downloads/Photos, Downloads/*.mp3 -> Downloads/Music", ("move", ["Downloads/*.pdf", "Downloads/Papers"])),
+    ("move Downloads/a.pdf to Documents/PDFs", ("move", ["Downloads/a.pdf", "Documents/PDFs"])),
+    ("move Downloads/how to cook.pdf -> Documents/", ("move", ["Downloads/how to cook.pdf", "Documents/"])),
+    ("add call grandma to Desktop/todo.txt", ("add", ["Desktop/todo.txt", "call grandma"])),
+    ("add Desktop/todo.txt: give this to Documents/x.txt", ("add", ["Desktop/todo.txt", "give this to Documents/x.txt"])),
+    ("read Desktop/todo.txt to see its current contents.", ("read", ["Desktop/todo.txt"])),
+    ("read Desktop/how to swim.txt", ("read", ["Desktop/how to swim.txt"])),
+    ("Go back to the Shop page and review the results", ("back", [""])),
+    ("fly to the moon", None), ("rm -rf /", None), ("run cmd.exe", None)])
+def test_sloppy_but_clear(said, want):
+    assert L.parse("WHY: x\nDO: " + said) == want
+
+
+def test_several_files_and_folders_at_once(fs):
+    assert fs.make_folder("Downloads/Papers, Downloads/Photos and Documents/Old").count("is there") == 3
+    assert fs.move("Downloads/a.pdf Downloads/b.pdf", "Downloads/Papers").startswith("Moved 2")
+    assert (fs.roots["Downloads"] / "Papers" / "a.pdf").exists() and (fs.roots["Documents"] / "Old").is_dir()
+    assert [p.name for p in fs.many("Downloads/Papers/a.pdf and Downloads/x.exe")] == ["a.pdf", "x.exe"]

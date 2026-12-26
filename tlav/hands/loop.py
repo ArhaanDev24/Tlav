@@ -23,7 +23,7 @@ SYSTEM = """You use a computer for a person. You get their JOB, what was DONE SO
 
 Answer with exactly two lines:
 WHY: one short sentence
-DO: one action
+DO: one action, and nothing after it
 
 Actions:
 %s
@@ -59,6 +59,9 @@ DIGITS = "\n- Numbers in [ ] are the things on the screen. Use only numbers you 
 VERB = re.compile(r"^(click|type|choose|press|open|search|scroll|back|list|find|read|make folder|move|copy|rename|write|add|append|same|trash|delete|done|ask)\b[: ]*(.*)$", re.I | re.S)
 
 
+NEXT = re.compile(r",?\s*(?:\band\s+|\bthen\s+|,\s*)+(?:click|type|choose|press)\s+(?:\[?\d+|enter)|,\s*(?:click|type|choose)\s+\[?\d+", re.I)
+
+
 class Stopped(Exception):
     """The person pressed Stop."""
 
@@ -73,6 +76,7 @@ def parse(text: str) -> Optional[tuple]:
     """(verb, [arguments]) or None. Small models are sloppy: what they clearly mean is understood, nothing is guessed."""
     m = re.search(r"\bDO:\s*(.+)", text, re.S)
     s = (m.group(1) if m else text).replace("\r", "").strip().strip("`*").strip()
+    s = re.sub(r"^(?:go|navigate) back\b", "back", s, flags=re.I)
     m = VERB.match(s)
     if not m:
         return None
@@ -91,28 +95,42 @@ def parse(text: str) -> Optional[tuple]:
         n = re.match(r"(?:N\s+)?\[?(\d+)\]?[\s:.-]*(.*)", a)
         if not n:
             return (v, [a.strip('"'), ""]) if a else None
-        name = re.sub(r'^(link|button|tick box|option|choice|box|file button)\b\s*', "", n.group(2), flags=re.I).strip().strip('"').strip()
+        # (several actions in one answer: only the first counts, the rest comes in its own turn)
+        name = re.split(r"[,;]|\s+(?:and|then|to|so|for|in order)\s", " " + n.group(2) + " ")[0].strip()
+        name = re.sub(r'^(link|button|tick box|option|choice|box|file button)\b\s*', "", name, flags=re.I).strip().strip('".').strip()
         return v, [int(n.group(1)), name]
     if v in ("type", "choose"):
         n = re.match(r'\[?(\d+)\]?\s*(?:[:=]|(?<=\])|\s(?=[^\d\s+*/=.,-]))\s*(.*)', a, re.S)
         if not n:
             return None
         t = re.split(r"\n(?:WHY|DO):", n.group(2))[0].strip()
+        t = NEXT.split(t)[0].strip()
         t = t[1:-1] if len(t) > 1 and t[0] == t[-1] == '"' else t
         return v, [int(n.group(1)), t.replace("\\n", "\n")]
     if v in ("move", "copy"):
         p = re.split(r"\s*(?:->|→|=>)\s*", a)
+        if len(p) > 2:                         # "a -> b, c -> d": the first one now
+            p = [p[0], re.split(r"\s*(?:,|;|\band\b)\s*(?=[^,;]*$)", p[1])[0]]
+        elif len(p) == 1 and re.search(r"\s+(?:to|into)\s+(?=(?:%s)\b)" % "|".join(NAMES), a):
+            p = re.split(r"\s+(?:to|into)\s+(?=(?:%s)\b)" % "|".join(NAMES), a, maxsplit=1)
         return (v, p) if len(p) == 2 and all(p) else None
     if v == "same":
         p = re.split(r"\s+=\s+", a) if " = " in a else re.split(r"\s+and\s+|\s*,\s+|\s+(?=(?:%s)/)" % "|".join(NAMES), a)
         return (v, p) if len(p) == 2 and all(p) else None
     if v in ("write", "add"):
         p = a.split(":", 1)
+        turned = re.match(r"(.+?)\s+(?:to|in|into)\s+((?:%s)/[^:]+?\.\w{2,4})[.\s]*$" % "|".join(NAMES), a, re.S)
+        if turned and not re.match(r"(?:%s)/" % "|".join(NAMES), a):          # "add bread to Desktop/list.txt"
+            p = [turned.group(2), turned.group(1)]
         if len(p) != 2 or not p[0].strip():
             return None
         t = re.split(r"\n(?:WHY|DO):", p[1])[0].strip()
         t = t[1:-1] if len(t) > 1 and t[0] == t[-1] and t[0] in "\"'" else t
         return v, [p[0].strip().strip("\"'"), t.replace("\\n", "\n")]
+    if v in ("read", "list") and not re.search(r"[*?]", a):                   # "read Desktop/a.txt to see what is in it"
+        a = re.split(r"(?<=\.\w\w\w)\s+(?:to|and|for|so)\s|(?<=\.\w\w\w\w)\s+(?:to|and|for|so)\s|\s+to (?:see|find|check|look)\b", a)[0].strip()
+    if v == "back":
+        a = ""
     return (v, [a]) if a or v in ("list", "back", "scroll") else None
 
 

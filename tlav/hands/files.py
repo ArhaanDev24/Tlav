@@ -135,7 +135,7 @@ def _has_bin(p: Path) -> bool:
 class Files:
     def __init__(self, roots: Optional[Dict[str, Path]] = None):
         self.roots = {k: Path(v).resolve() for k, v in (folders() if roots is None else roots).items()}
-        self.undo: List[tuple] = []            # newest last: ("move", from, to) / ("made", path, print) / ("text", path, before, print) / ("folder", path)
+        self.undo: List[tuple] = []            # newest last: ("move", from, to) / ("made", path, print) / ("text", path, before, print, its date) / ("folder", path)
 
     # names
 
@@ -207,11 +207,11 @@ class Files:
         try:
             return [self.path(s)]                   # a name that has a comma or a star in it
         except FileError:
-            if not any(c in s for c in "*?,"):
+            if not any(c in s for c in "*?,") and not re.search(r"\s(?:%s)/" % "|".join(map(re.escape, self.roots)), s, re.I):
                 raise
-        if "," not in s and len(re.findall(r"[*?]", s)) > 1 and re.search(r"\s", s):     # Downloads/*.exe Downloads/*.msi
+        if re.search(r"\s(?:%s)/" % "|".join(map(re.escape, self.roots)), s, re.I) or "," not in s and len(re.findall(r"[*?]", s)) > 1 and re.search(r"\s", s):     # Downloads/*.exe Downloads/*.msi
             top = "|".join(map(re.escape, self.roots))
-            s = re.sub(rf"\s+(?:and\s+)?(?=(?:{top})/|\*)", ", ", s, flags=re.I)
+            s = re.sub(rf"\s*,?\s+(?:and\s+)?(?=(?:{top})/|\*)", ", ", s, flags=re.I)
         out: List[Path] = []
         folder = ""
         for part in (x.strip().strip("\"'`") for x in s.split(",")):
@@ -328,6 +328,9 @@ class Files:
             self.undo.append(("folder", str(x)))
 
     def make_folder(self, text: str) -> str:
+        several = [x.strip() for x in re.split(r"\s*(?:,|\band\b)\s*(?=(?:%s)/)" % "|".join(map(re.escape, self.roots)), text, flags=re.I) if x.strip()]
+        if len(several) > 1:
+            return " ".join(self.make_folder(x) for x in several)
         d = self.path(text, True)
         if d.is_file():
             raise FileError(f"{self.rel(d)} is a file, not a folder.")
@@ -383,6 +386,7 @@ class Files:
         if f.suffix.lower() not in TEXT:
             raise FileError("Hands writes text files only: give it a name that ends in .txt")
         old = f.read_bytes() if f.exists() else None
+        was = f.stat().st_mtime_ns if old is not None else 0
         if old is not None and len(old) > 2_000_000:
             raise FileError(f"{self.rel(f)} is too big to change safely.")
         body = text.rstrip("\n") + "\n"
@@ -405,7 +409,7 @@ class Files:
         finally:
             if tmp.exists():
                 tmp.unlink()
-        self.undo.append(("text", str(f), old, _print(f)) if old is not None else ("made", str(f), _print(f)))
+        self.undo.append(("text", str(f), old, _print(f), was) if old is not None else ("made", str(f), _print(f)))
         return f"{'Added to' if add and old is not None else 'Wrote'} {self.rel(f)}."
 
     def trash(self, a: str) -> str:
@@ -447,6 +451,7 @@ class Files:
                         left.append(f"{p.name}: it was changed since, so it stays")
                     else:
                         p.write_bytes(step[2])
+                        os.utime(str(p), ns=(step[4], step[4]))        # its old date too (and so an earlier step knows it again)
                 elif kind == "folder":
                     if p.is_dir() and not any(p.iterdir()):
                         p.rmdir()
