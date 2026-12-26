@@ -231,3 +231,60 @@ def test_the_page_never_runs_what_it_shows():
     for bad in ("eval(", "document.write", "innerHTML = e.", "innerHTML = r.", "insertAdjacentHTML(\"beforeend\", e."):
         assert bad not in js
     assert Script and BUTTONS
+
+
+SLOW = """import base64,json,sys,time
+time.sleep(WAKE)
+print('{"ready":true}',flush=True)
+for l in sys.stdin:
+    q=json.loads(base64.b64decode(l)); time.sleep(THINK); print(json.dumps({"rect":[0,0,100,50],"new":True,"did":q["do"]}),flush=True)
+"""
+
+
+@pytest.fixture
+def helper(tmp_path, monkeypatch):
+    if not sys.platform.startswith("linux"):
+        pytest.skip("the pretend helper takes the place of the Linux one")
+    from tlav.hands import desk as K
+    monkeypatch.setenv("DISPLAY", ":77")
+    monkeypatch.delenv("XDG_SESSION_TYPE", raising=False)
+
+    def make(wake, think, patience=1.0):
+        f = tmp_path / "helper.py"
+        f.write_text(SLOW.replace("WAKE", str(wake)).replace("THINK", str(think)))
+        monkeypatch.setattr(K, "LINUX", f)
+        monkeypatch.setattr(K, "PATIENCE", patience)
+        return K.Desk()
+    return make
+
+
+def test_a_job_never_waits_long_for_the_folder_windows(helper, tmp_path):
+    d, t = helper(4, 0).warm(), time.time()
+    assert d.show(tmp_path) is None and time.time() - t < 1.6             # not awake yet: on without it
+    t = time.time()
+    assert d.show(tmp_path) is None and time.time() - t < .3              # and it doesn't wait a second time
+    assert d.ready.wait(10) and d.show(tmp_path) == {"sx": 50, "sy": 25, "d": 1}      # awake: from here on it's used
+    p = d.p
+    d.close()
+    assert p.poll() is not None
+
+
+def test_stop_works_while_a_folder_window_opens(helper, tmp_path):
+    d = helper(0, 1.5, 9).warm()
+    assert d.show(tmp_path)
+    stop = threading.Event()
+    d.stopped = stop.is_set
+    threading.Timer(.3, stop.set).start()
+    t = time.time()
+    assert d.show(tmp_path) is None and time.time() - t < 1
+    p = d.p
+    d.close()
+    assert p.poll() is not None and d.skip == 0
+
+
+def test_a_job_that_ends_before_the_helper_woke_up_leaves_nothing_running(helper):
+    d = helper(1, 0).warm()
+    time.sleep(.6)
+    d.close()
+    d.waking.join(10)
+    assert d.p is None and not d.waking.is_alive()

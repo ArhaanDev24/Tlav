@@ -79,7 +79,7 @@ def web(tmp_path, monkeypatch):
     srv.server_close()
 
 
-def wait_for(app, ev, seconds=8):
+def wait_for(app, ev, seconds=40):
     end = time.time() + seconds
     while time.time() < end:
         got = [e for e in app.events if e["ev"] == ev]
@@ -282,7 +282,7 @@ from tlav.hands.desk import Desk
 h = pathlib.Path(tempfile.mkdtemp()).resolve()
 for n in ("From here", "To there"): (h / n).mkdir()
 for n in ("a.txt", "b.txt", "K\u00e4se.txt"): (h / "From here" / n).write_text("x")
-d = Desk(); t = time.time(); out = {}
+d = Desk().warm(); d.ready.wait(60); t = time.time(); out = {}
 out["show"] = d.show(h / "From here"); out["right"] = d.show(h / "To there", True)
 out["spots"] = [d.spot(h / "From here" / n) for n in ("a.txt", "b.txt", "K\u00e4se.txt")]
 out["none"] = d.spot(h / "From here" / "gone.txt"); out["seconds"] = round(time.time() - t, 1); out["off"] = d.off; d.close(); print("RESULT" + json.dumps(out))

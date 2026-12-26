@@ -243,6 +243,8 @@ class Job:
         self.web: Optional[Browser] = None
         self.desk, self.result = desk, None            # the real folder windows on the screen, and the one the result is in
         self._stop, self._answered = threading.Event(), threading.Event()
+        if desk:
+            desk.stopped = self._stop.is_set
         self.waiting: Optional[dict] = None
         self._reply, self._ask_no = None, 0
         self._lock = threading.Lock()

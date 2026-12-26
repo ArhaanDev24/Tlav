@@ -186,7 +186,7 @@ class App:
             with self.lock:
                 self.events, self.shot = [], None
             self.files, self.step, self.looked = Files(), 0, time.time()
-            self.job = Job(text, None, where, mode, self.files, self._browser, self.add, desk=Desk() if where == "files" and server.has_screen() else None)
+            self.job = Job(text, None, where, mode, self.files, self._browser, self.add, desk=Desk().warm() if where == "files" and server.has_screen() else None)
             self.thread = threading.Thread(target=self._work, args=(self.job,), daemon=True)
             self.thread.start()
         return None

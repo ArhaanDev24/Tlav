@@ -11,8 +11,9 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 
 # ------------------------------------------------------------------ Windows
@@ -98,60 +99,87 @@ MAC_CLOSE = '''on run a
 end run'''
 
 
+PATIENCE = 6                                          # seconds a job waits for the helper to wake up, once
+
+
 class Desk:
     """show() opens a folder's real window; spot() says where a file is in it. Both give None when it can't be said."""
 
     def __init__(self):
         self.system, self.p, self.lines = platform.system(), None, queue.Queue()
         self.opened: List[str] = []
-        self.off = False
+        self.off = self.late = self.ended = False
+        self.skip = 0
+        self.waking: Optional[threading.Thread] = None
+        self.ready = threading.Event()
+        self.stopped: Callable[[], bool] = lambda: False              # the job says when the person pressed Stop
 
-    def _start(self) -> bool:
-        if self.p or self.off:
-            return not self.off
+    def warm(self) -> "Desk":
+        """Wake the helper up now, in the background: on a slow PC PowerShell takes many seconds."""
+        if self.system != "Darwin" and not self.off and not self.waking:
+            self.waking = threading.Thread(target=self._wake, daemon=True)
+            self.waking.start()
+        return self
+
+    def _wake(self) -> None:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
         if self.system == "Windows":
             cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WINDOWS]
-        elif self.system == "Linux":
+        else:
             if not os.environ.get("DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland":
                 self.off = True                       # Wayland doesn't say where windows are
-                return False
+                return
             own = next((p for p in ("/usr/bin/python3.12", "/usr/bin/python3") if os.path.exists(p) and subprocess.run([p, "-c", "import gi"], stderr=subprocess.DEVNULL).returncode == 0), sys.executable)
             cmd = [own, str(LINUX)]
-        else:
-            return True
         try:
-            self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True, encoding="utf-8", **kw)
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True, encoding="utf-8", **kw)
         except OSError:
             self.off = True
-            return False
-
-        def listen(p=self.p):
-            for line in p.stdout:
+            return
+        self.p = p
+        if self.ended:                                # the job was over before it woke up
+            return self._end()
+        for line in p.stdout:
+            if not self.ready.is_set() and '"ready"' in line:
+                self.ready.set()
+            else:
                 self.lines.put(line)
-            self.lines.put(None)
-        threading.Thread(target=listen, daemon=True).start()
-        self.off = not (self._answer(25) or {}).get("ready")
-        return not self.off
+        self.off = True
+        self.lines.put(None)
 
     def _answer(self, seconds: float) -> Optional[dict]:
-        try:
-            line = self.lines.get(timeout=seconds)
-            return json.loads(line) if line else None
-        except (queue.Empty, ValueError):
-            return None
+        end = time.time() + seconds
+        while time.time() < end and not self.stopped():
+            try:
+                line = self.lines.get(timeout=.1)
+                if line and self.skip:
+                    self.skip -= 1                    # an answer from before Stop
+                    continue
+                return json.loads(line) if line else None
+            except queue.Empty:
+                continue
+            except ValueError:
+                return None
+        return None
 
     def _call(self, **q) -> dict:
         import base64
-        if self.off or not self._start():
+        self.warm()
+        end = time.time() + (0 if self.late else PATIENCE)
+        while not self.ready.is_set() and not self.off and time.time() < end and not self.stopped():
+            self.ready.wait(.1)
+        if self.off or not self.ready.is_set():
+            self.late = True                          # not awake yet: this step goes on without it, a later one may have it
             return {}
         try:
             self.p.stdin.write(base64.b64encode(json.dumps(q).encode()).decode() + "\n")
             self.p.stdin.flush()
             got = self._answer(12)
-        except (OSError, ValueError):
+        except (OSError, ValueError, AttributeError):
             got = None
-        if got is None:
+        if got is None and self.stopped():
+            self.skip += 1
+        elif got is None:
             self.off = True                           # it hangs or is gone: on without it
             self._end()
         return got or {}
@@ -197,6 +225,7 @@ class Desk:
 
     def close(self, keep: Optional[Path] = None) -> None:
         """Close the windows Hands opened, except the one with the result."""
+        self.stopped = lambda: False                  # (also after Stop: its own windows are closed)
         for f in self.opened:
             if keep is None or f != str(keep):
                 self._mac(MAC_CLOSE, f) if self.system == "Darwin" else self._call(do="close", folder=f)
@@ -204,12 +233,12 @@ class Desk:
         self._end()
 
     def _end(self) -> None:
-        if self.p:
+        self.ended, p, self.p = True, self.p, None
+        if p:
             try:
-                self.p.stdin.close()
-                self.p.wait(2)
-            except (OSError, subprocess.TimeoutExpired):
-                self.p.kill()
-            self.p = None
+                p.stdin.close()
+                p.wait(2)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                p.kill()
 
 

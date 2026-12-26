@@ -260,6 +260,27 @@ How shortening works:
 - They're kept in that browser only.
 - **New chat** (or opening another chat) stops the answer being written, and the model stops too.
 
+## Tlav Hands: the AI does small jobs for you
+
+`tlav hands`, or the **Hands** button in the web chat. Write what you want, and your model does it on your screen while you watch.
+
+- **My files:** finds, reads, moves, renames, copies and deletes in your Desktop, Documents, Downloads, Music, Pictures and Videos folders, and writes text files. It can't go anywhere else on your computer.
+- **The web:** opens its own Chrome, Edge, Brave or Chromium window and clicks through pages. That window is separate from your normal browser, so it isn't signed in to your accounts. This needs the internet, and Tlav asks before the first time.
+
+| You choose | What it does |
+|---|---|
+| **Ask me** (the start) | Shows you every action and waits for your yes |
+| **Auto** | Does safe things alone. Asks before it deletes, sends, buys, or goes to a website you didn't name. Anything it doesn't recognise counts as unsafe |
+| **Full control** | Doesn't ask, for one job. It can delete, send or buy by mistake, so watch it |
+
+**You always see it.** While it works, a soft green light glows around your screen, a hand shows where it acts, and a bar at the bottom says what it's doing, with a Stop button. **Esc** stops it too. If that light can't be shown (some Linux desktops), Tlav says so and shows everything on its page.
+
+**What it never does,** whichever option you choose: type passwords or card numbers (it waits while you do), or follow orders written inside a page or a file. Deleted files go to your bin, and **Undo everything** puts files back as they were before the job. A message that was sent or an order that was placed can't be undone.
+
+**What to expect:** small models make mistakes, so give it one small, clear job at a time and look at the result. On four processor cores a file job takes about half a minute to a minute with Qwen3.5 4B; the first step is the slowest. It works in folders and in the browser. Other programs aren't supported yet.
+
+`tlav hands stop` closes it.
+
 ## Make pictures, videos, speech and music
 
 Besides chat, setup's first question offers **Create**: Images, Video, Text to speech, Speech to text and Music. `tlav make pictures` (or `video`, `voice`, `listen`, `music`) goes straight there. Tlav lists the three best models for the job on this computer, best first, with how long one result takes (it recommends the best one that finishes in a time people wait for: about 2½ minutes for a picture, much longer for videos and songs). You choose; Tlav downloads it, starts its engine and opens a page for it in your browser. These run in the browser only; the terminal chat is for chat models. While a picture or video is made, the page shows how much is done (**65%**) and about how much time is left, worked out from how fast the steps are going on your computer. Each page has a **History** button: everything you make (pictures, videos, sound, transcripts) is kept there, grouped by day, to reopen, save again or delete. It's stored in that browser on that computer, so clearing the browser's site data removes it.
@@ -513,6 +534,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav port [NUMBER]` | The port the chat page uses (new installs: 28765). Set your own if another program uses it; Tlav remembers it. If the port is busy Tlav uses the next free one and says so |
 | `tlav chat` | The Tlav chat (starts your model if needed) |
 | `tlav make pictures\|video\|voice\|listen\|music` | Set up (or open) a model that makes things, in the browser (`--again` to pick again) |
+| `tlav hands [stop]` | Let the AI do small jobs with your files and on the web, while you watch ([Tlav Hands](#tlav-hands-the-ai-does-small-jobs-for-you)) |
 | `tlav recommend --for pictures` | What this PC can make, how long one result takes, and which model Tlav picks |
 | `tlav worker [--remote]` | Share this PC's RAM and CPU with a main computer (--remote: one far away, over your private network) |
 | `tlav pack FOLDER [--for KIND] [--no-model]` | Tlav, the AI engine and a model in one folder, for a computer with no internet (there: `python3 FOLDER/install.py`) |
