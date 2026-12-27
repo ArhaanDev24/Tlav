@@ -1,5 +1,5 @@
 [
- {"version": "0.23.0", "date": "2026-12-26", "changes": [
+ {"version": "0.23.0", "date": "2026-12-27", "changes": [
   {"type": "New", "text": "`tlav hands`: write a small job, and your own AI does it with your files or on the web while you watch."},
   {"type": "New", "text": "Hands: choose Ask me, Auto or Full control. A light around the screen and a hand show what it does, and Esc stops it."},
   {"type": "New", "text": "Hands: deleted files go to the bin, and Undo everything puts your files back. It never types passwords."},
