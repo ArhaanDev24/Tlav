@@ -187,8 +187,10 @@ def made() -> List[dict]:
     for r in sorted(config.models_dir().glob("*.llib.json")):
         try:
             d = json.loads(r.read_text())
+            if not (isinstance(d, dict) and isinstance(d.get("name"), str) and all(isinstance(x, dict) for x in d.get("parts") or [])):
+                continue                               # damaged
             d["file"] = r.with_suffix("").with_suffix(".gguf").name
             out.append(d)
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError, RecursionError):
             continue
     return out

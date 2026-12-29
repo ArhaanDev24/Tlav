@@ -848,7 +848,7 @@ def list_made() -> None:
         print("  LLIB hasn't built a model yet. Start with  tlav llib")
         return
     for d in items:
-        parts = " + ".join(f"{p['name']} ({p.get('skill', '')})" for p in d.get("parts", []))
+        parts = " + ".join(f"{p.get('name', '?')} ({p.get('skill', '')})" for p in d.get("parts") or [])
         if d.get("trained_from"):
             t = d.get("training") or {}
             what = f"{d['trained_from']} taught {t.get('examples', '?')} examples from {t.get('data', '?')}"

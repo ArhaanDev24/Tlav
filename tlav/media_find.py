@@ -212,15 +212,12 @@ def update(lister=None, progress=lambda text: None) -> List[dict]:
 def found() -> List:
     """The models found earlier, as MediaModels (those the engine still runs)."""
     from .media import File, MediaModel
-    try:
-        data = json.loads(path().read_text())
-    except (OSError, ValueError):
-        return []
+    data = _saved()
     if data.get("version") != FORMAT:
         return []
     fields = {f.name for f in dataclasses.fields(MediaModel)}
     out = []
-    for m in data.get("models", []):
+    for m in data["models"] if isinstance(data.get("models"), list) else []:
         try:
             ok = support.listens(m.get("projector")) if m.get("kind") == "listen" else \
                 support.sound_kind(m.get("projector")) == m.get("kind")
@@ -229,18 +226,25 @@ def found() -> List:
             files = [File(*f) for f in m["files"]]
             out.append(MediaModel(**{k: v for k, v in m.items() if k in fields and k != "files"}, files=files,
                                   estimated=True))
-        except (TypeError, KeyError, ValueError):
+        except (TypeError, KeyError, ValueError, AttributeError):
             continue
     return out
 
 
-def age_days() -> Optional[float]:
+def _saved() -> dict:
+    """What was found last time; {} when the file isn't there or is damaged."""
     try:
         data = json.loads(path().read_text())
-        return None if data.get("version") != FORMAT or data.get("tag") != support.data().get("tag") \
-            else (time.time() - data.get("updated", 0)) / 86400
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def age_days() -> Optional[float]:
+    data = _saved()
+    if data.get("version") != FORMAT or data.get("tag") != support.data().get("tag") or not isinstance(data.get("updated"), (int, float)):
         return None
+    return (time.time() - data["updated"]) / 86400
 
 
 def refresh_if_stale(progress=lambda text: None) -> None:

@@ -323,3 +323,31 @@ def test_a_setting_saved_as_empty_stops_nothing(monkeypatch, tmp_path):
     assert not any(config.load_state().get(k) for k in keys) and config.default_port()
     config.save_state(hands_port=0)
     assert "hands_port" not in config.load_state()
+
+
+def test_a_broken_answer_and_an_odd_name_get_plain_words(monkeypatch):
+    import http.client
+    from tlav import cli, finder
+    for e, words in ((http.client.InvalidURL("URL can't contain control characters"), "owner/model"), (http.client.IncompleteRead(b"x", 9), "internet")):
+        monkeypatch.setattr(finder, "model_from_repo", lambda repo, e=e: (_ for _ in ()).throw(e))
+        monkeypatch.setattr(cli, "_nodes", lambda args: [])
+        monkeypatch.setattr(cli, "cmd_setup", lambda args: finder.model_from_repo(args.hf))
+        with pytest.raises(SystemExit) as stop:
+            cli.main(["setup", "--hf", "a b", "--yes"])
+        assert words in str(stop.value)
+
+
+@pytest.mark.parametrize("text", ["null", "[]", '{"models": [null, 5, {"id": 5}], "version": 1}', '{"name": 5, "parts": [1]}', "[" * 100000, "{"],
+                         ids=["null", "list", "odd models", "odd recipe", "deep", "cut off"])
+def test_damaged_files_stop_nothing(text, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "home"))
+    from tlav import media, media_find
+    from tlav.llib import flow, made
+    for f in ("state.json", "media_models.json", "models/x-tlav-llib-Q4_K_M.llib.json"):
+        p = config.home() / f
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    assert config.load_state() == ({} if text[0] != "{" or text == "{" else config.load_state())
+    assert media_find.found() == [] and media_find.age_days() is None and media.all_models()
+    assert made() == []
+    flow.list_made()

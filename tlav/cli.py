@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import http.client
 import json
 import math
 import os
@@ -4039,7 +4040,9 @@ def friendly_error(e: BaseException) -> str:
         if e.code == 429:
             return "Hugging Face is rate-limiting this connection. Wait a minute and run the same command again."
         return f"Hugging Face answered with an error ({e.code}). Try again in a minute."
-    if isinstance(e, (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionResetError)):
+    if isinstance(e, http.client.InvalidURL):
+        return "That isn't a name Hugging Face can have (a space or an odd character in it). It looks like owner/model."
+    if isinstance(e, (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionResetError, http.client.HTTPException)):
         return ("Can't reach the internet right now. Tlav only needs it to find and download models; "
                 "everything else works offline. Check the connection and run the same command again: "
                 "downloads continue where they stopped.")
@@ -4643,7 +4646,7 @@ def main(argv=None):
             except OSError:
                 pass
         sys.exit(0)
-    except (RuntimeError, ConnectionError, KeyError, ValueError, subprocess.SubprocessError) as e:
+    except (RuntimeError, ConnectionError, KeyError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as e:
         _fail(e)
 
 

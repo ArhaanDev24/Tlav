@@ -100,7 +100,7 @@ def load_state(must: bool = False) -> dict:
         try:
             st = json.loads(_state_file().read_text())
             return _sane(st) if isinstance(st, dict) else {}     # a damaged file must not crash every command
-        except ValueError:
+        except (ValueError, RecursionError):
             return {}
         except FileNotFoundError:
             return {}
