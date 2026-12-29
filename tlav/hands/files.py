@@ -351,7 +351,8 @@ class Files:
     @staticmethod
     def _tops(fs: List[Path]) -> List[Path]:
         """Without what lies in a folder that is in the list as well: it goes along with its folder."""
-        return [f for f in fs if not any(p in f.parents for p in fs)]
+        have = set(fs)
+        return [f for f in fs if have.isdisjoint(f.parents)]
 
     def pairs(self, a: str, b: str) -> List[Tuple[Path, Path]]:
         """What would go where (nothing is done yet)."""

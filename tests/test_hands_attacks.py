@@ -74,7 +74,7 @@ def test_a_crowded_folder_stays_quick(fs):  # noqa: F811
     t = time.time()
     assert len(fs.list("Downloads")) < 9000 and "file00400.pdf" in fs.find("file00400")
     assert fs.move("Downloads/*.pdf", "Documents/PDFs").startswith("Moved 1002") and len(fs.many("Downloads/*.txt")) == 3000
-    assert fs.undo_all() == [] and time.time() - t < 30
+    assert fs.undo_all() == [] and time.time() - t < 10
 
 
 def test_a_full_disk_in_the_middle(fs, monkeypatch):  # noqa: F811
