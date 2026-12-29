@@ -361,15 +361,12 @@ def auto_update(argv: List[str]) -> None:
                 st.status(f"{__version__} to {latest}, about a minute")
                 ok = install_latest()
                 st.done(f"{latest} is ready") if ok else st.fail(f"not now, carrying on with {__version__}")
-            if ok:
-                restart(argv, old=__version__)
-            return
-        print(ui.c(ui.DIM, f"  Updating Tlav {__version__} to {latest}..."))
-        if not install_latest():
-            print(ui.c(ui.DIM, f"  Couldn't update right now; carrying on with Tlav {__version__}."))
-            return
-    print(ui.c(ui.DIM, f"  Updated to Tlav {latest}."))
-    restart(argv, old=__version__)
+        else:
+            print(ui.c(ui.DIM, f"  Updating Tlav {__version__} to {latest}..."))
+            ok = install_latest()
+            print(ui.c(ui.DIM, f"  Updated to Tlav {latest}." if ok else f"  Couldn't update right now; carrying on with Tlav {__version__}."))
+    if ok:
+        restart(argv, old=__version__)           # (only now: it never comes back, and the lock would stay)
 
 
 # ------------------------------------------------------------------ `tlav update`

@@ -109,3 +109,69 @@ def test_llib_reaches_its_own_computers_past_a_work_proxy(web_server, monkeypatc
     assert (tmp_path / "x.bin").exists()
     from tlav import online
     assert online._get_json(f"http://127.0.0.1:{web_server}/search", local=True)["ok"] == 1          # the person's own SearXNG
+
+
+def test_uninstall_lists_everything_it_will_delete(tmp_path, monkeypatch):
+    from tlav import remove, skills
+    home = config.home()
+    (home / "models").mkdir(exist_ok=True)
+    config.save_state(purpose="code")
+    skills.save("recipes", "my recipes", "Cook well.", replace=True)
+    for name in remove.OWN_ENTRIES:
+        p = home / name
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x")
+    listed = {str(p) for _label, paths, _n in remove.plan() for p in paths}
+    small = {"state.lock", "apps.lock", ".updating", "engine.pid", "engine.exit"}                # numbers and marks of a moment
+    assert [n for n in remove.OWN_ENTRIES if str(home / n) not in listed and n not in small] == []
+    assert any("skills" in label.lower() for label, _p, _n in remove.plan())
+
+
+@pytest.mark.parametrize("about", ['He said "hi" to me', '"Quoted"', "back\\slash", "a: b # c", "plain words", "it's 'fine'"])
+def test_a_skills_description_stays_as_written(about):
+    from tlav import skills
+    skills.save("recipes", about, "Cook well.", replace=True)
+    assert skills.get("recipes")["description"] == about
+    skills.save("recipes", skills.get("recipes")["description"], "Cook better.", replace=True)
+    assert skills.get("recipes")["description"] == about
+
+
+def test_the_update_lock_is_gone_when_tlav_starts_again(monkeypatch):
+    from tlav import ui, update
+    seen = []
+    monkeypatch.delenv(update.JUST_UPDATED, raising=False)
+    monkeypatch.setattr(update, "disabled", lambda: False)
+    monkeypatch.setattr(update, "installed_by_installer", lambda: True)
+    monkeypatch.setattr(update, "latest_version", lambda timeout=2.0: "99.0.0")
+    monkeypatch.setattr(update, "install_latest", lambda quiet=True: True)
+    monkeypatch.setattr(update, "restart", lambda argv, old="": seen.append((config.home() / ".updating").exists()))
+    if (config.home() / ".updating").exists():
+        (config.home() / ".updating").unlink()
+    for on in (True, False):
+        monkeypatch.setattr(ui, "ON", on)
+        update.auto_update([])
+    assert seen == [False, False]
+
+
+def test_an_odd_message_doesnt_silence_a_helper():
+    import time
+    from tlav import cluster
+    assert cluster.parse(b"[" * 4000) is None
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    r = cluster.DiscoveryResponder({"hostname": "helper"}, port=port, bind="127.0.0.1")
+    r.start()
+    try:
+        c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        c.settimeout(3)
+        for odd in (b"[" * 4000, b'{"a":' * 700, b"\xff\xfe", b""):
+            c.sendto(odd, ("127.0.0.1", port))
+        time.sleep(.2)
+        c.sendto(cluster.make_query(), ("127.0.0.1", port))
+        assert cluster.parse(c.recvfrom(4096)[0])["hostname"] == "helper"
+        c.close()
+    finally:
+        r.stop()

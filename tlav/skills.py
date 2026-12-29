@@ -41,6 +41,16 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:30].strip("-")
 
 
+def _unquoted(v: str) -> str:
+    """A value from the lines at the top, without its quotation marks: "He said \\"hi\\"" is He said "hi"."""
+    if len(v) > 1 and v[0] == v[-1] == '"':
+        try:
+            return str(json.loads(v))
+        except ValueError:
+            return v[1:-1]
+    return v[1:-1].replace("''", "'") if len(v) > 1 and v[0] == v[-1] == "'" else v
+
+
 def parse(text: str, name: str = "") -> Dict:
     """{name, description, example, text} from a SKILL.md. Without the lines at the top, `name` is used and the
     first line describes it."""
@@ -56,7 +66,7 @@ def parse(text: str, name: str = "") -> Dict:
                 head[key] = "" if val in (">", "|", ">-", "|-", ">+", "|+") else val
             elif key and ln.strip():                 # a description written over several lines
                 head[key] = (head[key] + " " + ln.strip()).strip()
-        head = {k: v[1:-1] if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'" else v for k, v in head.items()}
+        head = {k: _unquoted(v) for k, v in head.items()}
     if not text:
         raise SkillError("That skill has no instructions in it.")
     if len(text) > MAX_CHARS:
@@ -114,7 +124,7 @@ def save(name: str, description: str, text: str, replace: bool = False) -> Dict:
     d = folder() / n
     d.mkdir(parents=True, exist_ok=True)
     tmp = d / f".{os.getpid()}.tmp"
-    tmp.write_text(f"---\nname: {n}\ndescription: {s['description']}\n---\n\n{s['text']}\n", encoding="utf-8")
+    tmp.write_text(f"---\nname: {n}\ndescription: {json.dumps(s['description'], ensure_ascii=False)}\n---\n\n{s['text']}\n", encoding="utf-8")
     os.replace(tmp, d / "SKILL.md")
     return dict(s, name=n, own=True)
 

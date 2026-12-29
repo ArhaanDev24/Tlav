@@ -267,10 +267,10 @@ def plan() -> List[Tuple[str, List[Path], int]]:
                     _size(home / "worker_cache")))
     data = [home / n for n in ("chats", "chat_history", "web", "studio", "state.json", "discovered.json", "catalog.json",
                                 "media_models.json", "chat_key", "web_search.json", "server.log", "compress.log", "switcher.log",
-                                "service-server.log", "service-worker.log")
+                                "service-server.log", "service-worker.log", "keeper.log", "skills", "hands", "hands.log", "apps", "apps.json")
             if (home / n).exists()]
     if data:
-        out.append(("Chats, settings and logs", data, sum(_size(p) for p in data)))
+        out.append(("Chats, your own skills, settings and logs" if (home / "skills").exists() else "Chats, settings and logs", data, sum(_size(p) for p in data)))
     if (home / "llib").exists():
         out.append(("LLIB: its tools, downloads and training", [home / "llib"], _size(home / "llib")))
     if (home / "webtools").exists():
@@ -329,13 +329,13 @@ def uninstall(keep_models: bool = False) -> List[str]:
     if not _ours():
         return [f"{home} isn't Tlav's folder (TLAV_HOME points there): nothing in it was touched."]
     notes = []
-    try:
-        from . import switcher
-        from .hands import app as hands
-        hands.quit_running()
-        switcher.stop()
-    except Exception:  # noqa: BLE001 - never let it stop the uninstall
-        pass
+    from . import switcher
+    from .hands import app as hands
+    for end in (hands.quit_running, switcher.stop):
+        try:
+            end()
+        except Exception:  # noqa: BLE001 - never let it stop the uninstall
+            pass
     try:
         from . import apps
         if apps.stop_all():

@@ -71,7 +71,7 @@ def make_reply(info: dict) -> bytes:
 def parse(data: bytes) -> Optional[dict]:
     try:
         msg = json.loads(data.decode())
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, RecursionError):            # (RecursionError: brackets in brackets in brackets...)
         return None
     return msg if isinstance(msg, dict) and msg.get("magic") == MAGIC else None
 
