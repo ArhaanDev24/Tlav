@@ -59,9 +59,9 @@ def test_plain_tlav_opens_or_sets_up(monkeypatch):
         return p
 
     monkeypatch.setattr(cli, "build_parser", parser)
-    monkeypatch.setattr(config, "load_state", lambda: {"active": {"path": "x"}})
+    monkeypatch.setattr(config, "load_state", lambda **k: {"active": {"path": "x"}})
     cli.main([])
-    monkeypatch.setattr(config, "load_state", lambda: {})
+    monkeypatch.setattr(config, "load_state", lambda **k: {})
     cli.main([])
     assert seen == ["open", "setup"]
 

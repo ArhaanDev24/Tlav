@@ -90,6 +90,13 @@ console.log("web chat checks passed");
   assert.strictEqual(cs, "Sheet: R&D costs\n70\n\nSheet: Sales\n東京, 500", "each sheet has its own name, also beside a chart's sheet");
   const h = await lib2.readFile(asFile("page.html", Buffer.from("<html><script>var x=1</script><h1>Lemon cake</h1><p>Bake at <b>180 &deg;C</b>.</p></html>"), "text/html"));
   assert(h.includes("Lemon cake") && h.includes("Bake at 180 °C") && !h.includes("<") && !h.includes("var x"), "web pages are read as text");
+  // Word: what tracked changes deleted, field codes and the second copy of text boxes aren't part of what the document says
+  const tr = await lib2.readFile(asFile("tracked.docx", fs.readFileSync(path.join(dir, "tracked.docx"))));
+  assert(tr.startsWith("Offer\nThe price is 250 euros.") && tr.split("Boxed note").length === 2, tr);
+  // an old Windows text file with only a few accents in it keeps them; one broken character in UTF-8 changes nothing
+  const old = await lib2.readFile(asFile("alt.txt", Buffer.concat([Buffer.from("A long English sentence with hardly any accents in it at all, except in the word caf"), Buffer.from([0xe9]), Buffer.from(", which has one.")])));
+  assert(old.includes("café, which"), old);
+  assert((await lib2.readFile(asFile("u.txt", Buffer.concat([Buffer.from("déjà vu "), Buffer.from([0xff])])))).startsWith("déjà vu "));
   // a web page with a broken character number (&#99999999;) is still read; the bad one shows as "\ufffd"
   const bad = await lib2.readFile(asFile("bad.html", Buffer.from("<p>Price &#99999999; is 5 &euro; &#xD800; &#x41;</p>"), "text/html"));
   assert(bad.includes("Price \ufffd is 5 €") && bad.includes("A"), "one bad character never makes a file unreadable");
@@ -143,7 +150,14 @@ console.log("studio history ok");
 // Edit and Retry: other answers are kept as versions, and the one shown is what the model reads next
 {
   const v0 = page.indexOf("  // ---------- answer versions"), v1 = page.indexOf("  // ---------- end of pure helpers");
-  const V = new Function(page.slice(v0, v1) + "; return { showVersion, withVersion };")();
+  const V = new Function(page.slice(v0, v1) + "; return { showVersion, withVersion, askedAgain };")();
+  // a question asked again is read by the model again: after a reload, and when it stood under a summary that is gone now
+  { const q = { role: "user", unanswered: true, compacted: true }, ms = [{ role: "user", compacted: true }, q];
+    V.askedAgain(ms, q); assert(ms.every((m) => !m.compacted && !m.unanswered));
+    const early = { role: "user", compacted: true }, sum = { role: "summary", compacted: true }, again = { role: "user", compacted: true };
+    V.askedAgain([early, sum, again], again); assert(early.compacted && !sum.compacted && !again.compacted); }
+  { const i = studio.indexOf("  const fmtTime = "), f = new Function(studio.slice(i, studio.indexOf("\n", i)) + "\n; return fmtTime;")();
+    assert.deepStrictEqual([f(119.7), f(59.4), f(600)], ["2:00", "0:59", "10:00"]); }
   const first = { role: "assistant", content: "one", stats: "s1" };
   const second = V.withVersion(first, "two", "s2");
   assert(second.content === "two" && second.versions.length === 2 && second.vi === 1, "a retry adds a version and shows it");

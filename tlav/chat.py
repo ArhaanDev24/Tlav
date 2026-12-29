@@ -998,7 +998,9 @@ TEXTLIKE = (".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".htm"
 
 def _xml_text(x: str) -> str:
     import html as _html
-    x = re.sub(r"<(w:tab|a:tab)\b[^>]*/>", "\t", x)
+    # what tracked changes deleted, a field's code (PAGEREF _Toc12...), and the copy of text boxes for old programs
+    x = re.sub(r"<(w:delText|w:instrText|mc:Fallback|w:delInstrText)\b[^>]*>[\s\S]*?</\1>", "", x)
+    x = re.sub(r"<(w:tab|a:tab)\s*/>", "\t", x)
     x = re.sub(r"<(w:br|a:br)\b[^>]*/>", "\n", x)
     x = re.sub(r"</(w:p|a:p)>", "\n", x)
     return re.sub(r"\n{3,}", "\n\n", _html.unescape(re.sub(r"<[^>]+>", "", x))).strip()

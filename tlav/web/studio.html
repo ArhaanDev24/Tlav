@@ -433,9 +433,9 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   const root = document.documentElement;
   const dark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   const paint = () => document.body.classList.toggle("dark-now", dark());
-  try { const t = localStorage.getItem("tlav-theme"); if (t) root.dataset.theme = t; } catch (e) {}
+  try { const t = localStorage.getItem("tlav.chat.theme") || localStorage.getItem("tlav-theme"); if (t) root.dataset.theme = t; } catch (e) {}
   paint();
-  $("theme").onclick = () => { root.dataset.theme = dark() ? "light" : "dark"; try { localStorage.setItem("tlav-theme", root.dataset.theme); } catch (e) {} paint(); };
+  $("theme").onclick = () => { root.dataset.theme = dark() ? "light" : "dark"; try { for (const k of ["tlav.chat.theme", "tlav-theme"]) localStorage.setItem(k, root.dataset.theme); } catch (e) {} paint(); };
 
   // ---------- what this page is for
   const KINDS = {
@@ -511,7 +511,9 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
     if (!ACCEPT.startsWith("image") && !(file.type.startsWith("audio/") || file.type.startsWith("video/") || /\.(wav|mp3|m4a|ogg|oga|flac|webm|aac|opus|mp4)$/i.test(file.name)))
       return showErr("That isn't a recording. Use a sound file such as WAV, MP3, M4A or OGG.");
     showErr("");
-    const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+    // (a recording to write down is read when it's needed: a long video doesn't fit into one text)
+    const dataUrl = kind === "listen" ? "" : await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(null); r.readAsDataURL(file); });
+    if (dataUrl === null) return showErr("That file couldn't be read. Is it still there?");
     given = { name: opts.label || file.name, dataUrl, file, auto: !!opts.auto };
     const row = $("givenRow"); row.hidden = false; row.textContent = "";
     const chip = el("span", "given-chip" + (opts.auto ? " auto" : ""));
@@ -1331,7 +1333,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
       } catch (err) { t.fail(err.message); }
     };
   }
-  const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+  const fmtTime = (s) => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };      // (119.7 s was "1:60")
   const cleanAsr = (t) => t.replace(/^language\s+\w+\s*<asr_text>/i, "").replace(/<\/?asr_text>/g, "").trim();
 
   // ---------- songs on the music engines (ACE-Step, MiniMax Music 3): a job, polled, with the engine's
@@ -1693,6 +1695,7 @@ form { position: relative; z-index: 2; background: linear-gradient(to top, var(-
   let running = false;
   // q: a waiting one (its words and settings are put in, then what the person is typing comes back)
   const start = async (q) => {
+    if (q && given && given.auto) dropGiven();       // "the last picture" is the one this makes, not the one before
     const draft = q ? snapshot() : null;
     if (q) restore(q);
     const text = prompt.value;

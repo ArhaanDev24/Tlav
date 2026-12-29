@@ -741,13 +741,14 @@ details[open] summary::before { content: "− "; }
       box.innerHTML = `<div class="row" style="margin-top:16px;align-items:flex-end"><label class="field" style="flex:1;min-width:220px"><span class="k">skill</span><input type="text" id="dsSkill" placeholder="maths, medicine, code, law…" value="${esc(T.skill)}"></label><button class="link" id="dsFind">Find datasets</button></div>
         <div class="list" id="dsl" style="border:0"></div><p class="note" style="margin-top:10px">Only openly licensed datasets. LLIB reads the first 1000 examples through Hugging Face's viewer.</p>`;
       const findDs = async () => { T.skill = $("dsSkill").value.trim(); if (!T.skill) return;
-        $("dsl").innerHTML = "<div class=shimmer></div><div class=shimmer></div>";
+        const dsl = $("dsl");                 // (they may be on another page when the answer comes)
+        dsl.innerHTML = "<div class=shimmer></div><div class=shimmer></div>";
         try { const r = await api("/api/datasets?skill=" + encodeURIComponent(T.skill));
           if (!T.dataset || !r.datasets.some((d) => d.id === T.dataset)) T.dataset = (r.datasets[0] || {}).id || "";
-          $("dsl").innerHTML = r.datasets.length ? r.datasets.map((d) => `<div class="item${d.id === T.dataset ? " on" : ""}"><button class="head" data-ds="${esc(d.id)}"><i></i><div><h3 class="mono" style="font-size:15px">${esc(d.id)}</h3><div class="meta">${esc(d.license || (d.known ? "known, openly licensed" : ""))}</div></div><span></span></button></div>`).join("")
+          dsl.innerHTML = r.datasets.length ? r.datasets.map((d) => `<div class="item${d.id === T.dataset ? " on" : ""}"><button class="head" data-ds="${esc(d.id)}"><i></i><div><h3 class="mono" style="font-size:15px">${esc(d.id)}</h3><div class="meta">${esc(d.license || (d.known ? "known, openly licensed" : ""))}</div></div><span></span></button></div>`).join("")
             : `<p class="note" style="margin-top:12px">Nothing openly licensed found for that. Use your own files.</p>`;
-          $("dsl").querySelectorAll("[data-ds]").forEach((b) => b.addEventListener("click", () => { T.dataset = b.dataset.ds; $("dsl").querySelectorAll(".item").forEach((x) => x.classList.toggle("on", x.contains(b))); }));
-        } catch (e) { $("dsl").innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
+          dsl.querySelectorAll("[data-ds]").forEach((b) => b.addEventListener("click", () => { T.dataset = b.dataset.ds; dsl.querySelectorAll(".item").forEach((x) => x.classList.toggle("on", x.contains(b))); }));
+        } catch (e) { dsl.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
       $("dsFind").addEventListener("click", findDs);
       $("dsSkill").addEventListener("keydown", (e) => { if (e.key === "Enter") findDs(); });
       if (T.skill) findDs();
@@ -994,12 +995,13 @@ details[open] summary::before { content: "− "; }
       <div class="list" id="cList" style="border:0"></div>
       ${job.cluster ? `<p class="q">Last estimate<small>This PC alone about ${fmtT(job.cluster.alone)} · together about ${fmtT(job.cluster.together)} (${fmtT(job.cluster.network)} of it the network) · ${job.cluster.faster ? "used them" : "trained alone"}</small></p>` : ""}`;
     $("cScan").addEventListener("click", async () => {
-      $("cList").innerHTML = "<div class=shimmer></div>";
+      const box = $("cList");
+      box.innerHTML = "<div class=shimmer></div>";
       try { const r = await api("/api/helpers?token=" + encodeURIComponent($("cTok").value.trim()));
-        $("cList").innerHTML = r.helpers.length ? r.helpers.map((h) => `<div class="item on"><div class="head"><i></i><div><h3>${esc(h.hostname)}</h3><div class="meta">${esc(h.endpoint)} · ready to help</div></div><span></span></div></div>`).join("")
+        box.innerHTML = r.helpers.length ? r.helpers.map((h) => `<div class="item on"><div class="head"><i></i><div><h3>${esc(h.hostname)}</h3><div class="meta">${esc(h.endpoint)} · ready to help</div></div><span></span></div></div>`).join("")
           : `<p class="note" style="margin-top:14px">No helpers answered. Start <span class="mono">tlav worker --train</span> on another computer on this network.</p>`;
         pet.speak(r.helpers.length ? `Found <b>${r.helpers.length}</b> helper${r.helpers.length === 1 ? "" : "s"}.` : "No helpers yet.", 5000);
-      } catch (e) { $("cList").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
     });
   }
 

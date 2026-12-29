@@ -305,3 +305,21 @@ def test_a_quiz_isnt_asked_before_the_model_is_loaded(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="didn't finish loading"):
         with check.served(tmp_path / "m.gguf", 1):
             pass
+
+
+def test_word_files_show_only_what_the_document_shows():
+    """What tracked changes deleted was read as if it still stood there ("The price is 100250 euros")."""
+    from pathlib import Path
+    from tlav import chat
+    text = chat.office_text(Path(__file__).parent / "files" / "tracked.docx")
+    assert text.split("\n")[:2] == ["Offer", "The price is 250 euros."] and text.count("Boxed note") == 1
+
+
+def test_a_setting_saved_as_empty_stops_nothing(monkeypatch, tmp_path):
+    """Every setting Tlav checks can be saved as "nothing" (hands_port is, when Hands closes)."""
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "home"))
+    keys = [k for ks in config._TYPES.values() for k in ks]
+    config.save_state(**{k: None for k in keys})
+    assert not any(config.load_state().get(k) for k in keys) and config.default_port()
+    config.save_state(hands_port=0)
+    assert "hands_port" not in config.load_state()

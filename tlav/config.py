@@ -55,7 +55,7 @@ def _sane(st: dict) -> dict:
             v = st.get(k)
             if v is not None and (not isinstance(v, kind) or (kind is not bool and isinstance(v, bool))):
                 del st[k]
-    if not 0 < st.get("hands_port", 1) < 65536:
+    if not 0 < (1 if st.get("hands_port") is None else st["hands_port"]) < 65536:
         del st["hands_port"]
     if len(st.get("llib_check") or [0, 0]) != 2:
         del st["llib_check"]
