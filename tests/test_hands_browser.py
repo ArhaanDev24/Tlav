@@ -4,6 +4,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.parse
 
 import pytest
@@ -212,3 +213,16 @@ def test_a_page_that_leads_home_is_left_again(web):
         web.may = lambda url: True
     web.open(web.base + "/two")
     assert "second page" in web.look()
+
+
+def test_a_window_left_by_a_killed_hands_is_no_obstacle(tmp_path):
+    first = B.Browser(headless=True, profile=tmp_path / "p")
+    first.ws.close()                                          # Hands is gone, its browser isn't
+    t = time.time()
+    second = B.Browser(headless=True, profile=tmp_path / "p")
+    try:
+        assert time.time() - t < 15 and second.look().startswith("Web page:")
+        assert first.p.wait(10) is not None
+    finally:
+        second.close()
+        first.p.poll() is None and first.p.kill()

@@ -170,6 +170,25 @@ class WS:
             pass
 
 
+def _close_left(port_file: Path) -> None:
+    """A window from a Hands that was killed (its terminal was closed, say) still holds the profile: a new one couldn't start."""
+    try:
+        port, at = port_file.read_text().split()[:2]
+        ws = WS(f"ws://127.0.0.1:{int(port)}{at}")
+    except (OSError, ValueError, BrowserGone):
+        return                                                # the usual case: there is none
+    try:
+        ws.s.settimeout(3)
+        ws.send({"id": 1, "method": "Browser.close"})
+        for _ in range(50):
+            ws.recv()
+    except (OSError, ValueError, BrowserGone):
+        pass                                                  # it's gone
+    finally:
+        ws.close()
+    time.sleep(.5)
+
+
 class Browser:
     def __init__(self, start: str = "about:blank", headless: bool = False, profile: Optional[Path] = None):
         exe = installed()
@@ -178,6 +197,7 @@ class Browser:
         self.dir = Path(profile or config.home() / "hands" / "browser")
         self.dir.mkdir(parents=True, exist_ok=True)
         port_file = self.dir / "DevToolsActivePort"
+        _close_left(port_file)
         try:
             port_file.unlink()
         except OSError:
