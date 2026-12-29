@@ -184,3 +184,24 @@ def test_a_graphics_card_that_was_taken_out_doesnt_count():
     text = f"NVIDIA GeForce RTX 3090|{24 * gb}||\nNVIDIA GeForce GTX 1650|{4 * gb}||\nNVIDIA GeForce GTX 1650|||{4 * gb - 1}|now\n"
     assert hardware.parse_windows_gpus(text) == [("NVIDIA GeForce GTX 1650", 4.0)]
     assert len(hardware.parse_windows_gpus(text.split("\nNVIDIA GeForce GTX 1650|||")[0])) == 2          # (when Windows doesn't say what it sees)
+
+
+def test_an_edited_pdf_shows_its_new_text():
+    """Changed and saved again: the old page is still in the file, and it used to win."""
+    from pathlib import Path
+    from tlav import pdf
+    text = pdf.pdf_text((Path(__file__).parent / "files" / "edited.pdf").read_bytes())
+    assert text == "The new price is 250 euros"
+
+
+def test_a_pdf_that_unpacks_to_gigabytes_is_refused():
+    import time
+    import zlib
+    from tlav import pdf
+    z = zlib.compressobj(9)
+    bomb = b"".join(z.compress(b" " * (1 << 20)) for _ in range(300)) + z.flush()
+    data = b"%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode /Length " + str(len(bomb)).encode() + b" >>\nstream\n" + bomb + b"\nendstream\nendobj\n"
+    t = time.time()
+    with pytest.raises((pdf.Bad, pdf.Scanned)):
+        pdf.pdf_text(data)
+    assert time.time() - t < 5 and pdf._unpack("/Filter /FlateDecode", bomb) is None

@@ -1333,7 +1333,7 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   const inflate = async (bytes, fmt) => {
     const r = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt)).getReader(), parts = [];
     let n = 0;
-    try { for (;;) { const { value, done } = await r.read(); if (done) break; parts.push(value); n += value.length; } }
+    try { for (;;) { const { value, done } = await r.read(); if (done) break; parts.push(value); n += value.length; if (n > 3e8) { r.cancel(); break; } } }     // (a few KB can unpack to gigabytes)
     catch (e) { if (!n) throw e; }
     const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
     return out;
@@ -1582,9 +1582,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
         if (crypt && !/\/Type\s*\/XRef/.test(dict) && (crypt.meta || !/\/Type\s*\/Metadata/.test(dict))) {
           try { bytes = await crypt.run(bytes, +m[1], +m[2]); } catch (err) { bytes = new Uint8Array(0); }
         }
-        objs.set(+m[1], { dict, data: await unpack(dict, bytes) });
+        objs.set(+m[1], { dict, data: await unpack(dict, bytes), at });
         head.lastIndex = s1 < 0 ? raw.length : s1;
-      } else objs.set(+m[1], { dict: raw.slice(at, endobj < 0 ? at + 4000 : endobj) });
+      } else objs.set(+m[1], { dict: raw.slice(at, endobj < 0 ? at + 4000 : endobj), at });
     }
     for (const [, o] of [...objs]) {                         // objects packed inside compressed object streams
       if (!/\/Type\s*\/ObjStm/.test(o.dict) || !o.data) continue;
@@ -1592,7 +1592,9 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
       const nums = o.data.slice(0, first).trim().split(/\s+/).map(Number);
       for (let i = 0; i < n; i++) {
         const a = first + nums[2 * i + 1], b = i + 1 < n ? first + nums[2 * i + 3] : o.data.length;
-        if (!objs.has(nums[2 * i])) objs.set(nums[2 * i], { dict: o.data.slice(a, b) });
+        // a PDF that was changed and saved again has both versions of an object: the one written later counts
+        const was = objs.get(nums[2 * i]);
+        if (!was || was.at < o.at) objs.set(nums[2 * i], { dict: o.data.slice(a, b), at: o.at });
       }
     }
     // the value of /Key in a dictionary: a reference, a << dictionary >>, an [array] or a plain token

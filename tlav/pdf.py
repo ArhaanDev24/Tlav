@@ -316,9 +316,15 @@ def _ahx(b: bytes) -> bytes:
     return bytes.fromhex(h + ("0" if len(h) % 2 else ""))
 
 
+MOST, MOST_ALL = 64 << 20, 400 << 20                  # bytes one stream, and a whole PDF, may unpack to
+
+
 def _inflate(b: bytes) -> bytes:
     d = zlib.decompressobj()
-    return d.decompress(b) + d.flush()                # a broken stream raises zlib.error: skipped
+    out = d.decompress(b, MOST)                       # a broken stream raises zlib.error: skipped
+    if d.unconsumed_tail:
+        raise zlib.error("too big")                   # (a few KB can unpack to gigabytes)
+    return out + d.flush()
 
 
 def _unpack(d: str, data: bytes) -> Optional[str]:
@@ -417,7 +423,7 @@ def pdf_text(data: bytes) -> str:
         crypt = _decryptor(raw, obj_text)
     objs: Dict[int, dict] = {}
     head = re.compile(r"(\d+)\s+(\d+)\s+obj\b")
-    pos = 0
+    pos, room = 0, MOST_ALL
     while True:
         m = head.search(raw, pos)
         if not m:
@@ -442,10 +448,13 @@ def pdf_text(data: bytes) -> str:
                     chunk = crypt[1](chunk, int(m.group(1)), int(m.group(2)))
                 except (ValueError, IndexError):
                     chunk = b""
-            objs[int(m.group(1))] = {"dict": d, "data": _unpack(d, chunk)}
+            objs[int(m.group(1))] = {"dict": d, "data": _unpack(d, chunk), "at": at}
+            room -= len(objs[int(m.group(1))]["data"] or "")
+            if room < 0:
+                raise Bad()                           # it unpacks to more than any real document: a trap for the memory
             pos = len(raw) if s1 < 0 else s1
         else:
-            objs[int(m.group(1))] = {"dict": raw[at:endobj if endobj >= 0 else at + 4000]}
+            objs[int(m.group(1))] = {"dict": raw[at:endobj if endobj >= 0 else at + 4000], "at": at}
             pos = at
     for o in list(objs.values()):                     # objects packed inside compressed object streams
         if not re.search(r"/Type\s*/ObjStm", o["dict"]) or not o.get("data"):
@@ -459,7 +468,10 @@ def pdf_text(data: bytes) -> str:
         for i in range(min(n, len(nums) // 2)):
             a = first + nums[2 * i + 1]
             b = first + nums[2 * i + 3] if i + 1 < n and 2 * i + 3 < len(nums) else len(o["data"])
-            objs.setdefault(nums[2 * i], {"dict": o["data"][a:b]})
+            # a PDF that was changed and saved again has both versions of an object: the one written later counts
+            was = objs.get(nums[2 * i])
+            if was is None or was["at"] < o["at"]:
+                objs[nums[2 * i]] = {"dict": o["data"][a:b], "at": o["at"]}
 
     def deref(v):
         if not v:
