@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from .. import server
-from .browser import Browser, BrowserGone, address, search_address
+from .browser import Browser, BrowserGone, address, at_home, search_address
 from .desk import Desk
 from .files import NAMES, FileError, Files
-from .rules import risk, secret, site
+from .rules import named, risk, secret, site, unwrap
 
 MODES = ("ask", "auto", "full")
 STEPS = 30                      # the most actions one job may take
@@ -382,11 +382,16 @@ class Job:
         acts = FILE_ACTIONS if self.where == "files" else WEB_ACTIONS
         room = max(2500, min(24000, (self.model.ctx - 1500) * 3))          # letters, on the safe side
         done = self.done[-14:]
-        text = "\n".join(f"{i}. {d[:420]}" for i, d in enumerate(done, len(self.done) - len(done) + 1)) or "(nothing yet)"
-        screen = screen[:max(1500, room - len(text) - 2 * len(self.text))]
-        seen = [f"{x}  (on: {t})" for u, (t, xs) in self.seen.items() if self.web and u != self.web.last["url"] for x in xs][-10:]
+        seen, small = "", room // 6                    # (the newest facts first, as many as this model has room for)
+        for x in reversed([f"{x}  (on: {t})" for u, (t, xs) in self.seen.items() if self.web and u != self.web.last["url"] for x in xs][-10:]):
+            if len(seen) + len(x) > small:
+                break
+            seen = x + ("\n" + seen if seen else "")
+        most = min(420, max(120, room // 3 // max(1, len(done))))
+        text = "\n".join(f"{i}. {d[:most]}" for i, d in enumerate(done, len(self.done) - len(done) + 1)) or "(nothing yet)"
+        screen = screen[:max(1000, room - len(text) - len(seen) - 2 * len(self.text))]
         if seen:
-            text += "\n\nSEEN ON OTHER PAGES (you don't need to go back for these):\n" + "\n".join(seen)
+            text += "\n\nSEEN ON OTHER PAGES (you don't need to go back for these):\n" + seen
         return [{"role": "system", "content": SYSTEM % (acts, DIGITS if self.where == "web" else "")},
                 {"role": "user", "content": f"JOB: {self.text}\n\nDONE SO FAR:\n{text}\n\nSCREEN NOW:\n{screen}\n\nJOB again: {self.text}\nNext action?"}]
 
@@ -394,18 +399,20 @@ class Job:
         if self.where == "web":
             self.see({"ev": "step", "label": "Opening a browser", "action": "open", "state": "now"})
             self.web = self._open_browser() if self._open_browser else Browser()
+            self.web.may = lambda url: named(self.text, url)              # its own computer and the home network: only when the job names them
             self.see({"ev": "step", "label": "Opening a browser", "action": "open", "state": "done"})
-        first = one_site(self.text) if self.web else ""
+        first, opened = one_site(self.text) if self.web else "", False
         if first and self.mode == "ask" and not self._person(kind="approve", text=question("open", [first], None), action="open " + first, why="", detail=address(first), files=[], all=False, think="You named this website.", at=None):
             self.done.append(f"open {first} -> the person said NO. Don't do this")
             first = ""
         if first:                                      # the person named the website: straight there, no thinking needed
             self.see({"ev": "step", "label": label("open", [first]), "action": "open " + first, "state": "now"})
             res = self.web.open(address(first)) or "it is open"
+            opened = "couldn't be opened" not in res
             self.done.append(f"open {first} -> {res}")
             self.see({"ev": "step", "label": label("open", [first]), "action": "open " + first, "state": "done"})
         screen = self._look() if self.web else self.files.home()
-        if self.web and not first:
+        if self.web and not opened:
             screen = "(The browser is open, but no website yet. Your first action must be: search WORDS, or: open ADDRESS)"
         self._show("list", ["home"], screen)
         bad = 0                                        # answers that led nowhere, in a row
@@ -502,6 +509,13 @@ class Job:
                     nothing(f"(not written: {old} is there already, with the text on the SCREEN. write would REPLACE all of it. To put something into it, use add {old}: the new text. Only if the JOB wants the old text gone, write it again)")
                     screen = self.files.read(old)
                     continue
+            try:
+                to = address(a[0]) if v == "open" else unwrap(item.get("href") or "") if v == "click" else ""
+            except RuntimeError:
+                to = ""                                # (no web address at all: told below)
+            if to.startswith("http") and not named(self.text, to) and at_home(to):
+                nothing(f"{say} -> not done: that is this computer or the home network, and the JOB doesn't name it")
+                continue
             # may it?
             why_ask, detail = self._risk(v, a, item, box)
             if isinstance(why_ask, Exception):
@@ -627,7 +641,7 @@ class Job:
         """The result, marked in its window."""
         if not self.desk or self.web or v not in ("move", "copy", "write", "add", "make folder"):
             return
-        step = next((u for u in reversed(self.files.undo) if u[0] != "folder"), None) if v != "make folder" else ("made", str(self.files.path(a[0], True)))
+        step = next((u for u in reversed(self.files.undo) if v == "make folder" or u[0] != "folder"), None)
         if step:
             f = Path(step[2] if step[0] == "move" else step[1])
             self.result = f.parent
@@ -715,8 +729,8 @@ turn using very want website week well were what when where which while will wit
 def one_site(job: str) -> str:
     """The website the job names, when it's exactly one: "look up on wikipedia.org how ..." """
     from .files import TEXT
-    found = {x.lower().rstrip(".") for x in re.findall(r"(?<![\w@./-])(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,12}(?![\w@-])(?:/[^\s,;\"']*)?", job, re.I)}
-    found = {x for x in found if "." + x.split("/")[0].rsplit(".", 1)[-1] not in TEXT and not re.search(r"\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|zip|exe|msi|mp[34])$", x)}
+    found = {x.rstrip(".") for x in re.findall(r"(?<![\w@./-])(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,12}(?![\w@-])(?:/[^\s,;\"']*)?", job, re.I)}
+    found = {x for x in found if "." + x.split("/")[0].rsplit(".", 1)[-1] not in TEXT and not re.search(r"\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|zip|exe|msi|mp[34]|html?|css|json|ya?ml|[jt]sx?|py|sh|bat|ps1|rb|go|rs|php|cpp|cs|java|sql)$", x, re.I) or x.lower().startswith("http")}
     return found.pop() if len(found) == 1 else ""
 
 

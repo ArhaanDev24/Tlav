@@ -195,3 +195,20 @@ def test_a_closed_window_says_so(tmp_path):
             b.look()
             b.click(1)
     b.close()
+
+
+def test_a_page_that_leads_home_is_left_again(web):
+    """A click or a redirect to this computer: the browser goes away from there and says why."""
+    web.open(web.base + "/")
+    web.look()
+    web.may = lambda url: False
+    try:
+        with pytest.raises(RuntimeError, match="home network"):
+            web.click(n(web, "Second page"))
+        assert "second page" not in web.look()
+        with pytest.raises(RuntimeError, match="home network"):
+            web.open(web.base + "/two")
+    finally:
+        web.may = lambda url: True
+    web.open(web.base + "/two")
+    assert "second page" in web.look()

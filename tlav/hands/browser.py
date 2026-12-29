@@ -11,12 +11,14 @@ import shutil
 import socket
 import struct
 import subprocess
+import threading
 import time
 import urllib.parse
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from .. import config
+from ..online import _LOCAL_NAMES, is_public
 from .rules import SECRET, site
 
 ROOM = 7000                 # letters of a page the AI gets at once; the rest comes with "scroll"
@@ -190,6 +192,7 @@ class Browser:
         self.dialog: Optional[dict] = None
         self.last: Dict = {"items": [], "url": "", "title": ""}
         self.n, self.tab, self.scroll_to = 0, "", 0
+        self.may = lambda url: True                           # may it go to this address at home? (the job says)
         kw = {"creationflags": 0x00000200} if os.name == "nt" else {"start_new_session": True}
         try:
             self.p = subprocess.Popen(args + ["about:blank"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
@@ -286,6 +289,14 @@ class Browser:
                 break
             last = now
             time.sleep(.2)
+
+    def _not_home(self) -> None:
+        """A click or a redirect led to this computer or the home network, and the job didn't name it: away from there."""
+        url = "" if self.dialog else str(self.js("location.href") or "")
+        if url.startswith("http") and not self.may(url) and leads_home(url):
+            self.call("Page.navigate", _soft=True, url="about:blank")
+            self.settle(3)
+            raise RuntimeError(AT_HOME)
 
     def _newest(self) -> None:
         """A click that opened a new tab: go on there."""
@@ -392,6 +403,7 @@ class Browser:
         self.settle()
         if not self.dialog:
             self._newest()
+            self._not_home()
 
     def type(self, n: int, text: str) -> str:
         it = self.item(n)
@@ -427,6 +439,7 @@ class Browser:
         self.settle()
         if not self.dialog:
             self._newest()
+            self._not_home()
         return True
 
     def scroll(self, how: str) -> str:
@@ -442,9 +455,12 @@ class Browser:
 
     def open(self, url: str) -> str:
         url = address(url)
+        if not self.may(url) and leads_home(url):
+            raise RuntimeError(AT_HOME)
         r = self.call("Page.navigate", _soft=True, url=url)
         self.scroll_to = 0
         self.settle()
+        self._not_home()
         return f"that page couldn't be opened ({r['errorText']})" if r.get("errorText") else ""
 
     def back(self) -> None:
@@ -454,6 +470,7 @@ class Browser:
             self.call("Page.navigateToHistoryEntry", entryId=h["entries"][i - 1]["id"])
         self.scroll_to = 0
         self.settle()
+        self._not_home()
 
     def close(self) -> None:
         try:
@@ -484,6 +501,42 @@ def address(text: str) -> str:
     if u.scheme not in ("http", "https") or not u.hostname or "@" in u.netloc or "." not in u.hostname and u.hostname != "localhost":
         raise RuntimeError("that isn't a web address")
     return s
+
+
+AT_HOME = "that address is this computer or your home network, and the job doesn't name it, so Hands doesn't go there"
+
+
+def at_home(url: str) -> bool:
+    """This computer or the network around it (a router, a printer, Tlav's own pages), as the address says."""
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").rstrip(".")
+    except ValueError:
+        return True
+    if not host:
+        return False
+    if ":" in host:
+        return not is_public(host)
+    try:
+        return not is_public(socket.inet_ntoa(socket.inet_aton(host)))      # (also the odd ways to write one: 2130706433, 127.1)
+    except (OSError, UnicodeError):
+        return "." not in host or host.endswith(_LOCAL_NAMES)
+
+
+def leads_home(url: str) -> bool:
+    """Also a public-looking name that stands for this computer or a device at home."""
+    if at_home(url):
+        return True
+    host, got = urllib.parse.urlsplit(url).hostname, []
+
+    def ask():
+        try:
+            got.extend(a[4][0] for a in socket.getaddrinfo(host, 80, proto=socket.IPPROTO_TCP))
+        except (OSError, UnicodeError):
+            pass                                              # (behind some company networks only the browser can look names up)
+    t = threading.Thread(target=ask, daemon=True)
+    t.start()
+    t.join(3)
+    return any(not is_public(ip) for ip in list(got))
 
 
 def search_address(words: str) -> str:

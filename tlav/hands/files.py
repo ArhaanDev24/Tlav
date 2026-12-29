@@ -348,9 +348,14 @@ class Files:
         self._folder(d)
         return f"Folder {self.rel(d)} is there."
 
+    @staticmethod
+    def _tops(fs: List[Path]) -> List[Path]:
+        """Without what lies in a folder that is in the list as well: it goes along with its folder."""
+        return [f for f in fs if not any(p in f.parents for p in fs)]
+
     def pairs(self, a: str, b: str) -> List[Tuple[Path, Path]]:
         """What would go where (nothing is done yet)."""
-        src = self.many(a)
+        src = self._tops(self.many(a))
         for f in src:
             if f in self.roots.values():
                 raise FileError(f"{self.rel(f)} itself stays where it is.")
@@ -378,12 +383,19 @@ class Files:
 
     def copy(self, a: str, b: str) -> str:
         ps = self.pairs(a, b)
-        need = sum(f.stat().st_size for f, _t in ps if f.is_file())
+        need = sum(_size(f) for f, _t in ps)
         if need > shutil.disk_usage(str(next(iter(self.roots.values())))).free - (200 << 20):
             raise FileError("There isn't enough free space on the disk for that.")
         for f, t in ps:
             self._folder(t.parent)
-            (shutil.copytree if f.is_dir() else shutil.copy2)(str(f), str(t))
+            try:
+                (shutil.copytree if f.is_dir() else shutil.copy2)(str(f), str(t))
+            except (OSError, shutil.Error):
+                if t.is_dir():                                     # half a copy helps nobody (it wasn't there before)
+                    shutil.rmtree(str(t), ignore_errors=True)
+                elif t.exists():
+                    t.unlink()
+                raise
             self.undo.append(("made", str(t), _print(t)))
         return f"Copied {len(ps)}: " + self._say(ps)
 
@@ -424,7 +436,7 @@ class Files:
         return f"{'Added to' if add and old is not None else 'Wrote'} {self.rel(f)}."
 
     def trash(self, a: str) -> str:
-        fs = self.many(a)
+        fs = self._tops(self.many(a))
         for f in fs:
             if f in self.roots.values():
                 raise FileError(f"{self.rel(f)} itself is never deleted.")
@@ -479,6 +491,17 @@ class Files:
             except (OSError, FileError) as e:
                 left.append(f"{Path(step[1]).name}: {e}")
         return left
+
+
+def _size(p: Path) -> int:
+    """How much room a file takes, or a folder with everything in it."""
+    total = 0
+    for f in (p.rglob("*") if p.is_dir() else [p]):
+        try:
+            total += f.stat().st_size if f.is_file() else 0
+        except OSError:
+            continue
+    return total
 
 
 def _print(p: Path) -> tuple:
