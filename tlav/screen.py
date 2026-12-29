@@ -441,7 +441,7 @@ def choose(items: List[Item], at: int = 0, back: bool = False, match: Optional[C
             head = ["", paint("ink", title, True), ""]
             if above and len(above) + len(head) + len(items) * (1 if single else 3) + 4 <= h:
                 head = above + head[1:]
-        hint = HINTS + ("    esc back" if back else "") + (f"    {typed}" if typed and not typed.isdigit() else "")
+        hint = HINTS + ("    esc back" if back else "") + (f"    {typed}" if typed and not typed.isdecimal() else "")
         return head + _layout(items, at, max(3, h - 1 - len(head) - 3), width, single) + ["", paint("mute", hint)]
 
     def draw() -> None:
@@ -488,7 +488,7 @@ def choose(items: List[Item], at: int = 0, back: bool = False, match: Optional[C
                     if time.time() - typed_at > 1.5:
                         typed = ""
                     typed, typed_at = (typed + k).lstrip().lower(), time.time()
-                    if typed.isdigit():
+                    if typed.isdecimal():
                         if not 1 <= int(typed) <= len(items):
                             typed = k if k != "0" else ""
                         if typed and 1 <= int(typed) <= len(items):

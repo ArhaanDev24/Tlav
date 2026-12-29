@@ -86,6 +86,8 @@ console.log("web chat checks passed");
   await assert.rejects(lib2.readFile(asFile("locked.pdf", fs.readFileSync(path.join(dir, "locked.pdf")), "application/pdf")), /password-protected/);
   const x = await lib2.readFile(asFile("sales.xlsx", fs.readFileSync(path.join(dir, "sales.xlsx"))));
   assert(x.includes("Sheet: Sales") && x.includes("South, 98, 143.5") && x.includes("Sheet: Notes"), "Excel sheets are read");
+  const cs = await lib2.readFile(asFile("chartsheet.xlsx", fs.readFileSync(path.join(dir, "chartsheet.xlsx"))));
+  assert.strictEqual(cs, "Sheet: R&D costs\n70\n\nSheet: Sales\n東京, 500", "each sheet has its own name, also beside a chart's sheet");
   const h = await lib2.readFile(asFile("page.html", Buffer.from("<html><script>var x=1</script><h1>Lemon cake</h1><p>Bake at <b>180 &deg;C</b>.</p></html>"), "text/html"));
   assert(h.includes("Lemon cake") && h.includes("Bake at 180 °C") && !h.includes("<") && !h.includes("var x"), "web pages are read as text");
   // a web page with a broken character number (&#99999999;) is still read; the bad one shows as "\ufffd"

@@ -325,7 +325,7 @@ def find_helpers(token: Optional[str], given: Optional[List[str]] = None, port: 
         out = []
         for g in given:
             host, _, p = g.partition(":")
-            if p and not (p.isdigit() and 0 < int(p) < 65536):
+            if p and not (p.isdecimal() and 0 < int(p) < 65536):
                 raise RuntimeError(f"'{g}' isn't an address. Use the one on the helper's screen, like 192.168.1.20:{TRAIN_PORT}.")
             if remote.is_public(host):
                 raise RuntimeError(f"{host} is an internet address; training helpers must be on your home or private network.")

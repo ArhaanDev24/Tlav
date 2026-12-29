@@ -1369,11 +1369,17 @@ textarea.interim { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
   // Excel: every sheet with its name, a row per line, cells in their columns (the last value Excel
   // calculated for a formula, or the formula itself when none was saved)
   const xlsxText = async (buf) => {
-    const f = await unzip(buf, (n) => n === "xl/sharedStrings.xml" || n === "xl/workbook.xml" || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
-    const shared = [...(f["xl/sharedStrings.xml"] || "").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => ents(m[1].replace(/<rPh[\s\S]*?<\/rPh>/g, "").replace(/<[^>]+>/g, "")));
-    const names = [...(f["xl/workbook.xml"] || "").matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map((m) => ents(m[1]));
-    const sheets = Object.keys(f).filter((n) => /sheet\d+\.xml$/.test(n)).sort((a, b) => +a.match(/(\d+)\.xml/)[1] - +b.match(/(\d+)\.xml/)[1]);
+    const f = await unzip(buf, (n) => n === "xl/sharedStrings.xml" || n === "xl/workbook.xml" || n === "xl/_rels/workbook.xml.rels" || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+    const shared = [...(f["xl/sharedStrings.xml"] || "").matchAll(/<si(?:\/>|>([\s\S]*?)<\/si>)/g)].map((m) => ents((m[1] || "").replace(/<rPh[\s\S]*?<\/rPh>/g, "").replace(/<[^>]+>/g, "")));
+    let sheets = Object.keys(f).filter((n) => /sheet\d+\.xml$/.test(n)).sort((a, b) => +a.match(/(\d+)\.xml/)[1] - +b.match(/(\d+)\.xml/)[1]);
     if (!sheets.length) throw new Error("bad");
+    // which file is which sheet: the workbook says so (a chart on its own sheet has a name but no file here)
+    const attr = (x, n) => ents((x.match(new RegExp("\\s" + n + '="([^"]*)"')) || [])[1] || "");
+    const rels = Object.fromEntries([...(f["xl/_rels/workbook.xml.rels"] || "").matchAll(/<Relationship\b[^>]*>/g)].map(([x]) => [attr(x, "Id"), attr(x, "Target")]));
+    const listed = [...(f["xl/workbook.xml"] || "").matchAll(/<sheet\b[^>]*>/g)].map(([x]) => [attr(x, "name"), rels[attr(x, "r:id")] || ""]);
+    const found = listed.map(([t, p]) => [t, p[0] === "/" ? p.slice(1) : "xl/" + p]).filter(([, p]) => sheets.includes(p));
+    let names = listed.map(([t]) => t);
+    if (new Set(found.map(([, p]) => p)).size === sheets.length) { names = found.map(([t]) => t); sheets = found.map(([, p]) => p); }
     const col = (ref) => { let n = 0; for (const ch of (ref.match(/^[A-Z]+/) || ["A"])[0]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
     return sheets.map((n, i) => {
       const rows = [...f[n].matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map((r) => {

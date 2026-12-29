@@ -132,6 +132,9 @@ def _ask(port: int, q: str, tokens: int, system: Optional[str] = None) -> str:
     return choice["message"].get("content") or ""
 
 
+LOAD_SECONDS = 1200           # a big model on an old disk takes minutes
+
+
 @contextlib.contextmanager
 def served(model: Path, threads: int, ctx: int = 2048):
     """The model running privately on a free port for its check (stopped after). Yields the port."""
@@ -145,7 +148,7 @@ def served(model: Path, threads: int, ctx: int = 2048):
     t0 = time.time()
     config.save_state(llib_check=[p.pid, os.getpid()])          # `tlav stop` and a new chat leave it alone
     try:
-        for _ in range(600):
+        while True:
             if p.poll() is not None:
                 raise RuntimeError(f"The model didn't start for its check (details in {log}).")
             try:
@@ -153,7 +156,10 @@ def served(model: Path, threads: int, ctx: int = 2048):
                     if r.status == 200:
                         break
             except Exception:  # noqa: BLE001 - still loading
-                time.sleep(0.5)
+                pass
+            if time.time() - t0 > LOAD_SECONDS:
+                raise RuntimeError(f"The model didn't finish loading for its check in {LOAD_SECONDS // 60} minutes (details in {log}).")
+            time.sleep(0.5)
         _SERVING.update(pid=p.pid, load_seconds=round(time.time() - t0, 2))
         yield port
     finally:
@@ -285,7 +291,7 @@ def load_heldout(path) -> dict:
         data = json.loads(text)
     except ValueError:
         try:
-            data = [json.loads(ln) for ln in text.splitlines() if ln.strip()]
+            data = [json.loads(ln) for ln in text.split("\n") if ln.strip()]
         except ValueError as e:
             raise RuntimeError(f"{path.name} isn't JSON or JSON Lines ({e}).") from None
     if isinstance(data, dict) and "cases" not in data and "prompt" in data:

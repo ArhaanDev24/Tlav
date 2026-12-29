@@ -342,7 +342,7 @@ def _ask_number(n: int, default: int, extra=None) -> int:
             sys.exit(0)
         if not ans:
             return default
-        if ans.isdigit() and 1 <= int(ans) <= n:
+        if ans.isdecimal() and 1 <= int(ans) <= n:
             return int(ans)
         hit = extra(ans) if extra else None
         if hit:
@@ -381,7 +381,7 @@ def _ask_purpose(default: str = "everyday") -> str:
             elif k in ("video", "music") and hw is not None and not (hw.uses_gpu or hw.gpu == "metal"):
                 note = "  (slow without a graphics card)"
         if calm:
-            items.append(screen.Item(label, note.strip(" ()").capitalize() if "needs" in note else
+            items.append(screen.Item(label, note.strip(" ()").replace("needs", "Needs", 1) if "needs" in note else
                                      f"{hint.split(' from ')[0]}, slow without a graphics card" if note else hint,
                                      group="Chat" if k in chats else "Create, in your browser"))
             continue
@@ -3195,7 +3195,7 @@ def cmd_use(args):
     st = config.load_state()
     studio = media.by_id((st.get("studio") or {}).get("id") or "") if st.get("mode") == "studio" else None
     if args.name:
-        if args.name.isdigit() and len(files) < int(args.name) <= len(files) + len(found):
+        if args.name.isdecimal() and len(files) < int(args.name) <= len(files) + len(found):
             return _use_media(found[int(args.name) - len(files) - 1])
         hit = remove.match(files, args.name)
         mhit = [] if hit else _use_media_match(found, args.name)

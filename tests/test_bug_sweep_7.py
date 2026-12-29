@@ -113,6 +113,7 @@ def test_llib_reaches_its_own_computers_past_a_work_proxy(web_server, monkeypatc
 
 def test_uninstall_lists_everything_it_will_delete(tmp_path, monkeypatch):
     from tlav import remove, skills
+    monkeypatch.setenv("TLAV_HOME", str(tmp_path / "home"))
     home = config.home()
     (home / "models").mkdir(exist_ok=True)
     config.save_state(purpose="code")
@@ -205,3 +206,102 @@ def test_a_pdf_that_unpacks_to_gigabytes_is_refused():
     with pytest.raises((pdf.Bad, pdf.Scanned)):
         pdf.pdf_text(data)
     assert time.time() - t < 5 and pdf._unpack("/Filter /FlateDecode", bomb) is None
+
+
+def test_excel_sheets_keep_their_own_names():
+    """A chart on a sheet of its own moved every name one further."""
+    from pathlib import Path
+    from tlav import chat
+    text = chat.office_text(Path(__file__).parent / "files" / "chartsheet.xlsx")
+    assert text == "Sheet: R&D costs\n70\n\nSheet: Sales\n東京, 500"
+
+
+def test_windows_clipboard_gets_every_letter(monkeypatch):
+    from tlav import chat
+    got = []
+    monkeypatch.setattr(chat.shutil, "which", lambda c: c if c == "clip" else None)
+    monkeypatch.setattr(chat.subprocess, "run", lambda cmd, input, **k: got.append(input))
+    assert chat.copy_text("café 東京") and got[0].decode("utf-16") == "café 東京"
+
+
+def test_ctrl_c_outside_an_answer_keeps_the_chat(monkeypatch, capsys):
+    """While a file was being squeezed or the model restarted, it threw the person out and the chat was lost."""
+    from tlav import chat
+    c = chat.Chat("http://127.0.0.1:9", {"model": "m"})
+    c.messages = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+    c.pending = [{"name": "f.txt", "text": "x"}]
+    lines = iter(["question", None])
+
+    def read():
+        x = next(lines)
+        if x is None:
+            raise EOFError
+        return x
+
+    def ask(text, **k):
+        c.pending = []
+        c.messages.append({"role": "user", "content": text})
+        raise KeyboardInterrupt
+    kept = []
+    for name, f in (("read", read), ("ask", ask), ("check_reasons", lambda: 0), ("header", lambda: 0), ("news", lambda: 0),
+                    ("autosave", lambda: kept.append(list(c.messages)))):
+        monkeypatch.setattr(c, name, f)
+    monkeypatch.setattr(chat, "_setup_readline", lambda: None)
+    monkeypatch.setattr(chat, "_watch_terminal", lambda f: None)
+    monkeypatch.setattr(chat.server, "healthy", lambda url: True)
+    c.loop()
+    assert [m["content"] for m in kept[-1]] == ["a", "b"] and c.pending and "Stopped" in capsys.readouterr().out
+
+
+def test_a_superscript_two_isnt_a_choice(monkeypatch):
+    """The key beside 1 on French keyboards: Python calls it a digit, but it isn't a number."""
+    from tlav import chat, screen
+    c = chat.Chat("http://127.0.0.1:9", {"model": "m"})
+    monkeypatch.setattr("builtins.input", lambda *a: "\u00b2")
+    assert c.menu() is None
+    keys = iter(["\u00b2", "2", "enter"])
+
+    class Keys:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def read(self, wait=0):
+            return next(keys)
+    monkeypatch.setattr(screen, "Keys", Keys)
+    assert screen.choose([screen.Item("a"), screen.Item("b")]) in (0, 1)
+
+
+def test_a_document_is_learned_whole():
+    """An example holds 512 tokens; what a longer piece had after that was never learned."""
+    from tlav.llib import data
+    text = ("Short words here. " * 90).strip() + "\n\n" + ("A long paragraph that goes on. " * 200).strip()
+    assert max(map(len, data.chunks(text))) <= data.CHUNK_CHARS
+    assert "".join("".join(data.chunks(text)).split()) == "".join(text.split())
+    hindi = "यह एक लंबा वाक्य है जो चलता रहता है। " * 300
+    assert max(map(len, data.chunks(hindi))) <= 700 and all(c.endswith("।") for c in data.chunks(hindi))
+
+
+def test_odd_line_ends_dont_cut_an_example(tmp_path):
+    import json
+    from tlav.llib import check, data
+    text = "one\u2028two\x85three\u2029four"
+    saved = data.save([{"text": text}], tmp_path / "e.jsonl").read_text(encoding="utf-8")
+    assert [json.loads(x) for x in saved.splitlines()] == [{"text": text}]          # (a helper with an older Tlav reads it so)
+    f = tmp_path / "h.jsonl"
+    f.write_text("\n".join(json.dumps({"prompt": p + text}, ensure_ascii=False) for p in "ab"), encoding="utf-8")
+    assert len(check.load_heldout(f)["cases"]) == 2
+
+
+def test_a_quiz_isnt_asked_before_the_model_is_loaded(tmp_path, monkeypatch):
+    import sys
+    from tlav.llib import check
+    monkeypatch.setattr(check, "LOAD_SECONDS", 0.5)
+    monkeypatch.setattr(check.runtime, "require", lambda n: sys.executable)
+    popen = check.subprocess.Popen
+    monkeypatch.setattr(check.subprocess, "Popen", lambda cmd, **k: popen([sys.executable, "-c", "import time; time.sleep(30)"], **k))
+    with pytest.raises(RuntimeError, match="didn't finish loading"):
+        with check.served(tmp_path / "m.gguf", 1):
+            pass

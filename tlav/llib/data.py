@@ -82,17 +82,22 @@ def tidy_answer(a: str) -> str:
 
 
 def chunks(text: str, size: int = CHUNK_CHARS) -> List[str]:
-    """A document in pieces at paragraph ends, each about `size` characters."""
+    """A document in pieces at paragraph ends, each about `size` characters (fewer in scripts that take more
+    tokens for each: what doesn't fit in an example's 512 tokens isn't learned at all)."""
+    size = max(200, int(size / (1 + 3 * sum(ch > "\u036f" for ch in text) / max(1, len(text)))))
     out, cur = [], ""
     for para in re.split(r"\n\s*\n", text):
         para = para.strip()
         if not para:
             continue
+        if len(para) > size and cur:
+            out.append(cur)
+            cur = ""
         while len(para) > size:                      # one huge paragraph: split it at a sentence end
-            cut = para.rfind(". ", 0, size)
+            cut = max(para.rfind(end, 0, size) for end in (". ", "\u3002", "\u0964 "))      # also 。 and ।
             cut = cut + 1 if cut > size // 3 else size
-            out.append((cur + "\n\n" + para[:cut]).strip() if cur else para[:cut].strip())
-            cur, para = "", para[cut:].strip()
+            out.append(para[:cut].strip())
+            para = para[cut:].strip()
         if len(cur) + len(para) > size and cur:
             out.append(cur)
             cur = para
@@ -274,7 +279,9 @@ def save(examples: List[dict], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         for e in examples:
-            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+            # (these three count as line ends for some readers, and would cut an example in two)
+            line = re.sub("[\x85\u2028\u2029]", lambda m: f"\\u{ord(m.group()):04x}", json.dumps(e, ensure_ascii=False))
+            f.write(line + "\n")
     return path
 
 

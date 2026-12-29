@@ -109,7 +109,7 @@ def run(job: dict) -> dict:
     if job.get("checkpointing", True):
         model.gradient_checkpointing_enable()
         model.enable_input_require_grads()
-    examples = [json.loads(ln) for ln in Path(job["data"]).read_text(encoding="utf-8").splitlines() if ln.strip()]
+    examples = [json.loads(ln) for ln in Path(job["data"]).read_text(encoding="utf-8").split("\n") if ln.strip()]
     max_len = int(job.get("max_len", 512))
     data = [e for e in (encode(tok, ex, max_len) for ex in examples) if e]
     if not data:
@@ -135,12 +135,13 @@ def run(job: dict) -> dict:
     warm = max(1, steps // 20)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / steps))))
     seed = int(job.get("seed", 0))
-    order, pos, step, losses = list(range(len(data))), 0, 0, []
+    order, pos, step, losses, first = list(range(len(data))), 0, 0, [], None
     random.Random(seed).shuffle(order)
     if state:
         opt.load_state_dict(state["opt"])
         sched.load_state_dict(state["sched"])
         order, pos, step, losses = state["order"], state["pos"], state["step"], state.get("losses", [])
+        first = state.get("first") or (losses[0] if losses else None)
         torch.set_rng_state(state["rng"])
         print(f"[train] resuming at step {step}", flush=True)
     if world > 1:
@@ -173,7 +174,7 @@ def run(job: dict) -> dict:
         shutil.rmtree(tmp, ignore_errors=True)
         model.save_pretrained(str(tmp / "adapter"))
         torch.save({"opt": opt.state_dict(), "sched": sched.state_dict(), "order": order, "pos": pos, "step": step,
-                    "losses": losses[-200:], "rng": torch.get_rng_state()}, tmp / "state.pt")
+                    "losses": losses[-200:], "first": first, "rng": torch.get_rng_state()}, tmp / "state.pt")
         # (the last one stays until the new one is in its place: the power may go out at any moment)
         old = work / "checkpoint.old"
         shutil.rmtree(old, ignore_errors=True)
@@ -222,6 +223,7 @@ def run(job: dict) -> dict:
         sched.step()
         step += 1
         losses.append(total)
+        first = total if first is None else first
         avg = sum(losses[-20:]) / len(losses[-20:])
         if lead:
             print(f"[train] {step}/{steps} loss {avg:.3f}", flush=True)
@@ -243,7 +245,7 @@ def run(job: dict) -> dict:
     merged = merged.to(torch.bfloat16)
     merged.save_pretrained(str(out_dir), safe_serialization=True)
     tok.save_pretrained(str(out_dir))
-    report = {"examples": len(data), "steps": steps, "first_loss": round(losses[0], 3) if losses else None,
+    report = {"examples": len(data), "steps": steps, "first_loss": round(first, 3) if first is not None else None,
               "last_loss": round(sum(losses[-20:]) / max(1, len(losses[-20:])), 3), "seconds": round(time.time() - began)}
     (work / "report.json").write_text(json.dumps(report))
     print("[train] done " + json.dumps(report), flush=True)

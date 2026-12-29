@@ -520,7 +520,7 @@ def add_worker(address: str, token: Optional[str] = None, port: int = DISCOVERY_
     """Add a worker by IP (asks it for its info) or by explicit ip:rpcport."""
     host, _, rpc_port = address.strip().partition(":")
     if not host or not re.fullmatch(r"[\w.-]+", host) or (rpc_port and not (
-            rpc_port.isdigit() and 1 <= int(rpc_port) <= 65535)):
+            rpc_port.isdecimal() and 1 <= int(rpc_port) <= 65535)):
         raise ValueError(f"'{address}' isn't an address. Use the one on the helper's screen, like 192.168.1.20 "
                          "or 192.168.1.20:50052.")
     if remote.is_public(host):

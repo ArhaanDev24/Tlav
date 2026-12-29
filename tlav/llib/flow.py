@@ -59,7 +59,7 @@ def ask_skills() -> List[str]:
 def parse_skills(ans: str) -> List[str]:
     out = []
     for part in [p.strip() for p in ans.replace(";", ",").split(",") if p.strip()]:
-        s = SKILL_MENU[int(part) - 1] if part.isdigit() and 1 <= int(part) <= len(SKILL_MENU) else find.understand(part)
+        s = SKILL_MENU[int(part) - 1] if part.isdecimal() and 1 <= int(part) <= len(SKILL_MENU) else find.understand(part)
         if s not in out:
             out.append(s)
     return out

@@ -1020,11 +1020,21 @@ def office_text(path: Path) -> str:
             slides = sorted((n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
                             key=lambda n: int(re.search(r"\d+", n).group()))
             return "\n\n".join(f"Slide {i}\n" + _xml_text(read(n)) for i, n in enumerate(slides, 1))
-        shared = [_html.unescape(re.sub(r"<[^>]+>", "", m)) for m in
-                  re.findall(r"<si>([\s\S]*?)</si>", read("xl/sharedStrings.xml") if "xl/sharedStrings.xml" in names else "")]
-        titles = re.findall(r'<sheet\b[^>]*\bname="([^"]*)"', read("xl/workbook.xml")) if "xl/workbook.xml" in names else []
+        shared = [_html.unescape(re.sub(r"<rPh[\s\S]*?</rPh>|<[^>]+>", "", m)) for m in         # (rPh: how it is pronounced)
+                  re.findall(r"<si(?:/>|>([\s\S]*?)</si>)", read("xl/sharedStrings.xml") if "xl/sharedStrings.xml" in names else "")]
         sheets = sorted((n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)),
                         key=lambda n: int(re.search(r"(\d+)\.xml", n).group(1)))
+        # which file is which sheet: the workbook says so (a chart on its own sheet has a name but no file here)
+        attr = lambda x, name: _html.unescape((re.search(rf'(?<![\w]){name}="([^"]*)"', x) or ["", ""])[1])       # noqa: E731
+        rels = {attr(x, "Id"): attr(x, "Target") for x in
+                re.findall(r"<Relationship\b[^>]*>", read("xl/_rels/workbook.xml.rels") if "xl/_rels/workbook.xml.rels" in names else "")}
+        listed = [(attr(x, "name"), rels.get(attr(x, "r:id"), "")) for x in
+                  re.findall(r"<sheet\b[^>]*>", read("xl/workbook.xml") if "xl/workbook.xml" in names else "")]
+        titles = [t for t, _ in listed]
+        found = [(t, f[1:] if f.startswith("/") else "xl/" + f) for t, f in listed]
+        found = [(t, f) for t, f in found if f in sheets]
+        if {f for _, f in found} == set(sheets):
+            titles, sheets = [t for t, _ in found], [f for _, f in found]
         out = []
         for i, n in enumerate(sheets):
             rows = []
@@ -2484,7 +2494,7 @@ class Chat:
         if not pick:
             return None
         head, _, rest = pick.partition(" ")
-        hit = rows[int(head) - 1] if head.isdigit() and 1 <= int(head) <= len(rows) else \
+        hit = rows[int(head) - 1] if head.isdecimal() and 1 <= int(head) <= len(rows) else \
             next((c for c in rows if c[0] == head.lower()), None) or next((c for c in rows if c[0].startswith(head.lower())), None)
         if not hit:
             print(dim(f"  There's no '{head}' in the list."))
@@ -2559,6 +2569,7 @@ class Chat:
                 if not line:
                     continue
             name, arg = parse_command(line)
+            was, waiting = list(self.messages), list(self.pending)
             try:
                 if name:
                     if not self.command(name, arg):
@@ -2569,6 +2580,10 @@ class Chat:
                 self.ask(arg)
             except EOFError:             # hung up mid-answer
                 break
+            except KeyboardInterrupt:    # while a file was being read, the model started again...: only that stops
+                print(dim("\n  Stopped."))
+                if self.messages and self.messages[-1]["role"] == "user":        # asked, but never answered
+                    self.messages, self.pending = was, waiting
         self.autosave()
         if not self.stopped:
             if server.healthy(self.url):
@@ -2584,7 +2599,9 @@ def copy_text(text: str) -> bool:
     for cmd in (["pbcopy"], ["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "-b", "-i"], ["clip"]):
         if shutil.which(cmd[0]):
             try:
-                subprocess.run(cmd, input=text.encode(), check=True, timeout=5)
+                # Windows' clip reads plain bytes in an old code page ("café" came out as "cafÃ©"), but knows UTF-16
+                data = text.encode("utf-16") if cmd[0] == "clip" else text.encode()
+                subprocess.run(cmd, input=data, check=True, timeout=5)
                 return True
             except (OSError, subprocess.SubprocessError):
                 continue

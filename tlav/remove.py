@@ -147,9 +147,9 @@ def _active_paths() -> Tuple[Optional[str], Optional[str]]:
 
 def match(files: List[ModelFile], wanted: str) -> List[ModelFile]:
     """A number from the list, a file name, or part of one (case and -/_/space don't matter)."""
-    if wanted.isdigit() and 1 <= int(wanted) <= len(files):
+    if wanted.isdecimal() and 1 <= int(wanted) <= len(files):
         return [files[int(wanted) - 1]]
-    if wanted.isdigit():
+    if wanted.isdecimal():
         return []                 # a number that isn't in the list: "0" is in nearly every model's name
     norm = lambda s: s.lower().replace("_", "-").replace(" ", "-")
     names = lambda f: [f.name] + f.aliases
