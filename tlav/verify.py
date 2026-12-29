@@ -60,14 +60,15 @@ def unrecorded() -> List[Path]:
 def _forget(keys: List[str]) -> None:
     import json
     import os
-    recs = hub.checksum_records()
-    for k in keys:
-        recs.pop(k, None)
     f = hub._record_file()
     try:
-        tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(recs, indent=1, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, f)
+        with config.file_lock("state.lock"):             # a download finishing right now keeps its note
+            recs = hub.checksum_records()
+            for k in keys:
+                recs.pop(k, None)
+            tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(recs, indent=1, sort_keys=True), encoding="utf-8")
+            os.replace(tmp, f)
     except OSError:
         pass
 

@@ -175,3 +175,12 @@ def test_an_odd_message_doesnt_silence_a_helper():
         c.close()
     finally:
         r.stop()
+
+
+def test_a_graphics_card_that_was_taken_out_doesnt_count():
+    """Windows keeps its driver's entry: only the cards it sees now are in Win32_VideoController."""
+    from tlav import hardware
+    gb = 1024 ** 3
+    text = f"NVIDIA GeForce RTX 3090|{24 * gb}||\nNVIDIA GeForce GTX 1650|{4 * gb}||\nNVIDIA GeForce GTX 1650|||{4 * gb - 1}|now\n"
+    assert hardware.parse_windows_gpus(text) == [("NVIDIA GeForce GTX 1650", 4.0)]
+    assert len(hardware.parse_windows_gpus(text.split("\nNVIDIA GeForce GTX 1650|||")[0])) == 2          # (when Windows doesn't say what it sees)

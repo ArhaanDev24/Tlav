@@ -352,20 +352,23 @@ def classify_gpu(name: str, vram_gb: float) -> str:
 
 
 def parse_windows_gpus(text: str) -> List[tuple]:
-    """Lines 'name|qwMemorySize|MemorySize|AdapterRAM' -> [(name, vram GB)]. The registry's 64-bit
+    """Lines 'name|qwMemorySize|MemorySize|AdapterRAM' (and "|now" for a card Windows sees now) -> [(name, vram GB)]. The registry's 64-bit
     size is the reliable one: AdapterRAM stops at 4 GB."""
-    out = {}
+    out, now = {}, set()
     for line in text.splitlines():
         parts = [p.strip() for p in line.split("|")]
         if not parts or not parts[0]:
             continue
+        if parts[-1] == "now":
+            now.add(parts[0])
         best = 0
         for v in parts[1:]:
             if v.isdigit():
                 best = max(best, int(v))
         name = parts[0]
         out[name] = max(out.get(name, 0), best)
-    return [(n, b / GB) for n, b in out.items()]
+    # the registry keeps a card that was taken out: only what Windows sees now counts (when it says so)
+    return [(n, b / GB) for n, b in out.items() if n in now or not now]
 
 
 def _windows_gpus() -> List[tuple]:
@@ -374,7 +377,7 @@ def _windows_gpus() -> List[tuple]:
           r" $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;"
           r" if ($p.DriverDesc) { '{0}|{1}|{2}|' -f $p.DriverDesc, $p.'HardwareInformation.qwMemorySize',"
           r" ($(if ($p.'HardwareInformation.MemorySize' -is [array]) { '' } else { $p.'HardwareInformation.MemorySize' })) } };"
-          r"Get-CimInstance Win32_VideoController | ForEach-Object { '{0}|||{1}' -f $_.Name, $_.AdapterRAM }")
+          r"Get-CimInstance Win32_VideoController | ForEach-Object { '{0}|||{1}|now' -f $_.Name, $_.AdapterRAM }")
     return parse_windows_gpus(_run(["powershell", "-NoProfile", "-Command", ps], timeout=20))
 
 
