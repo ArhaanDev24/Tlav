@@ -1,4 +1,12 @@
 [
+ {"version": "0.23.1", "date": "2026-12-29", "changes": [
+  {"type": "Fixed", "text": "Hands never goes to this computer's own pages or your home network's, unless your job names them."},
+  {"type": "Fixed", "text": "A PDF that was edited and saved again shows its new text to the AI, not the old one."},
+  {"type": "Fixed", "text": "Word and Excel: deleted text is left out, and every sheet keeps its own name."},
+  {"type": "Fixed", "text": "The web chat: /retry after a reload and changed older questions reach the AI again. See-through pictures too."},
+  {"type": "Fixed", "text": "Ctrl+C while a file is read or the model starts no longer closes the chat, and `/copy` on Windows keeps every letter."},
+  {"type": "Fixed", "text": "Your settings survive a virus scanner that holds the file for a moment, and damaged files no longer stop a command."},
+  {"type": "Fixed", "text": "LLIB learns long documents to the end."}]},
  {"version": "0.23.0", "date": "2026-12-27", "changes": [
   {"type": "New", "text": "`tlav hands`: write a small job, and your own AI does it with your files or on the web while you watch."},
   {"type": "New", "text": "Hands: choose Ask me, Auto or Full control. A light around the screen and a hand show what it does, and Esc stops it."},
