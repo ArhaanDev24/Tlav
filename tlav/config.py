@@ -1,6 +1,7 @@
 """Paths and persisted state under ~/.tlav (override with TLAV_HOME)."""
 
 import contextlib
+import http.client
 import json
 import os
 import threading
@@ -39,9 +40,9 @@ _TYPES = {
            "media_found"),
     (int, float): ("calibration", "better_checked_at", "discover_failed_at", "media_find_failed_at",
                    "gpu_calibration", "gpu_looked_at", "gpu_engine_tried"),
-    list: ("cluster", "across", "studio_processor", "studio_args", "server_rpc"),
-    int: ("server_pid", "switch_pid", "switch_port", "keeper_pid", "port", "home_port", "server_starting"),
-    str: ("server_url", "server_host", "chat_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
+    list: ("llib_check", "cluster", "across", "studio_processor", "studio_args", "server_rpc"),
+    int: ("hands_port", "server_pid", "switch_pid", "switch_port", "keeper_pid", "port", "home_port", "server_starting"),
+    str: ("hands_mode", "server_url", "server_host", "chat_host", "purpose", "mode", "notes_seen", "web_token", "studio_running",
           "runtime_bin", "runtime_source", "setup_best", "online", "switch_host", "switch_version", "web_tools_failed",
           "sd_bin", "sd_tag", "sd_build", "sd_gpu_tried", "gpu_choice", "old_mac_engine_failed", "music_engines"),
     bool: ("llib_hidden", "llib_toured", "gpu_offload", "server_keyed"),
@@ -54,6 +55,10 @@ def _sane(st: dict) -> dict:
             v = st.get(k)
             if v is not None and (not isinstance(v, kind) or (kind is not bool and isinstance(v, bool))):
                 del st[k]
+    if not 0 < st.get("hands_port", 1) < 65536:
+        del st["hands_port"]
+    if len(st.get("llib_check") or [0, 0]) != 2:
+        del st["llib_check"]
     act = st.get("active")
     if act and not (isinstance(act.get("path"), str) and all(isinstance(act.get(k) or {}, dict) for k in ("plan", "settings"))):
         del st["active"]                  # the set-up model's record is unreadable: set it up again
@@ -88,12 +93,24 @@ def default_port() -> int:
     return NEW_PORT
 
 
-def load_state() -> dict:
-    try:
-        st = json.loads(_state_file().read_text())
-    except (OSError, ValueError):
-        return {}
-    return _sane(st) if isinstance(st, dict) else {}     # a damaged file must not crash every command
+def load_state(must: bool = False) -> dict:
+    """The saved settings. `must`: they are about to be written back, so a file that is there but can't be
+    read right now (a virus scanner has it open on Windows) is tried again, and never taken for an empty one."""
+    for attempt in range(20):
+        try:
+            st = json.loads(_state_file().read_text())
+            return _sane(st) if isinstance(st, dict) else {}     # a damaged file must not crash every command
+        except ValueError:
+            return {}
+        except FileNotFoundError:
+            return {}
+        except OSError:
+            if not must:
+                return {}
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
+    return {}
 
 
 _SAVE_LOCK = threading.Lock()
@@ -142,7 +159,7 @@ def save_state(**updates) -> dict:
     # threads), and one program at a time: two that read, changed and wrote at the same moment lost what
     # the other one had just saved (the number of a running engine, say)
     with _SAVE_LOCK, file_lock("state.lock"):
-        state = load_state()
+        state = load_state(must=True)
         state.update(updates)
         # write a new file and swap it in: a crash or power cut never leaves a half-written state.json
         path = _state_file()
@@ -170,5 +187,9 @@ _LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def local_open(req, timeout: float = 30):
-    """urlopen for Tlav's own engines: straight there, never through a proxy."""
-    return _LOCAL.open(req, timeout=timeout)
+    """urlopen for Tlav's own engines: straight there, never through a proxy. What answers may be another program
+    that took the port and doesn't speak HTTP: that is an OSError too, like nobody answering."""
+    try:
+        return _LOCAL.open(req, timeout=timeout)
+    except http.client.HTTPException as e:
+        raise ConnectionError(f"no web server there ({type(e).__name__})") from None

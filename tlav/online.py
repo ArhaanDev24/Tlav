@@ -770,7 +770,12 @@ def engine() -> str:
 def _get_json(url: str, headers: Optional[dict] = None, data: Optional[bytes] = None, local: bool = False):
     if local:                      # the person's own SearXNG, wherever they said it is
         req = urllib.request.Request(url, data, dict({"User-Agent": AGENT, "Accept": "application/json"}, **(headers or {})))
-        with urllib.request.urlopen(req, timeout=15) as r:
+        host = urllib.parse.urlsplit(url).hostname or ""
+        try:
+            home = not is_public(str(ipaddress.ip_address(host)))
+        except ValueError:
+            home = "." not in host or host.endswith(_LOCAL_NAMES)
+        with (config.local_open if home else urllib.request.urlopen)(req, timeout=15) as r:       # (a work proxy can't reach a server at home)
             return json.loads(_body(r, MAX_PAGE, time.time() + 20)[0])
     # no redirects: a key goes to the service it belongs to, nowhere else
     r, _ = _open(url, dict({"Accept": "application/json"}, **(headers or {})), data, hops=0)

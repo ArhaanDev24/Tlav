@@ -1,0 +1,111 @@
+"""Bugs found by the sweep of the whole program after 0.23.0. Each test failed before its fix."""
+import json
+import os
+import socket
+import threading
+
+import pytest
+
+from tlav import config, server
+
+
+@pytest.fixture
+def not_http():
+    """Another program on a port Tlav remembers, one that doesn't speak HTTP (an SSH server, say)."""
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(8)
+
+    def serve():
+        while True:
+            try:
+                c, _ = s.accept()
+            except OSError:
+                return
+            with c:
+                c.settimeout(1)
+                try:
+                    c.recv(4096)
+                    c.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+                except OSError:
+                    pass
+    threading.Thread(target=serve, daemon=True).start()
+    yield s.getsockname()[1]
+    s.close()
+
+
+def test_another_program_on_a_remembered_port_is_no_crash(not_http):
+    from tlav.hands import app
+    url = f"http://127.0.0.1:{not_http}"
+    assert server.get_json(url + "/ping") is None and server.healthy(url) is False
+    config.save_state(hands_port=not_http)
+    assert app.running_at() is None and app.quit_running() is False
+
+
+@pytest.mark.parametrize("bad", ["x", -1, 99999999, [1], True])
+def test_a_damaged_hands_port_counts_as_not_set(bad):
+    from tlav.hands import app
+    f = config.home() / "state.json"
+    f.write_text(json.dumps({"hands_port": bad, "hands_mode": 7, "llib_check": "y"}))
+    assert app.running_at() is None and app.quit_running() is False
+    server.stop()
+
+
+def test_settings_survive_a_moment_when_they_cant_be_read(monkeypatch):
+    """Windows: a virus scanner has the file open. Reading fails for a moment; saving then must not start from nothing."""
+    config.save_state(purpose="code", port=1234)
+    real, left = config.Path.read_text, [3]
+
+    def read_text(self, *a, **k):
+        if self.name == "state.json" and left[0] > 0:
+            left[0] -= 1
+            raise PermissionError(13, "in use")
+        return real(self, *a, **k)
+    monkeypatch.setattr(config.Path, "read_text", read_text)
+    config.save_state(mode="chat")
+    assert config.load_state()["purpose"] == "code" and config.load_state()["port"] == 1234 and config.load_state()["mode"] == "chat"
+    left[0] = 10 ** 9                         # never readable: say so, and leave the file alone
+    with pytest.raises(OSError):
+        config.save_state(mode="web")
+    left[0] = 0
+    assert config.load_state()["purpose"] == "code" and not [f for f in os.listdir(config.home()) if f.endswith((".tmp", ".lock"))]
+
+
+@pytest.fixture
+def web_server():
+    import http.server
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _go(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(n)
+            data = json.dumps({"ok": 1, "choices": [{"message": {"content": "hi"}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        do_GET = do_POST = _go
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield s.server_address[1]
+    s.shutdown()
+
+
+def test_llib_reaches_its_own_computers_past_a_work_proxy(web_server, monkeypatch, tmp_path):
+    from tlav.llib import check, cluster_train
+    for k in ("HTTP_PROXY", "http_proxy"):
+        monkeypatch.setenv(k, "http://127.0.0.1:9")              # a proxy that can't reach the home network
+    for k in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr("urllib.request._opener", None)
+    assert check._ask(web_server, "hello", 5) == "hi"
+    assert cluster_train._call(f"127.0.0.1:{web_server}", "/probe", None)["ok"] == 1
+    h = cluster_train._Helper.__new__(cluster_train._Helper)
+    h.token, h.halt = None, threading.Event()
+    h._get(f"http://127.0.0.1:{web_server}/x", tmp_path / "x.bin")
+    assert (tmp_path / "x.bin").exists()
+    from tlav import online
+    assert online._get_json(f"http://127.0.0.1:{web_server}/search", local=True)["ok"] == 1          # the person's own SearXNG

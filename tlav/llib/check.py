@@ -125,7 +125,7 @@ def _ask(port: int, q: str, tokens: int, system: Optional[str] = None) -> str:
     body = json.dumps({"messages": messages, "temperature": 0, "seed": SEED, "max_tokens": tokens,
                        "chat_template_kwargs": {"enable_thinking": False}}).encode()
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", body, {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=600) as r:
+    with config.local_open(req, timeout=600) as r:           # (never through a work proxy)
         out = json.load(r)
     choice = out["choices"][0]
     _LAST.update(usage=out.get("usage"), timings=out.get("timings"), finish=choice.get("finish_reason"))
@@ -149,7 +149,7 @@ def served(model: Path, threads: int, ctx: int = 2048):
             if p.poll() is not None:
                 raise RuntimeError(f"The model didn't start for its check (details in {log}).")
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+                with config.local_open(f"http://127.0.0.1:{port}/health", timeout=2) as r:
                     if r.status == 200:
                         break
             except Exception:  # noqa: BLE001 - still loading

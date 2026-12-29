@@ -147,7 +147,7 @@ class _Helper:
         r = urllib.request.Request(url, headers={"X-Tlav-Token": self.token or ""})
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".part")
-        with urllib.request.urlopen(r, timeout=60) as resp, open(tmp, "wb") as f:
+        with config.local_open(r, timeout=60) as resp, open(tmp, "wb") as f:
             while True:
                 if self.halt.is_set():
                     raise _Halted()
@@ -314,7 +314,7 @@ def serve_helper(host: Optional[str] = None, port: int = TRAIN_PORT, token: Opti
 def _call(endpoint: str, path: str, token: Optional[str], body: Optional[dict] = None, timeout: float = 30):
     r = urllib.request.Request(f"http://{endpoint}{path}", data=json.dumps(body).encode() if body is not None else None,
                                headers={"X-Tlav-Token": token or "", "Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=timeout) as resp:
+    with config.local_open(r, timeout=timeout) as resp:
         raw = resp.read()
     return raw if path.startswith("/blob") else json.loads(raw or b"{}")
 
