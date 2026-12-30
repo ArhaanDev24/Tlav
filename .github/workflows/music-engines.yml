@@ -8,6 +8,7 @@ name: Music engines
 on:
   workflow_dispatch:
   push:
+    branches: [main]          # it replaces the engines people download: never from unfinished work
     paths: [".github/workflows/music-engines.yml", "tlav/engines.py"]
 
 permissions:

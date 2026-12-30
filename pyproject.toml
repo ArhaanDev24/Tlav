@@ -18,7 +18,7 @@ dev = ["pytest>=7"]
 tlav = "tlav.cli:main"
 
 [tool.setuptools]
-packages = ["tlav", "tlav.llib", "tlav.hands"]
+packages = ["tlav", "tlav.llib", "tlav.hands", "tlav.flows"]
 
 [tool.setuptools.package-data]
 tlav = ["data/*.json", "data/*.txt", "data/*.bin", "data/skills/*.md", "web/*.html"]
