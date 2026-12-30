@@ -298,7 +298,7 @@ function drawNodes() {
     const s = step(id); let e = keep.get(id); const r = res(id), k = K(s); keep.delete(id);
     if (!e) { e = document.createElement("section"); e.dataset.id = id; box.append(e); }
     const [fc, fw] = foot(s, r), busy = r && ["doing", "running"].includes(r.state) || lit.has("busy:" + id);
-    e.className = `nd k-${k.group} ${WIDE[s.kind] || ""} ${sel === id ? "sel" : ""} ${r?.state === "needs" ? "need" : ""} ${R && !r ? "off" : ""} ${busy ? "busy" : ""}`;
+    e.className = `nd k-${k.group} ${WIDE[s.kind] || ""} ${sel === id ? "sel" : ""} ${r?.state === "needs" ? "need" : ""} ${R && !r && !busy ? "off" : ""} ${busy ? "busy" : ""}`;
     e.style.left = s.x + "px"; e.style.top = s.y + "px"; e.tabIndex = 0; e.setAttribute("aria-label", `${title(s)}. ${fw}`);
     const html = `<div class="h">${TI(k.icon)}<h3>${E(title(s))}<small>${E(sub(s))}</small></h3></div>${body(s, r)}<div class="ck ${fc}">${r?.state === "needs" ? ask(r) : E(busy && !r ? "Working" : fw)}</div>${r?.state === "right" ? SEAL((r.by === "ai" ? "ai " : "") + (lit.has("seal:" + id) ? "land" : "")) : ""}`;
     if (e._h !== html) { e.innerHTML = html; e._h = html; }
@@ -539,7 +539,7 @@ async function start() {
   if (s.kind === "button" && showSet(s.set.ask) || s.kind === "called") { const a = await dialog(`<h2>${E(s.kind === "called" ? "What does the other program send?" : showSet(s.set.ask))}</h2><div class="fd"><textarea class="ip" id="an" rows="3" aria-label="Your answer"></textarea></div><div class="en"><button class="btn q" value="no">Cancel</button><button class="btn" value="yes">Start</button></div>`, (d) => { $("#an", d).focus(); $("form", d).addEventListener("submit", () => { d.got = $("#an", d).value; }); }); if (a === null) return; b[s.kind === "called" ? "text" : "answer"] = a; }
   const j = await tryDo(() => api("start", b)); if (j) { sel = null; note = ""; lit.clear(); await showRun(j.run); fit(); }
 }
-async function showRun(id) { const j = await tryDo(() => api("run?id=" + id)); if (!j || !F || j.flow !== F.id) return; R = j; draw(); head(); if (!sel) side(); else result(step(sel), res(sel)); }
+async function showRun(id) { const j = await tryDo(() => api("run?id=" + id)); if (!j || !F || j.flow !== F.id) return; R = j; lit = new Set([...lit].filter((x) => !x.startsWith("busy:"))); if (j.doing) lit.add("busy:" + j.doing); draw(); head(); if (!sel) side(); else result(step(sel), res(sel)); }
 
 /* mouse, touch and keys */
 function hands() {

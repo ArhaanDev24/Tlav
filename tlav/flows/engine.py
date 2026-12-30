@@ -224,6 +224,8 @@ class Run:
     def _save(self, i: str, path: str, state: str, **kw) -> dict:
         got = self.eng.runs.save(self.id, i, path, state, **kw)
         self.res[(i, path)] = got
+        if state != "doing":
+            self.eng.doing = ""
         self.eng.tell({"what": "step", "run": self.id, "step": i, "path": path, "state": state})
         return got
 
@@ -251,6 +253,7 @@ class Run:
                 if self.rec["trying"] and kind.acts and not (was and was["state"] == "allowed"):
                     raise Asks("try", kind.says(intent) + "?", [("yes", "Yes, do it"), ("skip", "Skip it"), ("stop", "Stop here")])
                 eng.point("prepared")
+                eng.doing = i
                 if kind.acts:
                     self._save(i, path, "doing", intent=intent, began=began)
                 else:
@@ -321,6 +324,7 @@ class Engine:
         self.point: Callable[[str], None] = lambda name: None          # (the tests pull the plug here)
         self._end, self._bell, self._halt = threading.Event(), threading.Event(), set()
         self._mutex, self.at = threading.RLock(), None
+        self.doing = ""                                   # the step of that run which is being done right now
         self.thread: Optional[threading.Thread] = None
         self.trouble = ""
         self.runs.take_up()
@@ -386,7 +390,7 @@ class Engine:
                 state, words, until = "stopped", "You stopped it.", None
             self.runs.mark(rec["id"], state, words, until, self.now())
             self._halt.discard(rec["id"])
-            self.at = None
+            self.at, self.doing = None, ""
         self.tell({"what": "run", "run": rec["id"], "flow": rec["flow"], "state": state})
         if state not in store.OPEN:
             self.runs.tidy(rec["flow"])

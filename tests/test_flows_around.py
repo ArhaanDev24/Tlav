@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -72,11 +73,18 @@ def test_after_an_update_the_new_one_takes_over(home):
     with open(home / "home" / "flows" / "runs.db", "rb") as f:
         assert f.read(6) == b"SQLite"
     A.after_update()
-    for _ in range(100):
+    for _ in range(400):
         if A.running_at():
             break
         time.sleep(.1)
-    assert A.running_at()
+    assert A.running_at(), (home / "home" / "flows.log").read_text()
+
+
+def test_a_start_waits_for_the_one_that_is_closing(home):
+    from tlav.flows import engine
+    e = engine.Engine()                                                  # holds the lock for a moment more
+    threading.Timer(1.5, lambda: (e.runs.close(), e._unlock())).start()
+    assert A.in_background().startswith("http://127.0.0.1:")
 
 
 def test_it_ends_by_itself_when_nobody_needs_it(home):

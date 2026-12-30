@@ -956,6 +956,10 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
 .hands-end { margin-top: clamp(36px, 4vw, 56px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 40px; } .hands-end p { color: #b9c7b2; max-width: 62ch; font-size: 16px; } .hands-end code { color: var(--on-deep); }
 .hands .btn.ghost { --edge: #0f2016; background: transparent; color: var(--on-deep); outline: 1.5px solid rgba(243, 246, 238, .5); outline-offset: -1.5px; }
 @media (max-width: 760px) { .hands-ways { grid-template-columns: 1fr; } .hands-film { margin-inline: calc(var(--gl) * -.5); border-radius: 12px; } }
+/* ---------- Tlav Workflows: the same recording frame, by day ---------- */
+.flows .hands-play { top: auto; bottom: 14px; }
+.flows .hands-film { background: #f2ecdf; box-shadow: 0 30px 70px -40px rgba(40, 30, 10, .5), 0 0 0 1px rgba(30, 40, 24, .12); }
+.flows .hands-note, .flows .hands-ways p, .flows .hands-end p { color: var(--muted); } .flows .hands-note b, .flows .hands-end code { color: var(--ink); } .flows .hands-ways div { border-top-color: var(--line); }
 .llib-band { background: #0a0b0d; color: #eceae4; }
 .llib-in { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: clamp(20px, 3vw, 40px); align-items: center; padding-block: 34px; text-decoration: none; }
 .llib-film { display: block; aspect-ratio: 4 / 3; border-radius: 4px; overflow: hidden; border: 1px solid rgba(236, 234, 228, .12); }
@@ -981,14 +985,14 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
       <svg class="seesaw" id="seesaw" viewBox="0 0 48 16"><rect class="post" x="22" y="9" width="4" height="2"/><rect class="post" x="21" y="11" width="6" height="2"/><rect class="post" x="20" y="13" width="8" height="3"/><g class="plank" id="plank"><rect x="2" y="7" width="44" height="2"/><rect class="end" x="2" y="5" width="2" height="2"/><rect class="end" x="44" y="5" width="2" height="2"/></g></svg>
       <i class="nball" id="nball"></i>
     </div>
-    <nav class="links" aria-label="Main"><a href="#hands">Hands</a><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/wall" class="wall-link"><svg viewBox="0 0 11 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="#121811" d="M0 0h11v8H0zM4 8h3v1H4zM2 9h7v1H2z"/><path fill="#9fd0a6" d="M1 1h9v6H1z"/><path fill="#0b1810" d="M2 2h3v1H2zM2 4h2v1H2z"/><path class="on" fill="#ff6d3a" d="M6 3h3v3H6z"/></svg>Wall</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
+    <nav class="links" aria-label="Main"><a href="#hands">Hands</a><a href="#workflows">Workflows</a><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/wall" class="wall-link"><svg viewBox="0 0 11 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="#121811" d="M0 0h11v8H0zM4 8h3v1H4zM2 9h7v1H2z"/><path fill="#9fd0a6" d="M1 1h9v6H1z"/><path fill="#0b1810" d="M2 2h3v1H2zM2 4h2v1H2z"/><path class="on" fill="#ff6d3a" d="M6 3h3v3H6z"/></svg>Wall</a><a href="/llib" class="llib-link">LLIB <i>new</i></a></nav>
     <a class="btn" href="#install">Get Tlav <svg class="px" viewBox="0 0 7 7" aria-hidden="true"><path fill="currentColor" d="M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z"/></svg></a>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Menu">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8h16M3 14h16" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
   </div>
 </header>
-<div class="mobile-menu" id="mobileMenu" hidden><a href="#hands">Hands</a><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/wall" class="wall-row"><svg viewBox="0 0 11 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="#121811" d="M0 0h11v8H0zM4 8h3v1H4zM2 9h7v1H2z"/><path fill="#9fd0a6" d="M1 1h9v6H1z"/><path fill="#0b1810" d="M2 2h3v1H2zM2 4h2v1H2z"/><path class="on" fill="#ff6d3a" d="M6 3h3v3H6z"/></svg>Add your computer to the wall</a><a href="/llib">Tlav LLIB: build your own model</a><a href="#install">Get Tlav</a></div>
+<div class="mobile-menu" id="mobileMenu" hidden><a href="#hands">Hands</a><a href="#workflows">Workflows</a><a href="#fit">Your machine</a><a href="#cluster">Cluster</a><a href="/docs">Docs</a><a href="/wall" class="wall-row"><svg viewBox="0 0 11 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="#121811" d="M0 0h11v8H0zM4 8h3v1H4zM2 9h7v1H2z"/><path fill="#9fd0a6" d="M1 1h9v6H1z"/><path fill="#0b1810" d="M2 2h3v1H2zM2 4h2v1H2z"/><path class="on" fill="#ff6d3a" d="M6 3h3v3H6z"/></svg>Add your computer to the wall</a><a href="/llib">Tlav LLIB: build your own model</a><a href="#install">Get Tlav</a></div>
 
 <main id="top">
   <section class="hero" id="hero" aria-labelledby="hero-title">
@@ -1069,6 +1073,29 @@ footer .maker svg { width: 15px; height: 15px; flex: none; }
       <div class="hands-end reveal">
         <p>It never types passwords or card numbers. Deleted files go to your bin, and one button puts your files back. Small models make mistakes, so give it one small job at a time.</p>
         <a class="btn ghost" href="/docs#tlav-hands-the-ai-does-small-jobs-for-you">How Hands works</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec flows" id="workflows" aria-labelledby="workflows-title">
+    <div class="wrap">
+      <div class="split-head reveal">
+        <h2 id="workflows-title">Set it up once. It runs by itself.</h2>
+        <p>Tlav Workflows: put a few steps on a board, switch it on, and your computer does them every time.</p>
+      </div>
+      <div class="hands-film reveal" id="flowsFilm">
+        <video muted playsinline loop preload="none" poster="media/workflows.webp" aria-label="A recording of Tlav Workflows: a PDF bill arrives in a folder, the AI reads who it is from, the date and the amount, Tlav asks before a bill over 100 is added, and the row lands in the table"><source src="media/workflows.mp4" type="video/mp4"></video>
+        <button class="hands-play" type="button" aria-label="Pause the recording"><svg class="pause" viewBox="0 0 5 7" aria-hidden="true"><path fill="currentColor" d="M0 0h2v7H0zM3 0h2v7H3z"/></svg><svg class="tri" hidden viewBox="0 0 5 7" aria-hidden="true"><path fill="currentColor" d="M0 0h1v7H0zM1 1h1v5H1zM2 2h1v3H2zM3 3h1v1H3z"/></svg></button>
+      </div>
+      <p class="hands-note"><b>A real recording</b> with Qwen3.5 4B on 4 processor cores and a PDF bill. The AI took 33 seconds; the waiting is sped up.</p>
+      <div class="hands-ways">
+        <div class="reveal"><h3>It checks that it worked</h3><p>A step is only green when its checks pass. If something is off, it stops and asks you.</p></div>
+        <div class="reveal" style="transition-delay:.06s"><h3>Nothing twice, nothing lost</h3><p>After a power cut it goes on where it was.</p></div>
+        <div class="reveal" style="transition-delay:.12s"><h3>On your own computer</h3><p>Your files and your AI stay with you. Only the pages and messages you put in go online.</p></div>
+      </div>
+      <div class="hands-end reveal">
+        <p>It starts when a file arrives, at a time, when a web page changes, or when you write to your Telegram bot. It doesn't do email yet, and tables are CSV, which Excel opens.</p>
+        <a class="btn ghost" href="/docs#tlav-workflows-put-steps-together-once">How Workflows works</a>
       </div>
     </div>
   </section>
@@ -2604,9 +2631,9 @@ document.querySelectorAll("[data-coffee]").forEach((el) => {
     if (reduced) T.innerHTML = termAll();
   }
 
-  /* Hands: the recording plays only while it's on the screen, and has its own pause button */
-  {
-    const box = $("handsFilm"), v = box && box.querySelector("video"), btn = $("handsPlay");
+  /* Hands and Workflows: a recording plays only while it's on the screen, and has its own pause button */
+  for (const id of ["handsFilm", "flowsFilm"]) {
+    const box = $(id), v = box && box.querySelector("video"), btn = box && box.querySelector(".hands-play");
     if (v) {
       let wants = !reduced;
       const paint = () => { btn.querySelector(".pause").toggleAttribute("hidden", v.paused); btn.querySelector(".tri").toggleAttribute("hidden", !v.paused); btn.setAttribute("aria-label", v.paused ? "Play the recording" : "Pause the recording"); };

@@ -161,7 +161,7 @@ class App:
         if not r:
             raise store.StoreError("This run isn't there any more.")
         res = [dict(x, out=short(x["out"]), intent=None) for x in self.engine.runs.results(rid).values()]
-        return dict(r, results=res, n=self.count)
+        return dict(r, results=res, n=self.count, doing=self.engine.doing if self.engine.at == rid else "")
 
     def with_pc(self) -> bool:
         from .. import service
@@ -540,11 +540,16 @@ def run(port: int = PORT, open_browser: bool = True, quiet: bool = False) -> int
         if open_browser and server.has_screen():
             server.open_browser(url)
         return 0
-    try:
-        app = App(port)
-    except (Refused, store.StoreError) as e:
-        print(f"  {e}")
-        return 1
+    for left in range(40, -1, -1):
+        try:
+            app = App(port)
+            break
+        except (Refused, store.StoreError) as e:
+            if isinstance(e, Refused) and left:              # the one before is just closing (after an update, say)
+                time.sleep(.25)
+                continue
+            print(f"  {e}")
+            return 1
     srv = _listen(app, port)
     config.save_state(flows_port=app.port)
     app.quiet, app.shut = quiet, srv.shutdown

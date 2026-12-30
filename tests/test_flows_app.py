@@ -93,6 +93,18 @@ def test_making_running_and_deleting(up):
     assert call(up, "/api/flow?id=" + f["id"])[0] == 404 and len(call(up, "/api/state")[1]["flows"]) == 2 and (up.root / "out" / "x.txt").exists()
 
 
+def test_a_run_says_which_step_is_being_done(up, monkeypatch):
+    f = button(up)
+    monkeypatch.setattr(steps.KINDS["write"], "run", lambda c, i, keep=steps.KINDS["write"].run: (time.sleep(.6), keep(c, i))[1])
+    run = call(up, "/api/start", {"id": f["id"]})[1]["run"]
+    seen = set()
+    for _ in range(40):
+        r = call(up, f"/api/run?id={run}")[1]
+        seen.add((r["state"], r["doing"]))
+        time.sleep(.03)
+    assert ("running", "s2") in seen and r["state"] == "right" and r["doing"] == ""
+
+
 def test_odd_requests(up):
     f = button(up)
     for path, raw in (("/api/save", b"{"), ("/api/save", b"[]"), ("/api/save", b'{"flow": 5}'), ("/api/answer", b'{"run": "x"}'), ("/api/answer", b'{"run": 99, "step": "s1", "choice": "yes"}'), ("/api/stop", b'{"run": 99}'),

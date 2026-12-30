@@ -1,4 +1,12 @@
 [
+ {"version": "0.24.0", "date": "2026-12-30", "changes": [
+  {"type": "New", "text": "`tlav workflows`: put a few steps on a board, switch it on, and this computer does them by itself from then on."},
+  {"type": "New", "text": "It starts by a new file, a time, a button, a web page that changed, or a message to your own Telegram bot."},
+  {"type": "New", "text": "Every step checks its own result. If something is empty or wrong, the run waits and asks you, here or on Telegram."},
+  {"type": "New", "text": "Your own AI pulls values out of bills and letters. Tlav looks each one up in the text before it counts as right."},
+  {"type": "New", "text": "After a power cut a workflow goes on where it was, and nothing is sent or added twice."},
+  {"type": "New", "text": "Three are ready to use: tidy your Downloads, put bills into a table, and tell you when a web page changes."}
+ ]},
  {"version": "0.23.1", "date": "2026-12-29", "changes": [
   {"type": "Fixed", "text": "Hands never goes to this computer's own pages or your home network's, unless your job names them."},
   {"type": "Fixed", "text": "A PDF that was edited and saved again shows its new text to the AI, not the old one."},
