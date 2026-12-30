@@ -105,6 +105,15 @@ def test_a_run_says_which_step_is_being_done(up, monkeypatch):
     assert ("running", "s2") in seen and r["state"] == "right" and r["doing"] == ""
 
 
+def test_a_small_model_is_said(up, monkeypatch):
+    from tlav.hands import app as H
+    f = call(up, "/api/new", {"example": "bills"})[1]
+    for row, want in (({"name": "Qwen3.5-2B-Q4_K_M"}, True), ({"name": "Qwen3.5-4B-Q4_K_M"}, False), (None, False)):
+        monkeypatch.setattr(H, "which_model", lambda row=row: row)
+        assert call(up, "/api/flow?id=" + f["id"])[1]["model"] == {"name": row["name"] if row else "", "small": want}
+    assert "model" not in button(up)
+
+
 def test_odd_requests(up):
     f = button(up)
     for path, raw in (("/api/save", b"{"), ("/api/save", b"[]"), ("/api/save", b'{"flow": 5}'), ("/api/answer", b'{"run": "x"}'), ("/api/answer", b'{"run": 99, "step": "s1", "choice": "yes"}'), ("/api/stop", b'{"run": 99}'),

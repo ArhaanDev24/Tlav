@@ -151,6 +151,13 @@ class App:
     def flow(self, fid: str) -> dict:
         f = store.load_flow(fid)
         out = self.about(f)
+        if any(s["kind"] in KINDS and KINDS[s["kind"]].ai for s in f["steps"]):
+            from ..hands.app import small, which_model
+            try:
+                row = which_model()
+            except (OSError, ValueError):
+                row = None
+            out["model"] = {"name": row["name"] if row else "", "small": bool(row and small(row["name"]))}
         if any(s["kind"] == "called" for s in f["steps"]):
             out["call"] = f"http://127.0.0.1:{self.port}/call/{fid}/{self.secret(fid)}"
         return dict(out, n=self.count)

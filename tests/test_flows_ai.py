@@ -112,6 +112,15 @@ def test_the_words_beside_a_value_can_say_it_is_something_else():
     assert [s.value for s in bad] == ["Amount", "Date"] and "stands beside" in bad[0].words and "37.273,06" in bad[0].suggest
 
 
+def test_a_label_with_its_number_is_no_name():
+    who = {"name": "From", "what": "text", "hint": "who sent the bill"}
+    for v in ("Client ID A47930", "N.\u00ba de contrato A68537", "Statement 4855642", "Kunde: 38166", "Rechnung Nr. 77", "Invoice #123", "Relatienummer B12", "R\u00e9f\u00e9rence client A1"):
+        assert ai.doubt(who, v, v), v
+    for v in ("Studio 54", "City Power", "Contract Services Ltd", "Autohaus K\u00f6hler KG", "3M", "Bill's Diner", "Order of St John", "Dr. Amy Chen, DDS", "Kunde & Partner 24"):
+        assert not ai.doubt(who, v, v), v
+    assert not ai.doubt({"name": "Client ID", "what": "text"}, "Client ID A47930", "x") and not ai.doubt({"name": "Invoice number", "what": "text"}, "Invoice 77", "x")
+
+
 def test_two_readings_that_differ_ask_the_person():
     d, _ = run("facts", [dict(GOOD, Amount="140.08"), GOOD], source=BILL, facts=FACTS)          # both numbers are on the bill
     bad = next(s for s in d.said if not s.ok)

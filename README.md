@@ -195,6 +195,12 @@ On a slow computer Tlav prefers the quicker model and says so; with a graphics c
 
 It works with your files and in its own browser window. It never types passwords or card numbers, deleted files go to the bin, and one button puts your files back. Small models make mistakes, so give it one small job at a time. [More in the guide](docs/GUIDE.md#tlav-hands-the-ai-does-small-jobs-for-you).
 
+## Put steps together once (Tlav Workflows)
+
+`tlav workflows`, or the Workflows button in the web chat. Put steps on a board, switch it on, and your computer does them by itself: a new bill arrives, your own AI reads it, big ones ask you first, and the row lands in your table.
+
+Every step checks its own result, and is only green when the check passes. Otherwise the run waits and asks you. After a power cut it goes on where it was, and nothing is done twice. [More in the guide](docs/GUIDE.md#tlav-workflows-put-steps-together-once).
+
 ## How it picks
 
 **Every model comes from Hugging Face, checked against the engine.** Each week Tlav scans Hugging Face (trusted GGUF publishers plus the most downloaded and trending models from anyone), keeps original models (no merges, role-play tunes or "uncensored" edits; a new lab counts once people really use its model), reads each file's header, and offers only what the exact llama.cpp build it ships can run. Speech and music models are found the same way, from their real files. No account or key needed.
@@ -275,6 +281,7 @@ Setup asks whether to combine other computers with this one. Say yes and pick ho
 | `tlav llib` | Open LLIB's app; in the terminal: build from several models (`tlav llib build --skills medicine,maths`), teach one your examples (`tlav llib train`), compare models on your own prompts (`tlav llib check --heldout FILE`), `tlav llib list`, `tlav llib hide` / `show`, `tlav llib remove` |
 | `tlav make pictures` | Pictures, `video`, `voice` (read aloud), `listen` (write down speech) or `music`, in your browser |
 | `tlav hands` | Let the AI do small jobs with your files and on the web |
+| `tlav workflows` | Put steps together once, and this computer does them by itself |
 | `tlav run` | Web chat + OpenAI-compatible API |
 | `tlav worker` | Lend this PC to a cluster |
 | `tlav pack FOLDER` | Take Tlav to a computer with no internet |

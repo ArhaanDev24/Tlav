@@ -203,7 +203,7 @@ function later() { clearTimeout(saveT); saveT = setTimeout(save, 500); $("#undo"
 async function save() {
   clearTimeout(saveT); saveT = null; if (!F) return;
   const id = F.id, sent = snap();
-  saving = (async () => { try { const j = await api("save", { flow: { id, name: F.name, steps: F.steps, wires: F.wires, limit: F.limit, made: F.made } }); if (F && F.id === id) { const off = F.on && !j.on; F.on = j.on; F.problems = j.problems; F.next = j.next; if (off) toast("It's switched off now: something is missing."); head(); marks(); strip(); if (snap() === sent) probs(); } } catch (e) { toast(e.message); } })();
+  saving = (async () => { try { const j = await api("save", { flow: { id, name: F.name, steps: F.steps, wires: F.wires, limit: F.limit, made: F.made } }); if (F && F.id === id) { const off = F.on && !j.on; F.on = j.on; F.problems = j.problems; F.next = j.next; F.model = j.model; if (off) toast("It's switched off now: something is missing."); head(); marks(); strip(); if (snap() === sent) probs(); } } catch (e) { toast(e.message); } })();
   await saving; saving = null;
 }
 const settled = async () => { if (saveT) await save(); if (saving) await saving; };
@@ -483,7 +483,7 @@ function side() {
     probs(); $("#cp") && ($("#cp").onclick = () => navigator.clipboard.writeText(F.call).then(() => toast("Copied."))); $("#lim").onchange = (e) => { F.limit = Math.max(1, Math.min(100000, Math.round(+e.target.value) || 200)); later(); };
     $("#lr").innerHTML = F.runs.length ? F.runs.slice(0, 10).map((r) => `<div class="row"><span>${E(day(r.made))} ${E(clock(r.made))}</span><span><button class="lk" data-run="${r.id}">${E({ right: "right", needs: "needs you", failed: "failed", stopped: "stopped", missed: "missed", waiting: "waiting", queued: "in the line", running: "running" }[r.state] || r.state)}${r.trying ? ", a try" : ""}</button></span></div>`).join("") : `<p class="s">None yet.</p>`; return; }
   const k = K(s), r = res(s.id);
-  el.innerHTML = `<input class="ti2" aria-label="Name of this step" maxlength="80" value="${E(s.title)}" placeholder="${E(k.name)}"><p class="s">${E(k.about)}</p><div id="pr"></div><div id="rs"></div><div id="fs"></div><div id="cs"></div><div id="ws"></div><div style="margin-top:26px"><button class="btn q" id="del">${I("bin")}Take this step away</button></div>`;
+  el.innerHTML = `<input class="ti2" aria-label="Name of this step" maxlength="80" value="${E(s.title)}" placeholder="${E(k.name)}"><p class="s">${E(k.about)}</p><div id="pr"></div>${k.ai && F.model && (F.model.small || !F.model.name) ? `<div class="prob">${F.model.name ? "Your AI model is a very small one. It asks a lot here and makes mistakes. One with 4B or more does this much better:  tlav setup" : "There is no AI model on this computer yet. Get one with:  tlav setup"}</div>` : ""}<div id="rs"></div><div id="fs"></div><div id="cs"></div><div id="ws"></div><div style="margin-top:26px"><button class="btn q" id="del">${I("bin")}Take this step away</button></div>`;
   $(".ti2", el).oninput = (e) => { change(() => { s.title = e.target.value; }, s.id + "t"); drawSoon(); }; $("#del").onclick = () => drop(s.id);
   probs(); result(s, r);
   for (const f of k.fields) if (!(HIDE[s.kind]?.[f.id]) || HIDE[s.kind][f.id](s.set)) field($("#fs"), s, f);

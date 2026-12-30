@@ -189,6 +189,11 @@ _OTHER = {
 _OTHER_RE = {k: re.compile(r"(?i)(?<![^\W\d_])(" + v + r")(?![^\W\d_])") for k, v in _OTHER.items()}
 
 
+_LABEL = re.compile(r"(?i)^((?:n\.?\s?[\u00ba\u00b0o]\.?\s*(?:de|du|di)?\s*)?(?:our |your )?(?:customer|client|account|contract|statement|invoice|bill|order|r[e\u00e9]f[e\u00e9]rence|ref|kunden?\w*|konto\w*|vertrag\w*|rechnung\w*|auftrag\w*|cliente|"
+                    r"cuenta|conto|contrato|contratto|contrat|factura|fattura|facture|fatura|documento|commande|pedido|klant\w*|rekening\w*|relatie\w*|factuur\w*|iban|tax id|vat)(?:[ .:#-]*(?:id|no|nr|n\u00b0|n\u00ba|number|nummer|client|code))?)"
+                    r"[ .:#\u00b0\u00ba-]*(?=[A-Z]{0,3}[ -]?\d)")
+
+
 def beside(what: str, v: str, text: str) -> List[str]:
     """The words right before a value, everywhere it stands: what the text calls it."""
     out = []
@@ -212,6 +217,10 @@ def doubt(f: dict, v: str, text: str) -> str:
     """The word that says this value is something else than what was asked for ("Nettobetrag" for the total). Only if it says
     so wherever the value stands, and only if the person didn't ask for just that."""
     what, asked = f.get("what", "text"), _said(f)
+    if what == "text":                     # "Client ID A47930" as the name of a company: a label with its number is no name
+        m = _LABEL.match(v.strip())
+        if m and not re.search(r"(?i)(?<![^\W\d_])" + re.escape(m.group(1).split()[0]), asked) and not re.search(r"(?i)\b(number|no|nr|id|code|ref\w*|nummer|num\u00e9ro|n\u00famero|numero)\b", asked):
+            return m.group(1)[:40]
     kinds = {"date": ("due",), "number": ("net", "old", "tax", "id"), "text": ("id",) if re.fullmatch(r"[\W\d]*\d[\W\d]*", v) else ()}[what]
     words = beside(what, v, text)
     if not kinds or not words:

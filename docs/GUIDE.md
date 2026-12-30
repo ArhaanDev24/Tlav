@@ -281,6 +281,48 @@ How shortening works:
 
 `tlav hands stop` closes it.
 
+## Tlav Workflows: put steps together once
+
+`tlav workflows`, or the **Workflows** button in the web chat. Put a few steps on a board, connect them, and switch it on. From then on this computer does them by itself.
+
+Three are ready to start from: tidy your Downloads, put bills into a table, and tell you when a web page changes. You only pick the folders.
+
+| What starts it | What it can do |
+|---|---|
+| A new file in a folder, a time, a button, a web page that changed, a message to your own Telegram bot, another program on this computer | Move or copy files, write text files, add rows to a table (CSV) and read one, read a web page, ask a web service, send a message (Telegram, Discord, Slack), ask you first, let your AI pull out facts, sort, write or summarise, decide (if, several ways, for each one), wait |
+
+**It checks that it worked.** Every step looks at its own result: is the file really there, is the row really in the table? You can add your own checks, like "is a number from 1 to 5000". A step is only green when its checks pass. Otherwise the run waits and asks you, on its page or on Telegram.
+
+**What the AI reads is looked up.** When your AI pulls a value out of a text, Tlav reads twice in two different ways, and looks if the value is really written there. If not, or if the two readings differ, it asks you.
+
+In our test with 50 made-up bills in eight languages (150 values, on 4 processor cores), Qwen3.5 4B read 120 values right by itself, asked about 30, and none that it showed as right was wrong. A bill took about 40 seconds. The much smaller Qwen3.5 2B got 91 right, asked about 55, and showed 4 wrong ones as right, so use a 4B model or a bigger one. No check is perfect: look at what matters to you.
+
+A text the AI wrote or summarised can't be proven, so it's marked "written by AI".
+
+**Nothing is lost, and nothing is done twice.** Each result is saved before the next step starts. After a power cut the run goes on where it was. If Tlav can't know whether a message went out, it asks instead of sending it again.
+
+**Safe by default:**
+
+- A new workflow is off. **Try it** does one real run and asks before anything is moved, written or sent.
+- It only works in the folders you picked. It never deletes a file and never overwrites one.
+- Text from a file, a page or a message is only material. It can't choose a folder, a website or who gets a message. Lines that try to give orders to an AI are left out.
+- Tokens and keys are kept in a file of their own on this computer, never in the workflow. Reading web pages and sending messages needs the internet, and Tlav asks before the first time.
+- A workflow that starts itself again and again is stopped, and each one runs at most 200 times a day (you can change that).
+
+**When does it run?** As long as Workflows is open. Switch on **Start with this computer** on its first page (or `tlav workflows start-with-pc on`), and it's there after every login. While it waits, it uses almost no processor time and about 40 MB of memory. If the computer was off at the time you set, it tells you, or does it when the computer is back, as you choose. On a Mac, macOS may ask once if it may look into a folder.
+
+**Telegram:** make a bot of your own with @BotFather, paste its token into a Telegram step, and send the bot the code Tlav shows. It only listens to that one chat.
+
+**Not in this version:** email, Google or Microsoft accounts, writing Excel files (tables are CSV, which Excel opens), and steps with your own code.
+
+| Command | What it does |
+|---|---|
+| `tlav workflows` | Open it |
+| `tlav workflows list` | Your workflows, on or off |
+| `tlav workflows run "NAME"` | Do one now, and say how it went |
+| `tlav workflows start-with-pc on` | Start it when you log in (`off`: don't) |
+| `tlav workflows stop` | Close it. What was running goes on next time |
+
 ## Make pictures, videos, speech and music
 
 Besides chat, setup's first question offers **Create**: Images, Video, Text to speech, Speech to text and Music. `tlav make pictures` (or `video`, `voice`, `listen`, `music`) goes straight there. Tlav lists the three best models for the job on this computer, best first, with how long one result takes (it recommends the best one that finishes in a time people wait for: about 2½ minutes for a picture, much longer for videos and songs). You choose; Tlav downloads it, starts its engine and opens a page for it in your browser. These run in the browser only; the terminal chat is for chat models. While a picture or video is made, the page shows how much is done (**65%**) and about how much time is left, worked out from how fast the steps are going on your computer. Each page has a **History** button: everything you make (pictures, videos, sound, transcripts) is kept there, grouped by day, to reopen, save again or delete. It's stored in that browser on that computer, so clearing the browser's site data removes it.
@@ -534,6 +576,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav port [NUMBER]` | The port the chat page uses (new installs: 28765). Set your own if another program uses it; Tlav remembers it. If the port is busy Tlav uses the next free one and says so |
 | `tlav chat` | The Tlav chat (starts your model if needed) |
 | `tlav make pictures\|video\|voice\|listen\|music` | Set up (or open) a model that makes things, in the browser (`--again` to pick again) |
+| `tlav workflows [list, run, stop, start-with-pc]` | Put steps together once, and this computer does them by itself ([Tlav Workflows](#tlav-workflows-put-steps-together-once)) |
 | `tlav hands [stop]` | Let the AI do small jobs with your files and on the web, while you watch ([Tlav Hands](#tlav-hands-the-ai-does-small-jobs-for-you)) |
 | `tlav recommend --for pictures` | What this PC can make, how long one result takes, and which model Tlav picks |
 | `tlav worker [--remote]` | Share this PC's RAM and CPU with a main computer (--remote: one far away, over your private network) |
