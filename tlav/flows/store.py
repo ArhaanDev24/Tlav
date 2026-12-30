@@ -62,6 +62,10 @@ def new_id() -> str:
 
 def clean(flow: Any) -> dict:
     """A workflow with everything it must have, whatever the file or the page gave."""
+    try:                                     # only what JSON can hold, and no half characters
+        flow = json.loads(json.dumps(flow, ensure_ascii=False, default=str).encode("utf-8", "replace"), parse_constant=lambda c: None)
+    except (ValueError, RecursionError):
+        raise StoreError("That isn't a workflow.") from None
     if not isinstance(flow, dict) or not isinstance(flow.get("steps"), list):
         raise StoreError("That isn't a workflow.")
     steps, seen = [], set()
@@ -71,10 +75,10 @@ def clean(flow: Any) -> dict:
         seen.add(s["id"])
         at = [float(s.get(k)) if isinstance(s.get(k), (int, float)) and abs(s[k]) < 1e6 else 0.0 for k in ("x", "y")]
         steps.append({"id": s["id"], "kind": s["kind"], "title": str(s.get("title") or "")[:80], "x": at[0], "y": at[1],
-                      "set": s["set"] if isinstance(s.get("set"), dict) else {}, "checks": [c for c in s.get("checks") or [] if isinstance(c, dict)][:20]})
+                      "set": s["set"] if isinstance(s.get("set"), dict) else {}, "checks": [c for c in s["checks"] if isinstance(c, dict)][:20] if isinstance(s.get("checks"), list) else []})
     wires = []
-    for w in flow.get("wires") or []:
-        one = {"from": w.get("from"), "to": w.get("to"), "way": str(w.get("way") or "")} if isinstance(w, dict) else {}
+    for w in flow["wires"] if isinstance(flow.get("wires"), list) else []:
+        one = {"from": str(w.get("from")), "to": str(w.get("to")), "way": str(w.get("way") or "")} if isinstance(w, dict) else {}
         if one.get("from") in seen and one.get("to") in seen and one not in wires:
             wires.append(one)
     fid = str(flow.get("id") or "")
@@ -159,6 +163,11 @@ create index if not exists runs_state on runs (state);
 """
 
 
+def _plain(a: Any) -> Any:
+    """Names of files can hold bytes that are no text (on Linux). The database takes text only."""
+    return a.encode("utf-8", "backslashreplace").decode() if isinstance(a, str) else a
+
+
 def _json(text: Optional[str], other: Any) -> Any:
     try:
         return json.loads(text) if text else other
@@ -206,28 +215,28 @@ class Runs:
         with self.lock:
             try:
                 with self.db:
-                    return [self.db.execute(sql, args) for sql, args in jobs]
+                    return [self.db.execute(sql, tuple(_plain(a) for a in args)) for sql, args in jobs]
             except sqlite3.OperationalError as e:
                 raise StoreError("The disk is full: Tlav can't save what the workflow did." if "full" in str(e) else f"Tlav can't save what the workflow did ({e}).") from None
 
     def _all(self, sql: str, args: tuple = ()) -> List["sqlite3.Row"]:
         with self.lock:
-            return self.db.execute(sql, args).fetchall()
+            return self.db.execute(sql, tuple(_plain(a) for a in args)).fetchall()
 
     # runs
 
     def begin(self, flow: dict, given: dict, trying: bool = False, depth: int = 0, now: Optional[float] = None, saw: Optional[tuple] = None, state: str = "queued", words: str = "") -> int:
         """`saw`: what the start saw last. Both are saved together, or neither."""
-        plan = json.dumps({k: flow[k] for k in ("id", "name", "steps", "wires")}, ensure_ascii=False)
+        plan = json.dumps({k: flow[k] for k in ("id", "name", "steps", "wires")})
         now = now or time.time()
         jobs = [("insert into runs (flow, name, plan, given, trying, depth, state, words, made, ended) values (?,?,?,?,?,?,?,?,?,?)",
-                 (flow["id"], flow["name"], plan, json.dumps(given, ensure_ascii=False), int(trying), depth, state, words, now, None if state in OPEN else now))]
+                 (flow["id"], flow["name"], plan, json.dumps(given), int(trying), depth, state, words, now, None if state in OPEN else now))]
         if saw:
             jobs.append(("insert or replace into seen values (?,?,?,?)", (flow["id"],) + saw + (now,)))
         return int(self._both(jobs)[0].lastrowid)
 
     def replan(self, run: int, flow: dict) -> None:
-        self._do("update runs set plan=? where id=?", (json.dumps({k: flow[k] for k in ("id", "name", "steps", "wires")}, ensure_ascii=False), run))
+        self._do("update runs set plan=? where id=?", (json.dumps({k: flow[k] for k in ("id", "name", "steps", "wires")}), run))
 
     def mark(self, run: int, state: str, words: str = "", until: Optional[float] = None, now: Optional[float] = None) -> None:
         now = now or time.time()
@@ -290,7 +299,7 @@ class Runs:
     def save(self, run: int, step: str, path: str, state: str, out: Optional[dict] = None, ways: Optional[list] = None, intent: Optional[dict] = None, checks: Optional[list] = None,
              question: Optional[dict] = None, by: str = "", words: str = "", began: Optional[float] = None, ended: Optional[float] = None) -> dict:
         def j(x):
-            return None if x is None else json.dumps(x, ensure_ascii=False, default=str)
+            return None if x is None else json.dumps(x, default=str)      # (a file name can hold bytes that are no text)
         self._do("insert or replace into results values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                  (run, step, path, state, j(out), j(ways), j(intent), j(checks), j(question), by, words, began, ended))
         return {"run": run, "step": step, "path": path, "state": state, "out": out or {}, "ways": ways or [""], "intent": intent, "checks": checks or [], "question": question,

@@ -96,6 +96,22 @@ def test_every_number_with_the_words_beside_it():
     assert len(ai.spots("number", "\n".join(f"Item {n} {n}.50" for n in range(200)))) == 45
 
 
+def test_the_words_beside_a_value_can_say_it_is_something_else():
+    text = "Rechnung 77\nKunde: 38166\nZahlbar bis: 31.12.2026\nNettobetrag  31.060,88 €\nMwSt. 19 %  6.212,18 €\nRechnungsbetrag  37.273,06 €\nLetzte Rechnung: 75,59 €"
+    F = lambda name, what, hint="": {"name": name, "what": what, "hint": hint}      # noqa: E731
+    total, date, who = F("Amount", "number", "the total to pay"), F("Date", "date", "the date of the bill"), F("From", "text", "who sent the bill")
+    assert ai.doubt(total, "31.060,88", text) == "Nettobetrag" and ai.doubt(total, "75,59", text) and ai.doubt(total, "6.212,18", text) and not ai.doubt(total, "37.273,06", text)
+    assert ai.doubt(date, "31.12.2026", text) == "Zahlbar bis" and ai.doubt(who, "38166", text) == "kunde"
+    # whoever asks for just that gets it
+    assert not ai.doubt(F("Netto", "number"), "31.060,88", text) and not ai.doubt(F("Pay by", "date", "zahlbar bis"), "31.12.2026", text) and not ai.doubt(F("Kundennummer", "text"), "38166", text)
+    # the same number stands beside both words: it's fine
+    assert not ai.doubt(total, "50.00", "Net 50.00\nTotal to pay 50.00") and not ai.doubt(total, "50.00", "Total incl. tax 50.00") and not ai.doubt(date, "1.2.2026", "Berlin, 1.2.2026")
+    assert not ai.doubt(total, "50.00", "Net à payer 50.00") and not ai.doubt(total, "50,00", "Netto a pagare: 50,00")            # net, but the total
+    d, _ = run("facts", [{"From": "x", "Date": "31.12.2026", "Amount": "31.060,88"}], source=text, facts=[total, date])
+    bad = [s for s in d.said if not s.ok]
+    assert [s.value for s in bad] == ["Amount", "Date"] and "stands beside" in bad[0].words and "37.273,06" in bad[0].suggest
+
+
 def test_two_readings_that_differ_ask_the_person():
     d, _ = run("facts", [dict(GOOD, Amount="140.08"), GOOD], source=BILL, facts=FACTS)          # both numbers are on the bill
     bad = next(s for s in d.said if not s.ok)

@@ -138,8 +138,8 @@ class App:
     def about(self, f: dict) -> dict:
         """One workflow for the start page."""
         runs = [{k: r[k] for k in ("id", "state", "made", "began", "ended", "words", "trying")} for r in self.engine.runs.list(f["id"], 14)] if not f.get("broken") else []
-        return dict(f, runs=runs, next=self.starts.next(f) if not f.get("broken") else None, note=self.starts.notes.get(f["id"], "") if f["on"] else "",
-                    problems=Plan(f).problems() if not f.get("broken") else [])
+        bad = Plan(f).problems() if not f.get("broken") else []
+        return dict(f, runs=runs, next=self.starts.next(f) if not f.get("broken") and not bad else None, note=self.starts.notes.get(f["id"], "") if f["on"] else "", problems=bad)
 
     def state(self) -> dict:
         from .. import online
@@ -151,7 +151,6 @@ class App:
     def flow(self, fid: str) -> dict:
         f = store.load_flow(fid)
         out = self.about(f)
-        out["give"] = {s["id"]: {"ways": KINDS[s["kind"]].ways(s["set"]), "gives": KINDS[s["kind"]].gives_for(s["set"])} for s in f["steps"] if s["kind"] in KINDS}
         if any(s["kind"] == "called" for s in f["steps"]):
             out["call"] = f"http://127.0.0.1:{self.port}/call/{fid}/{self.secret(fid)}"
         return dict(out, n=self.count)
@@ -301,7 +300,7 @@ class App:
                 pass
 
             def _send(self, code, body, ctype="application/json"):
-                data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False, default=str).encode()
+                data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode()
                 self.send_response(code)
                 for k, v in (("Content-Type", ctype + "; charset=utf-8"), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
                              ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'")):

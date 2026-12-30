@@ -100,8 +100,9 @@ class Plan:
                 if i not in self.order:
                     bad(i, "The wires go round in a circle here.")
             return out
-        for i, s in self.steps.items():
-            k = known[i]
+        broken: Set[str] = set()
+        for i in self.order:                                   # (a step's values are looked at after the step that gives them)
+            s, k = self.steps[i], known[i]
             if not k:
                 bad(i, "This Tlav doesn't know this kind of step. Is it from a newer version?")
                 continue
@@ -109,10 +110,15 @@ class Plan:
                 bad(i, "A start can't have a wire going in.")
             if not k.start and not self.into[i]:
                 bad(i, "It isn't connected yet.")
-            why = k.problem(s["set"])
+            try:
+                why = k.problem(s["set"])
+                ways, _g = {w["id"] for w in k.ways(s["set"])}, k.gives_for(s["set"])
+            except (TypeError, ValueError, AttributeError, KeyError, IndexError):       # changed by hand, or from a broken file
+                bad(i, "One of its settings is damaged. Set it anew.")
+                broken.add(i)
+                continue
             if why:
                 bad(i, why)
-            ways = {w["id"] for w in k.ways(s["set"])}
             if any(w["way"] not in ways for w in self.out[i]):
                 bad(i, "One of its wires leaves from a way that isn't there any more.")
             earlier = self.before(i)
@@ -121,6 +127,8 @@ class Plan:
                 if j not in earlier:
                     bad(i, "It uses a value from a step that doesn't come before it.")
                     break
+                if j in broken:
+                    continue
                 gives = known[j].gives_for(self.steps[j]["set"]) if known[j] else {}
                 if r["value"] not in gives:
                     bad(i, f"It uses a value that \u201c{self.title(j)}\u201d doesn't give.")
@@ -130,7 +138,10 @@ class Plan:
                     bad(i, "It uses a value from inside a \u201cFor each one\u201d, but stands outside of it.")
                     break
             for c in s["checks"]:
-                why = checks.problem(c) or (None if c["value"] in k.gives_for(s["set"]) else "A check looks at a value this step doesn't give.")
+                try:
+                    why = checks.problem(c) or (None if c["value"] in k.gives_for(s["set"]) else "A check looks at a value this step doesn't give.")
+                except (TypeError, ValueError, AttributeError):
+                    why = "One of its checks is damaged. Set it anew."
                 if why:
                     bad(i, why)
                     break
@@ -306,7 +317,7 @@ def _check_question(out: dict, wrong: List[dict]) -> dict:
     w = wrong[0]
     key = w["value"]
     choices = ([("enter", "Type it")] if key and not isinstance(out.get(key), (list, dict)) else []) + [("use", "Use it anyway"), ("again", "Try again"), ("skip", "Skip it"), ("stop", "Stop this run")]
-    return dict(Asks("check", w["words"] + ".", choices, field=key, suggest=w.get("suggest")).question, left=wrong[1:])
+    return dict(Asks("check", w["words"] + ("?" if w["words"].endswith("Is that the one") else "."), choices, field=key, suggest=w.get("suggest")).question, left=wrong[1:])
 
 
 # ------------------------------------------------------------------ the engine

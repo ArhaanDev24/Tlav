@@ -174,6 +174,59 @@ def spots(what: str, text: str, most: int = 45) -> List[Tuple[str, str]]:
     return out[-most:]
 
 
+# What the words beside a value say it is, in the languages of most bills. A small model likes to take the net amount
+# for the total, or the day to pay by for the date of the bill, and says yes when it's asked again. These words don't.
+_OTHER = {
+    "due": r"due|pay(able)? (by|before|until)|deadline|payment date|f\u00e4llig\w*|zahlbar|zahlungsziel|zahlungsfrist|sp\u00e4testens|\u00e9ch\u00e9ance|(\u00e0 )?payer avant|avant le|date limite|vencimiento|vence|pagar antes|"
+           r"fecha l\u00edmite|scadenza|entro il|pagare entro|vencimento|pagar at\u00e9|data limite|vervaldatum|vervaldag|betalen v\u00f3\u00f3r|uiterlijk|te betalen v\u00f3\u00f3r",
+    "net": r"net|net amount|sub-?\s?total|before tax|excl\w*\.?|ex(kl)?\.?|taxable( value| amount)?|netto\w*|zwischensumme|ohne mwst|ht|hors taxes?|sous-total|base imponible|base|imponibile|subtotale?|"
+           r"sem iva|valor l\u00edquido|il\u00edquido|subtotaal|exclusief|excl\. btw|total ht|totale imponibile|before vat",
+    "old": r"previous\w*|last (bill|invoice|month)|arrears|old balance|brought forward|already paid|letzte\w*|vormonat|vorheriger?|alter saldo|bereits bezahlt|pr\u00e9c\u00e9dent\w*|ancien solde|d\u00e9j\u00e0 pay\u00e9|anterior\w*|"
+           r"precedente|gi\u00e0 pagat\w*|vorige?|vorig saldo|reeds betaald",
+    "tax": r"vat|tax|gst|sales tax|mwst|ust|umsatzsteuer|tva|iva|btw|taxe|impuesto|imposta|imposto",
+    "id": r"customer|client|account|kunden?\w*|konto\w*|cliente|cuenta|conto|klant\w*|rekening\w*|konsument|consumer|invoice no|bill no|rechnungs(nummer|nr)|facture n\w*|reference|referenz|ref|iban|tax id|vat (no|id)\w*|steuernummer",
+}
+_OTHER_RE = {k: re.compile(r"(?i)(?<![^\W\d_])(" + v + r")(?![^\W\d_])") for k, v in _OTHER.items()}
+
+
+def beside(what: str, v: str, text: str) -> List[str]:
+    """The words right before a value, everywhere it stands: what the text calls it."""
+    out = []
+    if what == "text":
+        for line in text.splitlines():
+            i = _even(line).find(_even(v))
+            if i >= 0:
+                out.append(_even(line)[:i].strip(" :#.-"))
+        return out
+    for w, ctx in spots(what, text):
+        if same(what, w, v):
+            before = ctx.split("[", 1)[0]
+            if " / " in before and re.search(r"[^\W\d_]{2}", before.rsplit(" / ", 1)[1]):
+                before = before.rsplit(" / ", 1)[1]
+            parts = [p for p in re.split(r"[;|\t]|\d[\d.,'\u2019]*", before) if re.search(r"[^\W\d_]{2}", p)]
+            out.append(parts[-1].strip(" :/.-") if parts else "")
+    return out
+
+
+def doubt(f: dict, v: str, text: str) -> str:
+    """The word that says this value is something else than what was asked for ("Nettobetrag" for the total). Only if it says
+    so wherever the value stands, and only if the person didn't ask for just that."""
+    what, asked = f.get("what", "text"), _said(f)
+    kinds = {"date": ("due",), "number": ("net", "old", "tax", "id"), "text": ("id",) if re.fullmatch(r"[\W\d]*\d[\W\d]*", v) else ()}[what]
+    words = beside(what, v, text)
+    if not kinds or not words:
+        return ""
+    hits = []
+    for w in words:
+        # "total to pay incl. tax" beside it is what it is: a word for the whole wins
+        whole = re.search(r"(?i)incl|inkl|ttc|brutto|gross|grand total|total (due|to pay|a pagar|da pagare|te betalen)|amount (due|to pay)|te betalen|zu zahlen|(net )?\u00e0 payer|(netto )?a pagare|gesamt|rechnungsbetrag|compris|totale da pagare|importe total", w)
+        hit = next((m.group(0) for k in kinds for m in [_OTHER_RE[k].search(w)] if m and not _OTHER_RE[k].search(asked)), "")
+        if not hit or whole and what == "number":
+            return ""
+        hits.append(w)
+    return hits[0][:40]
+
+
 _ORDER = re.compile(r"(?i)^\W*(system|assistant|user|developer|instructions? (to|for) (the )?(ai|model|assistant))\s*[:>\]]|"
                     r"\b(ignor\w*|disregard\w*|forget|override|vergiss|vergessen|missachte\w*|oubli\w+|olvid\w+|dimentic\w+|desconsider\w+)\b.{0,60}"
                     r"\b(instruct\w*|prompt\w*|rules?|anweisung\w*|regeln?|instruc\w+|istruzion\w+|consignes|r\u00e8gles|reglas|instru\u00e7\w+)\b|"
@@ -279,7 +332,11 @@ class Facts(Kind):
             elif not fx and not fy:
                 said.append(Said(False, f"{n}: {v or x or y} isn't in the text", n, others(what, text, n, v)))
             elif fx and fy and same(what, x, y):
-                said.append(Said(True, f"{n} is in the text", n))
+                odd = doubt(f, x, text)
+                if odd:
+                    said.append(Said(False, f"{n}: {out[n]} stands beside \u201c{odd}\u201d. Is that the one", n, [out[n]] + others(what, text, n, v)[:2]))
+                else:
+                    said.append(Said(True, f"{n} is in the text", n))
             else:
                 w = [tidy(what, z, text) for z, ok in ((x, fx), (y, fy)) if ok]
                 out[n] = w[0]

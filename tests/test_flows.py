@@ -479,6 +479,30 @@ def test_only_one_engine_at_a_time_and_a_damaged_list_of_runs(home):
     close(e)
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux has file names that are no text")
+def test_a_file_name_that_is_no_text(home):
+    name = os.fsdecode(b"bill \xff\xfe.pdf")
+    (home / "in" / name).write_bytes(b"x")
+    f = flow([("s1", "new_file", {"folder": str(home / "in")}), ("s2", "move", {"file": val("s1", "file"), "folder": str(home / "out")})], [("s1", "s2")])
+    e = engine.Engine()
+    r = finish(e, e.begin(f, {"file": str(home / "in" / name)}, cause=str(home / "in" / name)))
+    assert r["state"] == "right", r["words"]
+    assert os.listdir(os.fsencode(home / "out")) == [b"bill \xff\xfe.pdf"] and json.dumps(r)
+    close(e)
+
+
+def test_broken_settings_are_told_and_never_crash(home):
+    for kind in steps.KINDS:
+        for x in steps.KINDS[kind].fields:
+            for odd in (5, True, 1.5, "x", [None], [5], {}, {"a": 1}, [[]], "\ud800", None):
+                f = flow([("s1", "button", {}), ("s2", kind, {x["id"]: odd}), ("s3", "ask", {"text": [val("s2", "text")]})], [("s1", "s2"), ("s2", "s3")])
+                assert isinstance(engine.Plan(f).problems(), list)                 # no crash
+                f["steps"][1]["checks"] = [{"what": odd if isinstance(odd, str) else "words", "value": "text", "words": odd, "min": odd}]
+                assert isinstance(engine.Plan(f).problems(), list)
+    for wires in (5, [5], [{"from": [], "to": {}}], [{"from": "s1"}], None):
+        assert store.clean({"steps": [{"id": "s1", "kind": "button"}], "wires": wires})["wires"] == []
+
+
 def test_workflow_files(home):
     f = store.save_flow(flow([("s1", "button", {}, {"x": 5, "y": float("nan")})], [("s1", "s9")]))
     assert store.load_flow(f["id"])["wires"] == [] and store.flows()[0]["name"] == "Test"

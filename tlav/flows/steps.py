@@ -65,6 +65,8 @@ def fill(kind: "Kind", set_: dict, look: Callable[[dict], Any]) -> dict:
     out = values.fill(set_, look)
     for f in kind.fields:
         v = set_.get(f["id"])
+        if f["type"] == "file" and v and not isinstance(v, (str, list, dict)):
+            raise StepError(f"\u201c{f['name']}\u201d isn't a file.")
         if f["type"] == "file" and v:
             parts = [v] if isinstance(v, str) or values.is_ref(v) else [p for p in v if p != ""]
             got = out[f["id"]]
@@ -127,6 +129,8 @@ class Kind:
                 return f"\u201c{f['name']}\u201d is still empty."
             if f["type"] == "choice" and v not in (None, "") and v not in [o[0] for o in f["options"]]:
                 return f"\u201c{f['name']}\u201d has a value Tlav doesn't know."
+            if f["type"] == "file" and v and not isinstance(v, (str, list)) and not values.is_ref(v):
+                return f"\u201c{f['name']}\u201d isn't a file."
             if f["type"] in ("folder", "table") and v and (not isinstance(v, str) or not os.path.isabs(os.path.expanduser(v))):
                 return f"\u201c{f['name']}\u201d: pick a place on this computer."
         return None
@@ -168,6 +172,10 @@ def file_name(text: str) -> str:
     s = s.rstrip(". ") + keep
     if not s or s in (".", ".."):
         raise StepError("There's no usable name for the file.")
+    try:
+        os.fsencode(s)
+    except UnicodeEncodeError:                        # half a character
+        s = s.encode("utf-8", "replace").decode()
     return s
 
 
