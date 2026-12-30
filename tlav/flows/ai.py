@@ -220,7 +220,8 @@ class Facts(Kind):
                 out[n] = w[0]
                 said.append(Said(False, f"{n}: the AI read it once as {w[0]} and once as {(tidy(what, y, text) if fx else tidy(what, x, text)) or 'nothing'}", n,
                                  w + [o for o in others(what, text, n) if not any(same(what, o, z) for z in w)][:3 - len(w)]))
-        return Done(out, said=said)
+        marks = [z for f in fs for z in (a[str(f["name"]).strip()], b[str(f["name"]).strip()]) if z and found(f.get("what", "text"), z, text)]
+        return Done(dict(out, _show={"text": text[:5000], "marks": list(dict.fromkeys(marks))[:20]}), said=said)
 
 
 class Sort(Kind):

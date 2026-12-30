@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tlav Workflows</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath d='M0 0h4v4H0z'/%3E%3Cpath fill='%23f26b3a' d='M2 0h2v2H2z'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f2ecdf;--pan:#faf6ec;--card:#fffdf7;--ink:#191c17;--mu:#5b6056;--fa:#686c61;--ln:#ddd5c3;--ln2:#c9bfa9;--so:#eee7d8;--deep:#22392a;--on:#f8f4e9;--px:#ee6632;--pxi:#241005;--ok:#23643c;--need:#a33f0a;--needbg:#fde8d8;--mark:#ffe3a8;--dt:#d9cfba;--wire:#c3b89f;
+--c-start:226 96 47;--c-file:181 122 18;--c-web:47 111 159;--c-msg:138 74 120;--c-ai:34 57 42;--c-dec:75 90 117;--sh:0 1px 0 rgba(255,255,255,.7) inset,0 2px 4px rgba(56,40,14,.08),0 16px 34px -18px rgba(56,40,14,.3);
+--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color-scheme:light}
+:root[data-theme=dark]{--bg:#0d131b;--pan:#121a23;--card:#19222c;--ink:#eef0ea;--mu:#a7b0b5;--fa:#8f999f;--ln:#293541;--ln2:#435364;--so:#212c37;--deep:#eae6d8;--on:#151c1c;--px:#ff7d48;--ok:#86d3a2;--need:#ffb58a;--needbg:#33221a;--mark:#5f4517;--dt:#212c38;--wire:#435364;
+--c-start:255 125 72;--c-file:224 171 74;--c-web:120 180 224;--c-msg:209 147 189;--c-ai:169 217 185;--c-dec:169 184 214;--sh:0 1px 0 rgba(255,255,255,.05) inset,0 2px 4px rgba(0,0,0,.3),0 22px 46px -16px rgba(0,0,0,.8);color-scheme:dark}
+*{box-sizing:border-box;margin:0}html,body{height:100%}body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;padding:0;text-align:inherit}:focus-visible{outline:2px solid var(--px);outline-offset:2px}
+i.p{display:inline-block;flex:none;width:18px;height:18px}i.p svg{display:block;width:100%;height:100%;fill:currentColor;shape-rendering:crispEdges}
+.k-Starts{--k:var(--c-start)}.k-Files{--k:var(--c-file)}.k-Web{--k:var(--c-web)}.k-Messages{--k:var(--c-msg)}.k-AI{--k:var(--c-ai)}.k-Decide{--k:var(--c-dec)}
+.btn{height:36px;padding:0 16px;border-radius:7px;background:var(--deep);color:var(--on);font-weight:620;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}.btn:hover{filter:brightness(1.12)}.btn:active{transform:translateY(1px)}.btn:disabled{opacity:.45;cursor:default}.btn.q{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ln)}.btn.d{background:var(--needbg);color:var(--need)}
+.ib{width:36px;height:36px;display:grid;place-items:center;border-radius:7px;color:var(--mu)}.ib:hover{background:var(--so);color:var(--ink)}.ib:disabled{opacity:.35}
+.hd{display:flex;align-items:center;gap:12px;padding:0 20px;height:58px;background:var(--pan);border-bottom:1px solid var(--ln)}.logo{width:24px;height:24px;flex:none}.hd .n{font-size:16px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}.sp{flex:1}.lab{color:var(--mu);font-size:13px;white-space:nowrap}.lk{color:var(--mu);text-decoration:none;font-weight:550;padding:6px 8px;border-radius:6px}.lk:hover{color:var(--ink);background:var(--so)}
+#name{border:1px solid transparent;background:none;border-radius:6px;padding:5px 7px;font-size:16px;font-weight:650;letter-spacing:-.01em;min-width:60px;width:260px;text-overflow:ellipsis}#name:hover{border-color:var(--ln)}#name:focus{background:var(--card);border-color:var(--ln2);outline:none}
+.runs{display:flex;align-items:flex-end;gap:3px;height:24px}.runs i,.runs button{width:7px;background:var(--ok);opacity:.6;border-radius:1px;display:block}.runs button{position:relative}.runs button:after{content:"";position:absolute;inset:-14px -1.5px -4px}.runs .n{background:var(--px);opacity:1}.runs .s{background:var(--fa);opacity:.5}.runs .cur{opacity:1;box-shadow:0 3px 0 -1px var(--ink)}
+.sw{display:flex;gap:9px;align-items:center;margin:0 4px 0 8px}.sw b{width:38px;height:22px;border-radius:5px;background:var(--ln2);position:relative;transition:background .15s}.sw b:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:3px;background:var(--card);transition:transform .15s}.sw[aria-checked=true] b{background:var(--deep)}.sw[aria-checked=true] b:after{background:var(--px);transform:translateX(16px)}
+/* start page */
+.wrap{width:min(1240px,100% - 48px);margin:0 auto;padding-bottom:48px}.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:30px;padding:54px 0 0}.hero h1{font-size:40px;letter-spacing:-.035em;line-height:1.08;font-weight:710;text-wrap:balance}.hero p{font-size:16px;color:var(--mu);margin:12px 0 0;max-width:560px;text-wrap:pretty}.hero .btn{height:42px;font-size:15px;padding:0 20px}
+.g3{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:22px}.g3.m{margin-top:34px}.c{background:var(--card);border-radius:12px;box-shadow:var(--sh);overflow:hidden;position:relative;display:flex;flex-direction:column}.c:hover .map{filter:brightness(.985)}.map{height:138px;background:var(--so);position:relative;overflow:hidden;width:100%;display:block}.map>svg{position:absolute;inset:0;width:100%;height:100%}.map .ti{position:absolute;border-radius:9px;background:rgb(var(--k));color:var(--card);display:grid;place-items:center;box-shadow:0 0 0 4px var(--so),0 8px 16px -6px rgba(40,28,8,.4)}
+.c .b{padding:18px 20px 19px;flex:1;display:flex;flex-direction:column}.c h3{font-size:19px;letter-spacing:-.018em;font-weight:670;overflow-wrap:anywhere}.c p{color:var(--mu);margin-top:4px;font-size:14.5px;text-wrap:pretty}.c .f{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:16px;font-size:13.5px;font-weight:600;color:var(--ok);gap:12px}.c .f.n{color:var(--need)}.c .f.o{color:var(--mu);font-weight:500}.c .open{position:absolute;inset:0;border-radius:12px}.c .mn{position:absolute;right:10px;top:10px;background:var(--card);z-index:2;box-shadow:var(--sh);opacity:0}.c:hover .mn,.c .mn:focus-visible{opacity:1}@media(hover:none){.c .mn{opacity:1}}
+h2.s{font-size:22px;letter-spacing:-.022em;font-weight:680;margin:40px 0 15px}.e{display:flex;gap:15px;align-items:center;padding:16px 18px;border-radius:12px;background:var(--pan);box-shadow:inset 0 0 0 1px var(--ln);width:100%}.e:hover{background:var(--card)}.e .ti{width:46px;height:46px;border-radius:9px;display:grid;place-items:center;color:rgb(var(--k));background:rgb(var(--k)/.14);flex:none}.e .ti i.p{width:28px;height:28px}.e b{font-size:15.5px;font-weight:640;letter-spacing:-.01em}.e span span{display:block;color:var(--mu);font-size:13.5px}
+.bar{background:var(--needbg);color:var(--need);padding:10px 20px;display:flex;gap:14px;align-items:center;font-weight:560;flex-wrap:wrap}.bar .btn{height:32px}
+.foot{color:var(--mu);font-size:13.5px;margin-top:34px;max-width:70ch}
+/* board */
+.app{display:grid;height:100vh;grid-template:58px minmax(0,1fr) auto/212px minmax(0,1fr) 348px;grid-template-areas:"h h h" "l b r" "t t r"}.app .hd{grid-area:h;z-index:4}.app.two{grid-template-rows:58px auto minmax(0,1fr) auto;grid-template-areas:"h h h" "n n n" "l b r" "t t r"}.app .bar{grid-area:n}
+.lib{grid-area:l;background:var(--pan);border-right:1px solid var(--ln);padding:14px 12px;overflow:auto;scrollbar-width:thin;z-index:3}.lib h4{font-size:12.5px;font-weight:600;color:var(--mu);margin:15px 8px 5px}.lib h4:first-child{margin-top:0}.lib button{display:flex;width:100%;gap:11px;align-items:center;padding:5px 8px;font-size:14px;font-weight:520;white-space:nowrap;border-radius:7px;touch-action:none}.lib button:hover{background:var(--so)}.lib .ti{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:rgb(var(--k));background:rgb(var(--k)/.13);flex:none}
+.bd{grid-area:b;position:relative;overflow:hidden;background:radial-gradient(circle,var(--dt) 1.2px,transparent 1.5px) 0 0/24px 24px,var(--bg);touch-action:none;cursor:grab}.bd.pan{cursor:grabbing}.in{position:absolute;left:0;top:0;transform-origin:0 0}.wr{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible}.wr path{fill:none}.wr .hit{stroke:transparent;stroke-width:22;cursor:pointer;pointer-events:stroke}.wr .hit:hover+path{stroke:var(--px)}
+.nd{position:absolute;width:266px;background:var(--card);border-radius:10px;box-shadow:var(--sh);cursor:default}.nd.w1{width:210px}.nd.w3{width:336px}.nd.w4{width:372px}.nd.sel{box-shadow:0 0 0 2px var(--ink),var(--sh)}.nd .h{display:flex;align-items:center;gap:11px;padding:12px 14px 10px;cursor:grab;touch-action:none;border-radius:10px 10px 0 0}.nd .h .ti{width:36px;height:36px;border-radius:7px;background:rgb(var(--k));color:var(--card);display:grid;place-items:center;flex:none}.nd .h .ti i.p{width:24px;height:24px}.nd h3{font-size:16px;line-height:1.2;font-weight:660;letter-spacing:-.012em;overflow-wrap:anywhere}.nd .h small{display:block;font-size:12.5px;color:var(--mu);margin-top:2px;font-weight:450;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.nd .ck{border-top:1px solid var(--ln);padding:9px 14px 10px;font-size:13px;color:var(--fa);min-height:39px;overflow-wrap:anywhere}.nd .ck.ok{color:var(--ok);font-weight:560}.nd .ck.bad{color:var(--need);font-weight:560}.nd.off .h .ti{background:rgb(var(--k)/.42)}
+.seal{position:absolute;right:-13px;top:-13px;width:38px;height:38px;color:var(--ok);z-index:2;filter:drop-shadow(0 3px 5px rgba(30,20,0,.25));pointer-events:none}.seal svg{width:100%;height:100%;shape-rendering:crispEdges;display:block}.seal.land{animation:land .3s cubic-bezier(.2,1.2,.4,1) both}@keyframes land{from{opacity:0;transform:scale(2) rotate(-8deg)}}.seal.ai{color:rgb(var(--c-dec))}
+.nd.need{box-shadow:0 0 0 2px var(--px),0 0 0 7px rgb(238 102 50/.22),var(--sh)}.nd.need .ck{background:var(--needbg);border-radius:0 0 10px 10px;color:var(--need);font-weight:600;border-color:transparent}.nd.busy .h .ti{animation:busy 1s steps(2) infinite}@keyframes busy{50%{opacity:.55}}
+.pl{position:absolute;z-index:3;width:16px;height:16px;margin:-8px;border-radius:4px;background:var(--card);border:3px solid var(--wire);cursor:crosshair;touch-action:none}.pl:after{content:"";position:absolute;inset:-12px}.pl:hover{border-color:var(--px)}.pl span{position:absolute;left:19px;top:50%;transform:translateY(-50%);font-size:12.5px;font-weight:560;color:var(--mu);white-space:nowrap;background:var(--card);border-radius:4px;padding:1px 6px;box-shadow:var(--sh)}.nd.drop{box-shadow:0 0 0 3px var(--px),var(--sh)}
+.tag{position:absolute;transform:translate(-50%,-50%);background:var(--card);border-radius:5px;padding:2px 8px;font-size:12.5px;font-weight:620;box-shadow:var(--sh);white-space:nowrap;color:var(--mu);z-index:2;pointer-events:none;max-width:180px;overflow:hidden;text-overflow:ellipsis}.tag.on{background:var(--deep);color:var(--on)}.tag.c{background:var(--px);color:var(--pxi);z-index:5;font-size:13px;padding:4px 10px}.cut{position:absolute;margin:-13px;width:26px;height:26px;border-radius:6px;background:var(--px);color:var(--pxi);display:grid;place-items:center;z-index:6;font-weight:800;font-size:16px;line-height:1}
+.pp{background:#fffef9;color:#33362f;position:relative;box-shadow:0 2px 9px rgba(40,28,8,.24);clip-path:polygon(0 0,calc(100% - 15px) 0,100% 15px,100% 100%,0 100%);border:1px solid #e3dccb;font-size:9.5px;line-height:1.55;overflow:hidden;padding:11px 10px;white-space:pre-line;overflow-wrap:anywhere}.pp:after{content:"";position:absolute;right:0;top:0;width:15px;height:15px;background:#d5cdb9}mark{background:#ffd98a;color:#1b1e18;border-radius:2px;padding:0 2px}
+.sl{margin:2px 14px 13px;height:150px;border-radius:5px;background:var(--so);display:grid;place-items:center;overflow:hidden;box-shadow:inset 0 2px 7px rgba(50,35,10,.13)}.sl .pp{width:104px;height:122px;transform:rotate(-2deg);font-size:11px;font-weight:600;white-space:normal}.sl .pp b{display:block;font-size:20px;letter-spacing:-.02em;margin:26px 0 6px;color:#8b8370}
+.rd{display:grid;grid-template-columns:112px minmax(0,1fr);gap:15px;padding:2px 14px 13px}.rd .pp{height:154px}.v{padding:0 0 9px;min-width:0}.v:last-child{padding:0}.v span{display:block;font-size:12.5px;color:var(--mu)}.v b{font-size:16px;font-weight:640;font-variant-numeric:tabular-nums;letter-spacing:-.01em;overflow-wrap:anywhere;display:block;line-height:1.3}.v.big b{font-size:24px;letter-spacing:-.03em;line-height:1.2}.v.bad b{color:var(--need);text-decoration:line-through 2px}
+.ga{padding:3px 16px 14px}.ga .big{font-size:26px;font-weight:680;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}.ga .big.sm{font-size:16px;letter-spacing:-.01em}.ga .tr{height:12px;background:var(--so);border-radius:2px;margin-top:9px;position:relative}.ga .tr em{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(90deg,rgb(var(--k)) 0 8px,transparent 8px 10px);border-radius:2px}.ga .tr s{position:absolute;left:46%;top:-5px;bottom:-5px;width:2px;background:var(--px)}.ga .sc2{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mu);margin-top:7px;position:relative}.ga .sc2 b{position:absolute;left:46%;transform:translateX(-50%);color:var(--ink);font-weight:600;white-space:nowrap}
+.bu{margin:3px 14px 13px;background:rgb(var(--k)/.12);border-radius:10px 10px 10px 2px;padding:12px 13px 13px;font-size:14.5px;line-height:1.4;overflow-wrap:anywhere}.bu.tx{background:var(--so);border-radius:6px;font-size:13px;white-space:pre-line;max-height:132px;overflow:hidden}.bs{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}.bs button{border-radius:6px;padding:7px 12px;font-weight:620;font-size:13.5px;color:var(--ink);background:var(--card);box-shadow:inset 0 0 0 1px var(--ln2)}.bs button:hover{box-shadow:inset 0 0 0 1px var(--ink)}.bs button.m{background:var(--deep);color:var(--on);box-shadow:none}
+.tb{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums;table-layout:fixed}.tb th{text-align:left;font-weight:550;color:var(--mu);font-size:12.5px;padding:5px 7px 5px 14px;background:var(--so);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tb td{padding:6px 7px 6px 14px;border-top:1px solid var(--ln);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tb tr.nw td{font-weight:660;background:var(--mark)}
+.wy{display:flex;flex-wrap:wrap;gap:6px;padding:2px 14px 13px}.wy span{border-radius:5px;padding:4px 9px;background:var(--so);font-size:13px;font-weight:540}.wy .on{background:rgb(var(--k));color:var(--card)}.ln{padding:1px 14px 13px;font-size:14px;color:var(--mu);overflow-wrap:anywhere}.ln b{display:block;color:var(--ink);font-size:22px;letter-spacing:-.025em;font-weight:670;line-height:1.25}.ln b.f{font-size:15px;letter-spacing:-.005em}
+.zoom{position:absolute;left:14px;bottom:14px;display:flex;gap:2px;background:var(--pan);border-radius:8px;box-shadow:var(--sh);padding:3px;z-index:6}.zoom .ib{width:32px;height:32px;font-size:18px;font-weight:600}.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;pointer-events:none;padding:30px}.empty h2{font-size:26px;letter-spacing:-.028em;font-weight:690}.empty p{color:var(--mu);font-size:15px;margin-top:6px;max-width:44ch}
+.rt{grid-area:r;background:var(--pan);border-left:1px solid var(--ln);padding:18px 20px 30px;overflow:auto;scrollbar-width:thin;z-index:3}.rt h2{font-size:21px;letter-spacing:-.022em;font-weight:670;line-height:1.2}.rt .s{color:var(--mu);margin:3px 0 13px;text-wrap:pretty}.rt h5{font-size:14px;font-weight:640;margin:20px 0 8px}.rt .ti2{width:100%;border:1px solid transparent;margin:0 -7px;padding:3px 6px;background:none;border-radius:6px;font-size:21px;letter-spacing:-.022em;font-weight:670}.rt .ti2:hover{border-color:var(--ln)}.rt .ti2:focus{background:var(--card);border-color:var(--ln2);outline:none}
+.fd{margin:13px 0 0}.fd>label,.fd>.lb{display:block;font-weight:580;margin-bottom:5px}.fd .hp{color:var(--mu);font-size:13px;margin-top:4px}.ip{width:100%;border:1px solid var(--ln2);border-radius:7px;background:var(--card);padding:7px 10px;min-height:36px}textarea.ip{resize:vertical;line-height:1.45}.ip:focus{outline:2px solid var(--px);outline-offset:-1px;border-color:transparent}.rw{display:flex;gap:7px;align-items:flex-start}.rw>*{flex:1;min-width:0}.rw>.ib,.rw>.btn{flex:none}.pe{white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}.pe.long{min-height:84px}.pe:empty:before{content:attr(data-ph);color:var(--fa)}.chip{display:inline-flex;align-items:center;gap:5px;background:rgb(var(--k)/.16);border-radius:5px;padding:1px 7px;font-weight:580;font-size:13px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline;user-select:all}.add{color:var(--mu);font-weight:560;font-size:13.5px;padding:5px 2px;display:inline-flex;gap:7px;align-items:center}.add:hover{color:var(--ink)}.add i.p{width:12px;height:12px;color:var(--px)}.bx{border:1px solid var(--ln);border-radius:8px;padding:9px 10px;margin-bottom:8px;background:var(--card);display:grid;gap:7px}.dy{display:flex;gap:4px}.dy button{flex:1;text-align:center;border-radius:6px;padding:6px 0;background:var(--card);box-shadow:inset 0 0 0 1px var(--ln2);font-weight:560;font-size:13px}.dy button[aria-pressed=true]{background:var(--deep);color:var(--on);box-shadow:none}
+.cks div{display:flex;gap:10px;align-items:flex-start;padding:4px 0}.cks i.p{width:16px;height:16px;color:var(--ok);margin-top:2px}.cks .bad{color:var(--need);font-weight:600}.cks .bad i.p{color:var(--px)}.prob{background:var(--needbg);color:var(--need);border-radius:7px;padding:9px 12px;font-weight:560;margin:12px 0 0}.row{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid var(--ln);font-size:13.5px}.row span:first-child{color:var(--mu);flex:none}.row span+span{font-weight:580;text-align:right;overflow-wrap:anywhere;white-space:pre-line;max-height:120px;overflow:auto}.bill{background:#fffef9;color:#4b4f46;padding:16px 18px;border-radius:3px;font-size:12.5px;line-height:1.7;box-shadow:0 2px 4px rgba(50,35,10,.12),0 14px 26px -14px rgba(50,35,10,.4);white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}
+.tl{grid-area:t;background:var(--pan);border-top:1px solid var(--ln);display:grid;grid-template-columns:326px minmax(0,1fr) auto;gap:26px;align-items:center;padding:14px 22px;min-height:104px;z-index:3}.tl h1{font-size:24px;line-height:1.15;letter-spacing:-.028em;font-weight:700;text-wrap:balance}.tl h1.n{color:var(--need)}.tl p{color:var(--mu);margin-top:4px;font-size:13.5px;overflow-wrap:anywhere;max-height:60px;overflow:auto}.st{display:flex;gap:12px;min-width:0;overflow:hidden}.st button{flex:1 1 0;min-width:12px}.st em{display:block;height:14px;border-radius:2px;background:var(--so);position:relative;overflow:hidden}.st em b{position:absolute;inset:0 100% 0 0;background:rgb(var(--k));opacity:.9;transition:right .25s}.st .full em b{right:0}.st .half em b{right:40%;background:var(--px)}.st .skip em{opacity:.4}.st span{display:flex;justify-content:space-between;gap:8px;margin-top:7px;font-size:13px;font-weight:560;white-space:nowrap}.st span s{text-decoration:none;overflow:hidden;text-overflow:ellipsis}.st span u{text-decoration:none;color:var(--mu);font-weight:450;font-variant-numeric:tabular-nums}
+/* dialogs */
+dialog{border:0;border-radius:14px;padding:0;background:var(--pan);color:var(--ink);box-shadow:0 30px 80px -20px rgba(0,0,0,.5);width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 60px);margin:auto}dialog::backdrop{background:rgba(20,16,8,.38)}.dg{padding:22px 24px 20px;display:flex;flex-direction:column;max-height:calc(100vh - 60px)}.dg h2{font-size:21px;letter-spacing:-.022em;font-weight:680}.dg>p{color:var(--mu);margin:5px 0 0}.dg .en{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.ls{overflow:auto;border:1px solid var(--ln);border-radius:8px;background:var(--card);margin-top:12px;min-height:200px;max-height:46vh}.ls button{display:flex;gap:10px;width:100%;padding:8px 12px;align-items:center;border-bottom:1px solid var(--ln);overflow-wrap:anywhere}.ls button:hover,.ls button[aria-selected=true]{background:var(--so)}.ls i.p{color:rgb(var(--c-file))}.pth{font-weight:560;overflow-wrap:anywhere;margin-top:12px;display:flex;gap:8px;align-items:center}.qk{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.qk button{padding:4px 10px;border-radius:6px;background:var(--card);box-shadow:inset 0 0 0 1px var(--ln);font-weight:550;font-size:13px}
+.menu{position:fixed;z-index:50;background:var(--card);border-radius:10px;box-shadow:0 0 0 1px var(--ln),0 20px 44px -16px rgba(30,20,0,.5);padding:6px;min-width:190px;max-height:50vh;overflow:auto}.menu button{display:flex;gap:9px;align-items:center;width:100%;padding:7px 10px;border-radius:6px;font-weight:540}.menu button:hover,.menu button:focus-visible{background:var(--so)}.menu h4{font-size:12.5px;font-weight:600;color:var(--mu);padding:7px 10px 3px}.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 16px;font-weight:560;z-index:60;max-width:min(560px,calc(100vw - 32px));box-shadow:0 14px 34px -10px rgba(0,0,0,.5)}
+.vo{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:1250px){.app{grid-template-columns:62px minmax(0,1fr) 312px}.lib{padding:14px 9px}.lib h4,.lib button span:last-child{display:none}.tl{grid-template-columns:260px minmax(0,1fr) auto}.tl h1{font-size:21px}.st span u{display:none}.hd .lab{display:none}#name{width:200px}}
+@media(max-width:900px){.app,.app.two{display:flex;flex-direction:column;height:auto;min-height:100%}.lib,.zoom,.pl,.hd .runs,.hd .ed,.st span,.cut,.app .hd .sp,.app .th{display:none!important}.app .hd{position:sticky;top:0;padding:0 12px;gap:8px}.tl{order:1;display:block;border-bottom:1px solid var(--ln);border-top:0;padding:18px 16px 16px}.tl .st{margin-top:14px}.tl .go{margin-top:14px}.bd{order:2;overflow:visible;touch-action:auto;cursor:default}.in{position:relative;transform:none!important;padding:26px 16px 34px;display:flex;flex-direction:column;gap:38px}.nd,.nd.w1,.nd.w3,.nd.w4{position:relative;left:0!important;top:0!important;width:auto}.nd .h{cursor:default;touch-action:auto}.seal{right:-8px}.rt{order:3;border:0;border-top:1px solid var(--ln)}#name{flex:1;width:auto;min-width:0}.hero{display:block;padding-top:30px}.hero .btn{margin-top:18px}.hero h1{font-size:32px}.wrap{width:calc(100% - 32px)}.g3{grid-template-columns:minmax(0,1fr)}.empty{position:static}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<body>
+<div id="root"></div>
+<div id="say" class="vo" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+const T = /*TLAV_FLOWS*/null || { key: "", version: "", kinds: [], hows: {} };
+const IC = {inbox:"..XXXXXX..|..X....X..|..X.XX.X..|..X....X..|XXX.XX.XXX|X.X....X.X|X..XXXX..X|X........X|XXXXXXXXXX",click:"...XX.....|...XX.....|...XX.....|...XXXXX..|X..XXXXXX.|XX.XXXXXX.|.XXXXXXXX.|..XXXXXXX.|...XXXXX..",clock:"..XXXXXX..|.XX....XX.|XX..XX..XX|X...XX...X|X...XX...X|X...XXXX.X|XX......XX|.XX....XX.|..XXXXXX..",eye:"..........|...XXXX...|.XX....XX.|X...XX...X|X..XXXX..X|X...XX...X|.XX....XX.|...XXXX...|..........",folder:".XXXX.....|XXXXXX....|XXXXXXXXXX|X........X|X........X|X........X|X........X|X........X|XXXXXXXXXX",table:"XXXXXXXXXX|XXXXXXXXXX|X..X..X..X|X..X..X..X|XXXXXXXXXX|X..X..X..X|XXXXXXXXXX|X..X..X..X|XXXXXXXXXX",globe:"...XXXX...|.XX.XX.XX.|.X..XX..X.|XXXXXXXXXX|X..X..X..X|XXXXXXXXXX|.X..XX..X.|.XX.XX.XX.|...XXXX...",plug:"..X....X..|..X....X..|.XXXXXXXX.|.XXXXXXXX.|.XXXXXXXX.|..XXXXXX..|....XX....|....XX....|....XXXXX.",chat:"XXXXXXXXXX|X........X|X.XX.XXX.X|X........X|X.XXXX...X|X........X|XXXXXXXXXX|..XX......|..X.......",ask:"..XXXXXX..|.XXX..XXX.|.XX....XX.|......XXX.|....XXX...|....XX....|..........|....XX....|....XX....",read:"XXXXXXX...|X.....XX..|X.XXX..X..|X......X..|X.XX.XXX..|X...XX.XX.|X...X...X.|XXX.XX.XX.|.....XXX.X",pen:"......XXX.|.....XX.XX|....XX.XX.|...XX.XX..|..XX.XX...|.XX.XX....|.XXXX.....|.XXX......|XX........",sort:"XXXXXXXXXX|..........|XXXXXXX...|..........|XXXXX.....|..........|XXX.......|..........|X.........",fork:"....XX....|....XX....|....XX....|.XXXXXXXX.|.XX....XX.|.XX....XX.|XXXX..XXXX|XXXX..XXXX|XXXX..XXXX",each:"..XXXXXX..|.XX....XX.|.X......X.|.X....XXXX|.......XX.|XX........|XXXX....X.|.XX....XX.|..XXXXXX..",ok:"........XX|.......XXX|......XXX.|XX...XXX..|XXX.XXX...|.XXXXX....|..XXX.....|...X......|..........",no:"....XX....|....XX....|....XX....|....XX....|....XX....|..........|..........|....XX....|....XX....",bolt:"....XXX...|...XXX....|..XXX.....|.XXXXXXX..|....XXX...|...XXX....|..XXX.....|..XX......|..X.......",plus:"....XX....|....XX....|....XX....|XXXXXXXXXX|XXXXXXXXXX|....XX....|....XX....|....XX....|..........",hand:"..XXXXXX..|.XXXXXXXX.|XXXXXXXXXX|XX......XX|XX......XX|XXXXXXXXXX|.XXXXXXXX.|..XXXXXX..|..........",back:"...X......|..XX......|.XXX......|XXXXXXXXXX|XXXXXXXXXX|.XXX......|..XX......|...X......|..........",moon:"...XXXX...|..XXX.....|.XXX......|.XXX......|.XXX......|.XXXX....X|..XXXXXXX.|...XXXXX..|..........",bin:"...XXXX...|XXXXXXXXXX|..........|.XXXXXXXX.|.XX.XX.XX.|.XX.XX.XX.|.XX.XX.XX.|.XX.XX.XX.|.XXXXXXXX.",undo:"...X......|..XX......|.XXXXXXX..|XXXXXXXXX.|.XXX....XX|..XX....XX|...X....XX|......XXX.|.....XXX..",phone:"..XXXXXX..|..X....X..|..X....X..|..X....X..|..X....X..|..X....X..|..XXXXXX..|..XX..XX..|..XXXXXX.."};
+/* ---------------------------------------------------------------- small helpers */
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const path = (n) => { let d = ""; (IC[n] || IC.sort).split("|").forEach((r, y) => { for (const m of r.matchAll(/X+/g)) d += `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`; }); return d; };
+const I = (n) => `<i class="p"><svg viewBox="0 -.5 10 10" aria-hidden="true"><path d="${path(n)}"/></svg></i>`;
+const TI = (n, st = "") => `<span class="ti"${st ? ` style="${st}"` : ""}>${I(n)}</span>`;
+const LOGO = '<svg class="logo" viewBox="0 0 4 4" shape-rendering="crispEdges" aria-hidden="true"><rect width="4" height="4" fill="var(--ink)"/><rect x="2" width="2" height="2" fill="var(--px)"/></svg>';
+const SEAL = (cls) => `<span class="seal ${cls}"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M5 0h6v1h2v1h1v1h1v2h1v6h-1v2h-1v1h-1v1h-2v1H5v-1H3v-1H2v-1H1v-2H0V5h1V3h1V2h1V1h2z"/><path fill="var(--card)" transform="translate(3 4)" d="${path("ok")}"/></svg></span>`;
+const KIND = Object.fromEntries(T.kinds.map((k) => [k.id, k]));
+const GROUPS = ["Starts", "Files", "Web", "Messages", "AI", "Decide"];
+const still = matchMedia("(prefers-reduced-motion: reduce)"), narrow = () => innerWidth <= 900;
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const isRef = (x) => !!x && typeof x === "object" && typeof x.step === "string" && typeof x.value === "string";
+const text = (v) => v === null || v === undefined ? "" : Array.isArray(v) ? v.map(text).join("\n") : typeof v === "object" ? Object.entries(v).filter(([k]) => k !== "_show").map(([k, x]) => `${k}: ${text(x)}`).join(", ") : String(v);
+const OPEN = ["queued", "running", "needs", "waiting"];
+const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const day = (t) => { const d = new Date(t * 1000), n = new Date(), k = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return k === 0 ? "today" : k === 1 ? "yesterday" : k === -1 ? "tomorrow" : d.toLocaleDateString([], { day: "numeric", month: "short" }); };
+const took = (s) => s === null || s === undefined || s < 0 ? "" : s < 10 ? `${Math.max(.1, s).toFixed(1)} s` : s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
+/* a number as people write it, for the bar on a card only (the program itself decides) */
+const num = (v) => { const s = String(v ?? "").replace(/[^\d.,-]/g, ""); if (!/\d/.test(s)) return null; const d = Math.max(s.lastIndexOf("."), s.lastIndexOf(",")), dec = d >= 0 && s.length - d - 1 !== 3; const n = parseFloat(dec ? s.slice(0, d).replace(/[.,]/g, "") + "." + s.slice(d + 1) : s.replace(/[.,]/g, "")); return isFinite(n) ? n : null; };
+
+async function api(p, body) {
+  let r;
+  try { r = await fetch("/api/" + p, body === undefined ? { headers: { "X-Tlav-Key": T.key } } : { method: "POST", headers: { "X-Tlav-Key": T.key, "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error("Workflows was closed. Start it again with:  tlav workflows"); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 403) { location.reload(); }
+  if (!r.ok) throw new Error(j.error || "That didn't work.");
+  return j;
+}
+let toastT;
+function toast(s) { $(".toast")?.remove(); const d = document.createElement("div"); d.className = "toast"; d.textContent = s; document.body.append(d); $("#say").textContent = s; clearTimeout(toastT); toastT = setTimeout(() => d.remove(), 5200); }
+const tryDo = async (f) => { try { return await f(); } catch (e) { toast(e.message); return null; } };
+
+function menu(at, items) {
+  $(".menu")?.remove();
+  const m = document.createElement("div"); m.className = "menu"; m.setAttribute("role", "menu");
+  for (const it of items) { if (it.head) { const h = document.createElement("h4"); h.textContent = it.head; m.append(h); continue; } const b = document.createElement("button"); b.setAttribute("role", "menuitem"); b.innerHTML = (it.icon ? I(it.icon) : "") + `<span>${E(it.name)}</span>`; b.onclick = () => { m.remove(); it.do(); }; m.append(b); }
+  document.body.append(m);
+  const r = at.getBoundingClientRect ? at.getBoundingClientRect() : { left: at.x, bottom: at.y, top: at.y, right: at.x };
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = Math.max(8, r.bottom + 6 + m.offsetHeight > innerHeight - 8 ? r.top - m.offsetHeight - 6 : r.bottom + 6) + "px";
+  const off = (e) => { if (e.type === "keydown") { const bs = $$("button", m), i = bs.indexOf(document.activeElement); if (e.key === "ArrowDown") { bs[(i + 1) % bs.length].focus(); e.preventDefault(); return; } if (e.key === "ArrowUp") { bs[(i - 1 + bs.length) % bs.length].focus(); e.preventDefault(); return; } if (e.key !== "Escape") return; at.focus?.(); } else if (m.contains(e.target)) return; m.remove(); removeEventListener("pointerdown", off, true); removeEventListener("keydown", off, true); };
+  addEventListener("pointerdown", off, true); addEventListener("keydown", off, true);
+  $("button", m)?.focus();
+}
+function dialog(html, after) {
+  const d = document.createElement("dialog"); d.innerHTML = `<form method="dialog" class="dg">${html}</form>`; document.body.append(d);
+  return new Promise((res) => { d.addEventListener("close", () => { const v = d.returnValue; d.remove(); res(v && v !== "no" ? (d.got !== undefined ? d.got : v) : null); }); d.showModal(); after?.(d); });
+}
+const sure = (h, p, yes) => dialog(`<h2>${E(h)}</h2><p>${E(p)}</p><div class="en"><button class="btn q" value="no">Cancel</button><button class="btn d" value="yes">${E(yes)}</button></div>`);
+
+/* pick a folder or file on this computer */
+function pick(o) {
+  return dialog(`<h2>${E(o.title)}</h2><div class="qk"></div><div class="pth"><button type="button" class="ib up" aria-label="One folder up">${I("back")}</button><span></span></div><div class="ls"></div>${o.name !== undefined ? `<div class="fd"><label for="pn">File name</label><input class="ip" id="pn" value="${E(o.name || "table.csv")}"></div>` : ""}<div class="en"><button class="btn q" value="no">Cancel</button><button class="btn ok" value="yes">${o.file ? "Take this file" : "Take this folder"}</button></div>`, (d) => {
+    let at = null, file = "";
+    const ok = $(".ok", d);
+    const go = async (p) => {
+      const j = await tryDo(() => api("places?path=" + encodeURIComponent(p) + "&files=" + encodeURIComponent(o.files || ""))); if (!j) return;
+      at = j; file = ""; ok.disabled = !!o.file || !!j.error;
+      $(".pth span", d).textContent = j.path; $(".up", d).disabled = !j.up;
+      $(".qk", d).innerHTML = ""; for (const [n, q] of Object.entries(j.home)) { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.onclick = () => go(q); $(".qk", d).append(b); }
+      const ls = $(".ls", d); ls.innerHTML = j.error ? `<p class="ln" style="padding:12px 14px">${E(j.error)}</p>` : "";
+      for (const n of j.folders) { const b = document.createElement("button"); b.type = "button"; b.innerHTML = I("folder") + `<span>${E(n)}</span>`; b.onclick = () => go(j.path + (j.path.endsWith(j.sep) ? "" : j.sep) + n); ls.append(b); }
+      for (const n of j.files) { const b = document.createElement("button"); b.type = "button"; b.innerHTML = I("read") + `<span>${E(n)}</span>`; b.onclick = () => { $$("[aria-selected]", ls).forEach((x) => x.removeAttribute("aria-selected")); b.setAttribute("aria-selected", "true"); file = n; ok.disabled = false; if (o.name !== undefined) $("#pn", d).value = n; }; b.ondblclick = () => { file = n; ok.click(); }; ls.append(b); }
+      if (!ls.children.length) ls.innerHTML = `<p class="ln" style="padding:12px 14px">${o.file ? "No fitting files here." : "No folders in here. You can take this one."}</p>`;
+    };
+    $(".up", d).onclick = () => go(at.up);
+    $("form", d).addEventListener("submit", (e) => { if (e.submitter?.value !== "yes") return; const n = o.name !== undefined ? $("#pn", d).value.trim() : file; d.got = at.path + (o.file || o.name !== undefined ? (at.path.endsWith(at.sep) ? "" : at.sep) + n : ""); });
+    go(o.at || "");
+  });
+}
+const folderOf = (p) => String(p || "").replace(/[\\/][^\\/]*$/, "");
+
+/* ---------------------------------------------------------------- theme, bar at the top */
+const theme = (d) => { document.documentElement.dataset.theme = d ? "dark" : "light"; };
+let dark; try { dark = localStorage.getItem("tlav-flows-theme"); } catch (e) { dark = null; }
+theme(dark ? dark === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+const themeBtn = `<button class="ib th" aria-label="Day or night">${I("moon")}</button>`;
+document.addEventListener("click", (e) => { if (e.target.closest(".th")) { const d = document.documentElement.dataset.theme !== "dark"; theme(d); try { localStorage.setItem("tlav-flows-theme", d ? "dark" : "light"); } catch (x) { /* private window */ } } });
+
+/* ---------------------------------------------------------------- the start page */
+let S = null, view = "", n = 0;
+const word = (f) => {
+  const r = f.runs[0];
+  if (f.broken) return ["n", f.broken];
+  if (r && r.state === "needs") return ["n", r.words || "It needs you"];
+  if (r && r.state === "failed") return ["n", r.words || "It failed"];
+  if (r && r.state === "missed") return ["n", r.words];
+  if (f.on && f.note) return ["n", f.note];
+  if (r && (r.state === "running" || r.state === "queued")) return ["", "Running now"];
+  if (!f.steps.length) return ["o", "Still empty"];
+  if (!f.on) return ["o", f.problems.length ? "Not finished yet" : "Switched off"];
+  if (f.next) return ["", `Next: ${day(f.next)}, ${clock(f.next)}`];
+  return ["", r ? `Last run ${r.state === "right" ? "was right" : "stopped"}, ${day(r.made)} ${clock(r.made)}` : "Switched on, waiting"];
+};
+const bars = (runs, tag = "i", cur) => { const L = runs.slice().reverse(), most = Math.max(...L.map((r) => (r.ended || r.made) - (r.began || r.made)), .2); return L.map((r) => { const c = r.state === "right" ? "" : ["needs", "failed", "missed"].includes(r.state) ? "n" : "s", h = 9 + Math.round(12 * Math.sqrt(Math.max(0, (r.ended || r.made) - (r.began || r.made)) / most)); return tag === "i" ? `<i class="${c}" style="height:${h}px"></i>` : `<button class="${c}${r.id === cur ? " cur" : ""}" data-run="${r.id}" style="height:${h}px" aria-label="Run ${day(r.made)} ${clock(r.made)}: ${E(r.state)}" title="${E(day(r.made) + " " + clock(r.made))}"></button>`; }).join(""); };
+function map(f) {
+  const st = f.steps.filter((s) => KIND[s.kind]); if (!st.length) return `<div class="map"></div>`;
+  const xs = st.map((s) => s.x), ys = st.map((s) => s.y), W = 330, H = 138, z = st.length > 6 ? 32 : st.length > 5 ? 36 : 44, x0 = Math.min(...xs), y0 = Math.min(...ys), sx = Math.max(...xs) - x0 || 1, sy = Math.max(...ys) - y0 || 1;
+  const at = Object.fromEntries(st.map((s) => [s.id, [st.length === 1 || sx === 1 ? 50 : 11 + 78 * (s.x - x0) / sx, sy === 1 ? 50 : 22 + 56 * (s.y - y0) / sy]]));
+  return `<div class="map"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${f.wires.filter((w) => at[w.from] && at[w.to]).map((w) => { const [a, b] = at[w.from], [c, d] = at[w.to], m = (a + c) / 2; return `<path d="M${a} ${b}C${m} ${b} ${m} ${d} ${c} ${d}" fill="none" stroke="var(--wire)" stroke-width="4" vector-effect="non-scaling-stroke"/>`; }).join("")}</svg>${st.map((s) => `<span class="k-${KIND[s.kind].group}">${`<span class="ti" style="left:calc(${at[s.id][0]}% - ${z / 2}px);top:calc(${at[s.id][1]}% - ${z / 2}px);width:${z}px;height:${z}px">${I(KIND[s.kind].icon).replace('class="p"', `class="p" style="width:${Math.round(z * .62)}px;height:${Math.round(z * .62)}px"`)}</span>`}</span>`).join("")}</div>`;
+}
+function home() {
+  const f = S.flows;
+  document.title = "Tlav Workflows";
+  $("#root").innerHTML = `<header class="hd">${LOGO}<span class="n">Workflows</span><span class="sp"></span>${themeBtn}</header>${S.trouble ? `<div class="bar">${E(S.trouble)}</div>` : ""}
+  <main class="wrap"><div class="hero"><div><h1>Your PC can do the boring part.</h1><p>Put a few steps together once. Tlav does them every time, and checks that each one came out right.</p></div><button class="btn" id="new">New workflow</button></div>
+  ${f.length ? `<div class="g3 m">${f.map((x) => { const [c, w] = word(x); return `<article class="c">${map(x)}<div class="b"><h3>${E(x.name)}</h3><p>${E(about(x))}</p><div class="f ${c}"><span>${E(w)}</span><span class="runs" aria-hidden="true">${bars(x.runs)}</span></div></div>${x.broken ? "" : `<a class="open" href="#${x.id}" aria-label="Open ${E(x.name)}"></a>`}<button class="ib mn" data-id="${x.id}" aria-label="More for ${E(x.name)}">${I("each")}</button></article>`; }).join("")}</div>` : ""}
+  <h2 class="s">Ready to use</h2><div class="g3">${S.examples.map((x) => `<button class="e k-${x.group}" data-ex="${x.id}">${TI(x.icon)}<span><b>${E(x.name)}</b><span>${E(x.about)}</span></span></button>`).join("")}</div>
+  <p class="foot">Workflows run on this computer while Tlav Workflows is open. This version doesn't do email, Google or Microsoft accounts, and Excel files (tables are CSV, which Excel opens).</p></main>`;
+  $("#new").onclick = () => tryDo(async () => { location.hash = (await api("new", {})).id; });
+  $$("[data-ex]").forEach((b) => b.onclick = () => tryDo(async () => { location.hash = (await api("new", { example: b.dataset.ex })).id; }));
+  $$(".mn").forEach((b) => b.onclick = () => { const x = f.find((y) => y.id === b.dataset.id); menu(b, [...(x.broken ? [] : [{ name: "Make a copy", icon: "each", do: () => tryDo(async () => { await api("copy", { id: x.id }); load(); }) }, { name: "Save as a file", icon: "folder", do: () => exportFlow(x.id) }]), { name: "Delete", icon: "bin", do: async () => { if (await sure(`Delete \u201c${x.name}\u201d?`, "The workflow and the list of its runs go. Files it made stay where they are.", "Delete it")) tryDo(async () => { await api("delete", { id: x.id }); load(); }); } }]); });
+}
+const about = (f) => { const s = f.steps.map((x) => KIND[x.kind]).filter(Boolean); return s.length ? s.slice(0, 5).map((k, i) => i ? k.name.toLowerCase() : k.name).join(", ") + (s.length > 5 ? " and more" : "") : "No steps yet"; };
+async function exportFlow(id) { const j = await tryDo(() => api("flow?id=" + id)); if (!j) return; const f = { name: j.name, steps: j.steps, wires: j.wires }, a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(f, null, 1)], { type: "application/json" })); a.download = j.name.replace(/[^\w -]+/g, "").trim() + ".tlav.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+/* ---------------------------------------------------------------- the board */
+let F = null, R = null, sel = null, V = { x: 40, y: 20, k: 1 }, hist = [], fut = [], saveT = null, saving = null, cutAt = null, lit = new Set();
+const K = (s) => KIND[s.kind] || { id: s.kind, group: "Decide", name: s.kind, icon: "no", fields: [], gives: {}, about: "This Tlav doesn't know this kind of step." };
+const step = (id) => F.steps.find((s) => s.id === id);
+const title = (s) => s.title || K(s).name;
+const ways = (s) => { const k = s.kind; if (k === "if" || k === "ask") return [["yes", "yes"], ["no", "no"]]; if (k === "each") return [["each", "each one"], ["after", "afterwards"]]; if (k === "stop") return []; if (k === "ways") return [...(s.set.words || []).filter((w) => String(w).trim()).map((w) => [String(w), String(w)]), ["*", "anything else"]]; return [["", ""]]; };
+const gives = (s) => s.kind === "facts" ? Object.fromEntries((s.set.facts || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])) : K(s).gives;
+function before(id) { const seen = new Set(), todo = F.wires.filter((w) => w.to === id).map((w) => w.from); while (todo.length) { const i = todo.pop(); if (!seen.has(i)) { seen.add(i); F.wires.filter((w) => w.to === i).forEach((w) => todo.push(w.from)); } } return order().filter((i) => seen.has(i)); }
+function order() { const left = {}, out = []; F.steps.forEach((s) => { left[s.id] = F.wires.filter((w) => w.to === s.id).length; }); let go = F.steps.filter((s) => !left[s.id]).sort((a, b) => a.x - b.x).map((s) => s.id); while (go.length) { const i = go.shift(); out.push(i); for (const w of F.wires.filter((x) => x.from === i)) if (!--left[w.to]) go.push(w.to); } return [...out, ...F.steps.map((s) => s.id).filter((i) => !out.includes(i))]; }
+
+/* changing it: undo, and saving by itself */
+const snap = () => JSON.stringify({ steps: F.steps, wires: F.wires, name: F.name });
+function change(f, join) { const was = snap(); f(); if (snap() === was) return; if (!(join && hist.join === join && Date.now() - hist.at < 1200)) hist.push(was); hist.join = join || ""; hist.at = Date.now(); if (hist.length > 100) hist.shift(); fut = []; later(); }
+function turn(a, b) { if (!a.length) return; b.push(snap()); Object.assign(F, JSON.parse(a.pop())); if (sel && !step(sel)) sel = null; later(); draw(); side(); }
+function later() { clearTimeout(saveT); saveT = setTimeout(save, 500); $("#undo") && ($("#undo").disabled = !hist.length); }
+async function save() {
+  clearTimeout(saveT); saveT = null; if (!F) return;
+  const id = F.id, sent = snap();
+  saving = (async () => { try { const j = await api("save", { flow: { id, name: F.name, steps: F.steps, wires: F.wires, limit: F.limit, made: F.made } }); if (F && F.id === id) { const off = F.on && !j.on; F.on = j.on; F.problems = j.problems; F.next = j.next; if (off) toast("It's switched off now: something is missing."); head(); marks(); strip(); if (snap() === sent) probs(); } } catch (e) { toast(e.message); } })();
+  await saving; saving = null;
+}
+const settled = async () => { if (saveT) await save(); if (saving) await saving; };
+
+function newStep(kind, x, y, from, way) {
+  const id = "s" + (Math.max(0, ...F.steps.map((s) => +s.id.slice(1))) + 1), k = KIND[kind];
+  change(() => {
+    F.steps.push({ id, kind, title: "", x: Math.round(x), y: Math.round(y), set: Object.fromEntries(k.fields.filter((f) => f.default !== null && f.default !== undefined).map((f) => [f.id, f.default])), checks: [] });
+    if (from && !k.start) F.wires.push({ from, to: id, way: way || "" });
+    guess(id);
+  });
+  sel = id; draw(); side(); if (!narrow()) see(id);
+}
+/* the likeliest value for a step that was just connected: the file of the step before, say */
+function guess(id) {
+  const s = step(id); if (!s) return;
+  for (const f of K(s).fields) {
+    if (!["file", "source", "value"].includes(f.type) || !(s.set[f.id] === undefined || s.set[f.id] === "")) continue;
+    const want = f.type === "file" ? ["file"] : f.id === "list" ? ["rows", "text"] : ["file", "text", "new", "group", "answer", "name"];
+    for (const j of before(id).reverse()) { const p = step(j), g = gives(p), files = K(p).files || [], v = want.find((w) => g[w] && (f.type !== "file" || files.includes(w))); if (v) { s.set[f.id] = { step: j, value: v }; break; } }
+  }
+}
+function addNear(kind) {
+  const k = KIND[kind];
+  if (k.start && F.steps.some((s) => K(s).start)) { toast("A workflow has one start. Take the other one away first."); return; }
+  const b = $(".bd").getBoundingClientRect();
+  if (k.start || !F.steps.length) { const y = F.steps.length ? Math.min(...F.steps.map((s) => s.y)) : (b.height / 2 - V.y) / V.k - 130, x = F.steps.length ? Math.min(...F.steps.map((s) => s.x)) - 300 : (60 - V.x) / V.k; newStep(kind, x, y); if (k.start && F.steps.length > 1) { const free = F.steps.find((s) => !K(s).start && !F.wires.some((w) => w.to === s.id)); if (free) { change(() => { F.wires.push({ from: sel, to: free.id, way: "" }); guess(free.id); }); draw(); } } return; }
+  let from = sel && step(sel) && ways(step(sel)).length ? step(sel) : null;
+  if (!from) from = order().reverse().map(step).find((s) => ways(s).length) || null;
+  const used = from ? F.wires.filter((w) => w.from === from.id) : [], way = from ? (ways(from).find(([w]) => !used.some((u) => u.way === w)) || ways(from)[0])[0] : "";
+  const el = from && $(`[data-id="${from.id}"]`), x = from ? from.x + (el ? el.offsetWidth : 266) + 84 : 60;
+  let y = from ? from.y + used.length * 230 : 100;
+  while (F.steps.some((s) => { const e = $(`[data-id="${s.id}"]`); return Math.abs(s.x - x) < 280 && y < s.y + (e ? e.offsetHeight : 200) + 20 && y + 210 > s.y; })) y += 60;
+  newStep(kind, x, y, from && from.id, way);
+}
+function connect(from, way, to) {
+  if (from === to || K(step(to)).start) { toast(from === to ? "A step can't lead to itself." : "A start can't have a wire going in."); return; }
+  if (F.wires.some((w) => w.from === from && w.to === to && w.way === way)) return;
+  if (before(from).includes(to)) { toast("That would go round in a circle. Use \u201cFor each one\u201d to do something several times."); return; }
+  change(() => { F.wires.push({ from, to, way }); guess(to); }); draw(); side();
+}
+function drop(id) { change(() => { const ins = F.wires.filter((w) => w.to === id), outs = F.wires.filter((w) => w.from === id); F.steps = F.steps.filter((s) => s.id !== id); F.wires = F.wires.filter((w) => w.from !== id && w.to !== id); if (outs.length === 1) for (const w of ins) if (!F.wires.some((x) => x.from === w.from && x.to === outs[0].to && x.way === w.way)) F.wires.push({ from: w.from, to: outs[0].to, way: w.way }); }); if (sel === id) sel = null; draw(); side(); }
+
+/* what a run gave */
+const res = (id) => { if (!R) return null; const L = R.results.filter((r) => r.step === id); if (!L.length) return null; return L.find((r) => r.state === "needs") || L.find((r) => r.state === "failed") || L[L.length - 1]; };
+const allRes = (id) => R ? R.results.filter((r) => r.step === id) : [];
+const nameOf = (r) => { const s = step(r.step); return s ? `${gives(s)[r.value] || r.value}${r.key ? ": " + r.key : ""}` : "?"; };
+const showSet = (v) => isRef(v) ? `[${nameOf(v)}]` : Array.isArray(v) ? v.map((p) => isRef(p) ? `[${nameOf(p)}]` : text(p)).join("") : text(v);
+const marked = (t, m) => { let h = E(t); for (const w of (m || []).slice().sort((a, b) => b.length - a.length)) { if (w.length < 2) continue; const e = E(w), i = h.indexOf(e); if (i >= 0 && !h.slice(Math.max(0, i - 6), i).includes("<mark>")) h = h.slice(0, i) + "<mark>" + e + "</mark>" + h.slice(i + e.length); } return h; };
+const base = (p) => String(p || "").split(/[\\/]/).pop();
+
+function body(s, r) {
+  const k = s.kind, o = r && r.state !== "skipped" ? r.out || {} : {}, w = s.set, on = !!r && r.state === "right" || r && Object.keys(o).length > 0;
+  const line = (big, small, f) => `<div class="ln"><b${f ? ' class="f"' : ""}>${E(big)}</b>${E(small || "")}</div>`;
+  if (k === "new_file") { const nm = o.name || "", ext = nm.includes(".") ? nm.split(".").pop().toUpperCase().slice(0, 5) : ""; return `<div class="sl">${nm ? `<div class="pp"><b>${E(ext || "FILE")}</b>${E(nm.length > 42 ? nm.slice(0, 40) + "\u2026" : nm)}</div>` : `<span class="lab">No file yet</span>`}</div>`; }
+  if (k === "facts") { const L = (w.facts || []).filter((f) => f.name), bad = (r?.checks || []).filter((c) => !c.ok).map((c) => c.value); return `<div class="rd"><div class="pp">${o._show ? marked(o._show.text.slice(0, 420), o._show.marks) : ""}</div><div>${L.slice(0, 5).map((f) => `<div class="v ${f.what === "number" ? "big" : ""} ${r?.state === "needs" && bad.includes(f.name.trim()) ? "bad" : ""}"><span>${E(f.name)}</span><b>${E(o[f.name.trim()] || "\u2013")}</b></div>`).join("") || `<span class="lab">No values yet</span>`}${L.length > 5 ? `<span class="lab">and ${L.length - 5} more</span>` : ""}</div></div>`; }
+  if (k === "if") { const a = o._show ? o._show.a : null, b = o._show ? o._show.b : showSet(w.b), over = ["over", "under"].includes(w.how), x = num(a), y = num(b); if (over && y > 0) return `<div class="ga"><div class="big">${E(a ?? "\u2013")}</div><div class="tr"><em style="width:${x === null || a === null ? 0 : Math.max(0, Math.min(100, x / y * 46))}%"></em><s></s></div><div class="sc2"><span>0</span><b>${E(b)}</b><span>&nbsp;</span></div></div>`; return `<div class="ga"><div class="big sm">${E(a ?? (showSet(w.a) || "\u2013")).slice(0, 160)}</div><div class="lab" style="white-space:normal;margin-top:4px">${E((T.hows[w.how] || "is") + (["empty", "full"].includes(w.how) ? "" : " " + (b || "\u2026")))}</div></div>`; }
+  if (k === "ways") return `<div class="wy">${(w.words || []).map((x) => `<span class="${r && r.ways?.includes(x) ? "on" : ""}">${E(x)}</span>`).join("")}<span class="${r && r.ways?.includes("*") ? "on" : ""}">anything else</span></div>`;
+  if (k === "sort") return `<div class="wy">${(w.groups || []).map((x) => `<span class="${o.group === x ? "on" : ""}">${E(x)}</span>`).join("") || `<span>No groups yet</span>`}</div>`;
+  if (k === "ask") return `<div class="bu">${E(r?.question?.words || o._show?.text || showSet(w.text) || "Your question")}</div>`;
+  if (k === "row") { const cols = (w.columns || []).filter((c) => c.name).slice(0, 4), rows = o._show?.rows || []; return cols.length ? `<table class="tb"><tr>${cols.map((c) => `<th>${E(c.name)}</th>`).join("")}</tr>${rows.length ? rows.map((x, i) => `<tr class="${i === rows.length - 1 ? "nw" : ""}">${cols.map((c) => `<td>${E(x[c.name] ?? x[Object.keys(x).find((q) => q.toLowerCase() === c.name.toLowerCase())] ?? "")}</td>`).join("")}</tr>`).join("") : `<tr>${cols.map((c) => `<td class="lab">${E(showSet(c.value)) || "\u2013"}</td>`).join("")}</tr>`}</table>` : `<div class="ln">No columns yet</div>`; }
+  if (k === "table") return on ? (() => { const rows = (o.rows || []).slice(0, 3), cols = (o.columns || []).slice(0, 4); return `<table class="tb"><tr>${cols.map((c) => `<th>${E(c)}</th>`).join("")}</tr>${rows.map((x) => `<tr>${cols.map((c) => `<td>${E(x[c])}</td>`).join("")}</tr>`).join("")}</table>`; })() : line(base(showSet(w.table)) || "No table yet", "", 1);
+  if (k === "move") return on ? line(o.name, "now in " + base(o.folder), 1) : line(w.folder ? base(w.folder) + (w.sub ? " / " + showSet(w.sub) : "") : "No folder yet", w.how === "copy" ? "a copy goes there" : "goes there", 1);
+  if (["write", "ai_write", "summary"].includes(k)) { const t = k === "write" ? o._show?.text || showSet(w.text) : o.text || showSet(w.order) || ""; return t ? `<div class="bu tx">${E(t.slice(0, 500))}</div>` : `<div class="ln">Nothing to write yet</div>`; }
+  if (k === "clock") return o.time ? line(o.time, o.day) : line(w.how === "every" ? `${w.n || 1} ${w.unit || "hours"}` : w.at || "07:00", w.how === "every" ? "again and again" : w.how === "week" ? ((w.days || []).map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d]).join(", ") || "No day yet") : w.how === "month" ? `on day ${w.day || 1} of the month` : "every day");
+  if (k === "page_changed") return o.new ? `<div class="bu tx">${E(o.new.slice(0, 400))}</div>` : line((w.url || "").replace(/^https?:\/\//, "").replace(/\/$/, "") || "No page yet", `every ${w.n || 60} minutes`, 1);
+  if (k === "each") { const n = (o.items || []).length, c = o.count, done = new Set((R?.results || []).filter((x) => x.path && F.wires.some((q) => q.from === s.id && q.way === "each" && q.to === x.step) && x.state === "right").map((x) => x.path)).size; return on ? `<div class="ga"><div class="big">${done} of ${c ?? n}</div><div class="tr"><em style="width:${c ? done / c * 100 : 0}%"></em></div></div>` : line(showSet(w.list) || "No list yet", "once for every row or line", 1); }
+  if (k === "wait") return line(`${showSet(w.n) || "?"} ${w.unit || "minutes"}`, r?.state === "waiting" && R?.until ? `goes on ${day(R.until)} at ${clock(R.until)}` : "then it goes on");
+  if (k === "button") return o.answer ? line(o.answer, "your answer", 1) : line(showSet(w.ask) || "Press Start", showSet(w.ask) ? "asked before it starts" : "whenever you want", 1);
+  const t = text(o.text || o.answer || ""); return t ? `<div class="bu tx">${E(t.slice(0, 400))}</div>` : `<div class="ln">${E(K(s).about)}</div>`;
+}
+const WIDE = { new_file: "w1", facts: "w3", row: "w4", table: "w4" };
+const sub = (s) => { const k = s.kind, w = s.set; if (k === "new_file") return w.folder ? "In " + base(w.folder) : K(s).about; if (k === "row" || k === "table") return base(showSet(w.table)) || K(s).group; if (K(s).ai) return "Your own model, on this PC"; if (k === "write") return showSet(w.name) || "A text file"; if (s.title) return K(s).name; return k === "if" ? "Two ways from here" : k === "ask" ? "Yes or no" : K(s).group; };
+function foot(s, r) {
+  if (!r) return ["", !R ? (F.problems || []).find((p) => p.step === s.id) ? "Not finished yet" : "Ready" : OPEN.includes(R.state) ? "Waits for its turn" : "Not needed this time"];
+  if (r.state === "right") { const c = (r.checks || []).filter((x) => x.ok); const L = allRes(s.id).length; const m = (s.set.facts || []).length; return ["ok", (r.by === "you" ? c[c.length - 1]?.words || "You confirmed it" : s.kind === "facts" && m > 1 ? `All ${m} are in the text` : c.length ? c[c.length - 1].words : "Done") + (L > 1 ? `, ${L} times` : "")]; }
+  if (r.state === "failed") return ["bad", r.words || "It failed"];
+  if (r.state === "skipped") return ["", "You skipped it"];
+  if (r.state === "waiting") return ["", "Waiting"];
+  if (r.state === "needs") return ["", ""];
+  return ["", "Working"];
+}
+const ask = (r, all) => { const q = r.question; if (!q) return ""; const sug = (q.suggest || []).slice(0, all ? 3 : 2), few = all || q.choices.length + sug.length < 5, L = few ? q.choices : q.choices.filter((c) => c.id === "enter"); return `${r.step && step(r.step)?.kind === "ask" ? "" : E(q.words)}<div class="bs" data-q="${E(r.step)}|${E(r.path)}">${sug.map((x, i) => `<button data-c="enter" data-v="${E(x)}" class="${i ? "" : "m"}">It's ${E(x)}</button>`).join("")}${L.map((c, i) => `<button data-c="${E(c.id)}" class="${!sug.length && !i ? "m" : ""}">${E(c.words)}</button>`).join("")}${few ? "" : `<button data-more="1" aria-haspopup="menu">Other</button>`}</div>`; };
+
+function drawNodes() {
+  const box = $(".in"); if (!box) return;
+  const keep = new Map($$(".nd", box).map((e) => [e.dataset.id, e]));
+  for (const id of order()) {
+    const s = step(id); let e = keep.get(id); const r = res(id), k = K(s); keep.delete(id);
+    if (!e) { e = document.createElement("section"); e.dataset.id = id; box.append(e); }
+    const [fc, fw] = foot(s, r), busy = r && ["doing", "running"].includes(r.state) || lit.has("busy:" + id);
+    e.className = `nd k-${k.group} ${WIDE[s.kind] || ""} ${sel === id ? "sel" : ""} ${r?.state === "needs" ? "need" : ""} ${R && !r ? "off" : ""} ${busy ? "busy" : ""}`;
+    e.style.left = s.x + "px"; e.style.top = s.y + "px"; e.tabIndex = 0; e.setAttribute("aria-label", `${title(s)}. ${fw}`);
+    const html = `<div class="h">${TI(k.icon)}<h3>${E(title(s))}<small>${E(sub(s))}</small></h3></div>${body(s, r)}<div class="ck ${fc}">${r?.state === "needs" ? ask(r) : E(busy && !r ? "Working" : fw)}</div>${r?.state === "right" ? SEAL((r.by === "ai" ? "ai " : "") + (lit.has("seal:" + id) ? "land" : "")) : ""}`;
+    if (e._h !== html) { e.innerHTML = html; e._h = html; }
+    box.append(e);
+  }
+  for (const e of keep.values()) e.remove();
+  $(".empty")?.remove();
+  if (!F.steps.length) { const d = document.createElement("div"); d.className = "empty"; d.innerHTML = `<div><h2>What should start it?</h2><p>Pick one of the Starts at the left. Then add the steps that come after it.</p></div>`; $(".bd").append(d); }
+}
+/* wires: from the side that is nearest */
+function wirePath(w) {
+  const a = $(`.nd[data-id="${w.from}"]`), b = $(`.nd[data-id="${w.to}"]`); if (!a || !b) return null;
+  const A = { l: a.offsetLeft, t: a.offsetTop, r: a.offsetLeft + a.offsetWidth, b: a.offsetTop + a.offsetHeight }, B = { l: b.offsetLeft, t: b.offsetTop, r: b.offsetLeft + b.offsetWidth, b: b.offsetTop + b.offsetHeight };
+  if (narrow()) { const x = (A.l + A.r) / 2, up = B.t > A.b; return up && Math.abs(B.t - A.b) < 60 ? { d: `M${x} ${A.b}V${B.t}`, p: [x, A.b], q: [x, B.t] } : null; }
+  const L = ways(step(w.from)), i = Math.max(0, L.findIndex(([x]) => x === w.way)), f = (i + 1) / (L.length + 1);
+  let p, q, u, v;
+  if (B.l >= A.r + 14) { p = [A.r, L.length > 1 ? A.t + (A.b - A.t) * f : Math.min(A.b - 30, A.t + 118)]; q = [B.l, Math.min(B.b - 30, B.t + 112)]; u = [1, 0]; v = [-1, 0]; }
+  else if (B.t >= A.b + 14) { const x0 = Math.max(A.l, B.l), x1 = Math.min(A.r, B.r); p = [A.l + (A.r - A.l) * (L.length > 1 ? 1 - f : .5), A.b]; q = [x1 - x0 > 60 ? Math.max(B.l + 24, Math.min(B.r - 24, p[0])) : B.l + (B.r - B.l) * .72, B.t]; u = [0, 1]; v = [0, -1]; }
+  else if (B.r <= A.l - 14) { p = [A.l, Math.min(A.b - 30, A.t + 118)]; q = [B.r, Math.min(B.b - 30, B.t + 100)]; u = [-1, 0]; v = [1, 0]; }
+  else { p = [(A.l + A.r) / 2, A.t]; q = [(B.l + B.r) / 2, B.b]; u = [0, -1]; v = [0, 1]; }
+  const m = Math.max(28, Math.min(160, (Math.abs(p[0] - q[0]) * Math.abs(u[0]) + Math.abs(p[1] - q[1]) * Math.abs(u[1])) / 2));
+  return { d: `M${p[0]} ${p[1]}C${p[0] + u[0] * m} ${p[1] + u[1] * m} ${q[0] + v[0] * m} ${q[1] + v[1] * m} ${q[0]} ${q[1]}`, p, q };
+}
+const wkey = (w) => `${w.from}>${w.to}>${w.way}`;
+const taken = (w) => { if (!R) return false; const a = allRes(w.from).some((r) => r.state === "right" && (r.ways || [""]).includes(w.way)); return a && (allRes(w.to).length > 0 || lit.has("busy:" + w.to)); };
+function drawWires() {
+  const box = $(".in"); if (!box) return; $$(".tag:not(.c),.cut,.pl", box).forEach((x) => x.remove());
+  let h = "", ends = "";
+  for (const w of F.wires) {
+    const g = wirePath(w); if (!g) continue; const on = taken(w), many = ways(step(w.from)).length > 1;
+    h += `<path class="hit" data-w="${E(wkey(w))}" d="${g.d}"/><path data-l="${E(wkey(w))}" d="${g.d}" stroke="var(--${on ? "ok" : "wire"})" stroke-width="5" ${R && !on && many ? 'stroke-dasharray="7 7"' : ""}/>`;
+    for (const [x, y] of [g.p, g.q]) ends += `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" rx="3" fill="var(--card)" stroke="var(--${on ? "ok" : "wire"})" stroke-width="3"/>`;
+  }
+  $(".wr").innerHTML = h + ends + "<g></g>";
+  for (const w of F.wires) { const L = ways(step(w.from)); if (L.length < 2) continue; const p = $(`[data-l="${CSS.escape(wkey(w))}"]`); if (!p) continue; const c = p.getPointAtLength(p.getTotalLength() * .42), t = document.createElement("span"); t.className = "tag" + (taken(w) ? " on" : ""); t.textContent = (L.find(([x]) => x === w.way) || ["", w.way])[1]; t.style.left = c.x + "px"; t.style.top = c.y + "px"; box.append(t); }
+  if (narrow()) return;
+  for (const s of F.steps) { /* the plugs a new wire is pulled from */
+    const e = $(`.nd[data-id="${s.id}"]`), L = ways(s); if (sel !== s.id && F.wires.some((w) => w.from === s.id) && L.length < 2) continue;
+    L.forEach(([w, name], i) => { if (F.wires.some((x) => x.from === s.id && x.way === w) && sel !== s.id) return; const b = document.createElement("div"); b.className = "pl"; b.dataset.from = s.id; b.dataset.way = w; b.title = "Pull a wire to the next step"; b.style.left = e.offsetLeft + e.offsetWidth + "px"; b.style.top = e.offsetTop + (L.length > 1 ? e.offsetHeight * (i + 1) / (L.length + 1) : e.offsetHeight - 24) + "px"; if (name && !F.wires.some((x) => x.from === s.id && x.way === w)) b.innerHTML = `<span>${E(name)}</span>`; box.append(b); });
+  }
+  if (cutAt) { const p = $(`[data-l="${CSS.escape(cutAt)}"]`); if (p) { const c = p.getPointAtLength(p.getTotalLength() * .62), b = document.createElement("button"); b.className = "cut"; b.textContent = "\u00d7"; b.setAttribute("aria-label", "Take this wire away"); b.style.left = c.x + "px"; b.style.top = c.y + "px"; b.onclick = () => { const k = cutAt; cutAt = null; change(() => { F.wires = F.wires.filter((w) => wkey(w) !== k); }); draw(); side(); }; box.append(b); } else cutAt = null; }
+}
+const draw = () => { drawNodes(); drawWires(); strip(); };
+const place = () => { const i = $(".in"), b = $(".bd"); if (!i || narrow()) return; i.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.k})`; b.style.backgroundPosition = `${V.x}px ${V.y}px`; b.style.backgroundSize = `${24 * V.k}px ${24 * V.k}px`; };
+function fit() { const b = $(".bd"), L = $$(".nd"); if (!b || !L.length || narrow()) { V = { x: 40, y: 40, k: 1 }; place(); return; } const x0 = Math.min(...L.map((e) => e.offsetLeft)), y0 = Math.min(...L.map((e) => e.offsetTop)), x1 = Math.max(...L.map((e) => e.offsetLeft + e.offsetWidth)), y1 = Math.max(...L.map((e) => e.offsetTop + e.offsetHeight)), k = Math.max(.35, Math.min(1.05, (b.clientWidth - 90) / (x1 - x0), (b.clientHeight - 90) / (y1 - y0))); V = { k, x: (b.clientWidth - (x1 + x0) * k) / 2, y: (b.clientHeight - (y1 + y0) * k) / 2 }; place(); }
+function see(id) { const e = $(`.nd[data-id="${id}"]`), b = $(".bd"); if (!e) return; const l = e.offsetLeft * V.k + V.x, t = e.offsetTop * V.k + V.y, r = l + e.offsetWidth * V.k, m = t + e.offsetHeight * V.k; if (r > b.clientWidth - 30) V.x -= r - b.clientWidth + 60; if (l < 20) V.x += 40 - l; if (m > b.clientHeight - 30) V.y -= m - b.clientHeight + 50; if (t < 20) V.y += 40 - t; place(); }
+function zoom(f, x, y) { const b = $(".bd").getBoundingClientRect(); x = x === undefined ? b.width / 2 : x - b.left; y = y === undefined ? b.height / 2 : y - b.top; const k = Math.max(.3, Math.min(1.6, V.k * f)); V = { k, x: x - (x - V.x) * k / V.k, y: y - (y - V.y) * k / V.k }; place(); }
+
+/* pixels run along a wire when a step is done */
+function flowAlong(w, words) {
+  if (still.matches) return; const p = $(`[data-l="${CSS.escape(wkey(w))}"]`), g = $(".wr g"), box = $(".in"); if (!p || !g) return;
+  const L = p.getTotalLength(), t0 = performance.now(), tag = document.createElement("span"); tag.className = "tag c"; tag.textContent = words; if (words) box.append(tag);
+  const G = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.append(G);
+  (function f(now) { const q = Math.min(1, (now - t0) / 700), e = q * q * (3 - 2 * q); let h = ""; for (let k = 0; k < 6; k++) { const c = p.getPointAtLength(Math.max(0, e * L - k * 9)), z = 11 - k * 1.4; h += `<rect x="${c.x - z / 2}" y="${c.y - z / 2}" width="${z}" height="${z}" fill="var(--px)" opacity="${1 - k * .15}"/>`; } G.innerHTML = h; const c = p.getPointAtLength(e * L); tag.style.left = c.x + "px"; tag.style.top = c.y - 27 + "px"; if (q < 1 && p.isConnected) requestAnimationFrame(f); else { G.remove(); tag.remove(); } })(t0);
+}
+
+/* ---------------------------------------------------------------- the strip below: how the run goes */
+function strip() {
+  const t = $(".tl"); if (!t) return; let h, p, c = "";
+  const s = R?.state, at = R && R.results.find((r) => r.state === "needs" || r.state === "failed"), S1 = at && step(at.step), secs = R ? (R.ended || Date.now() / 1000) - (R.began || R.made) : 0, right = R ? R.results.filter((r) => r.state === "right").length : 0;
+  const you = R ? R.results.filter((r) => r.by === "you").length : 0;
+  if (!R) { const pr = (F.problems || []).length; [h, p] = !F.steps.length ? ["A new workflow", "It starts empty."] : pr ? ["Not finished yet", F.problems[0].words] : F.on ? ["Switched on", F.next ? `It starts ${day(F.next)} at ${clock(F.next)}.` : "It waits for its start."] : ["Ready to try", "Try it once, then switch it on."]; }
+  else if (s === "right") [h, p] = R.trying ? ["The try worked", "Every step was checked. Switch it on when you like it."] : ["It worked, and it was checked", R.words || `${right} step${right === 1 ? "" : "s"}, ${took(secs)}${you ? `, ${you} answer${you === 1 ? "" : "s"} from you` : ""}, ${day(R.made)} at ${clock(R.made)}.`];
+  else if (s === "needs") { c = "n"; [h, p] = at?.question?.kind === "ask" ? ["It asks you something", at.question.words] : at?.question?.kind === "try" ? ["May it do this?", at.question.words] : ["This needs a look", (S1 ? title(S1) + ": " : "") + (R.words || "")]; }
+  else if (s === "failed") { c = "n"; [h, p] = ["It stopped here", R.words]; }
+  else if (s === "missed") { c = "n"; [h, p] = ["It couldn't start", R.words]; }
+  else if (s === "stopped") [h, p] = ["Stopped", R.words];
+  else if (s === "waiting") [h, p] = ["Waiting", R.until ? `It goes on ${day(R.until)} at ${clock(R.until)}.` : ""];
+  else { const b = [...lit].find((x) => x.startsWith("busy:")), q = b && step(b.slice(5)); [h, p] = [q ? title(q) : s === "queued" ? "In the line" : "Working", note || "Every step is checked before the next one starts."]; }
+  const go = R && ["failed", "stopped", "missed"].includes(s) ? `<button class="btn" data-a="again">${s === "missed" ? "Do it now" : "Go on from there"}</button>` : R && OPEN.includes(s) ? `<button class="btn q" data-a="stop">Stop</button>` : "";
+  const html = `<div><h1 class="${c}">${E(h)}</h1><p>${E(p || "")}</p></div><div class="st">${order().slice(0, 14).map((id) => { const x = step(id), r = res(id), st = !r ? lit.has("busy:" + id) ? "half" : "" : r.state === "right" ? "full" : r.state === "skipped" ? "skip" : "half"; return `<button class="k-${K(x).group} ${st}" data-go="${id}" aria-label="${E(title(x))}"><em><b></b></em><span><s>${E(title(x))}</s><u>${r?.state === "right" ? r.by === "you" ? "you" : took(r.ended - r.began) : ""}</u></span></button>`; }).join("")}</div><div class="go">${go}</div>`;
+  if (t._h !== html) { t.innerHTML = html; t._h = html; }
+}
+
+/* ---------------------------------------------------------------- the side: one step, large */
+let tick = 0;
+const uid = () => "f" + ++tick;
+function values_(id, o = {}) { const out = []; for (const j of before(id)) { const p = step(j), g = gives(p), files = K(p).files || []; for (const [v, nm] of Object.entries(g)) if (!o.files || files.includes(v)) out.push({ step: j, value: v, name: nm, from: title(p), group: K(p).group, item: p.kind === "each" && v === "item" }); } return out; }
+const chip = (r) => { const s = step(r.step); return `<span class="chip k-${s ? K(s).group : "Decide"}" contenteditable="false" data-ref="${E(JSON.stringify(r))}">${E(nameOf(r))}</span>`; };
+
+/* words with values in them */
+function parts(el, id, v, on, o = {}) {
+  const box = document.createElement("div"), row = document.createElement("div"); row.className = "rw"; box.className = "ip pe" + (o.long ? " long" : ""); box.contentEditable = "true"; box.setAttribute("role", "textbox"); box.setAttribute("aria-label", o.label || "Text"); if (o.long) box.setAttribute("aria-multiline", "true"); box.dataset.ph = o.ph || "";
+  box.innerHTML = (isRef(v) ? [v] : Array.isArray(v) ? v : v === undefined || v === null || v === "" ? [] : [String(v)]).map((p) => isRef(p) ? chip(p) : E(p)).join("");
+  const read = () => { const out = []; const add = (t) => { if (!t) return; if (typeof out[out.length - 1] === "string") out[out.length - 1] += t; else out.push(t); }; const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) add(c.data.replace(/\u00a0/g, " ")); else if (c.dataset?.ref) out.push(JSON.parse(c.dataset.ref)); else if (c.nodeName === "BR") add("\n"); else { if (["DIV", "P"].includes(c.nodeName) && out.length) add("\n"); walk(c); } } }; walk(box); if (typeof out[out.length - 1] === "string") out[out.length - 1] = out[out.length - 1].replace(/\n$/, ""); const a = out.filter((x) => x !== ""); return !a.some(isRef) ? a.join("") : a; };
+  let rng = null; const keep = () => { const s = getSelection(); if (s.rangeCount && box.contains(s.anchorNode)) rng = s.getRangeAt(0).cloneRange(); };
+  box.addEventListener("input", () => { keep(); on(read()); }); box.addEventListener("keyup", keep); box.addEventListener("pointerup", keep);
+  box.addEventListener("paste", (e) => { e.preventDefault(); const t = e.clipboardData.getData("text/plain"); document.execCommand("insertText", false, o.long ? t : t.replace(/\s*\n\s*/g, " ")); });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (o.long) document.execCommand("insertLineBreak"); } });
+  const b = document.createElement("button"); b.type = "button"; b.className = "ib"; b.innerHTML = I("plus"); b.title = "Put in a value from an earlier step"; b.setAttribute("aria-label", "Put in a value from an earlier step");
+  b.onclick = () => valueMenu(b, id, {}, (r) => { const t = document.createElement("template"); t.innerHTML = chip(r); const c = t.content.firstChild; if (rng && box.contains(rng.startContainer)) { rng.deleteContents(); rng.insertNode(c); rng.setStartAfter(c); rng.collapse(true); } else box.append(c); on(read()); });
+  row.append(box, b); el.append(row);
+}
+async function valueMenu(at, id, o, done) {
+  const L = values_(id, o); if (!L.length) { toast(o.files ? "No step before this one gives a file. Connect it to one first." : "No step before this one gives a value. Connect it first."); return; }
+  const items = []; let from = null; for (const v of L) { if (v.step !== from) items.push({ head: v.from }); from = v.step; items.push({ name: v.name, icon: K(step(v.step)).icon, do: async () => { const r = { step: v.step, value: v.value }; if (v.item) { const c = await column(v.step); if (c === null) return; if (c) r.key = c; } done(r); } }); }
+  menu(at, items);
+}
+/* one row of a table: which column? */
+async function column(each) {
+  const l = step(each).set.list, src = isRef(l) ? step(l.step) : null; if (!src || src.kind !== "table") return "";
+  const known = [...new Set((R?.results || []).filter((r) => r.step === src.id).flatMap((r) => r.out?.columns || []))];
+  return dialog(`<h2>Which column?</h2><p>As it's called in the first line of the table.</p><div class="fd"><input class="ip" id="cn" list="cl" aria-label="Column"><datalist id="cl">${known.map((c) => `<option value="${E(c)}">`).join("")}</datalist></div><div class="en"><button class="btn q" value="no">Cancel</button><button class="btn" value="yes">Take it</button></div>`, (d) => { $("#cn", d).focus(); $("form", d).addEventListener("submit", () => { d.got = $("#cn", d).value.trim(); }); });
+}
+function one(el, id, v, on, o = {}) { /* exactly one value */
+  const b = document.createElement("button"); b.type = "button"; b.className = "ip"; b.setAttribute("aria-label", o.label || "Value");
+  const put = (x) => { b.innerHTML = isRef(x) ? chip(x) : x ? E(Array.isArray(x) ? showSet(x) : base(x)) : `<span class="lab">Pick a value</span>`; }; put(v);
+  b.onclick = () => valueMenu(b, id, o, (r) => { put(r); on(r); }); const row = document.createElement("div"); row.className = "rw"; row.append(b);
+  if (o.files) { const f = document.createElement("button"); f.type = "button"; f.className = "btn q"; f.textContent = "File"; f.title = "Always the same file"; f.onclick = async () => { const p = await pick({ title: "Which file?", file: true, files: o.ends || ".csv,.txt,.pdf,.docx,.xlsx,.md,.tsv", at: typeof v === "string" ? folderOf(v) : "" }); if (p) { put(p); on(p); } }; row.append(f); }
+  el.append(row);
+}
+function field(el, s, f) {
+  const set = (v, join) => { change(() => { s.set[f.id] = v; }, join ?? s.id + f.id); drawSoon(); }, v = s.set[f.id] ?? f.default, d = document.createElement("div"), i = uid(); d.className = "fd"; el.append(d);
+  d.innerHTML = `<label class="lb" ${["choice", "number", "time", "words"].includes(f.type) ? `for="${i}"` : ""}>${E(f.name)}${f.need ? "" : ' <span class="lab">if you like</span>'}</label>`;
+  const o = { label: f.name };
+  if (f.type === "choice") { const x = document.createElement("select"); x.className = "ip"; x.id = i; x.innerHTML = f.options.map(([a, b]) => `<option value="${E(a)}" ${a === v ? "selected" : ""}>${E(b)}</option>`).join(""); x.onchange = () => { set(x.value); side(); }; d.append(x); }
+  else if (f.type === "folder" || f.type === "table") { const r = document.createElement("div"); r.className = "rw"; const x = document.createElement("input"); x.className = "ip"; x.value = v || ""; x.placeholder = "Pick a place"; x.setAttribute("aria-label", f.name); x.spellcheck = false; x.oninput = () => set(x.value.trim()); const b = document.createElement("button"); b.type = "button"; b.className = "btn q"; b.textContent = "Pick"; b.onclick = async () => { const p = await pick(f.type === "folder" ? { title: f.name, at: x.value } : { title: f.name, at: folderOf(x.value), files: ".csv", name: base(x.value) }); if (p) { x.value = p; set(p, "pick"); } }; r.append(x, b); d.append(r); }
+  else if (f.type === "value") one(d, s.id, v, set, o);
+  else if (f.type === "file") one(d, s.id, v, set, Object.assign(o, { files: true, ends: s.kind === "table" ? ".csv,.tsv,.txt" : "" }));
+  else if (f.type === "source") one(d, s.id, v, set, o);
+  else if (f.type === "number" || f.type === "time") { const x = document.createElement("input"); x.className = "ip"; x.id = i; x.type = f.type; if (f.type === "number") { x.min = 0; x.step = "any"; } x.value = v ?? ""; x.oninput = () => set(f.type === "number" ? (x.value === "" ? "" : +x.value) : x.value); d.append(x); }
+  else if (f.type === "days") { const r = document.createElement("div"); r.className = "dy"; ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].forEach((n, k) => { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", (v || []).includes(k)); b.onclick = () => { const L = s.set[f.id] || []; set(L.includes(k) ? L.filter((q) => q !== k) : [...L, k].sort(), "days"); b.setAttribute("aria-pressed", s.set[f.id].includes(k)); }; r.append(b); }); d.append(r); }
+  else if (f.type === "words") { const x = document.createElement("textarea"); x.className = "ip"; x.id = i; x.rows = Math.max(3, (v || []).length + 1); x.value = (v || []).join("\n"); x.placeholder = "One per line"; x.oninput = () => { const old = s.set[f.id] || [], L = x.value.split("\n").map((q) => q.trim()).filter(Boolean); change(() => { if (s.kind === "ways" && L.length === old.length) L.forEach((n, k) => { if (n !== old[k]) F.wires.forEach((w) => { if (w.from === s.id && w.way === old[k]) w.way = n; }); }); s.set[f.id] = L; }, s.id + f.id); drawSoon(); }; d.append(x); }
+  else if (f.type === "columns" || f.type === "facts") listOf(d, s, f, v || []);
+  else parts(d, s.id, v, set, Object.assign(o, { long: f.type === "long" }));
+  if (f.help) { const h = document.createElement("div"); h.className = "hp"; h.textContent = f.help; d.append(h); }
+}
+function listOf(d, s, f, L) {
+  const facts = f.type === "facts", box = document.createElement("div"); d.append(box);
+  const put = (g, join) => { change(g, join); drawSoon(); };
+  L.forEach((x, k) => {
+    const b = document.createElement("div"); b.className = "bx"; box.append(b);
+    const r = document.createElement("div"); r.className = "rw"; b.append(r);
+    const nm = document.createElement("input"); nm.className = "ip"; nm.value = x.name || ""; nm.placeholder = facts ? "For example: Amount" : "Column"; nm.setAttribute("aria-label", facts ? "Name of the value" : "Name of the column");
+    nm.oninput = () => put(() => { const old = (x.name || "").trim(), now = nm.value; if (facts) rename(s.id, old, now.trim()); x.name = now; }, s.id + "n" + k); r.append(nm);
+    if (facts) { const t = document.createElement("select"); t.className = "ip"; t.setAttribute("aria-label", "What it is"); t.innerHTML = [["text", "Text"], ["number", "Number"], ["date", "Date"]].map(([a, c]) => `<option value="${a}" ${a === (x.what || "text") ? "selected" : ""}>${c}</option>`).join(""); t.onchange = () => put(() => { x.what = t.value; }); r.append(t); }
+    const del = document.createElement("button"); del.type = "button"; del.className = "ib"; del.innerHTML = I("bin"); del.setAttribute("aria-label", "Take it away"); del.onclick = () => { put(() => { s.set[f.id] = L.filter((q) => q !== x); }); side(); }; r.append(del);
+    if (facts) { const h = document.createElement("input"); h.className = "ip"; h.value = x.hint || ""; h.placeholder = "What it means, in your words"; h.setAttribute("aria-label", "What it means"); h.oninput = () => put(() => { x.hint = h.value; }, s.id + "h" + k); b.append(h); const c = document.createElement("label"); c.className = "lab"; c.innerHTML = `<input type="checkbox" ${x.empty ? "checked" : ""}> May be missing`; $("input", c).onchange = (e) => put(() => { x.empty = e.target.checked; }); b.append(c); }
+    else parts(b, s.id, x.value, (v) => put(() => { x.value = v; }, s.id + "v" + k), { label: "Value for " + (x.name || "this column"), ph: "Text, or + for a value" });
+  });
+  const a = document.createElement("button"); a.type = "button"; a.className = "add"; a.innerHTML = I("plus") + (facts ? "Add a value" : "Add a column"); a.onclick = () => { put(() => { s.set[f.id] = [...L, facts ? { name: "", what: "text", hint: "" } : { name: "", value: "" }]; }); side(); const i = $$(".rt .bx input"); i[facts ? i.length - 3 : i.length - 1]?.focus(); }; box.append(a);
+  if (!facts) { const v = values_(s.id).filter((x) => !L.some((c) => isRef(c.value) && c.value.step === x.step && c.value.value === x.value) && K(step(x.step)).id === "facts"); if (v.length) { const b = document.createElement("button"); b.type = "button"; b.className = "add"; b.style.marginLeft = "14px"; b.innerHTML = I("read") + "Take all values the AI read"; b.onclick = () => { put(() => { s.set[f.id] = [...L.filter((c) => c.name || c.value), ...v.map((x) => ({ name: x.name, value: { step: x.step, value: x.value } }))]; }); side(); }; box.append(b); } }
+}
+/* a value got another name: the steps that use it follow */
+function rename(id, a, b) { if (!a || !b || a === b) return; const go = (x) => { if (isRef(x)) { if (x.step === id && x.value === a) x.value = b; } else if (Array.isArray(x)) x.forEach(go); else if (x && typeof x === "object") Object.values(x).forEach(go); }; F.steps.forEach((s) => go(s.set)); step(id).checks.forEach((c) => { if (c.value === a) c.value = b; }); }
+let soonT; const drawSoon = () => { cancelAnimationFrame(soonT); soonT = requestAnimationFrame(draw); };
+const HIDE = { clock: { at: (w) => w.how !== "every", days: (w) => w.how === "week", day: (w) => w.how === "month", n: (w) => w.how === "every", unit: (w) => w.how === "every" }, if: { b: (w) => !["empty", "full"].includes(w.how) } };
+
+function side() {
+  const el = $(".rt"); if (!el) return; const at = el.scrollTop, same = el.dataset.id === (sel || ""); el.dataset.id = sel || "";
+  const s = sel && step(sel);
+  if (!s) { el.innerHTML = `<h2>${E(F.name)}</h2><p class="s">Pick a step to see it large and to set it up.</p>${(F.problems || []).length ? "<h5>Still to do</h5>" : ""}<div id="pr"></div>${F.call ? `<h5>Its address</h5><p class="s">Another program on this computer starts it by sending a text there (POST). Keep it to yourself.</p><div class="rw"><input class="ip" readonly value="${E(F.call)}" aria-label="Address"><button class="btn q" id="cp">Copy</button></div>` : ""}<h5>At most</h5><div class="rw" style="align-items:center"><input class="ip" id="lim" type="number" min="1" max="100000" value="${F.limit}" style="flex:0 0 90px" aria-label="Runs a day"><span class="lab">runs a day</span></div><h5>Last runs</h5><div id="lr"></div>`;
+    probs(); $("#cp") && ($("#cp").onclick = () => navigator.clipboard.writeText(F.call).then(() => toast("Copied."))); $("#lim").onchange = (e) => { F.limit = Math.max(1, Math.min(100000, Math.round(+e.target.value) || 200)); later(); };
+    $("#lr").innerHTML = F.runs.length ? F.runs.slice(0, 10).map((r) => `<div class="row"><span>${E(day(r.made))} ${E(clock(r.made))}</span><span><button class="lk" data-run="${r.id}">${E({ right: "right", needs: "needs you", failed: "failed", stopped: "stopped", missed: "missed", waiting: "waiting", queued: "in the line", running: "running" }[r.state] || r.state)}${r.trying ? ", a try" : ""}</button></span></div>`).join("") : `<p class="s">None yet.</p>`; return; }
+  const k = K(s), r = res(s.id);
+  el.innerHTML = `<input class="ti2" aria-label="Name of this step" maxlength="80" value="${E(s.title)}" placeholder="${E(k.name)}"><p class="s">${E(k.about)}</p><div id="pr"></div><div id="rs"></div><div id="fs"></div><div id="cs"></div><div id="ws"></div><div style="margin-top:26px"><button class="btn q" id="del">${I("bin")}Take this step away</button></div>`;
+  $(".ti2", el).oninput = (e) => { change(() => { s.title = e.target.value; }, s.id + "t"); drawSoon(); }; $("#del").onclick = () => drop(s.id);
+  probs(); result(s, r);
+  for (const f of k.fields) if (!(HIDE[s.kind]?.[f.id]) || HIDE[s.kind][f.id](s.set)) field($("#fs"), s, f);
+  checksOf($("#cs"), s); wiresOf($("#ws"), s);
+  if (same) el.scrollTop = at; else el.scrollTop = 0;
+}
+function probs() { const b = $("#pr"); if (!b) return; const L = (F.problems || []).filter((p) => !sel || p.step === sel); b.innerHTML = L.map((p) => `<div class="prob">${!sel && p.step ? `<button data-go="${E(p.step)}">${E(title(step(p.step) || { kind: "" }))}: ${E(p.words)}</button>` : E(p.words)}</div>`).join(""); }
+function result(s, r) {
+  const b = $("#rs"); if (!b) return; if (!r || r.state === "allowed") { b.innerHTML = ""; return; }
+  const o = r.out || {}, g = gives(s), sh = o._show, L = allRes(s.id);
+  b.innerHTML = `${sh?.text ? `<h5>What it read</h5><div class="bill">${marked(sh.text, sh.marks)}</div>` : ""}<h5>What came out${L.length > 1 ? ` (${L.length} times, this is the last)` : ""}</h5>${Object.entries(g).filter(([v]) => o[v] !== undefined).map(([v, nm]) => `<div class="row"><span>${E(nm)}</span><span>${E(text(o[v]).slice(0, 1500)) || "\u2013"}</span></div>`).join("")}<div class="cks" style="margin-top:8px">${(r.checks || []).map((c) => `<div class="${c.ok ? "" : "bad"}">${I(c.ok ? "ok" : "no")}<span>${E(c.words)}</span></div>`).join("")}${r.state === "failed" ? `<div class="bad">${I("no")}<span>${E(r.words)}</span></div>` : ""}${r.by === "ai" ? `<div>${I("pen")}<span>Written by AI. Tlav can't prove it's right.</span></div>` : ""}</div>${r.state === "needs" ? `<div class="prob">${ask(r, true) || ""}</div>` : ""}`;
+}
+const WHAT = [["full", "isn't empty"], ["number", "is a number"], ["date", "is a date"], ["words", "is one of these words"], ["rows", "has at least so many"], ["new", "is different from last time"]];
+function checksOf(el, s) {
+  const g = Object.entries(gives(s)); if (!g.length || K(s).start && s.kind !== "button") return;
+  el.innerHTML = `<h5>Counts as right when</h5><div class="cks"><div>${I("ok")}<span>${E({ move: "The file is really there", row: "The row is really in the table", write: "The text is really in the file", facts: "Every value is written in the text", sort: "The AI picked one of the groups", ask: "You answered" }[s.kind] || "It worked and gave something")}</span></div></div>`;
+  s.checks.forEach((c, i) => {
+    const b = document.createElement("div"); b.className = "bx"; el.append(b); const put = (f, j) => change(f, j);
+    b.innerHTML = `<div class="rw"><select class="ip" aria-label="Which value">${g.map(([v, n]) => `<option value="${E(v)}" ${c.value === v ? "selected" : ""}>${E(n)}</option>`).join("")}</select><button type="button" class="ib" aria-label="Take this check away">${I("bin")}</button></div><select class="ip" aria-label="What must be so">${WHAT.map(([v, n]) => `<option value="${v}" ${c.what === v ? "selected" : ""}>${E(n)}</option>`).join("")}</select>`;
+    const [a, w] = $$("select", b); a.onchange = () => put(() => { c.value = a.value; }); w.onchange = () => { put(() => { c.what = w.value; }); side(); }; $("button", b).onclick = () => { put(() => { s.checks.splice(i, 1); }); side(); };
+    const inp = (key, ph, type = "number") => { const x = document.createElement("input"); x.className = "ip"; x.type = type; x.step = "any"; x.placeholder = ph; x.setAttribute("aria-label", ph); x.value = c[key] ?? ""; x.oninput = () => put(() => { c[key] = x.value; }, s.id + key + i); return x; };
+    if (c.what === "number") { const r = document.createElement("div"); r.className = "rw"; r.append(inp("min", "from"), inp("max", "to")); b.append(r); }
+    if (c.what === "rows") b.append(inp("n", "how many"));
+    if (c.what === "words") { const x = document.createElement("textarea"); x.className = "ip"; x.placeholder = "One per line"; x.setAttribute("aria-label", "The words"); x.value = (c.words || []).join("\n"); x.oninput = () => put(() => { c.words = x.value.split("\n").map((q) => q.trim()).filter(Boolean); }, s.id + "w" + i); b.append(x); }
+  });
+  const a = document.createElement("button"); a.type = "button"; a.className = "add"; a.innerHTML = I("plus") + "Add a check"; a.onclick = () => { change(() => { s.checks.push({ what: "full", value: g[0][0] }); }); side(); }; el.append(a);
+}
+function wiresOf(el, s) { /* the same as pulling wires, for the keyboard */
+  const L = ways(s); if (!L.length || F.steps.length < 2) return; el.innerHTML = "<h5>What comes next</h5>";
+  for (const [w, n] of L) { const d = document.createElement("div"); d.className = "row"; const to = F.wires.filter((x) => x.from === s.id && x.way === w); d.innerHTML = `<span>${E(n || "Then")}</span><span>${to.map((x) => E(title(step(x.to)))).join(", ") || "nothing"} <button type="button" class="lk">Change</button></span>`; $("button", d).onclick = (e) => menu(e.currentTarget, F.steps.filter((x) => x.id !== s.id && !K(x).start && !before(s.id).includes(x.id)).map((x) => { const on = to.some((q) => q.to === x.id); return { name: (on ? "Take away: " : "") + title(x), icon: on ? "bin" : K(x).icon, do: () => { if (on) { change(() => { F.wires = F.wires.filter((q) => !(q.from === s.id && q.way === w && q.to === x.id)); }); draw(); side(); } else connect(s.id, w, x.id); } }; })); el.append(d); }
+}
+
+/* ---------------------------------------------------------------- the board's bar and frame */
+let note = "";
+function head() { const h = $("#hd"); if (!h) return; $(".sw", h).setAttribute("aria-checked", F.on); $(".sw .lab", h).textContent = F.on ? "Switched on" : "Switched off"; const b = $(".hd .runs"); b.innerHTML = bars(F.runs, "b", R?.id); $("#lrl").hidden = !F.runs.length; $("#undo").disabled = !hist.length; const need = F.steps.some((s) => KIND[s.kind]?.group === "Web" || s.kind === "page_changed") && F.offline, old = $(".app .bar"); if (!!old !== !!need || F.note && F.on) { old?.remove(); const say = need ? "Going online is off, and this workflow needs the web." : F.on && F.note ? F.note : ""; $(".app").classList.toggle("two", !!say); if (say) { const d = document.createElement("div"); d.className = "bar"; d.innerHTML = `<span>${E(say)}</span>${need ? `<button class="btn">Allow it</button>` : ""}`; $(".hd").after(d); $("button", d)?.addEventListener("click", () => tryDo(async () => { await api("online", { on: true }); F.offline = false; F.note = ""; head(); })); } } }
+const marks = () => { drawNodes(); drawWires(); };
+function board() {
+  document.title = F.name + " \u00b7 Tlav Workflows";
+  $("#root").innerHTML = `<div class="app"><header class="hd" id="hd"><a href="#" class="logo" aria-label="All workflows">${LOGO}</a><a class="lk ed" href="#">Workflows</a><span class="lab ed">/</span><input id="name" aria-label="Name of the workflow" maxlength="80" value="${E(F.name)}"><button class="ib ed" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${I("undo")}</button><span class="sp"></span><span class="lab" id="lrl">Last runs</span><span class="runs"></span><button class="sw" role="switch"><span class="lab"></span><b></b></button>${themeBtn}<button class="btn" id="try">Try it</button></header>
+  <aside class="lib" aria-label="Steps to add">${GROUPS.map((g) => { const L = T.kinds.filter((k) => k.group === g); return L.length ? `<h4>${g}</h4>${L.map((k) => `<button class="k-${g}" data-add="${k.id}" title="${E(k.about)}">${TI(k.icon)}<span>${E(k.name)}</span></button>`).join("")}` : ""; }).join("")}</aside>
+  <main class="bd"><div class="in"><svg class="wr"></svg></div><div class="zoom"><button class="ib" data-z="-" aria-label="Smaller">\u2212</button><button class="ib" data-z="0" aria-label="Show all" title="Show all">${I("eye")}</button><button class="ib" data-z="+" aria-label="Bigger">+</button></div></main><aside class="rt" aria-label="This step"></aside><footer class="tl"></footer></div>`;
+  $("#name").oninput = (e) => change(() => { F.name = e.target.value; }, "name"); $("#name").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
+  $("#undo").onclick = () => turn(hist, fut);
+  $("#try").onclick = start; $(".sw").onclick = () => tryDo(async () => { await settled(); const j = await api("on", { id: F.id, on: !F.on }); Object.assign(F, { on: j.on, next: j.next, problems: j.problems, note: j.note }); toast(F.on ? "It's on. It runs by itself from now on." : "It's off."); if (F.on) { R = null; } head(); draw(); side(); });
+  $$("[data-z]").forEach((b) => b.onclick = () => b.dataset.z === "0" ? fit() : zoom(b.dataset.z === "+" ? 1.2 : 1 / 1.2));
+  hands(); head(); draw(); side(); fit(); drawWires();
+}
+async function start() {
+  await settled(); if (!F) return;
+  if (F.problems.length) { sel = F.problems[0].step || null; draw(); side(); if (sel) see(sel); toast(F.problems[0].words); return; }
+  const s = F.steps.find((x) => K(x).start), b = { id: F.id, trying: s.kind !== "button" || !F.on };
+  if (s.kind === "new_file") { const t = String(s.set.types || "").split(/[,;\s]+/).filter(Boolean).map((x) => "." + x.replace(/^\*?\.?/, "")).join(","); const p = await pick({ title: "Try it with which file?", file: true, files: t || ".", at: s.set.folder }); if (!p) return; b.file = p; }
+  if (s.kind === "button" && showSet(s.set.ask) || s.kind === "called") { const a = await dialog(`<h2>${E(s.kind === "called" ? "What does the other program send?" : showSet(s.set.ask))}</h2><div class="fd"><textarea class="ip" id="an" rows="3" aria-label="Your answer"></textarea></div><div class="en"><button class="btn q" value="no">Cancel</button><button class="btn" value="yes">Start</button></div>`, (d) => { $("#an", d).focus(); $("form", d).addEventListener("submit", () => { d.got = $("#an", d).value; }); }); if (a === null) return; b[s.kind === "called" ? "text" : "answer"] = a; }
+  const j = await tryDo(() => api("start", b)); if (j) { sel = null; note = ""; lit.clear(); await showRun(j.run); fit(); }
+}
+async function showRun(id) { const j = await tryDo(() => api("run?id=" + id)); if (!j || !F || j.flow !== F.id) return; R = j; draw(); head(); if (!sel) side(); else result(step(sel), res(sel)); }
+
+/* mouse, touch and keys */
+function hands() {
+  const b = $(".bd"), box = $(".in"); let g = null;
+  const pt = (e) => { const r = b.getBoundingClientRect(); return [(e.clientX - r.left - V.x) / V.k, (e.clientY - r.top - V.y) / V.k]; };
+  const nodeAt = (e) => document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.(".nd")).find(Boolean);
+  b.addEventListener("pointerdown", (e) => {
+    if (e.button || narrow()) return; const pl = e.target.closest(".pl"), nd = e.target.closest(".nd"), hit = e.target.closest(".hit");
+    if (e.target.closest("button,input,a")) return;
+    if (pl) g = { k: "wire", from: pl.dataset.from, way: pl.dataset.way, at: [pl.offsetLeft + 8, pl.offsetTop + 8] };
+    else if (hit) { cutAt = cutAt === hit.dataset.w ? null : hit.dataset.w; drawWires(); return; }
+    else if (nd) { const s = step(nd.dataset.id), [x, y] = pt(e); g = { k: "node", s, dx: x - s.x, dy: y - s.y, x0: s.x, y0: s.y, el: nd, moved: false }; if (!e.target.closest(".h")) { g = null; choose(s.id); return; } }
+    else { g = { k: "pan", x: e.clientX - V.x, y: e.clientY - V.y, moved: false }; b.classList.add("pan"); }
+    b.setPointerCapture(e.pointerId); e.preventDefault(); document.activeElement?.blur?.();
+  });
+  b.addEventListener("pointermove", (e) => {
+    if (!g) return;
+    if (g.k === "pan") { V.x = e.clientX - g.x; V.y = e.clientY - g.y; g.moved = true; place(); }
+    if (g.k === "node") { const [x, y] = pt(e), nx = x - g.dx, ny = y - g.dy; if (!g.moved && Math.hypot(nx - g.s.x, ny - g.s.y) * V.k < 4) return; if (!g.moved) { g.moved = true; g.was = snap(); } g.s.x = Math.round(nx / 8) * 8; g.s.y = Math.round(ny / 8) * 8; g.el.style.left = g.s.x + "px"; g.el.style.top = g.s.y + "px"; if (!g.raf) g.raf = requestAnimationFrame(() => { if (g) g.raf = 0; drawWires(); }); }
+    if (g.k === "wire") { const [x, y] = pt(e), t = nodeAt(e); $$(".nd.drop").forEach((n) => n.classList.remove("drop")); if (t && t.dataset.id !== g.from) t.classList.add("drop"); const m = Math.max(30, Math.abs(x - g.at[0]) / 2); $(".wr g").innerHTML = `<path d="M${g.at[0]} ${g.at[1]}C${g.at[0] + m} ${g.at[1]} ${x - m} ${y} ${x} ${y}" stroke="var(--px)" stroke-width="5" fill="none"/>`; }
+  });
+  const up = (e) => {
+    if (!g) return; const d = g; g = null; b.classList.remove("pan"); $$(".nd.drop").forEach((n) => n.classList.remove("drop"));
+    if (d.k === "node") { if (d.moved) { hist.push(d.was); fut = []; later(); drawWires(); } else choose(d.s.id); }
+    if (d.k === "pan" && !d.moved) { cutAt = null; choose(null); }
+    if (d.k === "wire") { $(".wr g").innerHTML = ""; if (e.type === "pointercancel") return; const t = nodeAt(e); if (t) connect(d.from, d.way, t.dataset.id); else { const [x, y] = pt(e); if (Math.hypot(x - d.at[0], y - d.at[1]) < 14) { addMenu({ x: e.clientX, y: e.clientY }, (k) => { sel = d.from; const s = step(d.from), el = $(`.nd[data-id="${s.id}"]`); newStep(k, s.x + el.offsetWidth + 84, s.y, d.from, d.way); }); } else addMenu({ x: e.clientX, y: e.clientY }, (k) => newStep(k, x, y - 100, d.from, d.way)); } }
+  };
+  b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
+  b.addEventListener("wheel", (e) => { if (narrow()) return; e.preventDefault(); if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY * .01), e.clientX, e.clientY); else if (e.deltaMode || Math.abs(e.deltaY) >= 90 && !e.deltaX) zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY); else { V.x -= e.deltaX; V.y -= e.deltaY; place(); } }, { passive: false });
+  box.addEventListener("focusin", (e) => { const n = e.target.closest(".nd"); if (n && e.target === n && n.matches(":focus-visible")) { choose(n.dataset.id); see(n.dataset.id); } });
+  /* a step from the list: a click adds it, or it's pulled onto the board */
+  $(".lib").addEventListener("pointerdown", (e) => {
+    const a = e.target.closest("[data-add]"); if (!a || e.button) return; const x0 = e.clientX, y0 = e.clientY; let ghost = null;
+    const mv = (m) => { if (!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) > 6) { ghost = document.createElement("div"); ghost.className = `tag c`; ghost.style.position = "fixed"; ghost.textContent = KIND[a.dataset.add].name; document.body.append(ghost); } if (ghost) { ghost.style.left = m.clientX + "px"; ghost.style.top = m.clientY + "px"; } };
+    const end = (m) => { removeEventListener("pointermove", mv); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); if (!ghost) return; ghost.remove(); a.dataset.pulled = "1"; setTimeout(() => delete a.dataset.pulled, 60); const r = b.getBoundingClientRect(); if (m.type === "pointerup" && m.clientX > r.left && m.clientX < r.right && m.clientY > r.top && m.clientY < r.bottom) { const k = KIND[a.dataset.add]; if (k.start && F.steps.some((s) => K(s).start)) { toast("A workflow has one start. Take the other one away first."); return; } const [x, y] = pt(m); newStep(k.id, x - 120, y - 30); } };
+    addEventListener("pointermove", mv); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+  });
+  $(".lib").addEventListener("click", (e) => { const a = e.target.closest("[data-add]"); if (a && !a.dataset.pulled) addNear(a.dataset.add); });
+}
+const addMenu = (at, f) => menu(at, GROUPS.filter((g) => g !== "Starts").flatMap((g) => { const L = T.kinds.filter((k) => k.group === g); return L.length ? [{ head: g }, ...L.map((k) => ({ name: k.name, icon: k.icon, do: () => f(k.id) }))] : []; }));
+function choose(id) { if (sel === id) return; sel = id; $$(".nd").forEach((e) => e.classList.toggle("sel", e.dataset.id === id)); drawWires(); side(); }
+addEventListener("keydown", (e) => {
+  if (!F) return; const typing = e.target.closest?.("input,textarea,select,[contenteditable=true],dialog,.menu"), mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); e.shiftKey ? turn(fut, hist) : turn(hist, fut); return; }
+  if (mod && e.key.toLowerCase() === "y" && !typing) { e.preventDefault(); turn(fut, hist); return; }
+  if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(); return; }
+  if (typing || mod || e.altKey) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && cutAt) { $(".cut")?.click(); return; }
+  if ((e.key === "Delete" || e.key === "Backspace") && sel) { e.preventDefault(); drop(sel); }
+  if (e.key === "Escape") { cutAt = null; choose(null); drawWires(); }
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (d && sel && !narrow() && e.target.closest?.(".nd,body")) { e.preventDefault(); const s = step(sel); change(() => { s.x += d[0] * (e.shiftKey ? 40 : 8); s.y += d[1] * (e.shiftKey ? 40 : 8); }, "move" + sel); draw(); }
+});
+document.addEventListener("click", async (e) => {
+  const c = e.target.closest("[data-c]"), r = e.target.closest("[data-run]"), a = e.target.closest("[data-a]"), g = e.target.closest("[data-go]");
+  const mo = e.target.closest("[data-more]"); if (mo && R) { const [st, p] = mo.parentElement.dataset.q.split("|"), q = R.results.find((x) => x.step === st && x.path === p)?.question; if (q) menu(mo, q.choices.filter((x) => x.id !== "enter").map((x) => ({ name: x.words, do: async () => { await tryDo(() => api("answer", { run: R.id, step: st, path: p, choice: x.id })); showRun(R.id); } }))); return; }
+  if (c && R) { const [st, p] = c.parentElement.dataset.q.split("|"); let v = c.dataset.v; if (c.dataset.c === "enter" && v === undefined) { const q = R.results.find((x) => x.step === st && x.path === p)?.question; v = await dialog(`<h2>${E(q?.field || "The right value")}</h2><div class="fd"><input class="ip" id="tv" aria-label="The right value" autocomplete="off"></div><div class="en"><button class="btn q" value="no">Cancel</button><button class="btn" value="yes">Take it</button></div>`, (d) => { $("#tv", d).focus(); $("form", d).addEventListener("submit", () => { d.got = $("#tv", d).value; }); }); if (!v) return; } $$("button", c.parentElement).forEach((x) => { x.disabled = true; }); await tryDo(() => api("answer", { run: R.id, step: st, path: p, choice: c.dataset.c, value: v })); showRun(R.id); }
+  else if (r && F) { note = ""; lit.clear(); showRun(+r.dataset.run); }
+  else if (a && R) { await tryDo(() => api(a.dataset.a, { run: R.id })); showRun(R.id); }
+  else if (g && F) { choose(g.dataset.go); draw(); narrow() ? $(`.nd[data-id="${g.dataset.go}"]`)?.scrollIntoView({ block: "center" }) : see(g.dataset.go); }
+});
+let rsT; addEventListener("resize", () => { clearTimeout(rsT); rsT = setTimeout(() => { if (F) { draw(); fit(); drawWires(); } }, 120); });
+addEventListener("beforeunload", (e) => { if (saveT) { save(); e.preventDefault(); } });
+
+/* ---------------------------------------------------------------- what happens, live */
+let again = null;
+function soon(id) { if (again) return; again = setTimeout(() => { again = null; if (R?.id === id || !R) showRun(id); }, 90); }
+function happened(e) {
+  if (!F) { if (e.what === "run" || e.what === "flow") { clearTimeout(again); again = setTimeout(() => { again = null; load(); }, 250); } return; }
+  if (e.what === "note") { note = e.words; strip(); return; }
+  if (e.what === "run" && e.flow === F.id) {
+    if (!R || R.id !== e.run && !OPEN.includes(R.state)) { if (e.state !== "missed") { lit.clear(); note = ""; showRun(e.run); } }
+    else if (R.id === e.run) { if (!OPEN.includes(e.state)) { lit = new Set([...lit].filter((x) => !x.startsWith("busy:"))); note = ""; } soon(e.run); }
+    api("flow?id=" + F.id).then((j) => { if (F && F.id === j.id) { F.runs = j.runs; F.next = j.next; F.note = j.note; head(); if (!sel) side(); } }).catch(() => {});
+  }
+  if (e.what === "step" && R && e.run === R.id) {
+    if (e.state === "doing") lit.add("busy:" + e.step); else lit.delete("busy:" + e.step);
+    if (e.state === "right") { lit.add("seal:" + e.step); setTimeout(() => lit.delete("seal:" + e.step), 900); showRun(R.id).then(() => { const r = R && R.results.filter((x) => x.step === e.step).pop(); if (!r) return; for (const w of F.wires) if (w.from === e.step && (r.ways || [""]).includes(w.way)) { const o = r.out || {}, v = ways(step(w.from)).length > 1 ? "" : text(o.name || Object.entries(o).filter(([k]) => k !== "_show" && k !== "file").map(([, x]) => x)[0] || ""); flowAlong(w, v.length > 26 ? v.slice(0, 24) + "\u2026" : v); } }); }
+    else if (e.state === "doing") { drawNodes(); strip(); } else soon(R.id);
+  }
+}
+async function listen() { let wait = 0; for (;;) { try { const j = await api("news?after=" + n); if (wait) { wait = 0; load(); } n = j.n; j.events.forEach(happened); } catch (e) { if (!wait) toast(e.message); wait = Math.min(8000, wait + 1500); await new Promise((r) => setTimeout(r, wait)); } } }
+async function load() {
+  const id = location.hash.slice(1);
+  if (id) { const j = await tryDo(() => api("flow?id=" + encodeURIComponent(id))); if (!j) { location.hash = ""; return; } const st = await api("state").catch(() => null); if (F?.id !== id) { hist = []; fut = []; sel = null; R = null; lit.clear(); note = ""; } F = j; F.offline = st ? !st.online : false; const r = F.runs[0]; view = id; if (r && r.state !== "missed" && !R) R = await api("run?id=" + r.id).catch(() => null); board(); return; }
+  if (F) { await settled(); F = null; R = null; }
+  const j = await tryDo(() => api("state")); if (!j) return; S = j; view = ""; home();
+}
+addEventListener("hashchange", async () => { if (F) await settled(); load(); });
+load().then(async () => { try { n = (await api("state")).n; } catch (e) { /* told by listen */ } listen(); });
+
+</script>
+</body>
+</html>

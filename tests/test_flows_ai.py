@@ -49,7 +49,7 @@ GOOD = {"From": "City Power", "Date": "12 December 2026", "Amount": "184.20 €"
 
 def test_right_facts_are_right_and_ready_for_a_table():
     d, m = run("facts", [GOOD], source=BILL, facts=FACTS)
-    assert d.out == {"From": "City Power", "Date": "2026-12-12", "Amount": "184.20"} and all(s.ok for s in d.said) and len(m.asked) == 2
+    assert {k: v for k, v in d.out.items() if k != "_show"} == {"From": "City Power", "Date": "2026-12-12", "Amount": "184.20"} and all(s.ok for s in d.said) and len(m.asked) == 2
     first, second = (x[0][1]["content"] for x in m.asked)
     assert first.index("From") < first.index("Amount") and second.rindex("Amount") < second.rindex("From")          # read twice, in two ways
 

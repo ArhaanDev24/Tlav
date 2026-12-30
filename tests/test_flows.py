@@ -349,7 +349,7 @@ def test_trying_asks_before_anything_is_changed(home):
         asked.append(r["words"])
         assert _ or snapshot(home) == before
         e.answer(run, *step, "yes")
-    assert finish(e, run)["state"] == "right" and "Add a row to bills.csv" in asked[0] and asked[1].startswith("Move bill 1.pdf to ") and (home / "out" / "log.txt").exists()
+    assert finish(e, run)["state"] == "right" and "Add a row to bills.csv" in asked[0] and asked[1] == "Move bill 1.pdf into out/Bills?" and (home / "out" / "log.txt").exists()
     close(e)
 
 

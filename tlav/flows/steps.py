@@ -168,6 +168,11 @@ def file_name(text: str) -> str:
     return s
 
 
+def near(p: Path) -> str:
+    """A folder as people say it: its name, and the one it's in."""
+    return "/".join(p.parts[-2:]) if len(p.parts) > 2 else str(p)
+
+
 def place(folder: str, make: bool = False) -> Path:
     p = Path(folder).expanduser()
     if not p.is_absolute():
@@ -260,17 +265,26 @@ def put(tmp: Path, dst: Path) -> None:
         os.rename(tmp, dst)
 
 
+SORTS = {"Picture": "jpg jpeg png gif webp heic heif bmp tif tiff svg raw cr2 nef", "Document": "pdf doc docx odt rtf txt md xls xlsx ods csv ppt pptx odp epub pages numbers key",
+         "Music": "mp3 wav flac m4a ogg opus aac wma", "Video": "mp4 mkv mov avi webm m4v wmv mpg mpeg", "Archive": "zip rar 7z tar gz xz bz2 iso", "Program": "exe msi dmg pkg deb rpm appimage apk"}
+
+
+def sort_of(name: str) -> str:
+    end = name.rpartition(".")[2].lower() if "." in name else ""
+    return next((k for k, v in SORTS.items() if end and end in v.split()), "Something else")
+
+
 class NewFile(Kind):
     id, group, name, icon, start = "new_file", "Starts", "New file", "inbox", True
     about = "Starts when a new file appears in a folder."
     fields = [field("folder", "Folder to watch", "folder"), field("types", "Only these files", "text", need=False, help_="For example: pdf, jpg. Empty: every file.")]
-    gives = {"file": "the file", "name": "its name", "folder": "its folder"}
+    gives = {"file": "the file", "name": "its name", "kind": "what kind it is", "folder": "its folder"}
 
     def run(self, c, intent):
         p = Path(values.as_text(c.given.get("file")))
         if not p.is_file():
             raise StepError(f"{p.name or 'The file'} isn't there any more.")
-        return Done({"file": str(p), "name": p.name, "folder": str(p.parent)}, said=[Said(p.stat().st_size > 0, "The file is there" if p.stat().st_size else "The file is empty")])
+        return Done({"file": str(p), "name": p.name, "kind": sort_of(p.name), "folder": str(p.parent)}, said=[Said(p.stat().st_size > 0, "The file is there" if p.stat().st_size else "The file is empty")])
 
 
 class Button(Kind):
@@ -309,7 +323,8 @@ class MoveFile(Kind):
         return {"from": str(src), "to": str(dst), "sub": bool(sub), "root": str(root), "copy": copy, "there": False, "mark": mark(src)}
 
     def says(self, i):
-        return f"{'Copy' if i['copy'] else 'Move'} {Path(i['from']).name} to {i['to']}"
+        a, b = Path(i["from"]), Path(i["to"])
+        return f"{'Copy' if i['copy'] else 'Move'} {a.name} into {near(b.parent)}" + (f" as {b.name}" if a.name != b.name else "")
 
     def _done(self, i) -> Done:
         src, dst = Path(i["from"]), Path(i["to"])
@@ -449,12 +464,13 @@ class WriteFile(Kind):
         return {"file": str(free(p)), "add": False, "hash": hashlib.sha256(data).hexdigest(), "size": len(data)}
 
     def says(self, i):
-        return f"{'Add to' if i['add'] else 'Write'} {i['file']}"
+        p = Path(i["file"])
+        return f"Add this to {p.name} in {near(p.parent)}" if i["add"] else f"Write {p.name} into {near(p.parent)}"
 
     def _done(self, i, data) -> Done:
         p = Path(i["file"])
         ok = add_look(i, data) == "all" if i["add"] else is_same(p, i)
-        return Done({"file": str(p), "name": p.name}, said=[Said(ok, "The text is in the file" if ok else "The text isn't in the file")])
+        return Done({"file": str(p), "name": p.name, "_show": {"text": data[:600].decode("utf-8", "ignore")}}, said=[Said(ok, "The text is in the file" if ok else "The text isn't in the file")])
 
     def run(self, c, i):
         data, p = self._data(c), Path(i["file"])
@@ -592,7 +608,7 @@ class AddRow(Kind):
             ok = bool(rows) and add_look(i, self._data(i)) == "all" and any([str(x).strip() for x in r.values()] == want for r in rows[-20:])
         except (OSError, csv.Error, StepError):
             ok, rows = False, []
-        return Done({"file": str(p), "number": len(rows)}, said=[Said(ok, "The row is there" if ok else "The row isn't in the table")])
+        return Done({"file": str(p), "number": len(rows), "_show": {"rows": rows[-3:]}}, said=[Said(ok, "The row is there" if ok else "The row isn't in the table")])
 
     def run(self, c, i):
         c.made(i["file"])
@@ -645,7 +661,7 @@ class If(Kind):
         except ValueError as e:
             raise StepError(str(e)) from None
         how = {"over": "numbers", "under": "numbers", "before": "dates", "after": "dates"}.get(c.set.get("how"), "")
-        return Done({"answer": "yes" if yes else "no"}, ["yes" if yes else "no"], [Said(True, f"Compared as {how}" if how else "Compared")])
+        return Done({"answer": "yes" if yes else "no", "_show": {"a": values.as_text(c.set.get("a"))[:200], "b": c.text("b")[:80], "how": how}}, ["yes" if yes else "no"], [Said(True, f"Compared as {how}" if how else "Compared")])
 
 
 class Ways(Kind):

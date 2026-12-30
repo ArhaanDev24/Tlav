@@ -482,7 +482,7 @@ class Engine:
             elif q["kind"] == "try":
                 self.runs.save(run, step, path, "allowed", began=r["began"])
             elif q["kind"] in ("ask", "way"):
-                right({"answer": choice}, [choice], f"You said {choice}")
+                right({"answer": choice, "_show": {"text": q["words"]}}, [choice], f"You said {choice}")
             elif choice == "enter":
                 text = values.as_text(value).strip()[:4000]
                 if not text:
