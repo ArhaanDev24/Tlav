@@ -168,3 +168,34 @@ def _env(p):
         return (p / "environ").read_bytes().decode("utf-8", "replace")
     except OSError:
         return ""
+
+
+def test_the_chats_button(home, monkeypatch):
+    """It starts Workflows and leads there. Only for whoever sits at this computer."""
+    import http.client
+    import json
+    from http.server import ThreadingHTTPServer
+
+    from tlav import switcher
+    page = (Path(A.__file__).resolve().parent.parent / "web" / "index.html").read_text("utf-8")
+    assert 'id="flowsBtn" type="button" hidden' in page and '$("flowsBtn").hidden = !j.here' in page and '["flowsBtn", "flows"]' in page
+    H = switcher.make_handler(switcher.Switch())
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def press(**head):
+        c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=60)
+        c.request("POST", "/flows", b"{}", dict({"X-Tlav-Token": switcher.token(), "Content-Type": "application/json"}, **head))
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+    try:
+        assert press(**{"X-Tlav-Token": "x"})[0] == 403 and press(Origin="https://evil.example")[0] == 403 and A.running_at() is None
+        code, got = press()
+        assert code == 200 and got["url"] == f"http://127.0.0.1:{A.running_at()}/"
+        monkeypatch.setattr(H, "_remote", lambda self: True)
+        monkeypatch.setattr(H, "_allowed", lambda self: True)
+        code, got = press()
+        assert code == 403 and "at the computer running Tlav" in got["error"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
