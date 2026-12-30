@@ -118,7 +118,7 @@ const sure = (h, p, yes) => dialog(`<h2>${E(h)}</h2><p>${E(p)}</p><div class="en
 
 /* pick a folder or file on this computer */
 function pick(o) {
-  return dialog(`<h2>${E(o.title)}</h2><div class="qk"></div><div class="pth"><button type="button" class="ib up" aria-label="One folder up">${I("back")}</button><span></span></div><div class="ls"></div>${o.name !== undefined ? `<div class="fd"><label for="pn">File name</label><input class="ip" id="pn" value="${E(o.name || "table.csv")}"></div>` : ""}<div class="en"><button class="btn q" value="no">Cancel</button><button class="btn ok" value="yes">${o.file ? "Take this file" : "Take this folder"}</button></div>`, (d) => {
+  return dialog(`<h2>${E(o.title)}</h2><div class="qk"></div><div class="pth"><button type="button" class="ib up" aria-label="One folder up">${I("back")}</button><span></span></div><div class="ls"></div>${o.name !== undefined ? `<div class="fd"><label for="pn">File name</label><input class="ip" id="pn" value="${E(o.name || "table.csv")}"></div>` : ""}<div class="en"><button class="btn q" value="no">Cancel</button><button class="btn ok" value="yes">${o.file ? "Take this file" : o.name !== undefined ? "Take this table" : "Take this folder"}</button></div>`, (d) => {
     let at = null, file = "";
     const ok = $(".ok", d);
     const go = async (p) => {

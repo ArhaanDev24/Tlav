@@ -487,7 +487,7 @@ class Engine:
                 text = values.as_text(value).strip()[:4000]
                 if not text:
                     raise ValueError("Type a value first.")
-                right(dict(out, **{q["field"]: text}), r["ways"], "You typed it")
+                right(dict(out, **{q["field"]: text}), r["ways"], "You gave this value")
             elif choice == "use":
                 right(out, ["each", "after"] if q["kind"] == "many" else r["ways"], "You accepted it")
             elif choice == "done":
