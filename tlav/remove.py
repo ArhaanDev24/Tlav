@@ -24,6 +24,7 @@ OWN_ENTRIES = ("models", "runtime", "venv", "bin", "web", "studio", "chats", "ch
                "state.lock", "apps", "apps.json", "apps.lock",                            # models your own apps run (tlav api)
                "skills",                                       # the person's own skills
                "hands", "hands.log",                           # Tlav Hands: its browser window's own profile, and what it did
+               "flows", "flows.log", "flows.lock", "service-flows.log",             # Tlav Workflows: the workflows, their runs and keys
                "checksums.json")                               # what each download was checked against
 
 
@@ -267,10 +268,10 @@ def plan() -> List[Tuple[str, List[Path], int]]:
                     _size(home / "worker_cache")))
     data = [home / n for n in ("chats", "chat_history", "web", "studio", "state.json", "discovered.json", "catalog.json",
                                 "media_models.json", "chat_key", "web_search.json", "server.log", "compress.log", "switcher.log",
-                                "service-server.log", "service-worker.log", "keeper.log", "skills", "hands", "hands.log", "apps", "apps.json")
+                                "service-server.log", "service-worker.log", "service-flows.log", "keeper.log", "skills", "hands", "hands.log", "flows", "flows.log", "apps", "apps.json")
             if (home / n).exists()]
     if data:
-        out.append(("Chats, your own skills, settings and logs" if (home / "skills").exists() else "Chats, settings and logs", data, sum(_size(p) for p in data)))
+        out.append(("Chats, " + ("your workflows, " if (home / "flows").exists() else "") + ("your own skills, " if (home / "skills").exists() else "") + "settings and logs", data, sum(_size(p) for p in data)))
     if (home / "llib").exists():
         out.append(("LLIB: its tools, downloads and training", [home / "llib"], _size(home / "llib")))
     if (home / "webtools").exists():
@@ -287,7 +288,7 @@ def plan() -> List[Tuple[str, List[Path], int]]:
 def _remove_services() -> List[str]:
     from . import service
     done = []
-    for role in ("server", "worker"):
+    for role in ("server", "worker", "flows"):
         try:
             if os.name == "nt":
                 q = subprocess.run(["schtasks", "/Query", "/TN", f"Tlav-{role}"], capture_output=True)
@@ -330,8 +331,9 @@ def uninstall(keep_models: bool = False) -> List[str]:
         return [f"{home} isn't Tlav's folder (TLAV_HOME points there): nothing in it was touched."]
     notes = []
     from . import switcher
+    from .flows import app as flows
     from .hands import app as hands
-    for end in (hands.quit_running, switcher.stop):
+    for end in (flows.quit_running, hands.quit_running, switcher.stop):
         try:
             end()
         except Exception:  # noqa: BLE001 - never let it stop the uninstall

@@ -293,6 +293,18 @@ class Runs:
         return {"run": run, "step": step, "path": path, "state": state, "out": out or {}, "ways": ways or [""], "intent": intent, "checks": checks or [], "question": question,
                 "by": by, "words": words, "began": began, "ended": ended}
 
+    def any_open(self) -> bool:
+        return bool(self._all("select 1 from runs where state in ('queued','running','needs','waiting') limit 1"))
+
+    def waiting_for_you(self) -> List[tuple]:
+        """Every open question: (the run, the step's result with it)."""
+        out = []
+        for r in self._all("select id, flow, name, trying from runs where state='needs' order by id limit 50"):
+            for res in self.results(r["id"]).values():
+                if res["state"] == "needs" and res["question"]:
+                    out.append((dict(r, trying=bool(r["trying"])), res))
+        return out
+
     def drop(self, run: int, step: str, path: str) -> None:
         self._do("delete from results where run=? and step=? and path=?", (run, step, path))
 

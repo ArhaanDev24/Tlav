@@ -124,7 +124,7 @@ def test_uninstall_lists_everything_it_will_delete(tmp_path, monkeypatch):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("x")
     listed = {str(p) for _label, paths, _n in remove.plan() for p in paths}
-    small = {"state.lock", "apps.lock", ".updating", "engine.pid", "engine.exit"}                # numbers and marks of a moment
+    small = {"state.lock", "apps.lock", "flows.lock", ".updating", "engine.pid", "engine.exit"}                # numbers and marks of a moment
     assert [n for n in remove.OWN_ENTRIES if str(home / n) not in listed and n not in small] == []
     assert any("skills" in label.lower() for label, _p, _n in remove.plan())
 

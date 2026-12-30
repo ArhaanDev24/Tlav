@@ -201,6 +201,11 @@ def install_latest(quiet: bool = True) -> bool:
         return False
     # the new version may pin another AI engine build; this prints only when it changes something
     subprocess.run(_engine_cmd(), stdout=out, stderr=out)
+    # Tlav Workflows runs for weeks: let the new version take over (in a program of its own, all new code)
+    try:
+        subprocess.run([sys.executable, "-c", "from tlav.flows import app; app.after_update()"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        pass
     return True
 
 

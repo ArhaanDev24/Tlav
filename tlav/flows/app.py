@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .. import __version__, config, server
-from . import examples, starts, store, values
+from . import examples, starts, store, values, web
 from .engine import Engine, Plan, Refused
-from .steps import KINDS
+from .steps import KINDS, StepError
 
 PAGE = Path(__file__).resolve().parent.parent / "web" / "flows.html"
 PORT = 8981
@@ -47,8 +47,11 @@ class App:
         self.count, self.bell = 0, threading.Condition()
         self.engine = Engine(tell=self.tell, model=self.model)
         self.starts = starts.Starts(self.engine)
+        self.bot = web.Bot(self.engine, self.starts.flows, self.tell)
         self.ended, self.used, self.mine = threading.Event(), 0.0, False
+        self.quiet, self.shut = False, None             # quiet: started by the chat's button, ends when nobody needs it
         self.saving = threading.Lock()
+        self._with_pc: Optional[bool] = None
 
     # what happens
 
@@ -99,8 +102,29 @@ class App:
                 except store.StoreError as e:
                     self.engine.trouble = str(e)
                 self.rest()
+                if self.quiet and self.shut and self.idle():
+                    self.shut()
+                    return
                 self.ended.wait(LOOK)
         threading.Thread(target=look, daemon=True, name="flows-starts").start()
+
+        def listen():
+            wait = 3.0
+            while not self.ended.wait(wait):
+                wait = 3.0
+                try:
+                    if self.bot.needed():
+                        self.bot.once(10)
+                        wait = .1
+                except StepError as e:                     # no internet, or the bot is gone: said on the page, tried again later
+                    self.bot.trouble, wait = str(e), 60.0
+                except store.StoreError:
+                    wait = 60.0
+        threading.Thread(target=listen, daemon=True, name="flows-telegram").start()
+
+    def idle(self) -> bool:
+        """No page open for a while, nothing switched on, and nothing under way."""
+        return time.time() - self.page_seen > 1200 and not self.starts.flows() and not self.engine.runs.any_open()
 
     def close(self) -> None:
         self.ended.set()
@@ -119,10 +143,10 @@ class App:
 
     def state(self) -> dict:
         from .. import online
-        fs = [self.about(f) for f in store.flows()]
+        fs, st = [self.about(f) for f in store.flows()], server.status()
         for f in fs:
             f["steps"] = [{k: s[k] for k in ("id", "kind", "x", "y")} for s in f["steps"]]
-        return {"flows": fs, "trouble": self.engine.trouble, "online": online.allowed() is True, "examples": examples.cards(), "n": self.count, "last": self.engine.runs.list(n=8)}
+        return {"flows": fs, "trouble": self.engine.trouble, "online": online.allowed() is True, "examples": examples.cards(), "n": self.count, "with_pc": self.with_pc(), "chat": server.browser_url(st["url"]) if st["running"] and st.get("url") else "", "keys": self.names(), "telegram": self.bot.state(), "last": self.engine.runs.list(n=8)}
 
     def flow(self, fid: str) -> dict:
         f = store.load_flow(fid)
@@ -138,6 +162,16 @@ class App:
             raise store.StoreError("This run isn't there any more.")
         res = [dict(x, out=short(x["out"]), intent=None) for x in self.engine.runs.results(rid).values()]
         return dict(r, results=res, n=self.count)
+
+    def with_pc(self) -> bool:
+        from .. import service
+        if self._with_pc is None:                                  # (asking Windows takes a moment)
+            self._with_pc = service.installed("flows")
+        return self._with_pc
+
+    def names(self) -> List[dict]:
+        """The saved keys: their names and what they're for. Never what they are."""
+        return [{"name": k, "for": "Discord" if web.DISCORD.match(v) else "Slack" if web.SLACK.match(v) else ""} for k, v in sorted(store.keys().items()) if not k.startswith(("call:", "telegram"))]
 
     def secret(self, fid: str) -> str:
         name = "call:" + fid
@@ -222,6 +256,28 @@ class App:
             return {"ok": True}
         if what in ("stop", "again"):
             return {"ok": getattr(eng, what)(int(b["run"]))}
+        if what == "key":
+            name, value = " ".join(str(b.get("name") or "").split())[:60], str(b.get("value") or "").strip()
+            if not name or name.startswith(("call:", "telegram")):
+                raise ValueError("Give it another name.")
+            if len(value) > 4000 or "\n" in value:
+                raise ValueError("That isn't a key.")
+            store.save_key(name, value or None)
+            return {"keys": self.names()}
+        if what == "telegram":
+            if b.get("off"):
+                self.bot.forget()
+                return self.bot.state()
+            return self.bot.connect(str(b.get("token") or ""))
+        if what == "with-pc":
+            from .. import service
+            try:
+                service.install("flows", start=False) if b.get("on") is True else service.uninstall("flows", stop=False)
+            except RuntimeError as e:
+                raise Refused(str(e)) from None
+            finally:
+                self._with_pc = None
+            return {"with_pc": self.with_pc()}
         if what == "online":
             from .. import online
             online.allow(b.get("on") is True)
@@ -273,6 +329,10 @@ class App:
                 if origin and origin not in (f"http://127.0.0.1:{app.port}", f"http://localhost:{app.port}"):
                     self._send(403, {"error": "this page only"})
                     return False
+                if not origin and self.headers.get("X-Tlav-Token"):                 # `tlav workflows run`: it knows this computer's secret
+                    from .. import switcher
+                    if secrets.compare_digest(self.headers["X-Tlav-Token"].encode(), switcher.token().encode()):
+                        return True
                 if not secrets.compare_digest((self.headers.get("X-Tlav-Key") or "").encode(), app.key.encode()):
                     self._send(403, {"error": "reload the page"})
                     return False
@@ -332,7 +392,7 @@ class App:
                     if not isinstance(body, dict) or not self.path.startswith("/api/"):
                         raise ValueError
                     return self._send(200, app.do(self.path[5:], body))
-                except (Refused, store.StoreError) as e:
+                except (Refused, store.StoreError, StepError) as e:
                     return self._send(409, {"error": str(e)})
                 except KeyError:
                     return self._send(404, {"error": "unknown"})
@@ -394,6 +454,41 @@ def running_at() -> Optional[int]:
     return port if isinstance(got, dict) and got.get("flows") else None
 
 
+def ask(what: str, body: Optional[dict] = None) -> dict:
+    """Something of the Workflows that runs, for the terminal. RuntimeError: why not, in plain words."""
+    import urllib.error
+    from .. import switcher
+    port = running_at()
+    if not port:
+        raise RuntimeError("Workflows isn't running. Start it with:  tlav workflows")
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/{what}", None if body is None else json.dumps(body).encode(), {"X-Tlav-Token": switcher.token(), "Content-Type": "application/json"})
+    try:
+        with config.local_open(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            raise RuntimeError(json.load(e).get("error") or "That didn't work.") from None
+        except ValueError:
+            raise RuntimeError("That didn't work.") from None
+    except (OSError, ValueError):
+        raise RuntimeError("Workflows doesn't answer. Start it again with:  tlav workflows") from None
+
+
+def start_again() -> None:
+    """After an update: the new version takes over from the one that was closed for it."""
+    kw = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
+    try:
+        with open(config.home() / "flows.log", "w") as log:
+            subprocess.Popen([sys.executable, "-m", "tlav", "workflows", "--no-browser"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
+    except OSError:
+        pass
+
+
+def after_update() -> None:
+    if running_at() and quit_running():
+        start_again()
+
+
 def quit_running() -> bool:
     """Close the one that runs. What it was doing goes on next time. True when there was one."""
     from .. import switcher
@@ -425,7 +520,7 @@ def in_background() -> str:
     if not there:
         kw = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
         with open(config.home() / "flows.log", "w") as log:
-            p = subprocess.Popen([sys.executable, "-m", "tlav", "workflows", "--no-browser"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
+            p = subprocess.Popen([sys.executable, "-m", "tlav", "workflows", "--no-browser", "--quiet"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kw)
         for _ in range(300):
             there = running_at()
             if there or p.poll() is not None:
@@ -436,7 +531,7 @@ def in_background() -> str:
     return f"http://127.0.0.1:{there}/"
 
 
-def run(port: int = PORT, open_browser: bool = True) -> int:
+def run(port: int = PORT, open_browser: bool = True, quiet: bool = False) -> int:
     """Serve the page and work until Ctrl+C."""
     there = running_at()
     if there:
@@ -452,6 +547,7 @@ def run(port: int = PORT, open_browser: bool = True) -> int:
         return 1
     srv = _listen(app, port)
     config.save_state(flows_port=app.port)
+    app.quiet, app.shut = quiet, srv.shutdown
     url = f"http://127.0.0.1:{app.port}/"
     on = sum(1 for f in store.flows() if f["on"])
     print(f"  Tlav Workflows is running at {url}")

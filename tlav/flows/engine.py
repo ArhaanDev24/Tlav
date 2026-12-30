@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from . import ai, checks, steps, store, values  # noqa: F401 (ai adds its steps)
+from . import ai, checks, steps, store, values, web  # noqa: F401 (ai and web add their steps)
 from .steps import KINDS, Again, Asks, Ctx, Done, StepError, Until
 
 DEPTH = 5                       # a workflow that starts itself (or two that start each other) ends here
@@ -242,7 +242,7 @@ class Run:
         ctx = None
         try:
             ctx = Ctx(steps.fill(kind, s["set"], self.look(i, path)), self.rec["given"], point=lambda n: eng.point(s["kind"] + ":" + n), now=eng.now, stopped=lambda: eng.stopped(self.id) or eng.stopping(),
-                      made=lambda p: eng.runs.made_file(os.path.realpath(p), self.rec["flow"], self.rec["depth"], eng.now()), model=eng.model, began=began)
+                      made=lambda p: eng.runs.made_file(os.path.realpath(p), self.rec["flow"], self.rec["depth"], eng.now()), model=eng.model, began=began, raw=s["set"], look=self.look(i, path))
             done = None
             if was and was["state"] == "doing":
                 done = kind.recover(ctx, was["intent"] or {})

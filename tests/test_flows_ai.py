@@ -26,14 +26,12 @@ def answer(asked, facts):
     if "Find these values:" in asked:
         want = asked.split("Find these values:\n")[1]
         return json.dumps({line.split(":")[0]: facts.get(line.split(": ")[1].split(" (")[0].split(" \u2014")[0]) for line in want.splitlines()})
-    out = {}
-    for k, name in re.findall(r"(v\d+)_line: the line of the text that says ([^.(]+?)[ .(]", asked):
-        out[k] = out[k + "_line"] = facts.get(name)
-    for k, kind, name in re.findall(r"(v\d+): which of the (numbers|dates) is ([^?(]+?)[ ?(]", asked):
-        some = asked.split("All " + kind + " in the text:\n")[1].split("\n0) none")[0].splitlines()
-        what, v = kind[:-1], str(facts.get(name) or "")
-        out[k] = next((x.split(")")[0] for x in some if v and found(what, v, x.split(") ", 1)[1].split(" in: ")[0].strip())), "0")
-    return json.dumps(out)
+    name = re.search(r"(?:says|Which one is) ([^?(]+?)[ ]?[?(]", asked).group(1)
+    v = str(facts.get(name) or "")
+    if "Which line" in asked:
+        return json.dumps({"answer": next((x for x in asked.split("Which line")[0].splitlines() if v and v in x), "none")})
+    some = re.findall(r"\[([^\]/]+)\]", asked.split("beside it:\n")[1].split("\n\nWhich")[0])
+    return json.dumps({"answer": next((x for x in some if v and found("date" if "all dates" in asked else "number", v, x)), "none")})
 
 
 class Fake:
@@ -62,9 +60,10 @@ GOOD = {"From": "City Power", "Date": "12 December 2026", "Amount": "184.20 €"
 
 def test_right_facts_are_right_and_ready_for_a_table():
     d, m = run("facts", [GOOD], source=BILL, facts=FACTS)
-    assert {k: v for k, v in d.out.items() if k != "_show"} == {"From": "City Power", "Date": "2026-12-12", "Amount": "184.20"} and all(s.ok for s in d.said) and len(m.asked) == 2
-    second = m.asked[1][0][1]["content"]                                   # read twice, in two ways: the second time it picks from a list
-    assert "To pay [184.20]" in second and "0) none of these" in second and "Bill for December: [12 December 2026]" in second
+    assert {k: v for k, v in d.out.items() if k != "_show"} == {"From": "City Power", "Date": "2026-12-12", "Amount": "184.20"} and all(s.ok for s in d.said) and len(m.asked) == 4
+    who, when, much = (x[0][1]["content"] for x in m.asked[1:])            # read twice, in two ways: the second time it picks, one by one
+    assert "Which line" in who and "Bill for December: [12 December 2026]" in when and "To pay [184.20]" in much and "184.20" in m.asked[3][1]["response_format"]["json_schema"]["schema"]["properties"]["answer"]["enum"]
+    assert len({x[0][0]["content"] for x in m.asked}) == 1 and len({x[0][1]["content"].split("[/")[0] for x in m.asked}) == 1          # the same beginning: read once
 
 
 @pytest.mark.parametrize("wrong", [{"Amount": "1,842.00 €"}, {"Amount": "184.2.0"}, {"Amount": "84.20"}, {"Amount": "185"}, {"Date": "12 January 2026"}, {"Date": "2026"}, {"From": "City Powers"},
@@ -93,7 +92,7 @@ def test_orders_to_an_ai_are_left_out():
 
 def test_every_number_with_the_words_beside_it():
     got = ai.spots("number", "Net  1.705,03 € ; Total  2.046,04 €\nTotal\n€ 47.657,69\nDate 12.12.2026 No. 77")
-    assert [v for v, _c in got] == ["1.705,03", "2.046,04", "47.657,69", "77"] and "Total [2.046,04]" in got[1][1] and "Total / € [47.657,69]" in got[2][1]
+    assert [v for v, _c in got] == ["1.705,03", "2.046,04", "47.657,69", "77"] and "Total [2.046,04]" in got[1][1] and got[0][1].startswith("Net [") and "Total / € [47.657,69]" in got[2][1]
     assert len(ai.spots("number", "\n".join(f"Item {n} {n}.50" for n in range(200)))) == 45
 
 

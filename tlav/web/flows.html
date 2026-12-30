@@ -170,11 +170,13 @@ function map(f) {
 function home() {
   const f = S.flows;
   document.title = "Tlav Workflows";
-  $("#root").innerHTML = `<header class="hd">${LOGO}<span class="n">Workflows</span><span class="sp"></span>${themeBtn}</header>${S.trouble ? `<div class="bar">${E(S.trouble)}</div>` : ""}
+  $("#root").innerHTML = `<header class="hd">${LOGO}<span class="n">Workflows</span><span class="sp"></span>${S.chat ? `<a class="lk" href="${E(S.chat)}">Back to chat</a>` : ""}${themeBtn}</header>${S.trouble ? `<div class="bar">${E(S.trouble)}</div>` : ""}
   <main class="wrap"><div class="hero"><div><h1>Your PC can do the boring part.</h1><p>Put a few steps together once. Tlav does them every time, and checks that each one came out right.</p></div><button class="btn" id="new">New workflow</button></div>
   ${f.length ? `<div class="g3 m">${f.map((x) => { const [c, w] = word(x); return `<article class="c">${map(x)}<div class="b"><h3>${E(x.name)}</h3><p>${E(about(x))}</p><div class="f ${c}"><span>${E(w)}</span><span class="runs" aria-hidden="true">${bars(x.runs)}</span></div></div>${x.broken ? "" : `<a class="open" href="#${x.id}" aria-label="Open ${E(x.name)}"></a>`}<button class="ib mn" data-id="${x.id}" aria-label="More for ${E(x.name)}">${I("each")}</button></article>`; }).join("")}</div>` : ""}
   <h2 class="s">Ready to use</h2><div class="g3">${S.examples.map((x) => `<button class="e k-${x.group}" data-ex="${x.id}">${TI(x.icon)}<span><b>${E(x.name)}</b><span>${E(x.about)}</span></span></button>`).join("")}</div>
-  <p class="foot">Workflows run on this computer while Tlav Workflows is open. This version doesn't do email, Google or Microsoft accounts, and Excel files (tables are CSV, which Excel opens).</p></main>`;
+  <h2 class="s">Always there</h2><div class="e" style="cursor:default"><button class="sw" id="pc" role="switch" aria-checked="${S.with_pc}" aria-label="Start with this computer"><b></b></button><span><b>Start with this computer</b><span>${S.with_pc ? "Workflows starts when you log in, and does what is switched on." : "Now they run while Workflows is open. Switch this on, and it starts when you log in."}</span></span></div>
+  <p class="foot">Everything runs on this computer. This version doesn't do email, Google or Microsoft accounts, or Excel files (tables are CSV, which Excel opens).</p></main>`;
+  $("#pc").onclick = () => tryDo(async () => { S.with_pc = (await api("with-pc", { on: !S.with_pc })).with_pc; home(); toast(S.with_pc ? "It starts with this computer now." : "It doesn't start with this computer any more."); });
   $("#new").onclick = () => tryDo(async () => { location.hash = (await api("new", {})).id; });
   $$("[data-ex]").forEach((b) => b.onclick = () => tryDo(async () => { location.hash = (await api("new", { example: b.dataset.ex })).id; }));
   $$(".mn").forEach((b) => b.onclick = () => { const x = f.find((y) => y.id === b.dataset.id); menu(b, [...(x.broken ? [] : [{ name: "Make a copy", icon: "each", do: () => tryDo(async () => { await api("copy", { id: x.id }); load(); }) }, { name: "Save as a file", icon: "folder", do: () => exportFlow(x.id) }]), { name: "Delete", icon: "bin", do: async () => { if (await sure(`Delete \u201c${x.name}\u201d?`, "The workflow and the list of its runs go. Files it made stay where they are.", "Delete it")) tryDo(async () => { await api("delete", { id: x.id }); load(); }); } }]); });
@@ -188,7 +190,7 @@ const K = (s) => KIND[s.kind] || { id: s.kind, group: "Decide", name: s.kind, ic
 const step = (id) => F.steps.find((s) => s.id === id);
 const title = (s) => s.title || K(s).name;
 const ways = (s) => { const k = s.kind; if (k === "if" || k === "ask") return [["yes", "yes"], ["no", "no"]]; if (k === "each") return [["each", "each one"], ["after", "afterwards"]]; if (k === "stop") return []; if (k === "ways") return [...(s.set.words || []).filter((w) => String(w).trim()).map((w) => [String(w), String(w)]), ["*", "anything else"]]; return [["", ""]]; };
-const gives = (s) => s.kind === "facts" ? Object.fromEntries((s.set.facts || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])) : K(s).gives;
+const gives = (s) => s.kind === "service" ? Object.assign(Object.fromEntries((s.set.take || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])), { answer: "the whole answer" }) : s.kind === "facts" ? Object.fromEntries((s.set.facts || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])) : K(s).gives;
 function before(id) { const seen = new Set(), todo = F.wires.filter((w) => w.to === id).map((w) => w.from); while (todo.length) { const i = todo.pop(); if (!seen.has(i)) { seen.add(i); F.wires.filter((w) => w.to === i).forEach((w) => todo.push(w.from)); } } return order().filter((i) => seen.has(i)); }
 function order() { const left = {}, out = []; F.steps.forEach((s) => { left[s.id] = F.wires.filter((w) => w.to === s.id).length; }); let go = F.steps.filter((s) => !left[s.id]).sort((a, b) => a.x - b.x).map((s) => s.id); while (go.length) { const i = go.shift(); out.push(i); for (const w of F.wires.filter((x) => x.from === i)) if (!--left[w.to]) go.push(w.to); } return [...out, ...F.steps.map((s) => s.id).filter((i) => !out.includes(i))]; }
 
@@ -270,6 +272,9 @@ function body(s, r) {
   if (k === "each") { const n = (o.items || []).length, c = o.count, done = new Set((R?.results || []).filter((x) => x.path && F.wires.some((q) => q.from === s.id && q.way === "each" && q.to === x.step) && x.state === "right").map((x) => x.path)).size; return on ? `<div class="ga"><div class="big">${done} of ${c ?? n}</div><div class="tr"><em style="width:${c ? done / c * 100 : 0}%"></em></div></div>` : line(showSet(w.list) || "No list yet", "once for every row or line", 1); }
   if (k === "wait") return line(`${showSet(w.n) || "?"} ${w.unit || "minutes"}`, r?.state === "waiting" && R?.until ? `goes on ${day(R.until)} at ${clock(R.until)}` : "then it goes on");
   if (k === "button") return o.answer ? line(o.answer, "your answer", 1) : line(showSet(w.ask) || "Press Start", showSet(w.ask) ? "asked before it starts" : "whenever you want", 1);
+  if (["telegram", "discord", "slack"].includes(k)) { const t = o._show?.text || r?.question?.kind !== "try" && r?.out?.text || showSet(w.text); return t ? `<div class="bu">${E(t.slice(0, 300))}</div>` : `<div class="ln">No message yet</div>`; }
+  if (k === "page") return on ? line(o.title, String(o.text || "").slice(0, 110), 1) : line(showSet(w.url).replace(/^https?:\/\//, "") || "No page yet", "its text", 1);
+  if (k === "service") { const L = (w.take || []).filter((x) => x.name); return L.length ? `<div class="rd" style="grid-template-columns:1fr">${L.slice(0, 4).map((x) => `<div class="v"><span>${E(x.name)}</span><b>${E(text(o[x.name.trim()]) || "\u2013")}</b></div>`).join("")}</div>` : line(showSet(w.url).replace(/^https?:\/\//, "") || "No address yet", w.how === "post" ? "something is sent there" : "is asked", 1); }
   const t = text(o.text || o.answer || ""); return t ? `<div class="bu tx">${E(t.slice(0, 400))}</div>` : `<div class="ln">${E(K(s).about)}</div>`;
 }
 const WIDE = { new_file: "w1", facts: "w3", row: "w4", table: "w4" };
@@ -408,7 +413,7 @@ function one(el, id, v, on, o = {}) { /* exactly one value */
 }
 function field(el, s, f) {
   const set = (v, join) => { change(() => { s.set[f.id] = v; }, join ?? s.id + f.id); drawSoon(); }, v = s.set[f.id] ?? f.default, d = document.createElement("div"), i = uid(); d.className = "fd"; el.append(d);
-  d.innerHTML = `<label class="lb" ${["choice", "number", "time", "words"].includes(f.type) ? `for="${i}"` : ""}>${E(f.name)}${f.need ? "" : ' <span class="lab">if you like</span>'}</label>`;
+  d.innerHTML = `<label class="lb" ${["choice", "number", "time", "words"].includes(f.type) ? `for="${i}"` : ""}>${E(f.name)}${f.need || f.type === "telegram" && s.kind !== "ask" ? "" : ' <span class="lab">if you like</span>'}</label>`;
   const o = { label: f.name };
   if (f.type === "choice") { const x = document.createElement("select"); x.className = "ip"; x.id = i; x.innerHTML = f.options.map(([a, b]) => `<option value="${E(a)}" ${a === v ? "selected" : ""}>${E(b)}</option>`).join(""); x.onchange = () => { set(x.value); side(); }; d.append(x); }
   else if (f.type === "folder" || f.type === "table") { const r = document.createElement("div"); r.className = "rw"; const x = document.createElement("input"); x.className = "ip"; x.value = v || ""; x.placeholder = "Pick a place"; x.setAttribute("aria-label", f.name); x.spellcheck = false; x.oninput = () => set(x.value.trim()); const b = document.createElement("button"); b.type = "button"; b.className = "btn q"; b.textContent = "Pick"; b.onclick = async () => { const p = await pick(f.type === "folder" ? { title: f.name, at: x.value } : { title: f.name, at: folderOf(x.value), files: ".csv", name: base(x.value) }); if (p) { x.value = p; set(p, "pick"); } }; r.append(x, b); d.append(r); }
@@ -419,6 +424,10 @@ function field(el, s, f) {
   else if (f.type === "days") { const r = document.createElement("div"); r.className = "dy"; ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].forEach((n, k) => { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", (v || []).includes(k)); b.onclick = () => { const L = s.set[f.id] || []; set(L.includes(k) ? L.filter((q) => q !== k) : [...L, k].sort(), "days"); b.setAttribute("aria-pressed", s.set[f.id].includes(k)); }; r.append(b); }); d.append(r); }
   else if (f.type === "words") { const x = document.createElement("textarea"); x.className = "ip"; x.id = i; x.rows = Math.max(3, (v || []).length + 1); x.value = (v || []).join("\n"); x.placeholder = "One per line"; x.oninput = () => { const old = s.set[f.id] || [], L = x.value.split("\n").map((q) => q.trim()).filter(Boolean); change(() => { if (s.kind === "ways" && L.length === old.length) L.forEach((n, k) => { if (n !== old[k]) F.wires.forEach((w) => { if (w.from === s.id && w.way === old[k]) w.way = n; }); }); s.set[f.id] = L; }, s.id + f.id); drawSoon(); }; d.append(x); }
   else if (f.type === "columns" || f.type === "facts") listOf(d, s, f, v || []);
+  else if (f.type === "takes") takesOf(d, s, f, v || []);
+  else if (f.type === "yes") { d.innerHTML = `<label class="lb" style="font-weight:520"><input type="checkbox" ${v ? "checked" : ""}> ${E(f.name)}</label>`; $("input", d).onchange = (e) => set(e.target.checked); }
+  else if (f.type === "key") keyOf(d, s, f, v, set);
+  else if (f.type === "telegram") telegramOf(d);
   else parts(d, s.id, v, set, Object.assign(o, { long: f.type === "long" }));
   if (f.help) { const h = document.createElement("div"); h.className = "hp"; h.textContent = f.help; d.append(h); }
 }
@@ -438,10 +447,33 @@ function listOf(d, s, f, L) {
   const a = document.createElement("button"); a.type = "button"; a.className = "add"; a.innerHTML = I("plus") + (facts ? "Add a value" : "Add a column"); a.onclick = () => { put(() => { s.set[f.id] = [...L, facts ? { name: "", what: "text", hint: "" } : { name: "", value: "" }]; }); side(); const i = $$(".rt .bx input"); i[facts ? i.length - 3 : i.length - 1]?.focus(); }; box.append(a);
   if (!facts) { const v = values_(s.id).filter((x) => !L.some((c) => isRef(c.value) && c.value.step === x.step && c.value.value === x.value) && K(step(x.step)).id === "facts"); if (v.length) { const b = document.createElement("button"); b.type = "button"; b.className = "add"; b.style.marginLeft = "14px"; b.innerHTML = I("read") + "Take all values the AI read"; b.onclick = () => { put(() => { s.set[f.id] = [...L.filter((c) => c.name || c.value), ...v.map((x) => ({ name: x.name, value: { step: x.step, value: x.value } }))]; }); side(); }; box.append(b); } }
 }
+/* values out of a service's answer */
+function takesOf(d, s, f, L) {
+  L.forEach((x, k) => { const r = document.createElement("div"); r.className = "rw"; r.style.marginBottom = "7px"; const put = (g, j) => { change(g, j); drawSoon(); };
+    const mk = (key, ph) => { const i = document.createElement("input"); i.className = "ip"; i.placeholder = ph; i.setAttribute("aria-label", ph); i.value = x[key] || ""; i.oninput = () => put(() => { if (key === "name") rename(s.id, (x.name || "").trim(), i.value.trim()); x[key] = i.value; }, s.id + key + k); return i; };
+    const b = document.createElement("button"); b.type = "button"; b.className = "ib"; b.innerHTML = I("bin"); b.setAttribute("aria-label", "Take it away"); b.onclick = () => { put(() => { s.set[f.id] = L.filter((q) => q !== x); }); side(); }; r.append(mk("name", "Name"), mk("path", "Where: data.price"), b); d.append(r); });
+  const a = document.createElement("button"); a.type = "button"; a.className = "add"; a.innerHTML = I("plus") + "Add a value"; a.onclick = () => { change(() => { s.set[f.id] = [...L, { name: "", path: "" }]; }); side(); }; d.append(a);
+}
+/* a saved key: its name is in the workflow, the key itself never is */
+function keyOf(d, s, f, v, set) {
+  const want = s.kind === "discord" ? "Discord" : s.kind === "slack" ? "Slack" : "", L = (F.keys || []).filter((k) => want ? k.for === want : !k.for), r = document.createElement("div"); r.className = "rw";
+  const x = document.createElement("select"); x.className = "ip"; x.setAttribute("aria-label", f.name); x.innerHTML = `<option value="">${want ? "Pick a channel" : "No key"}</option>` + L.map((k) => `<option ${k.name === v ? "selected" : ""}>${E(k.name)}</option>`).join("") + (v && !L.some((k) => k.name === v) ? `<option value="${E(v)}" selected>${E(v)} (gone)</option>` : ""); x.onchange = () => set(x.value);
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn q"; b.textContent = "New"; r.append(x, b); d.append(r);
+  b.onclick = async () => { const got = await dialog(`<h2>${want ? `A ${want} channel` : "A key"}</h2><p>It's kept on this computer, apart from the workflow, and never shown again.</p><div class="fd"><label for="kn">Its name</label><input class="ip" id="kn" maxlength="60" placeholder="${want ? "Team" : "Weather service"}"></div><div class="fd"><label for="kv">${want ? "Its webhook address" : "The key"}</label><input class="ip" id="kv" type="password" autocomplete="off" spellcheck="false"></div><div class="en"><button class="btn q" value="no">Cancel</button><button class="btn" value="yes">Save it</button></div>`, (q) => { $("#kn", q).focus(); $("form", q).addEventListener("submit", () => { q.got = { name: $("#kn", q).value, value: $("#kv", q).value }; }); });
+    if (!got) return; const j = await tryDo(() => api("key", got)); if (!j) return; F.keys = j.keys; const n = got.name.trim().replace(/\s+/g, " "), k = j.keys.find((q) => q.name === n); if (want && k && k.for !== want) { toast(`That isn't an address from ${want}.`); await tryDo(() => api("key", { name: n, value: "" })); F.keys = F.keys.filter((q) => q.name !== n); return; } set(n); side(); };
+}
+/* joining the person's own Telegram */
+function telegramOf(d) {
+  const t = F.telegram || {}, b = document.createElement("div"); d.append(b);
+  if (t.connected) { b.innerHTML = `<div class="rw" style="align-items:center"><span>Connected${t.bot ? ` with <b>@${E(t.bot)}</b>` : ""}</span><button type="button" class="btn q">Disconnect</button></div>`; $("button", b).onclick = async () => { if (await sure("Disconnect Telegram?", "Workflows that use it stop until you connect it again.", "Disconnect")) { F.telegram = await tryDo(() => api("telegram", { off: true })) || t; later(); side(); } }; return; }
+  if (t.code) { b.innerHTML = `<div class="prob" style="margin:0">Now write this to <b>@${E(t.bot)}</b> in Telegram:<div style="font-size:26px;letter-spacing:.12em;font-weight:700;margin-top:4px">${E(t.code)}</div></div><button type="button" class="add">Start over</button>`; $("button", b).onclick = async () => { F.telegram = await tryDo(() => api("telegram", { off: true })) || {}; side(); }; return; }
+  b.innerHTML = `${t.trouble ? `<div class="prob" style="margin:0 0 8px">${E(t.trouble)}</div>` : ""}<div class="hp" style="margin:0 0 8px">In Telegram, write to <b>@BotFather</b>, send /newbot, and give it a name. It answers with a token. Put that here.</div><div class="rw"><input class="ip" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:ABC\u2026" aria-label="Bot token"><button type="button" class="btn">Connect</button></div>`;
+  $("button", b).onclick = async () => { const j = await tryDo(() => api("telegram", { token: $("input", b).value })); if (j) { F.telegram = j; side(); } };
+}
 /* a value got another name: the steps that use it follow */
 function rename(id, a, b) { if (!a || !b || a === b) return; const go = (x) => { if (isRef(x)) { if (x.step === id && x.value === a) x.value = b; } else if (Array.isArray(x)) x.forEach(go); else if (x && typeof x === "object") Object.values(x).forEach(go); }; F.steps.forEach((s) => go(s.set)); step(id).checks.forEach((c) => { if (c.value === a) c.value = b; }); }
 let soonT; const drawSoon = () => { cancelAnimationFrame(soonT); soonT = requestAnimationFrame(draw); };
-const HIDE = { clock: { at: (w) => w.how !== "every", days: (w) => w.how === "week", day: (w) => w.how === "month", n: (w) => w.how === "every", unit: (w) => w.how === "every" }, if: { b: (w) => !["empty", "full"].includes(w.how) } };
+const HIDE = { service: { body: (w) => w.how === "post", header: (w) => !!w.key }, clock: { at: (w) => w.how !== "every", days: (w) => w.how === "week", day: (w) => w.how === "month", n: (w) => w.how === "every", unit: (w) => w.how === "every" }, if: { b: (w) => !["empty", "full"].includes(w.how) } };
 
 function side() {
   const el = $(".rt"); if (!el) return; const at = el.scrollTop, same = el.dataset.id === (sel || ""); el.dataset.id = sel || "";
@@ -466,7 +498,7 @@ function result(s, r) {
 const WHAT = [["full", "isn't empty"], ["number", "is a number"], ["date", "is a date"], ["words", "is one of these words"], ["rows", "has at least so many"], ["new", "is different from last time"]];
 function checksOf(el, s) {
   const g = Object.entries(gives(s)); if (!g.length || K(s).start && s.kind !== "button") return;
-  el.innerHTML = `<h5>Counts as right when</h5><div class="cks"><div>${I("ok")}<span>${E({ move: "The file is really there", row: "The row is really in the table", write: "The text is really in the file", facts: "Every value is written in the text", sort: "The AI picked one of the groups", ask: "You answered" }[s.kind] || "It worked and gave something")}</span></div></div>`;
+  el.innerHTML = `<h5>Counts as right when</h5><div class="cks"><div>${I("ok")}<span>${E({ telegram: "Telegram took the message", discord: "Discord took the message", slack: "Slack took the message", page: "The page has text", service: "It answered, and the values are in the answer", move: "The file is really there", row: "The row is really in the table", write: "The text is really in the file", facts: "Every value is written in the text", sort: "The AI picked one of the groups", ask: "You answered" }[s.kind] || "It worked and gave something")}</span></div></div>`;
   s.checks.forEach((c, i) => {
     const b = document.createElement("div"); b.className = "bx"; el.append(b); const put = (f, j) => change(f, j);
     b.innerHTML = `<div class="rw"><select class="ip" aria-label="Which value">${g.map(([v, n]) => `<option value="${E(v)}" ${c.value === v ? "selected" : ""}>${E(n)}</option>`).join("")}</select><button type="button" class="ib" aria-label="Take this check away">${I("bin")}</button></div><select class="ip" aria-label="What must be so">${WHAT.map(([v, n]) => `<option value="${v}" ${c.what === v ? "selected" : ""}>${E(n)}</option>`).join("")}</select>`;
@@ -485,7 +517,7 @@ function wiresOf(el, s) { /* the same as pulling wires, for the keyboard */
 
 /* ---------------------------------------------------------------- the board's bar and frame */
 let note = "";
-function head() { const h = $("#hd"); if (!h) return; $(".sw", h).setAttribute("aria-checked", F.on); $(".sw .lab", h).textContent = F.on ? "Switched on" : "Switched off"; const b = $(".hd .runs"); b.innerHTML = bars(F.runs, "b", R?.id); $("#lrl").hidden = !F.runs.length; $("#undo").disabled = !hist.length; const need = F.steps.some((s) => KIND[s.kind]?.group === "Web" || s.kind === "page_changed") && F.offline, old = $(".app .bar"); if (!!old !== !!need || F.note && F.on) { old?.remove(); const say = need ? "Going online is off, and this workflow needs the web." : F.on && F.note ? F.note : ""; $(".app").classList.toggle("two", !!say); if (say) { const d = document.createElement("div"); d.className = "bar"; d.innerHTML = `<span>${E(say)}</span>${need ? `<button class="btn">Allow it</button>` : ""}`; $(".hd").after(d); $("button", d)?.addEventListener("click", () => tryDo(async () => { await api("online", { on: true }); F.offline = false; F.note = ""; head(); })); } } }
+function head() { const h = $("#hd"); if (!h) return; $(".sw", h).setAttribute("aria-checked", F.on); $(".sw .lab", h).textContent = F.on ? "Switched on" : "Switched off"; const b = $(".hd .runs"); b.innerHTML = bars(F.runs, "b", R?.id); $("#lrl").hidden = !F.runs.length; $("#undo").disabled = !hist.length; const need = F.steps.some((s) => KIND[s.kind]?.web) && F.offline, old = $(".app .bar"); if (!!old !== !!need || F.note && F.on) { old?.remove(); const say = need ? "Going online is off, and this workflow needs the web." : F.on && F.note ? F.note : ""; $(".app").classList.toggle("two", !!say); if (say) { const d = document.createElement("div"); d.className = "bar"; d.innerHTML = `<span>${E(say)}</span>${need ? `<button class="btn">Allow it</button>` : ""}`; $(".hd").after(d); $("button", d)?.addEventListener("click", () => tryDo(async () => { await api("online", { on: true }); F.offline = false; F.note = ""; head(); })); } } }
 const marks = () => { drawNodes(); drawWires(); };
 function board() {
   document.title = F.name + " \u00b7 Tlav Workflows";
@@ -576,6 +608,7 @@ let again = null;
 function soon(id) { if (again) return; again = setTimeout(() => { again = null; if (R?.id === id || !R) showRun(id); }, 90); }
 function happened(e) {
   if (!F) { if (e.what === "run" || e.what === "flow") { clearTimeout(again); again = setTimeout(() => { again = null; load(); }, 250); } return; }
+  if (e.what === "telegram") { api("state").then((j) => { if (F) { const was = F.telegram?.connected; F.telegram = j.telegram; if (j.telegram.connected && !was) toast("Telegram is connected."); later(); if (sel) side(); } }).catch(() => {}); return; }
   if (e.what === "note") { note = e.words; strip(); return; }
   if (e.what === "run" && e.flow === F.id) {
     if (!R || R.id !== e.run && !OPEN.includes(R.state)) { if (e.state !== "missed") { lit.clear(); note = ""; showRun(e.run); } }
@@ -591,7 +624,7 @@ function happened(e) {
 async function listen() { let wait = 0; for (;;) { try { const j = await api("news?after=" + n); if (wait) { wait = 0; load(); } n = j.n; j.events.forEach(happened); } catch (e) { if (!wait) toast(e.message); wait = Math.min(8000, wait + 1500); await new Promise((r) => setTimeout(r, wait)); } } }
 async function load() {
   const id = location.hash.slice(1);
-  if (id) { const j = await tryDo(() => api("flow?id=" + encodeURIComponent(id))); if (!j) { location.hash = ""; return; } const st = await api("state").catch(() => null); if (F?.id !== id) { hist = []; fut = []; sel = null; R = null; lit.clear(); note = ""; } F = j; F.offline = st ? !st.online : false; const r = F.runs[0]; view = id; if (r && r.state !== "missed" && !R) R = await api("run?id=" + r.id).catch(() => null); board(); return; }
+  if (id) { const j = await tryDo(() => api("flow?id=" + encodeURIComponent(id))); if (!j) { location.hash = ""; return; } const st = await api("state").catch(() => null); if (F?.id !== id) { hist = []; fut = []; sel = null; R = null; lit.clear(); note = ""; } F = j; F.offline = st ? !st.online : false; F.keys = st ? st.keys : []; F.telegram = st ? st.telegram : {}; const r = F.runs[0]; view = id; if (r && r.state !== "missed" && !R) R = await api("run?id=" + r.id).catch(() => null); board(); return; }
   if (F) { await settled(); F = null; R = null; }
   const j = await tryDo(() => api("state")); if (!j) return; S = j; view = ""; home();
 }

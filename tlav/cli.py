@@ -2304,6 +2304,9 @@ def cmd_stop(args):
     from .hands import app as hands
     hands.quit_running()                  # Hands can't work without a model: its light goes out too
     switcher.stop()                       # the web chat's model menu goes with the model
+    from .flows import app as flows
+    if flows.quit_running():
+        print("Tlav Workflows is closed too. Start it again with: tlav workflows")
     print("Stopped." if server.stop() else "Tlav was not running.")
 
 
@@ -3896,6 +3899,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)        # started by the web chat's button
     s.set_defaults(func=cmd_hands)
 
+    s = sub.add_parser("workflows", help="put steps together once, and this computer does them by itself (Tlav Workflows)")
+    s.add_argument("action", nargs="?", choices=["open", "list", "run", "stop", "start-with-pc"],
+                   help="open (the default: its page in your browser), list, run NAME, stop, or start-with-pc on/off")
+    s.add_argument("name", nargs="?", help="which workflow (its name, or the beginning of it), or on/off")
+    s.add_argument("--port", type=_port, help="the port for its page (default 8981)")
+    s.add_argument("--no-browser", action="store_true", help="don't open the page")
+    s.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)        # started by the web chat's button
+    s.set_defaults(func=cmd_workflows)
+
     s = sub.add_parser("make", help="make pictures, videos, speech or music (opens in your browser)")
     s.add_argument("kind", choices=list(media.KINDS), help="pictures, video, voice, listen or music")
     s.add_argument("--again", action="store_true", help="pick and download a model again even if one is here")
@@ -4565,6 +4577,62 @@ def cmd_hands(args):
         app.run(args.port or app.PORT, open_browser=not args.no_browser, quiet=args.quiet)
     except RuntimeError as e:
         sys.exit(str(e))
+
+
+def cmd_workflows(args):
+    """`tlav workflows`: steps put together once, done by this computer from then on."""
+    from .flows import app, store
+    if sys.stdout is None or sys.stderr is None:           # started with the computer, without a window
+        sys.stdout = sys.stderr = open(config.home() / "service-flows.log", "w", encoding="utf-8", errors="replace", buffering=1)
+    what = args.action or "open"
+    if what == "stop":
+        return print("  Workflows closed. What was running goes on next time." if app.quit_running() else "  Workflows wasn't running.")
+    if what == "start-with-pc":
+        want = (args.name or "").lower()
+        if want not in ("on", "off"):
+            print(f"  Workflows {'starts' if service.installed('flows') else 'does not start'} with this computer. Change it:  tlav workflows start-with-pc on  (or off)")
+            return
+        if want == "on":
+            app.quit_running()                             # the one that starts with the computer takes over
+        return print("  " + (service.install("flows") if want == "on" else service.uninstall("flows")))
+    if what == "list":
+        fs = store.flows()
+        if not fs:
+            return print("  No workflows yet. Make one with:  tlav workflows")
+        for f in fs:
+            print(f"  {'on ' if f['on'] else 'off'}  {f['name']}" + (f"   ({f['broken']})" if f.get("broken") else ""))
+        if any(f["on"] for f in fs) and not app.running_at():
+            print("\n  They only run while Workflows does. Start it with:  tlav workflows")
+        return
+    if what == "run":
+        said = " ".join((args.name or "").split()).casefold()
+        fs = [f for f in store.flows() if not f.get("broken")]
+        hit = [f for f in fs if f["name"].casefold() == said] or [f for f in fs if said and f["name"].casefold().startswith(said)]
+        if len(hit) != 1:
+            sys.exit(("  Which one?  " if len(hit) > 1 else "  There's no workflow with that name.  ") + "tlav workflows run \"NAME\"" + "".join(f"\n    {f['name']}" for f in hit or fs))
+        return _run_workflow(app, hit[0])
+    try:
+        sys.exit(app.run(args.port or app.PORT, open_browser=not args.no_browser, quiet=args.quiet))
+    except RuntimeError as e:
+        sys.exit(str(e))
+
+
+def _run_workflow(app, flow: dict) -> None:
+    """`tlav workflows run NAME`: do it now, and say how it went."""
+    try:
+        app.in_background()
+        run = app.ask("start", {"id": flow["id"]})["run"]
+        while True:
+            r = app.ask(f"run?id={run}")
+            if r["state"] not in ("queued", "running"):
+                break
+            time.sleep(.3)
+    except RuntimeError as e:
+        sys.exit(f"  {e}")
+    says = {"right": "It worked, and it was checked.", "needs": f"It needs you: {r['words']}  Answer it on its page:  tlav workflows", "waiting": "It waits, and goes on by itself."}
+    print("  " + (says.get(r["state"]) or r["words"]))
+    if r["state"] in ("failed", "stopped"):
+        sys.exit(1)
 
 
 def cmd_make(args):

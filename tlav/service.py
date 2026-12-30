@@ -17,6 +17,9 @@ LABEL = "com.tlav.{role}"
 
 def _command(role: str, host: Optional[str], port: Optional[int], far: bool = False) -> List[str]:
     base = [sys.executable, "-m", "tlav"]
+    if role == "flows":           # Tlav Workflows, without a window (pythonw has none on Windows)
+        quiet = Path(sys.executable).with_name("pythonw.exe")
+        return [str(quiet) if os.name == "nt" and quiet.exists() else sys.executable, "-m", "tlav", "workflows", "--no-browser"]
     if role == "worker":
         return base + ["worker"] + (["--remote"] if far else []) + (["--port", str(port)] if port else [])
     if far:       # the private network's address is looked up at each start
@@ -103,7 +106,8 @@ WantedBy=default.target
 """
 
 
-def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] = None, far: bool = False) -> str:
+def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] = None, far: bool = False, start: bool = True) -> str:
+    """`start`: also now, not only at the next login."""
     from . import config
     if role == "server":
         port = port or config.default_port()
@@ -113,6 +117,8 @@ def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] =
         path = _paths(role)["Darwin"]
         path.parent.mkdir(parents=True, exist_ok=True)
         _write_private(path, launchd_plist(role, cmd, config.home()))
+        if not start:
+            return f"Installed launchd agent {path}"         # (macOS reads the folder at the next login)
         subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
         try:
             subprocess.run(["launchctl", "load", "-w", str(path)], check=True, capture_output=True)
@@ -126,13 +132,13 @@ def install(role: str = "server", host: str = "127.0.0.1", port: Optional[int] =
         _write_private(path, systemd_unit(role, cmd))     # it can hold HF_TOKEN: this user only
         try:
             # restart: one installed before (another port, --remote) would go on running as it was
-            for step in (["daemon-reload"], ["enable", path.name], ["restart", path.name]):
+            for step in (["daemon-reload"], ["enable", path.name]) + ((["restart", path.name],) if start else ()):
                 subprocess.run(["systemctl", "--user"] + step, check=True, capture_output=True, text=True, errors="replace")
         except (subprocess.CalledProcessError, FileNotFoundError):
             raise RuntimeError(
                 f"Saved the service file ({path}), but this system has no user service manager running "
                 "(common on WSL, containers and minimal installs), so it can't start at login here. "
-                "Add `tlav " + ("worker" if role == "worker" else "run --detach") + "` to your startup "
+                "Add `tlav " + {"worker": "worker", "flows": "workflows --no-browser"}.get(role, "run --detach") + "` to your startup "
                 "programs instead, or just type `tlav` when you need it.") from None
         return (f"Installed systemd user service {path.name}. To keep it running when nobody is logged in: "
                 f"sudo loginctl enable-linger {os.environ.get('USER', '$USER')}")
@@ -195,21 +201,33 @@ def windows_task_xml(cmd: List[str]) -> str:
 """
 
 
-def uninstall(role: str = "server") -> str:
+def installed(role: str) -> bool:
+    """Does it start with this computer?"""
+    if platform.system() == "Windows":
+        try:
+            return subprocess.run(["schtasks", "/Query", "/TN", f"Tlav-{role}"], capture_output=True, creationflags=0x08000000).returncode == 0
+        except OSError:
+            return False
+    path = _paths(role).get(platform.system())
+    return bool(path and path.exists())
+
+
+def uninstall(role: str = "server", stop: bool = True) -> str:
     system = platform.system()
-    none = f"Tlav {'worker' if role == 'worker' else 'chat'} isn't set to start with this computer: nothing to remove."
+    none = f"Tlav {({'worker': 'worker', 'flows': 'Workflows'}).get(role, 'chat')} isn't set to start with this computer: nothing to remove."
     if system == "Darwin":
         path = _paths(role)["Darwin"]
         if not path.exists():
             return none
-        subprocess.run(["launchctl", "unload", "-w", str(path)], capture_output=True)
+        if stop:
+            subprocess.run(["launchctl", "unload", "-w", str(path)], capture_output=True)
         path.unlink(missing_ok=True)
         return f"Removed {path}"
     if system == "Linux":
         path = _paths(role)["Linux"]
         if not path.exists():
             return none
-        subprocess.run(["systemctl", "--user", "disable", "--now", path.name], capture_output=True)
+        subprocess.run(["systemctl", "--user", "disable"] + (["--now"] if stop else []) + [path.name], capture_output=True)
         path.unlink(missing_ok=True)
         subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
         return f"Removed {path.name}"

@@ -12,6 +12,7 @@ import hashlib
 import io
 import os
 import re
+import secrets
 import shutil
 import time
 from pathlib import Path
@@ -87,9 +88,10 @@ class Ctx:
     """What a step gets to work with."""
 
     def __init__(self, set_: dict, given: Optional[dict] = None, point: Callable[[str], None] = lambda n: None, made: Callable[[str], None] = lambda p: None,
-                 now: Callable[[], float] = time.time, stopped: Callable[[], bool] = lambda: False, model: Optional[Callable] = None, began: Optional[float] = None):
+                 now: Callable[[], float] = time.time, stopped: Callable[[], bool] = lambda: False, model: Optional[Callable] = None, began: Optional[float] = None, raw: Optional[dict] = None, look: Optional[Callable] = None):
         self.set, self.given, self.point, self.made, self.now, self.stopped, self.model = set_, given or {}, point, made, now, stopped, model
-        self.began = began if began is not None else now()
+        self.raw, self.look = raw or {}, look or (lambda r: None)             # the settings as they were made, before they were filled in
+        self.began, self.key = began if began is not None else now(), secrets.token_hex(3)
 
     def text(self, key: str, need: str = "") -> str:
         s = values.as_text(self.set.get(key))
@@ -108,6 +110,7 @@ class Kind:
     gives: Dict[str, str] = {}              # the values the next steps can use: id -> name
     files = ("file",)                       # which of these are files on this computer
     start = acts = False                    # acts: it changes something outside Tlav
+    web = False                             # it needs the internet
     ai = proven = False                     # the AI made the result; Tlav could check it against the source
 
     def ways(self, set_: dict) -> List[dict]:
@@ -143,7 +146,7 @@ class Kind:
         return None
 
     def card(self) -> dict:
-        return {"id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives, "files": list(self.files), "ai": self.ai}
+        return {"id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives, "files": list(self.files), "ai": self.ai, "web": self.web}
 
 
 # ------------------------------------------------------------------ places and files
@@ -720,8 +723,8 @@ class Wait(Kind):
 
 class AskMe(Kind):
     id, group, name, icon = "ask", "Messages", "Ask me first", "ask"
-    about = "Waits for your yes or no."
-    fields = [field("text", "Question", "long")]
+    about = "Waits for your yes or no, here or on Telegram."
+    fields = [field("text", "Question", "long"), field("to", "Ask me on Telegram too", "telegram", need=False)]
     gives = {"answer": "your answer"}
 
     def ways(self, s):
