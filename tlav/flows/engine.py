@@ -442,6 +442,20 @@ class Engine:
         self.tell({"what": "run", "run": run, "flow": rec["flow"], "state": "stopped"})
         return True
 
+    def _as_it_is_now(self, rec: dict) -> None:
+        """The person changed the workflow and wants to go on: with the new settings, if what is done already still fits."""
+        try:
+            f = store.load_flow(rec["flow"])
+        except store.StoreError:
+            return
+        new = {s["id"]: s for s in f["steps"]}
+        old = {s["id"]: s for s in rec["plan"]["steps"]}
+        done = {i for (i, _p), r in self.runs.results(rec["id"]).items() if r["state"] in FINAL}
+        if Plan(f, self.kinds).problems() or any(i not in new or new[i]["kind"] != old[i]["kind"] or
+                                                 {(w["from"], w["way"]) for w in f["wires"] if w["to"] == i} != {(w["from"], w["way"]) for w in rec["plan"]["wires"] if w["to"] == i} for i in done if i in old):
+            return
+        self.runs.replan(rec["id"], f)
+
     def again(self, run: int) -> bool:
         """Go on with a run that failed, from the step that failed."""
         with self._mutex:
@@ -451,6 +465,7 @@ class Engine:
             for (i, path), r in self.runs.results(run).items():
                 if r["state"] == "failed":
                     self.runs.drop(run, i, path)
+            self._as_it_is_now(rec)
             self.runs.mark(run, "queued", now=self.now())
         self._bell.set()
         return True
@@ -479,6 +494,7 @@ class Engine:
                 self.runs.save(run, step, path, "skipped", checks=rows, by="you", began=r["began"], ended=now)
             elif choice == "again":
                 self.runs.drop(run, step, path)
+                self._as_it_is_now(rec)
             elif q["kind"] == "try":
                 self.runs.save(run, step, path, "allowed", began=r["began"])
             elif q["kind"] in ("ask", "way"):

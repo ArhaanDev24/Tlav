@@ -407,6 +407,35 @@ def test_a_failed_run_goes_on_from_there(home):
     close(e)
 
 
+def test_going_on_uses_what_was_put_right(home):
+    f, given = bills(home)
+    (home / "out" / "bills.csv").write_text("Datei,Say\n")
+    store.save_flow(f)
+    e = engine.Engine()
+    run = e.begin(f, given)
+    assert finish(e, run)["state"] == "failed"
+    f["steps"][2]["set"]["columns"][0]["name"] = "Datei"
+    f["steps"][2]["checks"] = [{"what": "number", "value": "number", "min": 5}]
+    store.save_flow(f)
+    assert e.again(run) and finish(e, run)["state"] == "needs"
+    f["steps"][2]["checks"] = []
+    f["steps"][3]["set"]["sub"] = "Elsewhere"
+    store.save_flow(f)
+    e.answer(run, "s3", "", "use")
+    assert finish(e, run)["state"] == "right" and (home / "out" / "Bills" / "bill 1.pdf").exists()          # an answer alone changes nothing
+    assert (home / "out" / "bills.csv").read_text().splitlines()[1] == "bill 1.pdf,got bill 1.pdf"
+    # a workflow that was built anew doesn't fit what is done already: the run stays as it was
+    (home / "in" / "bill 2.pdf").write_bytes(b"x")
+    (home / "out" / "bills.csv").write_text("Other\n")
+    f["steps"][1] = {"id": "s2", "kind": "ask", "title": "", "x": 0, "y": 0, "set": {"text": "?"}, "checks": []}
+    g, _ = bills(home)
+    run = e.begin(g, {"file": str(home / "in" / "bill 2.pdf")})
+    assert finish(e, run)["state"] == "failed"
+    store.save_flow(f)
+    assert e.again(run) and e.runs.run(run)["plan"]["steps"][1]["kind"] == "if"
+    close(e)
+
+
 def test_something_unexpected_is_told_and_never_right(home):
     class Odd(steps.Button):
         def run(self, c, i):

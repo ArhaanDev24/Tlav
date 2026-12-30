@@ -226,6 +226,9 @@ class Runs:
             jobs.append(("insert or replace into seen values (?,?,?,?)", (flow["id"],) + saw + (now,)))
         return int(self._both(jobs)[0].lastrowid)
 
+    def replan(self, run: int, flow: dict) -> None:
+        self._do("update runs set plan=? where id=?", (json.dumps({k: flow[k] for k in ("id", "name", "steps", "wires")}, ensure_ascii=False), run))
+
     def mark(self, run: int, state: str, words: str = "", until: Optional[float] = None, now: Optional[float] = None) -> None:
         now = now or time.time()
         self._do("update runs set state=?, words=?, until=?, began=coalesce(began, ?), ended=? where id=?", (state, words, until, now, None if state in OPEN else now, run))
