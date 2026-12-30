@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from . import checks, steps, store, values
+from . import ai, checks, steps, store, values  # noqa: F401 (ai adds its steps)
 from .steps import KINDS, Again, Asks, Ctx, Done, StepError, Until
 
 DEPTH = 5                       # a workflow that starts itself (or two that start each other) ends here
@@ -175,6 +175,8 @@ class Run:
             if key not in got["out"]:
                 raise StepError(f"\u201c{self.plan.title(j)}\u201d gave no such value.")
             v = got["out"][key]
+            if key in self.plan.kinds[self.plan.steps[j]["kind"]].files and isinstance(v, str):
+                return steps.File(v)
             if r.get("key"):
                 v = v.get(r["key"]) if isinstance(v, dict) else None
                 if v is None:
@@ -239,7 +241,7 @@ class Run:
         began = was["began"] if was and was["began"] else eng.now()
         ctx = None
         try:
-            ctx = Ctx(values.fill(s["set"], self.look(i, path)), self.rec["given"], point=lambda n: eng.point(s["kind"] + ":" + n), now=eng.now, stopped=lambda: eng.stopped(self.id) or eng.stopping(),
+            ctx = Ctx(steps.fill(kind, s["set"], self.look(i, path)), self.rec["given"], point=lambda n: eng.point(s["kind"] + ":" + n), now=eng.now, stopped=lambda: eng.stopped(self.id) or eng.stopping(),
                       made=lambda p: eng.runs.made_file(os.path.realpath(p), self.rec["flow"], self.rec["depth"], eng.now()), model=eng.model, began=began)
             done = None
             if was and was["state"] == "doing":
@@ -287,15 +289,21 @@ class Run:
         if not said:
             rows = [{"ok": True, "words": "Done", "value": ""}]
         if wrong:
-            key = next((x.value for x in wrong if x.value), "")
-            choices = ([("enter", "Type it")] if key and not isinstance(done.out.get(key), (list, dict)) else []) + [("use", "Use it anyway"), ("again", "Try again"), ("skip", "Skip it"), ("stop", "Stop this run")]
-            q = Asks("check", wrong[0].words + ".", choices, field=key).question
+            q = _check_question(done.out, [x.row() for x in wrong])
             self._save(i, path, "needs", out=done.out, ways=done.ways, checks=rows, question=q, began=began)
             raise Halt("needs", q["words"])
-        got = self._save(i, path, "right", out=done.out, ways=done.ways, checks=rows, by="ai" if getattr(kind, "ai", False) and not getattr(kind, "proven", False) else "",
+        got = self._save(i, path, "right", out=done.out, ways=done.ways, checks=rows, by="ai" if kind.ai and not kind.proven else "",
                          words="ended " + done.note if done.end else done.note, began=began, ended=self.eng.now())
         self.eng.point("saved")
         return got
+
+
+def _check_question(out: dict, wrong: List[dict]) -> dict:
+    """What to ask about the first wrong result. The other ones are asked after it, one by one."""
+    w = wrong[0]
+    key = w["value"]
+    choices = ([("enter", "Type it")] if key and not isinstance(out.get(key), (list, dict)) else []) + [("use", "Use it anyway"), ("again", "Try again"), ("skip", "Skip it"), ("stop", "Stop this run")]
+    return dict(Asks("check", w["words"] + ".", choices, field=key, suggest=w.get("suggest")).question, left=wrong[1:])
 
 
 # ------------------------------------------------------------------ the engine
@@ -330,8 +338,8 @@ class Engine:
 
     # starting
 
-    def begin(self, flow: dict, given: Optional[dict] = None, trying: bool = False, cause: Optional[str] = None) -> int:
-        """Put a run in the line. `cause`: the file that started it."""
+    def begin(self, flow: dict, given: Optional[dict] = None, trying: bool = False, cause: Optional[str] = None, saw: Optional[tuple] = None) -> int:
+        """Put a run in the line. `cause`: the file that started it. `saw`: what its start saw, saved in the same moment."""
         bad = Plan(flow, self.kinds).problems()
         if bad:
             raise Refused(bad[0]["words"])
@@ -341,9 +349,15 @@ class Engine:
         now = self.now()
         if not trying and self.runs.count_since(flow["id"], now - 86400) >= flow["limit"]:
             raise Refused(f"\u201c{flow['name']}\u201d ran {flow['limit']} times in one day, which is its limit. You can raise it in its settings.")
-        run = self.runs.begin(flow, given or {}, trying, depth, now)
+        run = self.runs.begin(flow, given or {}, trying, depth, now, saw)
         self.tell({"what": "run", "run": run, "flow": flow["id"], "state": "queued"})
         self._bell.set()
+        return run
+
+    def missed(self, flow: dict, given: dict, words: str, saw: tuple) -> int:
+        """A time that passed while the computer was off: shown, and the person can still do it."""
+        run = self.runs.begin(flow, given, now=self.now(), saw=saw, state="missed", words=words)
+        self.tell({"what": "run", "run": run, "flow": flow["id"], "state": "missed"})
         return run
 
     # working
@@ -432,7 +446,7 @@ class Engine:
         """Go on with a run that failed, from the step that failed."""
         with self._mutex:
             rec = self.runs.run(run)
-            if not rec or rec["state"] not in ("failed", "stopped"):
+            if not rec or rec["state"] not in ("failed", "stopped", "missed"):
                 return False
             for (i, path), r in self.runs.results(run).items():
                 if r["state"] == "failed":
@@ -453,6 +467,10 @@ class Engine:
             now, out, rows = self.now(), r["out"], r["checks"]
 
             def right(out_, ways, words):
+                left = [w for w in q.get("left") or [] if choice != "enter" or w["value"] != q["field"]]
+                if left:
+                    self.runs.save(run, step, path, "needs", out=out_, ways=ways, checks=rows + [{"ok": True, "words": words, "value": q["field"]}], question=_check_question(out_, left), began=r["began"])
+                    return
                 self.runs.save(run, step, path, "right", out=out_, ways=ways, checks=rows + [{"ok": True, "words": words, "value": ""}], by="you", began=r["began"], ended=now)
             if choice == "stop":
                 self.runs.mark(run, "stopped", "You stopped it.", now=now)
@@ -476,6 +494,10 @@ class Engine:
                 right(out, r["ways"], "You looked: it's there")
             else:
                 raise ValueError("That isn't one of the answers.")
+            after = self.runs.results(run).get((step, path))
+            if after and after["state"] == "needs":                 # one more thing to look at
+                self.runs.mark(run, "needs", after["question"]["words"], now=now)
+                return
             self.runs.mark(run, "queued", now=now)
         self._bell.set()
 

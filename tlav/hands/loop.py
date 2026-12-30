@@ -198,12 +198,12 @@ class Model:
 
     def __init__(self, url: str, ctx: int = 8192, headers: Optional[dict] = None):
         self.url, self.ctx, self.headers = url, ctx, headers if headers is not None else server.headers()
-        self.seconds, self.answers = 0.0, 0
+        self.seconds, self.answers, self.cut = 0.0, 0, False
 
-    def ask(self, messages: List[dict], stopped: Callable[[], bool], temperature: float = 0.0) -> str:
+    def ask(self, messages: List[dict], stopped: Callable[[], bool], temperature: float = 0.0, extra: Optional[dict] = None) -> str:
         u = urllib.parse.urlsplit(self.url)
         conn = http.client.HTTPConnection(u.hostname, u.port, timeout=WAIT)          # (never through a proxy: it's this computer)
-        body = json.dumps({"messages": messages, "max_tokens": 400, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False}})
+        body = json.dumps(dict({"messages": messages, "max_tokens": 400, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False}}, **(extra or {})))
         got: Dict[str, object] = {}
 
         def go():
@@ -237,6 +237,7 @@ class Model:
             say = str((data.get("error") or {}).get("message") or "") if isinstance(data.get("error"), dict) else ""
             raise ModelError("The page is too long for this model's memory." if "context" in say.lower() else f"The AI didn't take the question ({got['code']}). {say[:160]}")
         text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        self.cut = (data.get("choices") or [{}])[0].get("finish_reason") == "length"          # the answer didn't get to its end
         return re.sub(r"<think>.*?(</think>|$)", "", text, flags=re.S).strip()
 
 

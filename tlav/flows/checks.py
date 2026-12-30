@@ -10,11 +10,11 @@ WHATS = {"full": "isn't empty", "number": "is a number", "date": "is a date", "w
 class Said:
     """One check and what came out."""
 
-    def __init__(self, ok: bool, words: str, value: str = ""):
-        self.ok, self.words, self.value = ok, words, value
+    def __init__(self, ok: bool, words: str, value: str = "", suggest: Optional[List[str]] = None):
+        self.ok, self.words, self.value, self.suggest = ok, words, value, suggest or []
 
     def row(self) -> dict:
-        return {"ok": self.ok, "words": self.words, "value": self.value}
+        return dict({"ok": self.ok, "words": self.words, "value": self.value}, **({"suggest": self.suggest} if self.suggest else {}))
 
 
 def problem(c: dict) -> Optional[str]:

@@ -32,13 +32,13 @@ QUIET = 600                      # seconds without a job until that engine stops
 LOG_LINES = 400
 
 
-def engine_ready() -> Optional[Model]:
+def engine_ready(name: str = NAME) -> Optional[Model]:
     """The chat that runs now, when there is one."""
     st = server.status()
     if st["running"] and st.get("ctx") and not config.load_state().get("studio_running"):       # (not the picture engine)
         return Model(st["url"], int(st["ctx"]))
     from .. import apps
-    row = apps.status(NAME)[0]
+    row = apps.status(name)[0]
     return Model(row["url"], int(row["ctx"]), {}) if row.get("running") else None
 
 
@@ -50,7 +50,7 @@ def which_model() -> Optional[dict]:
     return first or next(iter(sorted(rows, key=lambda r: -r["size_gb"])), None)
 
 
-def start_engine(say=lambda t: None) -> Model:
+def start_engine(say=lambda t: None, name: str = NAME) -> Model:
     from .. import apps
     row = which_model()
     if not row:
@@ -58,7 +58,7 @@ def start_engine(say=lambda t: None) -> Model:
     say("Waking up " + row["name"])
     for ctx in (8192, 4096):
         try:
-            got = apps.start(row["path"], NAME, ctx=ctx)
+            got = apps.start(row["path"], name, ctx=ctx)
             return Model(got["url"], ctx, {})
         except apps.ApiError as e:
             if e.code != "not_enough_memory" or ctx == 4096:

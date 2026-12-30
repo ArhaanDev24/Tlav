@@ -200,10 +200,13 @@ class Runs:
             self.db.close()
 
     def _do(self, sql: str, args: tuple = ()) -> "sqlite3.Cursor":
+        return self._both([(sql, args)])[0]
+
+    def _both(self, jobs: List[tuple]) -> list:
         with self.lock:
             try:
                 with self.db:
-                    return self.db.execute(sql, args)
+                    return [self.db.execute(sql, args) for sql, args in jobs]
             except sqlite3.OperationalError as e:
                 raise StoreError("The disk is full: Tlav can't save what the workflow did." if "full" in str(e) else f"Tlav can't save what the workflow did ({e}).") from None
 
@@ -213,10 +216,15 @@ class Runs:
 
     # runs
 
-    def begin(self, flow: dict, given: dict, trying: bool = False, depth: int = 0, now: Optional[float] = None) -> int:
+    def begin(self, flow: dict, given: dict, trying: bool = False, depth: int = 0, now: Optional[float] = None, saw: Optional[tuple] = None, state: str = "queued", words: str = "") -> int:
+        """`saw`: what the start saw last. Both are saved together, or neither."""
         plan = json.dumps({k: flow[k] for k in ("id", "name", "steps", "wires")}, ensure_ascii=False)
-        return int(self._do("insert into runs (flow, name, plan, given, trying, depth, state, made) values (?,?,?,?,?,?,'queued',?)",
-                            (flow["id"], flow["name"], plan, json.dumps(given, ensure_ascii=False), int(trying), depth, now or time.time())).lastrowid)
+        now = now or time.time()
+        jobs = [("insert into runs (flow, name, plan, given, trying, depth, state, words, made, ended) values (?,?,?,?,?,?,?,?,?,?)",
+                 (flow["id"], flow["name"], plan, json.dumps(given, ensure_ascii=False), int(trying), depth, state, words, now, None if state in OPEN else now))]
+        if saw:
+            jobs.append(("insert or replace into seen values (?,?,?,?)", (flow["id"],) + saw + (now,)))
+        return int(self._both(jobs)[0].lastrowid)
 
     def mark(self, run: int, state: str, words: str = "", until: Optional[float] = None, now: Optional[float] = None) -> None:
         now = now or time.time()
@@ -307,6 +315,9 @@ class Runs:
     def seen(self, flow: str, what: str) -> Optional[str]:
         got = self._all("select value from seen where flow=? and what=?", (flow, what))
         return got[0][0] if got else None
+
+    def unsee(self, flow: str) -> None:
+        self._do("delete from seen where flow=?", (flow,))
 
     def saw(self, flow: str, what: str, value: str, now: Optional[float] = None) -> None:
         self._do("insert or replace into seen values (?,?,?,?)", (flow, what, value, now or time.time()))

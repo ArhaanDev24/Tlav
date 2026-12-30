@@ -54,6 +54,35 @@ class Done:
         self.out, self.ways, self.said, self.note, self.end = out or {}, ways or [""], said or [], note, end
 
 
+class File(str):
+    """A file an earlier step really handled, or one the person named: not just a text that looks like a path."""
+
+
+def fill(kind: "Kind", set_: dict, look: Callable[[dict], Any]) -> dict:
+    """The step's settings with the values in them. Text from a page, a mail or a table can never name a file on this
+    computer by itself: only a real file value counts, or a name inside a folder the person typed."""
+    out = values.fill(set_, look)
+    for f in kind.fields:
+        v = set_.get(f["id"])
+        if f["type"] == "file" and v:
+            parts = [v] if isinstance(v, str) or values.is_ref(v) else [p for p in v if p != ""]
+            got = out[f["id"]]
+            if len(parts) == 1 and values.is_ref(parts[0]):
+                if not isinstance(got, File):
+                    raise StepError(f"\u201c{f['name']}\u201d needs a file, and that value isn't one.")
+                continue
+            root = os.path.dirname(os.path.expanduser(parts[0])) if isinstance(parts[0], str) else ""
+            full = os.path.expanduser(values.as_text(got))
+            if not os.path.isabs(root):
+                raise StepError(f"\u201c{f['name']}\u201d must begin with a folder on this computer.")
+            if len(parts) > 1:
+                real, top = os.path.realpath(full), os.path.realpath(root)
+                if os.path.commonpath([real, top]) != top:
+                    raise StepError(f"{os.path.basename(full)} would be outside of {root}.")
+            out[f["id"]] = File(full)
+    return out
+
+
 class Ctx:
     """What a step gets to work with."""
 
@@ -77,7 +106,9 @@ class Kind:
     id = group = name = icon = about = ""
     fields: List[dict] = []
     gives: Dict[str, str] = {}              # the values the next steps can use: id -> name
+    files = ("file",)                       # which of these are files on this computer
     start = acts = False                    # acts: it changes something outside Tlav
+    ai = proven = False                     # the AI made the result; Tlav could check it against the source
 
     def ways(self, set_: dict) -> List[dict]:
         """The wires that can leave it."""
@@ -112,7 +143,7 @@ class Kind:
         return None
 
     def card(self) -> dict:
-        return {"id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives}
+        return {"id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives, "files": list(self.files), "ai": self.ai}
 
 
 # ------------------------------------------------------------------ places and files
@@ -255,7 +286,7 @@ class Button(Kind):
 class MoveFile(Kind):
     id, group, name, icon, acts = "move", "Files", "Move or copy", "folder", True
     about = "Puts a file into a folder. Nothing is overwritten."
-    fields = [field("file", "File", "value"), field("how", "What to do", "choice", options=[["move", "Move it"], ["copy", "Copy it"]], default="move"),
+    fields = [field("file", "File", "file"), field("how", "What to do", "choice", options=[["move", "Move it"], ["copy", "Copy it"]], default="move"),
               field("folder", "Into this folder", "folder"), field("sub", "In a folder inside it", "text", need=False, help_="Made when it isn't there yet."),
               field("name", "New name", "text", need=False, help_="Empty: it keeps its name.")]
     gives = {"file": "the file", "name": "its name", "folder": "its folder"}
@@ -575,7 +606,7 @@ class AddRow(Kind):
 class ReadTable(Kind):
     id, group, name, icon = "table", "Files", "Read a table", "table"
     about = "Reads the rows of a table (CSV), for \u201cFor each one\u201d or the AI."
-    fields = [field("table", "Table", "value", help_="A .csv file, or a file from an earlier step.")]
+    fields = [field("table", "Table", "file", help_="A .csv file, or a file from an earlier step.")]
     gives = {"rows": "the rows", "count": "how many", "columns": "the columns"}
 
     def run(self, c, intent):
