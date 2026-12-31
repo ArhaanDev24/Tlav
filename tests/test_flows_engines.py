@@ -63,7 +63,7 @@ class Computer:
         return bool(self.rows.pop(n, None))
 
     def start(self, path, name, ctx=0, more=None, stopped=None):
-        self.did.append(f"start {name} {Path(path).stem[8:10]}{' eyes' if more else ''}")
+        self.did.append(f"start {name} {Path(path).stem[8:10]}{' eyes' if '--mmproj' in more else ''}")
         self.rows[name] = {"url": "http://127.0.0.1:1", "ctx": ctx, "path": str(path), "more": more}
         self.sizes[name] = self.need(path)
         return self.rows[name]

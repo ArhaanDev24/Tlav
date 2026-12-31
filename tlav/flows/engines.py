@@ -19,6 +19,7 @@ QUIET = 600                      # seconds without a step that needs them until 
 WAITS = 7200                     # this long a run waits for memory
 KEEP = 1.0                       # GB that stay free beside the models
 BIG = 2.2                        # two models above this never run together
+ONE = ["-np", "1", "--cache-ram", "0"]          # one question at a time, and no store of old ones: 1.5 GB less
 TOOLS = ("scan", "listen", "voice", "pictures")
 DOES = {"chat": "read and write", "see": "look at pictures", "scan": "read photos and scans", "listen": "write down speech", "voice": "read aloud", "pictures": "make pictures"}
 
@@ -110,7 +111,7 @@ class Engines:
         from ..hands.loop import Model
         n = name_of(kind)
         rec = self.mine().get(n)
-        if not rec or kind == "see" and not rec.get("more"):
+        if not rec or kind == "see" and "--mmproj" not in (rec.get("more") or []):
             return None
         row = apps.status(n)[0]
         if not row.get("running"):
@@ -188,7 +189,7 @@ class Engines:
         self.say("Waking up " + row["name"] + ". That can take a minute.")
         for ctx in (8192, 4096):
             try:
-                got = apps.start(row["path"], NAME, ctx=ctx, stopped=stopped)
+                got = apps.start(row["path"], NAME, ctx=ctx, more=list(ONE), stopped=stopped)
                 return Model(got["url"], ctx, {})
             except apps.ApiError as e:
                 if e.code != "not_enough_memory" or ctx == 4096:
@@ -215,7 +216,7 @@ class Engines:
         need, path, part = next((f for f in fits if free - f[0] >= KEEP), None) or min(fits)
         self._room(need, NAME, "look at pictures", began)
         self.say(f"Waking up {path.stem}, which can look at pictures. That can take a minute.")
-        got = apps.start(str(path), NAME, ctx=8192, more=["--mmproj", str(part)], stopped=stopped)
+        got = apps.start(str(path), NAME, ctx=8192, more=ONE + ["--mmproj", str(part)], stopped=stopped)
         self._note(NAME, need=round(need, 2))
         return Model(got["url"], 8192, {})
 

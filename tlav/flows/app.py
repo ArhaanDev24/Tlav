@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .. import __version__, config, server
-from . import engines, examples, starts, store, values, web
+from . import build, engines, examples, starts, store, values, web
 from .engine import Engine, Plan, Refused
-from .steps import KINDS, StepError
+from .steps import KINDS, Ctx, StepError
 
 PAGE = Path(__file__).resolve().parent.parent / "web" / "flows.html"
 PORT = 8981
@@ -50,7 +50,7 @@ class App:
         self.bot = web.Bot(self.engine, self.starts.flows, self.tell)
         self.ended = threading.Event()
         self.quiet, self.shut = False, None             # quiet: started by the chat's button, ends when nobody needs it
-        self.saving = threading.Lock()
+        self.saving, self.building, self.unbuild = threading.Lock(), threading.Lock(), threading.Event()
         self._with_pc: Optional[bool] = None
 
     # what happens
@@ -249,6 +249,20 @@ class App:
         if what == "new":
             f = examples.make(str(b.get("example") or "")) if b.get("example") else {"name": b.get("name") or "New workflow", "steps": [], "wires": []}
             return self.flow(store.save_flow(dict(f, id=store.new_id(), on=False))["id"])
+        if what == "build":                                   # a sentence becomes a board, switched off
+            from ..hands.files import folders
+            if not self.building.acquire(blocking=False):
+                raise Refused("It's building already.")
+            try:
+                self.unbuild.clear()
+                stop = lambda: self.unbuild.is_set() or self.ended.is_set()          # noqa: E731
+                got = build.build(Ctx({}, model=lambda kind: self.ais.get(kind, None, stop), stopped=stop), values.as_text(b.get("wish")), lambda e: self.tell(dict(e, what="build")), {k: str(v) for k, v in folders().items()})
+                return dict(self.flow(store.save_flow(got["flow"])["id"]), cant=got["cant"])
+            finally:
+                self.building.release()
+        if what == "unbuild":
+            self.unbuild.set()
+            return {"ok": True}
         if what == "import":
             f = dict(store.clean(b.get("flow")), id=store.new_id(), on=False)            # (never switched on by a file someone sent)
             return self.flow(store.save_flow(f)["id"])
