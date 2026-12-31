@@ -278,6 +278,7 @@ def _said(f: dict) -> str:
 
 def _clean(v: Any) -> str:
     s = "" if v is None or isinstance(v, (dict, list)) else str(v).strip()
+    s = re.sub(r"^[*_`#\s]{1,4}(?=\S)|(?<=\S)[*_`\s]{1,4}$", "", s) if s[:1] in "*`#" or s[-1:] in "*`" else s          # **City Power**
     return "" if s.lower() in ("null", "none", "n/a", "not found") else s
 
 

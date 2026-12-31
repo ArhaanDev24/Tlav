@@ -121,6 +121,11 @@ def test_a_label_with_its_number_is_no_name():
     assert not ai.doubt({"name": "Client ID", "what": "text"}, "Client ID A47930", "x") and not ai.doubt({"name": "Invoice number", "what": "text"}, "Invoice 77", "x")
 
 
+def test_stars_around_a_value_go():
+    for v, want in (("** City Power **", "City Power"), ("**City Power**", "City Power"), ("`184.20`", "184.20"), ("# 5", "5"), ("City Power", "City Power"), ("*", "*"), ("", ""), (None, "")):
+        assert ai._clean(v) == want, v
+
+
 def test_two_readings_that_differ_ask_the_person():
     d, _ = run("facts", [dict(GOOD, Amount="140.08"), GOOD], source=BILL, facts=FACTS)          # both numbers are on the bill
     bad = next(s for s in d.said if not s.ok)
