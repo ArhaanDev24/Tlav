@@ -286,10 +286,12 @@ function body(s, r) {
   if (k === "page") return on ? line(o.title, String(o.text || "").slice(0, 110), 1) : line(showSet(w.url).replace(/^https?:\/\//, "") || "No page yet", "its text", 1);
   if (k === "service") { const L = (w.take || []).filter((x) => x.name); return L.length ? `<div class="rd" style="grid-template-columns:1fr">${L.slice(0, 4).map((x) => `<div class="v"><span>${E(x.name)}</span><b>${E(text(o[x.name.trim()]) || "\u2013")}</b></div>`).join("")}</div>` : line(showSet(w.url).replace(/^https?:\/\//, "") || "No address yet", w.how === "post" ? "something is sent there" : "is asked", 1); }
   if (["scan", "look"].includes(k) && o._show?.picture) return `<div class="rd"><div class="pic" data-pic="|${E(r.step)}|${E(r.path)}|picture"></div><div class="bu tx" style="margin:0;max-height:154px">${marked(String(o.text || o.answer || "").slice(0, 420), o._show.marks)}</div></div>`;
+  if (k === "make_picture") return o._show?.picture ? `<div style="padding:2px 14px 13px"><div class="pic wd" data-pic="|${E(r.step)}|${E(r.path)}|picture"></div></div>` : `<div class="bu tx">${E(showSet(w.prompt) || "No description yet")}</div>`;
+  if (k === "speak") return o._show?.sound ? `<div class="ln"><b class="f">${E(o.name)}</b>${E(o._show.long || "")}</div><audio class="snd" controls data-pic="|${E(r.step)}|${E(r.path)}|sound"></audio>` : `<div class="bu tx">${E(showSet(w.text) || "No text yet")}</div>`;
   if (k === "listen" && o._show?.sound) return `<div class="bu tx" style="margin-bottom:8px">${marked(String(o.text || "").slice(0, 420), o._show.marks) || "Nobody speaks"}</div>`;
   const t = text(o.text || o.answer || ""); return t ? `<div class="bu tx">${E(t.slice(0, 400))}</div>` : `<div class="ln">${E(K(s).about)}</div>`;
 }
-const WIDE = { new_file: "w1", facts: "w3", scan: "w3", look: "w3", listen: "w3", row: "w4", table: "w4" };
+const WIDE = { new_file: "w1", facts: "w3", scan: "w3", look: "w3", listen: "w3", make_picture: "w3", speak: "w3", row: "w4", table: "w4" };
 const sub = (s) => { const k = s.kind, w = s.set; if (k === "new_file") return w.folder ? "In " + base(w.folder) : K(s).about; if (k === "row" || k === "table") return base(showSet(w.table)) || K(s).group; if (K(s).ai) return "Your own model, on this PC"; if (k === "write") return showSet(w.name) || "A text file"; if (s.title) return K(s).name; return k === "if" ? "Two ways from here" : k === "ask" ? "Yes or no" : K(s).group; };
 function foot(s, r) {
   if (!r) return ["", !R ? (F.problems || []).find((p) => p.step === s.id) ? "Not finished yet" : "Ready" : OPEN.includes(R.state) ? "Waits for its turn" : "Not needed this time"];

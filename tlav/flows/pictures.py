@@ -164,7 +164,7 @@ def _mac(p: Path, about: dict, boxes: List[Box], side: int) -> List[bytes]:
             x, y, w, h, tw, th = _pixels(size["w"], size["h"], box, side)
             src = a
             if box != WHOLE:
-                _run(["sips", "--cropOffset", str(y), str(x), "-c", str(h), str(w), a, "--out", b])
+                _run(["sips", "-c", str(h), str(w), "--cropOffset", str(max(1, y)), str(max(1, x)), a, "--out", b])          # (0 counts as "the middle")
                 src = b
             _run(["sips", "-z", str(th), str(tw), src, "--out", b])
             out.append(Path(b).read_bytes())
