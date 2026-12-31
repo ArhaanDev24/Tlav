@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from . import ai, checks, engines, making, senses, steps, store, values, web  # noqa: F401 (ai, making, senses and web add their steps)
+from . import ai, checks, engines, making, more, senses, steps, store, values, web  # noqa: F401 (ai, making, more, senses and web add their steps)
 from .steps import KINDS, Again, Asks, Ctx, Done, StepError, Until
 
 DEPTH = 5                       # a workflow that starts itself (or two that start each other) ends here

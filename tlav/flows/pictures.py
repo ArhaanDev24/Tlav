@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zlib
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
@@ -196,9 +197,12 @@ _JS = """(async () => {
 })()"""
 
 
+_NO_BROWSER = [0.0]
+
+
 def _browser(p: Path, about: dict, boxes: List[Box], side: int) -> List[bytes]:
     from ..hands.browser import Browser, BrowserGone, installed
-    if about["kind"] not in PLAIN + ("webp",) or not installed():
+    if about["kind"] not in PLAIN + ("webp",) or not installed() or time.time() - _NO_BROWSER[0] < 900:
         raise NoTool("no browser")
     data = p.read_bytes()
     if len(data) > 25 * 1024 ** 2:
@@ -213,6 +217,8 @@ def _browser(p: Path, about: dict, boxes: List[Box], side: int) -> List[bytes]:
             raise NoTool("the browser can't open it")
         return [base64.b64decode(x) for x in got]
     except (BrowserGone, RuntimeError, OSError) as e:
+        if b is None:                                          # it doesn't start here: not tried again for every picture
+            _NO_BROWSER[0] = time.time()
         raise NoTool(str(e)) from None
     finally:
         if b:

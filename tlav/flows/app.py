@@ -173,6 +173,11 @@ class App:
                 raise store.StoreError("This recording is too big to play here.")
             return p.read_bytes(), kind
         from . import pictures
+        with open(p, "rb") as f:
+            head = f.read(1 << 16)
+        kind = pictures.look(head)["kind"]
+        if kind in pictures.PLAIN + ("webp",) and p.stat().st_size < 12 * 1024 ** 2:          # the page's browser shows it, and turns it upright, by itself
+            return p.read_bytes(), "image/" + kind
         got = pictures.of_pdf(p, 1)[0] if p.suffix.lower() == ".pdf" else None
         if got is None or len(got) > 400_000:
             if got is not None:
