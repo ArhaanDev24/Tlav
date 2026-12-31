@@ -71,7 +71,7 @@ def ask(c: Ctx, order: str, text: str, more: str = "", schema: Optional[dict] = 
         raise Again(str(e)) from None
     if m.cut:
         raise Again("The AI's answer was cut off before its end.")
-    return got
+    return re.sub(r"\s*\[/?" + key + r"\]\s*", "\n", got).strip() if key in got else got          # (the frame isn't part of an answer)
 
 
 # ------------------------------------------------------------------ is it really there?

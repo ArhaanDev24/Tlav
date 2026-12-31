@@ -188,7 +188,7 @@ def lost(a: str, b: str) -> List[str]:
     days = [d for _w, g in values.dates_in(b) for d in g]
     inside = [w for w, _g in values.dates_in(a)]
     for w, g in values.dates_in(a):
-        if g and not any(x in days for x in g):
+        if g and not any(x in days for x in g) and not any(_same_day(x, b) for x in g):
             out.append(w)
     digits = re.sub(r"\D", "", b)
     for w, g in values.numbers_in(a):
@@ -197,6 +197,16 @@ def lost(a: str, b: str) -> List[str]:
         if g and not any(g & h for _w, h in have) and re.sub(r"\D", "", w) not in digits:
             out.append(w)
     return list(dict.fromkeys(out))
+
+
+def _same_day(day: Any, text: str) -> bool:
+    """A date in a language whose months Tlav doesn't know (15 czerwca 2026): the day and the year stand together, and
+    it isn't a date that Tlav can read and that says something else."""
+    d, y = str(day.day), str(day.year)
+    for m in re.finditer(rf"(?<!\d)0?{d}(?!\d)[^\d\n]{{2,25}}{y}(?!\d)|(?<!\d){y}(?!\d)\D{{1,20}}(?:\d{{1,2}}\D{{1,3}})?0?{d}(?!\d)", text):
+        if not values.dates_in(m.group(0)):
+            return True
+    return False
 
 
 class Translate(Kind):
@@ -280,7 +290,8 @@ class Compare(Kind):
         for one, other, key in ((a2, b, "first"), (b2, a, "second")):
             for what, find in (("date", values.dates_in), ("number", values.numbers_in)):
                 for w, _g in find(one):
-                    if not found(what, w, other) and not found(what, w, told) and w not in told and re.sub(r"\D", "", w) not in re.sub(r"\D", "", other):
+                    short = re.sub(r"[\s,./-]*\d{4}$", "", w) if what == "date" else w                 # ("26 June" was told already)
+                    if not found(what, w, other) and not found(what, w, told) and short not in told and re.sub(r"\D", "", w) not in re.sub(r"\D", "", other):
                         line = next((x.strip() for x in one.splitlines() if w in x), w)
                         rows.append({"about": "a number" if what == "number" else "a date", "first": line[:160] if key == "first" else "", "second": line[:160] if key == "second" else ""})
                         told += " " + line

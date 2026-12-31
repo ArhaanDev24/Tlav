@@ -132,6 +132,22 @@ def test_translations_that_cant_be_right(bad):
     assert not got.said[0].ok
 
 
+def test_dates_in_languages_with_other_months():
+    assert more.lost("Due on 15 June 2026", "Termin: 15 czerwca 2026 r.") == []
+    assert more.lost("Due on 15 June 2026", "Termin: 16 czerwca 2026 r.") == ["15 June 2026"]
+    assert more.lost("Due on 15 June 2026", "F\u00e4llig am 15. Juli 2026") == ["15 June 2026"]           # a month that is known, and wrong
+    assert more.lost("Due on 15 June 2026", "\u671f\u9650\u306f2026\u5e746\u670815\u65e5\u3067\u3059") == []
+
+
+def test_the_frame_never_gets_into_an_answer():
+    class Leaks(Fake):
+        def ask(self, messages, stopped, temperature=0.0, extra=None):
+            key = messages[1]["content"][:8]
+            return key + "\n" + DE + "\n" + key.replace("[", "[/")
+    m = Leaks("")
+    assert KINDS["translate"].run(Ctx({"source": EN, "lang": "German"}, model=lambda *a: m), {}).out["text"] == DE
+
+
 def test_small_numbers_may_become_words():
     assert more.lost("We need 3 chairs and 12 cups", "Wir brauchen drei St\u00fchle und zw\u00f6lf Tassen") == []
     assert more.lost("We need 13 chairs", "Wir brauchen drei St\u00fchle") == ["13"]
@@ -157,6 +173,11 @@ def test_differences_are_looked_up():
 def test_a_changed_number_is_never_left_out():
     got, _m = run("compare", diff(("guarantee", "Two years", "One year")), a=A, b=B)
     assert "1,200.00" in got.out["text"] and "1,350.00" in got.out["text"]
+
+
+def test_a_date_is_told_once():
+    got, _m = run("compare", diff(("day", "5 June", "6 June")), a="Delivery on 5 June 2026 in York", b="Delivery on 6 June 2026 in York")
+    assert got.out["count"] == 1
 
 
 def test_the_same_needs_no_ai():
