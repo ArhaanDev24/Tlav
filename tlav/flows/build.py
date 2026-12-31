@@ -174,7 +174,8 @@ def folders_said(wish: str, places: List[str]) -> Tuple[str, str]:
             before, folder = m.group(1).lower(), bool(m.group(2)) or n in ("Downloads", "Desktop")
             if re.match(r"(into|to|nach|vers)\b", before) and folder:
                 # "comes into my Downloads" is where it comes from; "move it into my Documents folder" is where it goes
-                came = re.search(r"(?i)\b(comes?|arrives?|appears?|lands?|saved?|downloaded|kommt|landet|arrive|llega)\b[^.;,]*$", wish[:m.start()]) and n in ("Downloads", "Desktop") or n == "Downloads"
+                clause = re.split(r"[.;,]", wish[:m.start()])[-1]
+                came = re.search(r"(?i)\b(comes?|arrives?|appears?|lands?|kommt|landet|arrive|llega)\b", clause) and not re.search(r"(?i)\b(move|copy|put|save|sort|verschieb\w*|kopier\w*)\b", clause) or n == "Downloads"
                 src, dst = (src or n, dst) if came else (src, dst or n)
             elif re.match(r"(in|from|im|in|aus|dans|de|du|en|nel)\b", before) and folder:
                 src = src or n
@@ -339,7 +340,7 @@ def _refs(v: Any) -> bool:
 
 
 _TABLE = re.compile(r"(?i)\b(table|spreadsheet|excel|csv|tabelle|liste|tableau|tabla|hoja|tabella|foglio|tabela|planilha)\b")
-_FILE = re.compile(r"(?i)(?<![\w@./])([\w-][\w -]{0,30}\.(?:txt|md))\b|\b(text file|textdatei|fichier texte|archivo de texto)\b")
+_FILE = re.compile(r"(?i)(?<![\w@./])([\w-][\w -]{0,30}\.(?:txt|md))\b|\b(text files?|textdatei(?:en)?|fichier texte|archivo de texto)\b")
 _SAVE = re.compile(r"(?i)\b(save|write (it|that|this|them|the|what)|note (it|down)|speicher\w*|schreib\w*|enregistre\w*|gu\u00e1rdal\w*|guarda\w*|salva\w*|into a file|in eine datei)\b")
 _TELL = re.compile(r"(?i)telegram|\btell\b|notif|messag|remind|let me know|\bsend (it |that |them |this |me )|\bsag\b|bescheid|erinner|\bphone\b|pr\u00e9vien|avis\w|av\u00edsa|dimm|text me|ping me")
 # what people often ask for and no step can do
@@ -397,10 +398,21 @@ def _better(rows: List[dict], wish: str, start: str = "") -> List[dict]:
             continue                                             # the start has read the page; or nobody said which one
         if r["do"] == "facts" and after == "speak" and re.search(r"(?i)\baloud|\bread (me|out)|vorles|\bvor\b|voix haute|voz alta|ad alta voce", wish) and not re.search(r"(?i)date|amount|who|total|sender|datum|betrag|\bwer\b", wish):
             continue                                             # all of it is to be read, not single values
+        named = [k for k in ("telegram", "discord", "slack") if re.search(r"(?i)\b" + k, wish)]
+        if r["do"] in ("telegram", "discord", "slack") and len(named) == 1 and start != "telegram_start":
+            r = dict(r, do=named[0])                             # the one the person said, and no other
         if r["do"] == "telegram" and not _TELL.search(wish):
             continue                                             # (an email doesn't quietly become a Telegram message)
         if r["do"] == "write" and after == "move" and not _SAVE.search(wish) and not _FILE.search(wish):
             continue                                             # renaming needs no text file
+        if r["do"] == "write" and re.search(r"(?i)\b(re)?name\b.{0,60}\b(after|by|with|to)\b|umbenenn|\brenomme|\brenombr", wish) and not _SAVE.search(wish) and not _FILE.search(wish) and not any(x["do"] == "move" for x in rows):
+            r = dict(r, do="move")                               # giving a file a name
+        if r["do"] == "table" and any(x["do"] in ("facts", "rows") for x in out):          # the table is where it goes, not what is read
+            if any(x["do"] == "row" for x in rows):
+                continue
+            r = dict(r, do="row")
+        if r["do"] == "telegram" and start == "telegram_start" and not out and not any(x["do"] != "telegram" for x in rows):
+            out.append({"do": "ai_write", "what": r.get("what") or wish, "only_if": "always"})          # an answer has to be written first
         if r["do"] == "ai_write" and after == "make_picture" and start in ("button", "telegram_start") and not out:
             continue                                             # the person's own words are the description
         if r["do"] == "write" and _TABLE.search(wish) and not any(x["do"] == "row" for x in rows) and any(x["do"] in ("facts", "rows") for x in rows[:n]):

@@ -113,6 +113,23 @@ def test_steps_too_many_go():
     assert kinds(f) == ["new_file", "sort", "ways", "ai_write", "write"] and {(w["from"], w["to"], w["way"]) for w in f["wires"]} >= {("s3", "s4", "Complaint"), ("s4", "s5", "")}
 
 
+def test_a_table_to_write_into_isnt_read():
+    f, _c, _m = make("If a bill is over 200 ask me first, then add it to my table", "new_file", [step("facts"), step("if"), step("ask", "", "yes"), step("table")], {"facts": BILL, "if": {"a": "Amount", "how": "over", "b": "200"}, "ask": {"text": "OK?"}})
+    assert kinds(f) == ["new_file", "facts", "if", "ask", "row"]
+    f, _c, _m = make("Get all names from a document into a table", "new_file", [step("rows"), step("table"), step("each"), step("row")], {"rows": {"what": "name", "columns": [{"name": "Name", "what": "text", "hint": ""}]}})
+    assert kinds(f) == ["new_file", "rows", "each", "row"]
+    f, _c, _m = make("Read my table and send me every row on Telegram", "button", [step("table"), step("each"), step("telegram")])
+    assert kinds(f) == ["button", "table", "each", "telegram"]
+    f, _c, _m = make("Name new bills after the sender and the amount", "new_file", [step("facts"), step("write")], {"facts": BILL, "move": {"name": "{Sender} {Amount}", "how": "move"}})
+    assert kinds(f) == ["new_file", "facts", "move"]
+    f, _c, _m = make("On day 28 tell me on Slack to send the invoices", "clock", [step("telegram", "send the invoices")])
+    assert kinds(f) == ["clock", "slack"] and f["steps"][1]["set"]["text"] == "send the invoices"
+    f, _c, _m = make("Turn my voice memos into text files", "new_file", [step("listen")])
+    assert kinds(f) == ["new_file", "listen", "write"]
+    f, _c, _m = make("I send a topic on Telegram and get a short text back", "telegram_start", [step("telegram", "a short text about the topic")], {"ai_write": {"order": "A short text about the topic"}})
+    assert kinds(f) == ["telegram_start", "ai_write", "telegram"] and f["steps"][2]["set"]["text"] == {"step": "s2", "value": "text"} and f["steps"][1]["set"]["source"]["step"] == "s1"
+
+
 def test_what_cant_be_done_is_said():
     f, cant, _m = make("Write it down and mail it to my boss", "new_file", [step("listen"), step("write")], cant=["sending mail", ""])
     assert cant == ["sending mail"]
@@ -132,7 +149,7 @@ def test_files_and_reminders_have_their_words():
 
 
 def test_folders_as_people_say_them():
-    for wish, want in {"when it comes into my Downloads folder": ("Downloads", ""), "move it into my Music folder": ("", "Music"), "from Downloads into my Music folder": ("Downloads", "Music"), "a new photo in my Pictures folder": ("Pictures", ""),
+    for wish, want in {"when it comes into my Downloads folder": ("Downloads", ""), "When a photo comes into my Pictures folder, put it in my table": ("Pictures", ""), "When a scan arrives, move it into my Documents folder": ("", "Documents"), "when a scan arrives copy it into my Documents folder": ("", "Documents"), "move it into my Music folder": ("", "Music"), "from Downloads into my Music folder": ("Downloads", "Music"), "a new photo in my Pictures folder": ("Pictures", ""),
                        "take pictures of documents": ("", ""), "nothing": ("", "")}.items():
         assert build.folders_said(wish, list(PLACES)) == want, wish
     for wish, want in {"see https://a.example/x?y=1.": "https://a.example/x?y=1", "write to ann@example.com": "", "read example.org": "https://example.org", "file.txt and 3.50": ""}.items():

@@ -311,7 +311,17 @@ Or begin with one of the eight that are ready: tidy your Downloads, bills into a
 
 In our test with 50 made-up bills in eight languages (150 values, on 4 processor cores), Qwen3.5 4B read 120 values right by itself, asked about 30, and none that it showed as right was wrong. A bill took about 40 seconds. The much smaller Qwen3.5 2B got 91 right, asked about 55, and showed 4 wrong ones as right, so use a 4B model or a bigger one.
 
-@@TABLE@@
+The other steps, measured the same way with material they had never seen (Qwen3.5 4B, plus MiniCPM-OCR for photos and Qwen3-ASR 1.7B for speech):
+
+| What we gave it | Right by itself | Asked | Shown as right, but wrong | Time each |
+|---|---|---|---|---|
+| 40 made-up bills as photos: tilted, blurred, dark, sideways (120 values) | 94 | 25, with the right value offered every time | 1 (one letter: Yilmaz for Yılmaz) | 70 s |
+| 40 texts with a list in them | 34 | 6 | 0 | 35 s |
+| 40 questions about 60 documents, 10 of them without an answer | 39 | 1 | 0 | 34 s |
+| 40 letters to translate | 40 kept every number, date and name | 0 | 0 | 22 s |
+| 20 pairs of texts with 21 changes | all 21 found | 0 | 0 | 9 s |
+
+The bills, letters and documents were made for the test, so real ones can be harder. For the translations we checked the numbers, dates and names, not the style. Of 36 recordings of real people in nine languages, 6 % of the words came out differently: about 1 % in English and German, 21 % in Polish. Building from a sentence: 29 of 39 sentences became the right board straight away; the others needed a step added, taken away or changed, so look the board over before you switch it on.
 
 No check is perfect: look at what matters to you.
 
