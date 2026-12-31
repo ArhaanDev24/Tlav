@@ -18,7 +18,7 @@ from typing import Any, List, Optional, Tuple
 from .. import config
 from . import pictures
 from .checks import Said
-from .steps import KINDS, Again, Ctx, Done, Kind, StepError, _gone, _part, _words, field, file_name, free, inside, near, place, put
+from .steps import KINDS, Again, Ctx, Done, File, Kind, StepError, _gone, _part, _words, field, file_name, free, inside, near, place, put
 
 LONG = 60000                     # letters of a text that are read aloud (about an hour)
 
@@ -138,12 +138,20 @@ def plausible(text: str, xs: array.array, rate: int) -> str:
 
 class Speak(Kind):
     id, group, name, icon, acts, ai, proven, engine = "speak", "Create", "Read aloud", "speaker", True, True, True, "voice"
-    about = "Turns a text into a sound file (WAV) that you can play or send."
+    about = "Turns a text or a document into a sound file (WAV) that you can play or send."
     fields = [field("text", "Text", "long"), field("folder", "Folder", "folder"), field("name", "File name", "text", need=False, help_="Empty: the first words of the text.")]
     gives = {"file": "the sound file", "name": "its name"}
 
+    @staticmethod
+    def _text(c: Ctx) -> str:
+        """The words, or what stands in the file."""
+        if isinstance(c.set.get("text"), File):
+            from .ai import source
+            return speakable(source(c, "text"))
+        return speakable(c.text("text", "There's no text to read aloud."))
+
     def prepare(self, c):
-        text = speakable(c.text("text", "There's no text to read aloud."))
+        text = self._text(c)
         if not re.search(r"\w", text):
             raise StepError("There's no text to read aloud.")
         if len(text) > LONG:
@@ -155,7 +163,7 @@ class Speak(Kind):
         return "Read \u201c" + i["words"][:60] + ("\u2026" if len(i["words"]) > 60 else "") + f"\u201d aloud into {p.name} in {near(p.parent)}"
 
     def run(self, c, i):
-        text = speakable(c.text("text"))
+        text = self._text(c)
         tool = c.model("voice")
         m = tool.m
         odd = [x for x in re.findall(r"[^\W\d_]", text) if ord(x) > 0x24f]

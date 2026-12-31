@@ -108,6 +108,12 @@ def test_a_long_text_in_one_voice(lab):
         assert abs(w.getnframes() / w.getframerate() - len(LONG) / 14) < 3
 
 
+def test_a_document_is_read_aloud_by_its_words(lab):
+    (lab.root / "in" / "letter.txt").write_text("Dear Ann, the garden is ready.")
+    do("speak", lab.ctx(text=File(str(lab.root / "in" / "letter.txt")), folder=str(lab.root / "out")))
+    assert lab.asked[0][1]["input"] == "Dear Ann, the garden is ready."
+
+
 def test_a_voice_that_stumbles_is_asked_again(lab):
     lab.secs = [.1, 200, 3]
     assert do("speak", lab.ctx(text="This is a sentence of a usual length.", folder=str(lab.root / "out"))).said[0].ok and len(lab.asked) == 3

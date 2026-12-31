@@ -98,9 +98,37 @@ def test_addresses_and_folders_are_never_guessed():
     assert f["steps"][1]["set"]["folder"] == PLACES["Documents"] and not f["steps"][0]["set"].get("folder")
 
 
+def test_steps_too_many_go():
+    f, _c, _m = make("Tell me when https://a.example.com changes", "page_changed", [step("page"), step("telegram")])
+    assert kinds(f) == ["page_changed", "telegram"]
+    f, _c, _m = make("Tell me when the price on https://a.example.com changes", "clock", [step("page"), step("telegram")])
+    assert kinds(f) == ["page_changed", "telegram"] and f["steps"][0]["set"]["url"] == "https://a.example.com"
+    f, _c, _m = make("I type an idea and it paints it", "button", [step("ai_write"), step("make_picture")], {"button": {"ask": "What should I paint?"}, "make_picture": {"prompt": "the idea"}})
+    assert kinds(f) == ["button", "make_picture"] and f["steps"][1]["set"]["prompt"] == {"step": "s1", "value": "answer"}
+    f, _c, _m = make("Read me my new letters aloud", "new_file", [step("facts"), step("speak")])
+    assert kinds(f) == ["new_file", "speak"] and f["steps"][1]["set"]["text"] == {"step": "s1", "value": "file"}
+    f, _c, _m = make("I ask on Telegram, answer from my documents", "telegram_start", [step("page"), step("docs"), step("telegram")])
+    assert kinds(f) == ["telegram_start", "docs", "telegram"]
+    f, _c, _m = make("Sort letters. For complaints write a reply and save it", "new_file", [step("sort"), step("if", "is it a complaint"), step("ai_write", "a reply", "yes"), step("write")], {"sort": {"groups": ["Complaint", "Order"]}, "ai_write": {"order": "A polite reply"}})
+    assert kinds(f) == ["new_file", "sort", "ways", "ai_write", "write"] and {(w["from"], w["to"], w["way"]) for w in f["wires"]} >= {("s3", "s4", "Complaint"), ("s4", "s5", "")}
+
+
 def test_what_cant_be_done_is_said():
     f, cant, _m = make("Write it down and mail it to my boss", "new_file", [step("listen"), step("write")], cant=["sending mail", ""])
     assert cant == ["sending mail"]
+    f, cant, _m = make("When a recording comes, write it down and email it to my boss", "new_file", [step("listen"), step("write"), step("telegram")])
+    assert kinds(f) == ["new_file", "listen", "write"] and cant == ["sending an email"]
+    for wish, want in {"print the invoices and put them in my calendar": ["printing", "calendars"], "sort my email folder": [], "call me": ["phone calls"], "write down the email address": []}.items():
+        assert build.cant_of(wish, []) == want, wish
+
+
+def test_files_and_reminders_have_their_words():
+    f, _c, _m = make("Every hour read https://news.example.org and write a summary into news.txt", "clock", [step("page"), step("summary")], {"write": {"name": "news.txt", "how": "add"}})
+    assert kinds(f) == ["clock", "page", "summary", "write"] and f["steps"][3]["set"]["text"] == {"step": "s3", "value": "text"}
+    f, _c, _m = make("On the first remind me on Telegram to pay the rent", "clock", [step("telegram", "pay the rent")])
+    assert f["steps"][1]["set"]["text"] == "pay the rent"
+    f, _c, _m = make("Rename new scans by date and sender", "new_file", [step("facts"), step("write"), step("move")], {"facts": BILL, "move": {"name": "{Sender} {Amount}", "how": "move"}})
+    assert kinds(f) == ["new_file", "facts", "move"]
 
 
 def test_folders_as_people_say_them():

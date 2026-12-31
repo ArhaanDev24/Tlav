@@ -39,6 +39,37 @@ ALL = {
                   step(2, "summary", 340, 140, {"source": v("s1", "new"), "size": "short", "lang": ""}, "What is new?"),
                   step(3, "write", 660, 140, {"folder": "", "name": "changes.txt", "how": "add", "text": [v("s1", "title"), "\n", v("s2", "text"), "\n", v("s1", "url"), "\n"]}, "Note it down")],
         "wires": wires((1, 2), (2, 3))},
+    "receipt": {
+        "name": "Photo of a receipt", "about": "Every item goes into my table", "icon": "look", "group": "See and hear",
+        "steps": [step(1, "new_file", 40, 90, {"folder": "", "types": "jpg, jpeg, png, heic, pdf"}, "A photo or scan"),
+                  step(2, "rows", 310, 60, {"source": v("s1", "file"), "what": "item on the receipt", "columns": [{"name": "Item", "what": "text", "hint": ""}, {"name": "Price", "what": "number", "hint": "what it cost"}]}, "AI lists the items"),
+                  step(3, "each", 840, 90, {"list": v("s2", "rows"), "most": "100"}),
+                  step(4, "row", 840, 380, {"table": "", "columns": [{"name": "Item", "value": dict(v("s3", "item"), key="Item")}, {"name": "Price", "value": dict(v("s3", "item"), key="Price")}, {"name": "Photo", "value": v("s1", "name")}]}, "Into my table")],
+        "wires": wires((1, 2), (2, 3), (3, 4, "each"))},
+    "memo": {
+        "name": "Voice memo to notes", "about": "Speak, and find it written down", "icon": "ear", "group": "See and hear",
+        "steps": [step(1, "new_file", 40, 120, {"folder": "", "types": "m4a, mp3, ogg, opus, wav, webm"}, "A new recording"),
+                  step(2, "listen", 310, 100, {"file": v("s1", "file"), "times": "no"}, "Listen to it"),
+                  step(3, "summary", 790, 120, {"source": v("s2", "text"), "size": "line", "lang": ""}, "In one sentence"),
+                  step(4, "write", 790, 400, {"folder": "", "name": "voice notes.txt", "how": "add", "text": [v("s1", "name"), "\n", v("s3", "text"), "\n\n", v("s2", "text"), "\n\n"]}, "Into my notes")],
+        "wires": wires((1, 2), (2, 3), (3, 4))},
+    "documents": {
+        "name": "Ask my documents", "about": "The answer, and where it stands", "icon": "books", "group": "AI",
+        "steps": [step(1, "button", 40, 130, {"ask": "What do you want to know?"}, "My question"),
+                  step(2, "docs", 350, 110, {"question": v("s1", "answer"), "folder": ""}, "Look in my documents")],
+        "wires": wires((1, 2))},
+    "letter": {
+        "name": "A letter I can't read", "about": "Translated, and read aloud", "icon": "talk", "group": "AI",
+        "steps": [step(1, "new_file", 40, 130, {"folder": "", "types": "pdf, docx, txt, jpg, png"}, "A letter"),
+                  step(2, "translate", 310, 130, {"source": v("s1", "file"), "lang": "English"}),
+                  step(3, "speak", 690, 120, {"text": v("s2", "text"), "folder": "", "name": ""}, "Read it to me")],
+        "wires": wires((1, 2), (2, 3))},
+    "morning": {
+        "name": "My morning question", "about": "Looked up on the web, with the page", "icon": "clock", "group": "Web",
+        "steps": [step(1, "clock", 40, 130, {"how": "day", "at": "07:00", "late": "run"}),
+                  step(2, "look_up", 360, 110, {"question": "What is the weather like in London today?", "search": "weather London today"}, "Look it up"),
+                  step(3, "write", 740, 120, {"folder": "", "name": "morning.txt", "how": "add", "text": [v("s1", "day"), ": ", v("s2", "text"), " (", v("s2", "url"), ")\n"]}, "Note it down")],
+        "wires": wires((1, 2), (2, 3, "found"))},
 }
 
 

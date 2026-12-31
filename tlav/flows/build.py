@@ -24,7 +24,7 @@ STEPS = {
     "sort": "decides which of several groups a text or file belongs to (bill, letter, advertising...)", "summary": "summarises a text, document or recording", "translate": "translates into a language",
     "ai_write": "writes a new text (a reply, a reminder, a post)", "compare": "compares two texts", "docs": "answers a question from a folder of documents", "own": "any other thinking about a text: judge it, answer yes or no about it, choose, change it",
     "scan": "turns a photo or scan of paper into plain text", "look": "says what is on a photo, or answers yes or no about it", "listen": "turns a recording or voice memo into text",
-    "speak": "reads a text aloud into a sound file", "make_picture": "paints a picture, or changes one", "move": "moves, copies or renames a file into a folder", "write": "writes text into a text file, or adds it to one",
+    "speak": "reads a text or a whole document aloud into a sound file", "make_picture": "paints a picture, or changes one", "move": "moves, copies or renames a file into a folder", "write": "writes text into a text file, or adds it to one",
     "row": "adds a row to a table (Excel, CSV)", "table": "reads the rows of a table", "if": "goes on only if a value is over, under, equal, before, after...", "each": "does the next steps once for every row of a list",
     "wait": "waits minutes, hours or days", "ask": "asks the person yes or no before it goes on", "page": "reads a web page whose address is known", "look_up": "searches the web for an answer",
     "telegram": "sends the person a Telegram message (also: tell me, notify me on my phone)", "discord": "posts to Discord", "slack": "posts to Slack"}
@@ -61,7 +61,7 @@ def outline(c: Ctx, wish: str) -> dict:
     order = "You plan a small automatic workflow for a person, from a fixed list of building blocks. One start, then the steps in the order they happen. Use as few steps as possible, and only what the person asked for.\n\nStarts:\n" + menu + \
         "\n\nFor each step say in a few words what exactly it does here, with every detail the person gave (names, limits, times, languages)." \
         "\nonly_if: \"always\", or if the step should happen only after a yes or a no of an earlier step: \"yes\" or \"no\"; after sorting: the name of the group." \
-        "\nReading a photo or a document needs no step of its own: facts, rows, summary, sort and translate read files, photos and recordings themselves." \
+        "\nReading a photo or a document needs no step of its own: facts, rows, summary, sort, translate and speak read files, photos and recordings themselves." \
         "\ncant: what the person wants and no building block can do (sending email, phone calls, buying...). Usually empty." \
         "\nAnything that arrives, is recorded, scanned, photographed or saved is a new file. A table, list or spreadsheet gets a row, not a text file.\n\n" + shown
     step = _obj({"do": {"enum": list(STEPS)}, "what": {"type": "string", "maxLength": 220}, "only_if": {"type": "string", "maxLength": 40}})
@@ -195,7 +195,9 @@ def build(c: Ctx, wish: str, tell: Callable[[dict], None] = lambda e: None, plac
     tell({"words": "Thinking about the steps"})
     o = outline(c, wish)
     rows = [s for s in o.get("steps") or [] if isinstance(s, dict) and s.get("do") in STEPS]
-    if not rows:
+    if o.get("start") in ("clock", "button") and rows and rows[0]["do"] == "page" and web_address(wish) and re.search(r"(?i)\bchang(e|es|ed)\b|\b\u00e4nder|cambi|\bwatch\b|is new\b|what's new", wish):
+        o["start"] = "page_changed"                            # "when the price on this page changes"
+    if not rows or o.get("start") not in STARTS:
         raise CantBuild("The AI found no steps for this. Say it in other words, or begin with an empty board.")
     plan = f"start: {STARTS[o['start']]} ({o.get('start_what') or ''}); " + "; ".join(f"{n}. {s['do']}: {s['what']}" for n, s in enumerate(rows, 1))
     steps: List[dict] = []
@@ -231,7 +233,7 @@ def build(c: Ctx, wish: str, tell: Callable[[dict], None] = lambda e: None, plac
         return None
     src, dst = folders_said(wish, list(places))
     url = web_address(wish)
-    rows = _better(rows, wish)
+    rows = _better(rows, wish, o["start"])
     kinds = [o["start"]] + [r["do"] for r in rows]
     tell({"words": KINDS[o["start"]].name, "kinds": kinds, "at": 0})
     start = add(o["start"], settings(c, wish, plan, KINDS[o["start"]], o.get("start_what") or STARTS[o["start"]], {}, list(places)))
@@ -250,6 +252,10 @@ def build(c: Ctx, wish: str, tell: Callable[[dict], None] = lambda e: None, plac
     groups: Optional[dict] = None                              # the last sorting, and its "several ways"
     loose: Dict[str, List[Tuple[str, str]]] = {}               # the ends of each branch
     for n, r in enumerate(rows, 1):
+        if c.stopped():
+            raise StepError("Stopped.")
+        if r["do"] == "skip":
+            continue
         kind, what, cond = KINDS[r["do"]], str(r.get("what") or ""), str(r.get("only_if") or "always").strip()
         tell({"words": kind.name, "kinds": kinds, "at": n})
         if r["do"] == "row" and near(["rows"]) and not any(s["kind"] == "each" for s in steps):       # a list goes into a table row by row
@@ -293,9 +299,13 @@ def build(c: Ctx, wish: str, tell: Callable[[dict], None] = lambda e: None, plac
         if r["do"] == "page":
             set_["url"] = url
         if r["do"] in TELLS and not _refs(set_.get("text")):       # what comes from the step before is what's meant to be said
-            got = near(["text", "answer", "new", "rows"])
+            got = near(["text", "answer", "new", "rows"]) or (near(["file"], True) if r["do"] == "speak" else None)
             if got:
                 set_["text"] = got if not set_.get("text") or len(str(set_["text"])) < 60 and steps[-1]["kind"] not in YESNO + ("look",) else set_["text"]
+            elif not set_.get("text") and what:                  # a reminder: the words themselves
+                set_["text"] = what
+        if r["do"] == "make_picture" and steps[-1]["kind"] in ("button", "telegram_start") and near(["answer", "text"]):
+            set_["prompt"] = near(["answer", "text"]) if not _refs(set_.get("prompt")) and steps[-1]["set"].get("ask") or steps[-1]["kind"] == "telegram_start" else set_.get("prompt")
         if r["do"] == "make_picture" and re.search(r"(?i)chang|\u00e4nder|turn (it|this|the)|edit", what) and near(["file"], True):
             set_["from"] = near(["file"], True)
         s = add(r["do"], {k: v for k, v in set_.items() if v not in (None, "", [])}, "")
@@ -321,7 +331,7 @@ def build(c: Ctx, wish: str, tell: Callable[[dict], None] = lambda e: None, plac
     flow = {"id": store.new_id(), "name": " ".join(str(o.get("name") or "").split()) or "New workflow", "on": False, "steps": steps, "wires": wires}
     _mend(flow)
     place_all(flow)
-    return {"flow": store.clean(flow), "cant": [str(x) for x in o.get("cant") or [] if str(x).strip()][:4]}
+    return {"flow": store.clean(flow), "cant": cant_of(wish, [str(x) for x in o.get("cant") or []])}
 
 
 def _refs(v: Any) -> bool:
@@ -329,6 +339,12 @@ def _refs(v: Any) -> bool:
 
 
 _TABLE = re.compile(r"(?i)\b(table|spreadsheet|excel|csv|tabelle|liste|tableau|tabla|hoja|tabella|foglio|tabela|planilha)\b")
+_FILE = re.compile(r"(?i)(?<![\w@./])([\w-][\w -]{0,30}\.(?:txt|md))\b|\b(text file|textdatei|fichier texte|archivo de texto)\b")
+_SAVE = re.compile(r"(?i)\b(save|write (it|that|this|them|the|what)|note (it|down)|speicher\w*|schreib\w*|enregistre\w*|gu\u00e1rdal\w*|guarda\w*|salva\w*|into a file|in eine datei)\b")
+_TELL = re.compile(r"(?i)telegram|\btell\b|notif|messag|remind|let me know|\bsend (it |that |them |this |me )|\bsag\b|bescheid|erinner|\bphone\b|pr\u00e9vien|avis\w|av\u00edsa|dimm|text me|ping me")
+# what people often ask for and no step can do
+_CANT = {"sending an email": r"\be-?mail(s|ed)?\b(?! (address|folder))|\bmail (it|that|this|them|me|to)\b|per mail|por correo|par (e-)?mail", "phone calls": r"\bcall (me|my|him|her|them)\b|\bruf mich an\b", "printing": r"\bprint(ed)?\b|\bdruck\w*|\bimprim\w*",
+         "WhatsApp": r"whats ?app", "SMS": r"\bsms\b", "calendars": r"\b(calendar|kalender|calendrier|calendario)\b", "buying things": r"\b(buy|order|purchase) (it|a|an|the|new|one|some|me)\b"}
 READS = ("facts", "rows", "sort", "summary", "translate", "ai_write", "own")
 
 
@@ -341,6 +357,15 @@ def _like(a: str, b: str) -> bool:
 def _groups(set_: dict, rows: List[dict]) -> None:
     """The groups of a sorting and the steps that belong to them, in the same words."""
     after = rows
+    if after and after[0]["do"] == "if":                         # "if it's a bill": that's what the sorting said already
+        hit = next((g for g in set_.get("groups") or [] if _like(str(g), str(after[0].get("what")))), None)
+        if hit:
+            after[0]["do"] = "skip"
+            for r in after[1:]:
+                if str(r.get("only_if")).strip().casefold() == "yes":
+                    r["only_if"] = hit
+            if not any(str(r.get("only_if")) == hit for r in after[1:]) and after[1:]:
+                after[1]["only_if"] = hit
     named = [r for r in after if str(r.get("only_if") or "always").strip().casefold() not in ("always", "yes", "no", "")]
     groups = [str(g) for g in set_.get("groups") or []]
     for r in named:
@@ -360,7 +385,7 @@ def _groups(set_: dict, rows: List[dict]) -> None:
     set_["groups"] = list(dict.fromkeys(groups))[:8]
 
 
-def _better(rows: List[dict], wish: str) -> List[dict]:
+def _better(rows: List[dict], wish: str, start: str = "") -> List[dict]:
     """What small models get wrong again and again, put right."""
     out: List[dict] = []
     for n, r in enumerate(rows):
@@ -368,12 +393,35 @@ def _better(rows: List[dict], wish: str) -> List[dict]:
         if r["do"] == "scan" and after in READS or r["do"] == "listen" and after in ("facts", "rows", "sort", "summary", "translate") and not any(x["do"] == "write" for x in rows[n + 1:]):
             rows[n + 1]["only_if"] = r["only_if"] if rows[n + 1].get("only_if") in ("always", "") else rows[n + 1]["only_if"]
             continue                                             # the next step reads the file itself
+        if r["do"] == "page" and (start == "page_changed" and not out or not web_address(wish)):
+            continue                                             # the start has read the page; or nobody said which one
+        if r["do"] == "facts" and after == "speak" and re.search(r"(?i)\baloud|\bread (me|out)|vorles|\bvor\b|voix haute|voz alta|ad alta voce", wish) and not re.search(r"(?i)date|amount|who|total|sender|datum|betrag|\bwer\b", wish):
+            continue                                             # all of it is to be read, not single values
+        if r["do"] == "telegram" and not _TELL.search(wish):
+            continue                                             # (an email doesn't quietly become a Telegram message)
+        if r["do"] == "write" and after == "move" and not _SAVE.search(wish) and not _FILE.search(wish):
+            continue                                             # renaming needs no text file
+        if r["do"] == "ai_write" and after == "make_picture" and start in ("button", "telegram_start") and not out:
+            continue                                             # the person's own words are the description
         if r["do"] == "write" and _TABLE.search(wish) and not any(x["do"] == "row" for x in rows) and any(x["do"] in ("facts", "rows") for x in rows[:n]):
             r = dict(r, do="row")
         if out and r["do"] == out[-1]["do"] and r["do"] in ("facts", "ask", "row", "telegram") and r.get("only_if") == out[-1].get("only_if"):
             continue                                             # the same twice
         out.append(r)
+    last = out[-1] if out else None
+    if last and last["do"] in ("summary", "translate", "ai_write", "listen", "scan", "look", "own", "docs", "look_up", "compare") and not any(x["do"] == "write" for x in out) and (_FILE.search(wish) or _SAVE.search(wish)):
+        m = _FILE.search(wish)
+        out.append({"do": "write", "what": "write it into " + (m.group(1) if m and m.group(1) else "a text file"), "only_if": last.get("only_if") if last.get("only_if") not in ("yes", "no") else "always"})
     return out
+
+
+def cant_of(wish: str, said: List[str]) -> List[str]:
+    """What no step can do: what the AI said, and what Tlav knows itself."""
+    out = [x.strip() for x in said if x.strip()]
+    for name, words in _CANT.items():
+        if re.search(words, wish, re.I) and not any(("mail" if "email" in name else name.split()[-1][:4].lower()) in x.lower() for x in out):
+            out.append(name)
+    return out[:5]
 
 
 def _columns(steps: List[dict], values_: Dict[str, dict]) -> List[dict]:

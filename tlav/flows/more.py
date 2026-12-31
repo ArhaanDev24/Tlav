@@ -20,12 +20,13 @@ MOST = 200                       # rows
 CHUNK = 4500                     # letters of a text that are gone through at a time
 
 
-def _json(c: Ctx, order: str, text: str, want: str, schema: dict, room: int) -> Any:
+def _json(c: Ctx, order: str, text: str, want: str, schema: dict, room: int) -> dict:
     got = ask(c, order + "\nAnswer with JSON.", text, want, schema, room)
     try:
-        return json.loads(got)
+        data = json.loads(got)
     except ValueError:
         raise Again("The AI's answer can't be used.") from None
+    return data if isinstance(data, dict) else {}
 
 
 def _obj(props: dict) -> dict:
