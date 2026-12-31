@@ -18,13 +18,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .. import __version__, config, server
-from . import examples, starts, store, values, web
+from . import engines, examples, starts, store, values, web
 from .engine import Engine, Plan, Refused
 from .steps import KINDS, StepError
 
 PAGE = Path(__file__).resolve().parent.parent / "web" / "flows.html"
 PORT = 8981
-QUIET = 600                     # seconds without an AI step until Workflows' own engine stops
 LOOK = 5.0                      # how often the folders and the clock are looked at
 MOST = 4_000_000
 
@@ -45,10 +44,11 @@ class App:
         self.port, self.key, self.page_seen = port, secrets.token_urlsafe(24), time.time()
         self.events: List[dict] = []
         self.count, self.bell = 0, threading.Condition()
-        self.engine = Engine(tell=self.tell, model=self.model)
+        self.ais = engines.Engines(lambda words: self.tell({"what": "note", "words": words}))
+        self.engine = Engine(tell=self.tell, model=lambda *a: self.model(*a))
         self.starts = starts.Starts(self.engine)
         self.bot = web.Bot(self.engine, self.starts.flows, self.tell)
-        self.ended, self.used, self.mine = threading.Event(), 0.0, False
+        self.ended = threading.Event()
         self.quiet, self.shut = False, None             # quiet: started by the chat's button, ends when nobody needs it
         self.saving = threading.Lock()
         self._with_pc: Optional[bool] = None
@@ -73,24 +73,12 @@ class App:
                 self.bell.wait(left)
             return {"events": [e for e in self.events if e["n"] > after], "n": self.count}
 
-    def model(self):
-        from ..hands.app import engine_ready
-        from .ai import NAME, model
-        self.used = time.time()
-        got = engine_ready() or engine_ready(NAME)
-        if not got:
-            self.tell({"what": "note", "words": "Waking up the AI model. That can take a minute."})
-            got = model()
-            self.mine = True
-        return got
+    def model(self, kind: str = "chat", *a):
+        return self.ais.get(kind, *a)
 
     def rest(self, force: bool = False) -> None:
-        """Workflows' own engine isn't kept in memory when nobody needs it."""
-        if self.mine and (force or time.time() - self.used > QUIET and not self.engine.at):
-            from .. import apps
-            from .ai import NAME
-            self.mine = False
-            apps.stop(NAME)
+        """Workflows' own engines aren't kept in memory when nobody needs them."""
+        self.ais.rest(busy=bool(self.engine.at), force=force)
 
     def work(self) -> None:
         self.engine.start()
@@ -158,6 +146,9 @@ class App:
             except (OSError, ValueError):
                 row = None
             out["model"] = {"name": row["name"] if row else "", "small": bool(row and small(row["name"]))}
+        need = sorted({e for s in f["steps"] if s["kind"] in KINDS for e in KINDS[s["kind"]].engines(s["set"])} - {"chat"})
+        if need:
+            out["missing"] = [e for e in need if not self.ais.there(e)]          # (the page asks for an offer)
         if any(s["kind"] == "called" for s in f["steps"]):
             out["call"] = f"http://127.0.0.1:{self.port}/call/{fid}/{self.secret(fid)}"
         return dict(out, n=self.count)
@@ -270,6 +261,14 @@ class App:
                 raise ValueError("That isn't a key.")
             store.save_key(name, value or None)
             return {"keys": self.names()}
+        if what == "offer":
+            if b.get("kind") not in engines.DOES:
+                raise ValueError("There's no such model.")
+            return {"offer": self.ais.offer(b["kind"])}
+        if what == "fetch":
+            if b.get("kind") not in engines.DOES:
+                raise ValueError("There's no such model.")
+            return {"getting": self.ais.fetch(b["kind"], lambda: self.tell({"what": "models"}))}
         if what == "telegram":
             if b.get("off"):
                 self.bot.forget()

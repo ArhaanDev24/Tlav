@@ -43,11 +43,11 @@ class Asks(Exception):
 
 
 class Until(Exception):
-    """Go on at this time."""
+    """Go on at this time. The words say why it waits, if it isn't what the person asked for."""
 
-    def __init__(self, when: float):
+    def __init__(self, when: float, words: str = ""):
         super().__init__(when)
-        self.when = when
+        self.when, self.words = when, words
 
 
 class Done:
@@ -114,6 +114,10 @@ class Kind:
     start = acts = False                    # acts: it changes something outside Tlav
     web = False                             # it needs the internet
     ai = proven = False                     # the AI made the result; Tlav could check it against the source
+    engine = ""                             # the AI it needs: chat, see, listen, voice or pictures (flows/engines.py)
+
+    def engines(self, set_: dict) -> List[str]:
+        return [self.engine or "chat"] if self.ai else []
 
     def ways(self, set_: dict) -> List[dict]:
         """The wires that can leave it."""
@@ -150,7 +154,7 @@ class Kind:
         return None
 
     def card(self) -> dict:
-        return {"id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives, "files": list(self.files), "ai": self.ai, "web": self.web}
+        return {"id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives, "files": list(self.files), "ai": self.ai, "engine": self.engine or ("chat" if self.ai else ""), "web": self.web}
 
 
 # ------------------------------------------------------------------ places and files

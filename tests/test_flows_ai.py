@@ -51,7 +51,7 @@ class Fake:
 
 def run(kind, says, **set_):
     m = Fake(*says)
-    c = steps.Ctx(set_, model=lambda: m)
+    c = steps.Ctx(set_, model=lambda *a: m)
     return steps.KINDS[kind].run(c, {}), m
 
 
@@ -168,7 +168,7 @@ def test_empty_cut_off_and_repeating_answers():
     m = Fake("half an ans")
     m.cut = True
     with pytest.raises(steps.Again, match="cut off"):
-        steps.KINDS["summary"].run(steps.Ctx({"source": BILL}, model=lambda: m), {})
+        steps.KINDS["summary"].run(steps.Ctx({"source": BILL}, model=lambda *a: m), {})
     with pytest.raises(steps.Again):
         run("summary", [ModelError("Tlav's AI stopped answering.")], source=BILL)
     with pytest.raises(steps.StepError, match="no text"):
@@ -205,7 +205,7 @@ def test_a_whole_run_with_two_wrong_facts_asks_for_both(home):
         "wires": [{"from": "s1", "to": "s2", "way": ""}, {"from": "s2", "to": "s3", "way": ""}]})
     (home / "in" / "b.txt").write_text(BILL, "utf-8")
     m = Fake(dict(GOOD, Amount="1,842.00", Date="1 May 2020"))
-    e = engine.Engine(model=lambda: m)
+    e = engine.Engine(model=lambda *a: m)
     run_ = e.begin(f, {"file": str(home / "in" / "b.txt")})
     e.work_all()
     q = e.runs.results(run_)[("s2", "")]["question"]

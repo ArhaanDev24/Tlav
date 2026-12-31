@@ -8,24 +8,13 @@ something isn't in the text, the person is asked. What can't be proven (a summar
 import json
 import re
 import unicodedata
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import values
 from .checks import Said
 from .steps import KINDS, Again, Ctx, Done, File, Kind, StepError, field
 
-NAME = "tlav-flows"                 # Workflows' own engine, when the chat isn't running
 WHATS = [["text", "Text"], ["number", "Number or amount"], ["date", "Date"]]
-
-
-def model(say: Callable[[str], None] = lambda t: None):
-    """The chat's model if it runs, else one of its own."""
-    from ..hands import app
-    from ..hands.loop import ModelError
-    try:
-        return app.engine_ready() or app.engine_ready(NAME) or app.start_engine(say, NAME)
-    except (ModelError, RuntimeError, OSError) as e:
-        raise Again(str(e)) from None
 
 
 def source(c: Ctx, key: str = "source") -> str:
@@ -47,7 +36,7 @@ def source(c: Ctx, key: str = "source") -> str:
 def ask(c: Ctx, order: str, text: str, more: str = "", schema: Optional[dict] = None, room: int = 400) -> str:
     from ..hands.loop import ModelError, Stopped
     from ..online import safe_text
-    m = c.model() if c.model else model()
+    m = c.model("chat")
     est = len(text) / 2.6 + len(order + more) / 3 + 120                 # (tokens, on the safe side: numbers take many)
     if est + room > m.ctx:
         if len(text) / 4.5 + room > m.ctx:

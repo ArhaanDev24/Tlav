@@ -930,6 +930,11 @@ def _install_sd(hw: Hardware, prefer: str = "auto") -> str:
 
 # ------------------------------------------------------------------ running
 
+# How much one request may hold. Left alone, the engine reserves all a model can take: Qwen3-ASR 1.7B then needs 9.3 GB
+# instead of 3. The pages send 30 seconds of speech (about 600 tokens) or a few sentences to read aloud at a time.
+ROOM = {"listen": 4096, "voice": 8192}
+
+
 def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -> List[str]:
     """The command line for the model's engine, serving Tlav's page for this kind of work."""
     threads = str(max(1, hw.physical_cores or 1))
@@ -966,6 +971,8 @@ def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -
     proj = next((f for f in m.files if f.role == "mmproj"), None)
     if proj:
         args += ["--mmproj", str(m.local(proj))]
+    if m.kind in ROOM and "-c" not in m.args:
+        args += ["-c", str(ROOM[m.kind])]
     if m.defaults.get("voice"):
         args += ["--tts-voice", m.defaults["voice"]]
     if m.id in (config.load_state().get("studio_processor") or []):

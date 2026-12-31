@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from . import ai, checks, steps, store, values, web  # noqa: F401 (ai and web add their steps)
+from . import ai, checks, engines, steps, store, values, web  # noqa: F401 (ai and web add their steps)
 from .steps import KINDS, Again, Asks, Ctx, Done, StepError, Until
 
 DEPTH = 5                       # a workflow that starts itself (or two that start each other) ends here
@@ -168,6 +168,7 @@ class Run:
         self.plan = Plan(rec["plan"], eng.kinds)
         self.res = eng.runs.results(self.id)
         self.ended = False
+        self.needs = tuple(sorted({e for s in self.plan.steps.values() if s["kind"] in eng.kinds for e in eng.kinds[s["kind"]].engines(s["set"])}))
 
     # values
 
@@ -255,13 +256,13 @@ class Run:
         ctx = None
         try:
             ctx = Ctx(steps.fill(kind, s["set"], self.look(i, path)), self.rec["given"], point=lambda n: eng.point(s["kind"] + ":" + n), now=eng.now, stopped=lambda: eng.stopped(self.id) or eng.stopping(),
-                      made=lambda p: eng.runs.made_file(os.path.realpath(p), self.rec["flow"], self.rec["depth"], eng.now()), model=eng.model, began=began, raw=s["set"], look=self.look(i, path))
+                      made=lambda p: eng.runs.made_file(os.path.realpath(p), self.rec["flow"], self.rec["depth"], eng.now()), model=lambda what="chat": eng.model(what, began, lambda: eng.stopped(self.id) or eng.stopping(), self.needs), began=began, raw=s["set"], look=self.look(i, path))
             done = None
             if was and was["state"] == "doing":
                 done = kind.recover(ctx, was["intent"] or {})
             if done is None:
                 intent = kind.prepare(ctx)
-                if self.rec["trying"] and kind.acts and not (was and was["state"] == "allowed"):
+                if self.rec["trying"] and kind.acts and not (was and was["state"] in ("allowed", "waiting")):      # (waiting: for memory, after the yes)
                     raise Asks("try", kind.says(intent) + "?", [("yes", "Yes, do it"), ("skip", "Skip it"), ("stop", "Stop here")])
                 eng.point("prepared")
                 eng.doing = i
@@ -278,7 +279,7 @@ class Run:
             raise Halt("needs", a.question["words"]) from None
         except Until as u:
             self._save(i, path, "waiting", began=began)
-            raise Halt("waiting", until=u.when) from None
+            raise Halt("waiting", u.words, until=u.when) from None
         except StepError as e:
             self._save(i, path, "failed", words=str(e), began=began, ended=eng.now(), question={"again": isinstance(e, Again)})
             raise Halt("failed", f"{self.plan.title(i)}: {e}") from None
@@ -331,7 +332,7 @@ class Engine:
         except Exception:
             self._unlock()
             raise
-        self.kinds, self.now, self.model, self.tell = kinds or KINDS, now, model, tell
+        self.kinds, self.now, self.model, self.tell = kinds or KINDS, now, model or engines.Engines(now=now).get, tell
         self.point: Callable[[str], None] = lambda name: None          # (the tests pull the plug here)
         self._end, self._bell, self._halt = threading.Event(), threading.Event(), set()
         self._mutex, self.at = threading.RLock(), None

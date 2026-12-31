@@ -20,7 +20,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from . import config, server
 
@@ -300,6 +300,11 @@ def _alive(rec: dict) -> bool:
     return bool(pid) and server.pid_alive(pid) and server.is_engine(pid)
 
 
+def _answers(rec: dict) -> bool:
+    """Its engine is ready. (The picture engine says so at another address.)"""
+    return server.get_json(rec["url"] + rec["health"]) is not None if rec.get("health") else server.healthy(rec.get("url", ""))
+
+
 STATES = ("running", "loading", "stopped", "unknown")   # stopped: it was started and isn't running now
 
 
@@ -318,7 +323,7 @@ def status(name: Optional[str] = None) -> List[dict]:
             continue
         alive = _alive(rec)
         url = rec.get("url", "")
-        row = {"api_version": API_VERSION, "name": n, "known": True, "running": bool(alive and server.healthy(url)),
+        row = {"api_version": API_VERSION, "name": n, "known": True, "running": bool(alive and _answers(rec)),
                "loading": False, "pid": rec.get("pid") if alive else None, "url": url, "api": url + "/v1" if url else "",
                "port": rec.get("port"), "model": rec.get("model"), "model_path": rec.get("path"),
                "fingerprint": rec.get("fingerprint"), "pinned": rec.get("pin"), "ctx": rec.get("ctx"),
@@ -363,10 +368,12 @@ def version() -> dict:
 
 def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 4096, threads: Optional[int] = None,
           host: str = "127.0.0.1", gpu_layers: Optional[int] = None, api_key: Optional[str] = None,
-          force: bool = False, wait: int = 900, pin: Optional[str] = None) -> dict:
+          force: bool = False, wait: int = 900, pin: Optional[str] = None, more: Optional[List[str]] = None,
+          stopped: Callable[[], bool] = lambda: False) -> dict:
     """Start a downloaded model for an app, on a port of its own, and wait until it answers. The chat's
     model and settings stay as they are. Returns its status (with the preflight).
-    pin: the fingerprint the app expects (from `tlav api models --details`): a different file is refused."""
+    pin: the fingerprint the app expects (from `tlav api models --details`): a different file is refused.
+    more: further options for the engine (Workflows: the picture part). stopped: give up while it loads."""
     _check_name(name)
     for what, v in (("--ctx", ctx), ("--threads", threads), ("--wait", wait)):
         if v is not None and v < 1:          # (the engine reads a context of 0 as "all the model has")
@@ -379,7 +386,7 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
     data = _load()
     old = data.get(name)
     if old and _alive(old):
-        if Path(old.get("path", "")) == path and old.get("ctx") == ctx:
+        if Path(old.get("path", "")) == path and old.get("ctx") == ctx and (old.get("more") or []) == (more or []):
             return dict(status(name)[0], already=True)
         raise ApiError("name_in_use", f"'{name}' already runs {old.get('model')} at {old.get('url')}. Stop it first: "
                                       f"tlav api stop --name {name}")
@@ -396,9 +403,6 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
     key_file = config.home() / "apps" / f"{name}.key"
     if api_key:
         args += ["--api-key-file", str(key_file)]
-    log = config.home() / "apps" / f"{name}.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    kw = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
     try:
         exe = runtime.require("llama-server")
     except runtime.RuntimeMissing as e:
@@ -406,7 +410,23 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
     from .tuner import CHECKPOINTS
     known = runtime.help_text("llama-server")          # left alone, both grow for hours: up to 8 GB of saved chats
     args += (["--ctx-checkpoints", str(CHECKPOINTS)] if "--ctx-checkpoints" in known else []) \
-        + (["--cache-ram", "1024"] if "--cache-ram" in known else [])
+        + (["--cache-ram", "1024"] if "--cache-ram" in known else []) + list(more or [])
+    rec = {"model": path.stem, "path": str(path), "ctx": ctx, "keyed": bool(api_key), "fingerprint": fp,
+           "pin": pin.strip() if pin else None, "threads": threads or hw.physical_cores or 1, "gpu_layers": gpu_layers}
+    if more:
+        rec["more"] = list(more)
+    return dict(launch(name, exe, lambda p: args + ["--port", str(p)], rec, server.healthy, port, host, wait, api_key, stopped), preflight=check)
+
+
+def launch(name: str, exe: str, args_for: Callable[[int], List[str]], rec: dict, ready: Callable[[str], bool], port: Optional[int] = None,
+           host: str = "127.0.0.1", wait: int = 900, api_key: Optional[str] = None, stopped: Callable[[], bool] = lambda: False) -> dict:
+    """Start one engine under this name, write it down (so `tlav stop` doesn't take it for a lost one), and wait until it
+    answers. args_for: its command line for a port. Returns its status."""
+    from . import runtime
+    key_file = config.home() / "apps" / f"{name}.key"
+    log = config.home() / "apps" / f"{name}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    kw = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
     with config.file_lock("apps.lock", wait=30, stale=30):     # one start at a time picks its port and is written down
         data = _load()                     # again: another app may have started its model meanwhile
         if data.get(name) and _alive(data[name]):
@@ -430,17 +450,15 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
                 kf.write(api_key)
         with open(log, "w") as lf:
             try:
-                proc = subprocess.Popen([exe] + args + ["--port", str(got)], stdin=subprocess.DEVNULL, stdout=lf,
+                proc = subprocess.Popen([exe] + args_for(got), stdin=subprocess.DEVNULL, stdout=lf,
                                         stderr=subprocess.STDOUT, **kw)
             except OSError as e:
                 _forget(name, locked=True)
                 runtime.check_not_blocked(e, exe)
                 raise
         url = _url(host, got)
-        data[name] = {"pid": proc.pid, "port": got, "host": host, "url": url, "model": path.stem, "path": str(path),
-                      "ctx": ctx, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "started_at": time.time(), "log": str(log),
-                      "keyed": bool(api_key), "fingerprint": fp, "pin": pin.strip() if pin else None,
-                      "threads": threads or hw.physical_cores or 1, "gpu_layers": gpu_layers}
+        data[name] = dict(rec, pid=proc.pid, port=got, host=host, url=url, started=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                          started_at=time.time(), log=str(log))
         _save(data)
     t0 = time.time()
     try:
@@ -448,8 +466,10 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
             if proc.poll() is not None:
                 _forget(name, proc.pid)
                 raise ApiError("engine_failed", server.why_failed(log, proc.returncode))
-            if server.healthy(url):
-                return dict(status(name)[0], preflight=check)
+            if ready(url):
+                return status(name)[0]
+            if stopped():
+                break
             time.sleep(0.5)
     except KeyboardInterrupt:          # Ctrl+C while it loads: don't leave a half-started model behind
         server._end(proc.pid)
@@ -457,6 +477,8 @@ def start(model: str, name: str = "app", port: Optional[int] = None, ctx: int = 
         raise
     server._end(proc.pid)
     _forget(name, proc.pid)
+    if stopped():
+        raise ApiError("internal", "Stopped while the model was loading.")
     raise ApiError("timeout", f"The model didn't become ready in {wait} seconds. Details: {log}")
 
 
