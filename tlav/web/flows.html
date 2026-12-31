@@ -204,8 +204,9 @@ let F = null, R = null, sel = null, V = { x: 40, y: 20, k: 1 }, hist = [], fut =
 const K = (s) => KIND[s.kind] || { id: s.kind, group: "Decide", name: s.kind, icon: "no", fields: [], gives: {}, about: "This Tlav doesn't know this kind of step." };
 const step = (id) => F.steps.find((s) => s.id === id);
 const title = (s) => s.title || K(s).name;
-const ways = (s) => { const k = s.kind; if (k === "if" || k === "ask") return [["yes", "yes"], ["no", "no"]]; if (k === "each") return [["each", "each one"], ["after", "afterwards"]]; if (k === "stop") return []; if (k === "ways") return [...(s.set.words || []).filter((w) => String(w).trim()).map((w) => [String(w), String(w)]), ["*", "anything else"]]; return [["", ""]]; };
-const gives = (s) => s.kind === "service" ? Object.assign(Object.fromEntries((s.set.take || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])), { answer: "the whole answer" }) : s.kind === "facts" ? Object.fromEntries((s.set.facts || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])) : K(s).gives;
+/* the ways out of a step and the values it gives: as the program itself says (some depend on the setting "how") */
+const ways = (s) => { const k = s.kind; if (k === "ways") return [...(s.set.words || []).filter((w) => String(w).trim()).map((w) => [String(w), String(w)]), ["*", "anything else"]]; return (K(s).by?.[s.set.how] || K(s)).ways || [["", ""]]; };
+const gives = (s) => s.kind === "service" ? Object.assign(Object.fromEntries((s.set.take || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])), { answer: "the whole answer" }) : s.kind === "facts" ? Object.fromEntries((s.set.facts || []).filter((f) => f.name && f.name.trim()).map((f) => [f.name.trim(), f.name.trim()])) : (K(s).by?.[s.set.how] || K(s)).gives;
 function before(id) { const seen = new Set(), todo = F.wires.filter((w) => w.to === id).map((w) => w.from); while (todo.length) { const i = todo.pop(); if (!seen.has(i)) { seen.add(i); F.wires.filter((w) => w.to === i).forEach((w) => todo.push(w.from)); } } return order().filter((i) => seen.has(i)); }
 function order() { const left = {}, out = []; F.steps.forEach((s) => { left[s.id] = F.wires.filter((w) => w.to === s.id).length; }); let go = F.steps.filter((s) => !left[s.id]).sort((a, b) => a.x - b.x).map((s) => s.id); while (go.length) { const i = go.shift(); out.push(i); for (const w of F.wires.filter((x) => x.from === i)) if (!--left[w.to]) go.push(w.to); } return [...out, ...F.steps.map((s) => s.id).filter((i) => !out.includes(i))]; }
 
@@ -237,7 +238,8 @@ function guess(id) {
   for (const f of K(s).fields) {
     if (!["file", "source", "value"].includes(f.type) || !(s.set[f.id] === undefined || s.set[f.id] === "")) continue;
     const want = f.type === "file" ? ["file"] : f.id === "list" ? ["rows", "text"] : ["file", "text", "new", "group", "answer", "name"];
-    for (const j of before(id).reverse()) { const p = step(j), g = gives(p), files = K(p).files || [], v = want.find((w) => g[w] && (f.type !== "file" || files.includes(w))); if (v) { s.set[f.id] = { step: j, value: v }; break; } }
+    if (f.type === "file" && !f.need) continue;                       // (a picture to change is the person's choice)
+    for (const j of before(id).reverse()) { const p = step(j), g = gives(p), files = K(p).files || [], fits = !files.length || !K(p).makes || !K(s).makes || K(p).makes === K(s).makes, v = want.find((w) => g[w] && (!files.includes(w) || fits) && (f.type !== "file" || files.includes(w))); if (v) { s.set[f.id] = { step: j, value: v }; break; } }
   }
 }
 function addNear(kind) {

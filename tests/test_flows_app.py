@@ -72,6 +72,19 @@ def test_the_page_itself(up):
     assert {k["icon"] for k in data["kinds"]} <= icons and {e["icon"] for e in examples.cards()} <= icons
 
 
+def test_the_page_is_told_every_way_and_value():
+    """The page once had its own copy of this, and new steps had ways there that nobody could connect."""
+    cards = {k: v.card() for k, v in steps.KINDS.items()}
+    for k, kind in steps.KINDS.items():
+        for how in [None] + [o[0] for f in kind.fields if f["id"] == "how" for o in f["options"]]:
+            c = cards[k]["by"].get(how) or cards[k]
+            s = {} if how is None else {"how": how}
+            assert c["ways"] == [[w["id"], w["name"]] for w in kind.ways(s)], (k, how)
+            assert k == "service" or c["gives"] == kind.gives_for(s), (k, how)              # (there the person names the values)
+    assert cards["docs"]["ways"] == cards["look_up"]["ways"] == [["found", "found"], ["none", "not found"]]
+    assert cards["own"]["by"]["yesno"]["ways"] == [["yes", "yes"], ["no", "no"]] and cards["own"]["by"]["rows"]["gives"].keys() == {"rows", "count"}
+
+
 def test_making_running_and_deleting(up):
     f = button(up)
     assert f["problems"] == [] and f["on"] is False

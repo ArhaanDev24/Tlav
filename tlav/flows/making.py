@@ -138,6 +138,7 @@ def plausible(text: str, xs: array.array, rate: int) -> str:
 
 class Speak(Kind):
     id, group, name, icon, acts, ai, proven, engine = "speak", "Create", "Read aloud", "speaker", True, True, True, "voice"
+    makes = "sound"
     about = "Turns a text or a document into a sound file (WAV) that you can play or send."
     fields = [field("text", "Text", "long"), field("folder", "Folder", "folder"), field("name", "File name", "text", need=False, help_="Empty: the first words of the text.")]
     gives = {"file": "the sound file", "name": "its name"}
@@ -250,6 +251,7 @@ def blank(data: bytes) -> bool:
 
 class MakePicture(Kind):
     id, group, name, icon, acts, ai, engine = "make_picture", "Create", "Make a picture", "brush", True, True, "pictures"
+    makes = "picture"
     about = "Paints a picture from a description, or changes one you have."
     fields = [field("prompt", "What should be on it", "long", help_="In English it works best. For example: a red bicycle in front of a bakery, morning light"),
               field("from", "Change this picture", "file", need=False, help_="Empty: a new picture."),

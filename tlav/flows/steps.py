@@ -156,8 +156,17 @@ class Kind:
         """It was cut off. What is there now? None: nothing happened, do it."""
         return None
 
+    makes = ""                              # what kind of file it gives or wants (picture, sound, table), so the page suggests only what fits
+
+    def _shape(self, set_: dict) -> dict:
+        return {"ways": [[w["id"], w["name"]] for w in self.ways(set_)], "gives": self.gives_for(set_)}
+
     def card(self) -> dict:
-        return {"id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives, "files": list(self.files), "ai": self.ai, "engine": self.engine or ("chat" if self.ai else ""), "web": self.web}
+        how = next((f for f in self.fields if f["id"] == "how" and f["type"] == "choice"), None)
+        by = {o[0]: self._shape({"how": o[0]}) for o in how["options"]} if how else {}
+        base = self._shape({"how": how["default"]} if how else {})
+        by = {k: v for k, v in by.items() if v != base}                   # only what differs from the usual
+        return {"ways": base["ways"], "by": by, "makes": self.makes, "id": self.id, "group": self.group, "name": self.name, "icon": self.icon, "about": self.about, "fields": self.fields, "start": self.start, "acts": self.acts, "gives": self.gives, "files": list(self.files), "ai": self.ai, "engine": self.engine or ("chat" if self.ai else ""), "web": self.web}
 
 
 # ------------------------------------------------------------------ places and files
@@ -571,6 +580,7 @@ def rows_of(p: Path, most: int = ROWS) -> tuple:
 
 class AddRow(Kind):
     id, group, name, icon, acts = "row", "Files", "Add to a table", "table", True
+    makes = "table"
     about = "Adds one row to a table (CSV: opens in Excel, Numbers and LibreOffice)."
     fields = [field("table", "Table", "table", help_="A .csv file. It's made when it isn't there yet."), field("columns", "What goes into which column", "columns")]
     gives = {"file": "the table", "number": "the row's number"}
@@ -639,6 +649,7 @@ class AddRow(Kind):
 
 class ReadTable(Kind):
     id, group, name, icon = "table", "Files", "Read a table", "table"
+    makes = "table"
     about = "Reads the rows of a table (CSV), for \u201cFor each one\u201d or the AI."
     fields = [field("table", "Table", "file", help_="A .csv file, or a file from an earlier step.")]
     gives = {"rows": "the rows", "count": "how many", "columns": "the columns"}
