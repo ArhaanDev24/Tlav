@@ -217,7 +217,7 @@ function later() { clearTimeout(saveT); saveT = setTimeout(save, 500); $("#undo"
 async function save() {
   clearTimeout(saveT); saveT = null; if (!F) return;
   const id = F.id, sent = snap();
-  saving = (async () => { try { const j = await api("save", { flow: { id, name: F.name, steps: F.steps, wires: F.wires, limit: F.limit, made: F.made } }); if (F && F.id === id) { const off = F.on && !j.on; F.on = j.on; F.problems = j.problems; F.next = j.next; F.model = j.model; if (String(F.missing) !== String(j.missing)) { F.missing = j.missing; offer(); } if (off) toast("It's switched off now: something is missing."); head(); marks(); strip(); if (snap() === sent) probs(); } } catch (e) { toast(e.message); } })();
+  saving = (async () => { try { const j = await api("save", { flow: { id, name: F.name, steps: F.steps, wires: F.wires, limit: F.limit, made: F.made } }); if (F && F.id === id) { const off = F.on && !j.on; F.on = j.on; F.problems = j.problems; F.next = j.next; F.model = j.model; if (String(F.missing) !== String(j.missing) || F.better !== j.better) { F.missing = j.missing; F.better = j.better; offer(); } if (off) toast("It's switched off now: something is missing."); head(); marks(); strip(); if (snap() === sent) probs(); } } catch (e) { toast(e.message); } })();
   await saving; saving = null;
 }
 const settled = async () => { if (saveT) await save(); if (saving) await saving; };
@@ -529,11 +529,11 @@ async function media() {
 /* a model this step needs that isn't on the computer yet: what it is, how big, how long one result takes. Only the button gets it. */
 let offT;
 async function offer() {
-  clearTimeout(offT); const b = $("#of"), s = sel && step(sel); if (!b || !s) return; const need = (F.missing || []).find((e) => e === K(s).engine); if (!need) { b.innerHTML = ""; return; }
+  clearTimeout(offT); const b = $("#of"), s = sel && step(sel); if (!b || !s) return; const need = (F.missing || []).find((e) => e === K(s).engine) || (K(s).engine === "scan" && F.better) || ""; if (!need) { b.innerHTML = ""; return; }
   let o; try { o = (await api("offer", { kind: need })).offer; } catch (e) { return; }
-  if ($("#of") !== b || !F) return; if (!o) { F.missing = (F.missing || []).filter((x) => x !== need); b.innerHTML = ""; return; }
+  if ($("#of") !== b || !F) return; if (!o) { if (F.better === need) F.better = ""; F.missing = (F.missing || []).filter((x) => x !== need); b.innerHTML = ""; return; }
   const g = o.getting, MB = (n) => n >= 1e9 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB";
-  b.innerHTML = !o.can ? `<div class="prob">${E(o.words)}</div>` : `<div class="get"><b>${E(o.name)}</b><p>${E(o.about.charAt(0).toUpperCase() + o.about.slice(1))}.${o.time ? ` On this computer, ${E(o.unit)} takes ${E(o.time)}.` : ""}</p>${g ? `<div class="tr"><em style="width:${g.total ? Math.round(g.done / g.total * 100) : 2}%"></em></div><span class="lab">${E(g.words)}${g.total ? `, ${MB(g.done)} of ${MB(g.total)}` : ""}</span>` : `<button class="btn" id="gt">Get it (${o.gb} GB)</button>${o.failed ? `<div class="bad">${E(o.failed)}</div>` : ""}`}</div>`;
+  b.innerHTML = !o.can ? `<div class="prob">${E(o.words)}</div>` : `<div class="get"><b>${E(o.name)}</b><p>${need === F.better ? "This step works already. With this one too, two different AIs read each photo, which is surer. " : ""}${E(o.about.charAt(0).toUpperCase() + o.about.slice(1))}.${o.time ? ` On this computer, ${E(o.unit)} takes ${E(o.time)}.` : ""}</p>${g ? `<div class="tr"><em style="width:${g.total ? Math.round(g.done / g.total * 100) : 2}%"></em></div><span class="lab">${E(g.words)}${g.total ? `, ${MB(g.done)} of ${MB(g.total)}` : ""}</span>` : `<button class="btn" id="gt">Get it (${o.gb} GB)</button>${o.failed ? `<div class="bad">${E(o.failed)}</div>` : ""}`}</div>`;
   if ($("#gt")) $("#gt").onclick = () => tryDo(async () => { await api("fetch", { kind: need }); offer(); });
   if (g) offT = setTimeout(offer, 1000);
 }
@@ -655,7 +655,7 @@ function happened(e) {
   if (e.what === "telegram") { api("state").then((j) => { if (F) { const was = F.telegram?.connected; F.telegram = j.telegram; if (j.telegram.connected && !was) toast("Telegram is connected."); later(); if (sel) side(); } }).catch(() => {}); return; }
   if (e.what === "note") { note = e.words; strip(); return; }
   if (e.what === "build") return;
-  if (e.what === "models") { api("flow?id=" + F.id).then((j) => { if (!F) return; F.missing = j.missing; F.model = j.model; if (sel) side(); }).catch(() => {}); return; }
+  if (e.what === "models") { api("flow?id=" + F.id).then((j) => { if (!F) return; F.missing = j.missing; F.better = j.better; F.model = j.model; if (sel) side(); }).catch(() => {}); return; }
   if (e.what === "far") { if (R && e.run === R.id) { R.far = e.words; drawNodes(); } return; }
   if (e.what === "run" && e.flow === F.id) {
     if (!R || R.id !== e.run && !OPEN.includes(R.state)) { if (e.state !== "missed") { lit.clear(); note = ""; showRun(e.run); } }

@@ -149,6 +149,8 @@ class App:
         need = sorted({e for s in f["steps"] if s["kind"] in KINDS for e in KINDS[s["kind"]].engines(s["set"])} - {"chat"})
         if need:
             out["missing"] = [e for e in need if not self.ais.there(e) and not (e == "scan" and self.ais.there("see"))]          # (the page asks for an offer)
+        if "scan" in need and self.ais.there("scan") != self.ais.there("see"):
+            out["better"] = "see" if self.ais.there("scan") else "scan"          # it works, and two different ones would be surer
         if any(s["kind"] == "called" for s in f["steps"]):
             out["call"] = f"http://127.0.0.1:{self.port}/call/{fid}/{self.secret(fid)}"
         return dict(out, n=self.count)

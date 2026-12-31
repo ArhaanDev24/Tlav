@@ -199,6 +199,8 @@ It works with your files and in its own browser window. It never types passwords
 
 `tlav workflows`, or the Workflows button in the web chat. Put steps on a board, switch it on, and your computer does them by itself: a new bill arrives, your own AI reads it, big ones ask you first, and the row lands in your table.
 
+Say in a sentence what you want, and it puts the steps together for you. It reads photos and scans, writes down recordings, answers from your documents and shows where it stands, translates, reads aloud and makes pictures, all with models on your own computer.
+
 Every step checks its own result, and is only green when the check passes. Otherwise the run waits and asks you. After a power cut it goes on where it was, and nothing is done twice. [More in the guide](docs/GUIDE.md#tlav-workflows-put-steps-together-once).
 
 ## How it picks

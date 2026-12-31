@@ -114,6 +114,15 @@ def test_a_small_model_is_said(up, monkeypatch):
     assert "model" not in button(up)
 
 
+def test_a_second_reader_is_offered(up, monkeypatch):
+    f = button(up)
+    f["steps"][1] = {"id": "s2", "kind": "scan", "set": {"file": str(up.root / "in" / "a.png")}}
+    for has, missing, better in (((), ["scan"], None), (("scan",), [], "see"), (("see",), [], "scan"), (("scan", "see"), [], None)):
+        monkeypatch.setattr(up.ais, "there", lambda k, has=has: k in has)
+        got = call(up, "/api/save", {"flow": f})[1]
+        assert (got["missing"], got.get("better")) == (missing, better)
+
+
 def test_odd_requests(up):
     f = button(up)
     for path, raw in (("/api/save", b"{"), ("/api/save", b"[]"), ("/api/save", b'{"flow": 5}'), ("/api/answer", b'{"run": "x"}'), ("/api/answer", b'{"run": 99, "step": "s1", "choice": "yes"}'), ("/api/stop", b'{"run": 99}'),

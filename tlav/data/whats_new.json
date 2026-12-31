@@ -1,4 +1,14 @@
 [
+ {"version": "0.25.0", "date": "2026-12-31", "changes": [
+  {"type": "New", "text": "Workflows builds itself: say in a sentence what you want, look the steps over, and switch it on."},
+  {"type": "New", "text": "It reads photos and scans of paper. Each is read twice, and every number must come out the same."},
+  {"type": "New", "text": "Voice memos and recordings become text, in 30 languages. Words the AI wasn't sure of are named."},
+  {"type": "New", "text": "Ask your documents or the web: each answer shows the words that prove it, or says that it isn't there."},
+  {"type": "New", "text": "Whole lists go into a table: every line of a bill, checked against the total."},
+  {"type": "New", "text": "Workflows also translates, compares two texts, reads aloud, makes pictures, and follows your own instruction."},
+  {"type": "Improved", "text": "Writing down speech needs about 3 GB of memory instead of 9, with the same result."},
+  {"type": "New", "text": "Eight workflows are ready to use, from a photo of a receipt to a letter read aloud."}
+ ]},
  {"version": "0.24.0", "date": "2026-12-30", "changes": [
   {"type": "New", "text": "`tlav workflows`: put a few steps on a board, switch it on, and this computer does them by itself from then on."},
   {"type": "New", "text": "It starts by a new file, a time, a button, a web page that changed, or a message to your own Telegram bot."},

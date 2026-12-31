@@ -285,17 +285,37 @@ How shortening works:
 
 `tlav workflows`, or the **Workflows** button in the web chat. Put a few steps on a board, connect them, and switch it on. From then on this computer does them by itself.
 
-Three are ready to start from: tidy your Downloads, put bills into a table, and tell you when a web page changes. You only pick the folders.
+**Say it, and it builds itself.** Type what you want into the box on the first page, in your own words: "When a bill comes into my Downloads, put the sender, the date and the amount into my table." Your AI picks the steps, and Tlav connects them and fills in the rest. That takes about a minute. The result is a normal board, switched off. Places only you can know (which table, which folder) stay open and are marked, and if you asked for something no step can do, it says so.
+
+Or begin with one of the eight that are ready: tidy your Downloads, bills into a table, tell me when a page changes, a photo of a receipt into a table, a voice memo into notes, ask my documents, a letter translated and read aloud, a question looked up every morning. You only pick the folders.
 
 | What starts it | What it can do |
 |---|---|
-| A new file in a folder, a time, a button, a web page that changed, a message to your own Telegram bot, another program on this computer | Move or copy files, write text files, add rows to a table (CSV) and read one, read a web page, ask a web service, send a message (Telegram, Discord, Slack), ask you first, let your AI pull out facts, sort, write or summarise, decide (if, several ways, for each one), wait |
+| A new file in a folder, a time, a button, a web page that changed, a message to your own Telegram bot, another program on this computer | Move or copy files, write text files, add rows to a table (CSV) and read one, read a web page, ask a web service, send a message (Telegram, Discord, Slack), ask you first, decide (if, several ways, for each one), wait, and everything your AI can do (below) |
+
+| What your AI can do in a workflow | How Tlav checks it |
+|---|---|
+| **Pull out facts** (sender, date, amount) from a text, document, photo, scan or recording | Read twice in two ways. The value must really stand there |
+| **Pull out a list** (every line of a bill) as rows for a table | Every value must stand in the text, on lines that belong together. If the amounts add up to a total in the text, that proves nothing is missing |
+| **Read a photo or scan** | It's read twice, by two different AI models if you have both (the step offers the second one). Every number and date must be the same |
+| **Look at a picture**: describe it, or answer yes or no | Yes or no is asked twice. If the answers differ, it asks you |
+| **Recording to text**, in 30 languages | Silence is skipped, and words the AI wasn't sure of are named |
+| **Ask my documents**: an answer from a folder | It must quote the document, and Tlav looks the quote up. No proof: "not found" |
+| **Look it up** on the web | The same, with the page it comes from |
+| **Translate** | Every number and date must be in the translation |
+| **Compare two texts** | Each difference is looked up in both. A changed number is never left out |
+| **Read aloud**, **make or change a picture** | The file opens, is as long as the text needs, isn't silent or blank |
+| **Sort**, **summarise**, **write**, and **Do this with AI** (your own instruction) | Can't be proven, so it's marked "by AI" |
 
 **It checks that it worked.** Every step looks at its own result: is the file really there, is the row really in the table? You can add your own checks, like "is a number from 1 to 5000". A step is only green when its checks pass. Otherwise the run waits and asks you, on its page or on Telegram.
 
-**What the AI reads is looked up.** When your AI pulls a value out of a text, Tlav reads twice in two different ways, and looks if the value is really written there. If not, or if the two readings differ, it asks you.
+In our test with 50 made-up bills in eight languages (150 values, on 4 processor cores), Qwen3.5 4B read 120 values right by itself, asked about 30, and none that it showed as right was wrong. A bill took about 40 seconds. The much smaller Qwen3.5 2B got 91 right, asked about 55, and showed 4 wrong ones as right, so use a 4B model or a bigger one.
 
-In our test with 50 made-up bills in eight languages (150 values, on 4 processor cores), Qwen3.5 4B read 120 values right by itself, asked about 30, and none that it showed as right was wrong. A bill took about 40 seconds. The much smaller Qwen3.5 2B got 91 right, asked about 55, and showed 4 wrong ones as right, so use a 4B model or a bigger one. No check is perfect: look at what matters to you.
+@@TABLE@@
+
+No check is perfect: look at what matters to you.
+
+**The models.** Reading, sorting and writing use the model you chat with. For photos, speech, voices and pictures Tlav needs another one; the step offers it with its size and how long one result takes on this computer, and only gets it when you press the button. An old computer hasn't room for all of them at once, so Tlav wakes the one a step needs and puts the others to sleep, two big ones never run together, and the chat you have open is never closed. If other programs hold the memory, the run waits and says so.
 
 A text the AI wrote or summarised can't be proven, so it's marked "written by AI".
 
@@ -313,7 +333,7 @@ A text the AI wrote or summarised can't be proven, so it's marked "written by AI
 
 **Telegram:** make a bot of your own with @BotFather, paste its token into a Telegram step, and send the bot the code Tlav shows. It only listens to that one chat.
 
-**Not in this version:** email, Google or Microsoft accounts, writing Excel files (tables are CSV, which Excel opens), and steps with your own code.
+**Not in this version:** email, Google or Microsoft accounts, writing Excel files (tables are CSV, which Excel opens), songs and videos, and steps with your own code.
 
 | Command | What it does |
 |---|---|
