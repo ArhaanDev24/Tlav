@@ -36,7 +36,7 @@ jobs:
       # as for the music engines: Ubuntu 22.04 has no glslc package, and that SDK leaves out SPIRV-Headers
       - name: Vulkan SDK
         if: matrix.name == 'linux-x64-vulkan'
-        uses: humbletim/install-vulkan-sdk@v1.2
+        uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff  # v1.2
         with:
           version: 1.4.309.0
           cache: true
@@ -51,7 +51,7 @@ jobs:
         run: |
           git clone -q --depth 1 --branch "$SD_TAG" https://github.com/leejet/stable-diffusion.cpp sd
           git -C sd submodule update -q --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           path: tlav-src
       - name: Quicker on older processors
@@ -92,7 +92,7 @@ jobs:
           done
       - name: Package
         run: tar -czf "tlav-picture-${{ matrix.name }}.tar.gz" -C dist . && ls -la *.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: tlav-picture-${{ matrix.name }}
           path: tlav-picture-${{ matrix.name }}.tar.gz
@@ -104,7 +104,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           path: assets
           merge-multiple: true

@@ -11,6 +11,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
+Who decides what, and how releases happen: [GOVERNANCE.md](GOVERNANCE.md).
+
 ## Good first contributions
 
 - **Run it on your old machine** and open an issue with `tlav doctor` and `tlav bench --real` output. Real numbers from real old hardware are what make Tlav's picks accurate.

@@ -1,0 +1,10 @@
+# Keeps the CI actions, which are pinned by their hash, up to date with one pull request a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
