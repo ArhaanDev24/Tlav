@@ -3223,7 +3223,7 @@ def cmd_use(args):
         print(f"  {ui.c(ui.BOLD, str(i)):>4}  {f.name:<52} {remove.gb(f.size):>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
     for i, m in enumerate(found, len(files) + 1):
         now = "  (in use)" if studio and studio.id == m.id else ""
-        what = f"{m.name} ({media.KINDS[m.kind].label.lower()})"
+        what = f"{m.name} ({media.kind_of(m.kind).label.lower()})"
         print(f"  {ui.c(ui.BOLD, str(i)):>4}  {what:<52} {'':>9}{ui.c(ui.ORANGE, now) if ui.ON else now}")
     new = len(files) + len(found) + 1
     print(f"  {ui.c(ui.BOLD, str(new)):>4}  Get a new model (Tlav picks the best ones for this computer)")

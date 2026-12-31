@@ -55,6 +55,13 @@ KINDS: Dict[str, Kind] = {
                   1200, "a 30-second song"),
 }
 
+# Kinds a person doesn't pick for themselves: what Workflows needs for one of its steps.
+HELPERS: Dict[str, Kind] = {"scan": Kind("scan", "Read scans", "turns photos and scans of paper into text", 120, "a page read twice")}
+
+
+def kind_of(key: str) -> Kind:
+    return KINDS.get(key) or HELPERS[key]
+
 
 @dataclass
 class File:
@@ -291,11 +298,22 @@ CATALOG: List[MediaModel] = [
 ]
 
 
+HELPER_MODELS: List[MediaModel] = [
+    # The best of four small readers on photographed bills (tilted, blurred, dark): all amounts right, and
+    # the quickest and lightest. From its own makers, Apache 2.0.
+    MediaModel("minicpm-ocr", "scan", "MiniCPM-OCR", "llama",
+               [File("model", "openbmb/MiniCPM-OCR-1.0-gguf", "MiniCPM-OCR-1_0-Q8_0.gguf", 774),
+                File("mmproj", "openbmb/MiniCPM-OCR-1.0-gguf", "mmproj-model-f16-4x.gguf", 859)],
+               quality=85, ref_seconds=30, ram_gb=2.0, about="reads photos and scans of paper, in most languages",
+               projector="minicpm_ocr_1_0", params_b=0.8),
+]
+
+
 def all_models() -> List[MediaModel]:
     """The models Tlav has tested, plus the ones found on Hugging Face that the engine runs."""
     from . import media_find
     known = {m.id for m in CATALOG}
-    return CATALOG + [m for m in media_find.found() if m.id not in known]
+    return CATALOG + HELPER_MODELS + [m for m in media_find.found() if m.id not in known]
 
 
 def by_id(model_id: str) -> Optional[MediaModel]:
@@ -566,7 +584,7 @@ def first_seconds(m: MediaModel, hw: Hardware) -> float:
 def ranked(kind: str, hw: Hardware, budget_gb: float) -> List[MediaModel]:
     """The models of this kind that fit in memory, best first: the best quality that still finishes
     in a time people wait for; when none does, the quickest."""
-    k = KINDS[kind]
+    k = kind_of(kind)
     # budget_gb is the RAM Tlav may use; with the graphics card in use, the part it holds doesn't need RAM
     fits = [m for m in all_models() if m.kind == kind and ram_need(m, hw, m.min_ram_gb or m.ram_gb) <= budget_gb]
     card = hw.uses_gpu or hw.gpu == "metal"
@@ -932,7 +950,7 @@ def _install_sd(hw: Hardware, prefer: str = "auto") -> str:
 
 # How much one request may hold. Left alone, the engine reserves all a model can take: Qwen3-ASR 1.7B then needs 9.3 GB
 # instead of 3. The pages send 30 seconds of speech (about 600 tokens) or a few sentences to read aloud at a time.
-ROOM = {"listen": 4096, "voice": 8192}
+ROOM = {"listen": 4096, "voice": 8192, "scan": 8192}
 
 
 def engine_args(m: MediaModel, hw: Hardware, page: Path, host: str, port: int) -> List[str]:

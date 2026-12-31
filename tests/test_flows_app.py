@@ -161,6 +161,21 @@ def test_news_come_at_once(up):
     assert got["events"] and got["events"][0]["what"] == "run"
 
 
+def test_pictures_of_a_run_and_nothing_else(up):
+    from tlav.flows import pictures
+    f, png = button(up), pictures.png(3, 3, 8, 2, bytes(27))
+    (up.root / "in" / "a.png").write_bytes(png)
+    (up.root / "in" / "secret.png").write_bytes(png)
+    run = call(up, "/api/start", {"id": f["id"]})[1]["run"]
+    up.engine.runs.save(run, "s2", "7", "right", out={"_show": {"picture": str(up.root / "in" / "a.png")}, "file": str(up.root / "in" / "secret.png")})
+    assert call(up, f"/api/media?run={run}&step=s2&path=7&what=picture")[0] == 200
+    for q in ("step=s2&path=7&what=file", "step=s2&path=7&what=sound", "step=s2&path=7&what=" + str(up.root / "in" / "secret.png"), "step=s1&path=&what=picture", "step=&path=&what="):
+        assert call(up, f"/api/media?run={run}&{q}")[0] == 404
+    assert call(up, f"/api/media?run={run}&step=s2&path=7&what=picture", X_Tlav_Key="x")[0] == 403
+    (up.root / "in" / "a.png").unlink()
+    assert call(up, f"/api/media?run={run}&step=s2&path=7&what=picture")[0] == 404
+
+
 def test_picking_folders(up):
     (up.root / "in" / "a.CSV").write_text("x")
     (up.root / "in" / ".hidden").mkdir()

@@ -72,7 +72,7 @@ class ModelFile:
         if path.is_dir():                   # a model that makes things: a folder of files
             from . import media
             m = media.by_id(path.name)
-            self.label = f"{m.name} ({media.KINDS[m.kind].label.lower()})" if m else path.name
+            self.label = f"{m.name} ({media.kind_of(m.kind).label.lower()})" if m else path.name
             self.aliases = [path.name]
             self.extras, self.unfinished, self.size = [], bool(m and not m.present()), _size(path)
             return

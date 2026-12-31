@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from . import ai, checks, engines, steps, store, values, web  # noqa: F401 (ai and web add their steps)
+from . import ai, checks, engines, senses, steps, store, values, web  # noqa: F401 (ai, senses and web add their steps)
 from .steps import KINDS, Again, Asks, Ctx, Done, StepError, Until
 
 DEPTH = 5                       # a workflow that starts itself (or two that start each other) ends here
@@ -237,7 +237,7 @@ class Run:
         got = self.eng.runs.save(self.id, i, path, state, **kw)
         self.res[(i, path)] = got
         if state != "doing":
-            self.eng.doing = ""
+            self.eng.doing = self.eng.far = ""
         self.eng.tell({"what": "step", "run": self.id, "step": i, "path": path, "state": state})
         return got
 
@@ -256,7 +256,8 @@ class Run:
         ctx = None
         try:
             ctx = Ctx(steps.fill(kind, s["set"], self.look(i, path)), self.rec["given"], point=lambda n: eng.point(s["kind"] + ":" + n), now=eng.now, stopped=lambda: eng.stopped(self.id) or eng.stopping(),
-                      made=lambda p: eng.runs.made_file(os.path.realpath(p), self.rec["flow"], self.rec["depth"], eng.now()), model=lambda what="chat": eng.model(what, began, lambda: eng.stopped(self.id) or eng.stopping(), self.needs), began=began, raw=s["set"], look=self.look(i, path))
+                      made=lambda p: eng.runs.made_file(os.path.realpath(p), self.rec["flow"], self.rec["depth"], eng.now()), model=lambda what="chat": eng.model(what, began, lambda: eng.stopped(self.id) or eng.stopping(), self.needs), began=began, raw=s["set"], look=self.look(i, path),
+                      has=eng.has, tell=lambda words: eng.say(words))
             done = None
             if was and was["state"] == "doing":
                 done = kind.recover(ctx, was["intent"] or {})
@@ -325,7 +326,7 @@ def _check_question(out: dict, wrong: List[dict]) -> dict:
 
 class Engine:
     def __init__(self, runs: Optional[store.Runs] = None, kinds: Optional[Dict[str, steps.Kind]] = None, now: Callable[[], float] = time.time,
-                 model: Optional[Callable] = None, tell: Callable[[dict], None] = lambda e: None):
+                 model: Optional[Callable] = None, tell: Callable[[dict], None] = lambda e: None, has: Optional[Callable] = None):
         self.lock_file = _only_one()
         try:
             self.runs = runs or store.Runs()
@@ -333,6 +334,8 @@ class Engine:
             self._unlock()
             raise
         self.kinds, self.now, self.model, self.tell = kinds or KINDS, now, model or engines.Engines(now=now).get, tell
+        self.has = has or engines.Engines(now=now).there
+        self.far = ""                                     # how far that step is ("2:10 of 14:02")
         self.point: Callable[[str], None] = lambda name: None          # (the tests pull the plug here)
         self._end, self._bell, self._halt = threading.Event(), threading.Event(), set()
         self._mutex, self.at = threading.RLock(), None
@@ -345,6 +348,10 @@ class Engine:
         if self.lock_file:
             self.lock_file.close()
             self.lock_file = None
+
+    def say(self, words: str) -> None:
+        self.far = words
+        self.tell({"what": "far", "run": self.at, "words": words})
 
     def stopping(self) -> bool:
         return self._end.is_set()
@@ -402,7 +409,7 @@ class Engine:
                 state, words, until = "stopped", "You stopped it.", None
             self.runs.mark(rec["id"], state, words, until, self.now())
             self._halt.discard(rec["id"])
-            self.at, self.doing = None, ""
+            self.at, self.doing, self.far = None, "", ""
         self.tell({"what": "run", "run": rec["id"], "flow": rec["flow"], "state": state})
         if state not in store.OPEN:
             self.runs.tidy(rec["flow"])

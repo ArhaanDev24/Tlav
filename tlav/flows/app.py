@@ -45,7 +45,7 @@ class App:
         self.events: List[dict] = []
         self.count, self.bell = 0, threading.Condition()
         self.ais = engines.Engines(lambda words: self.tell({"what": "note", "words": words}))
-        self.engine = Engine(tell=self.tell, model=lambda *a: self.model(*a))
+        self.engine = Engine(tell=self.tell, model=lambda *a: self.model(*a), has=lambda kind: self.ais.there(kind))
         self.starts = starts.Starts(self.engine)
         self.bot = web.Bot(self.engine, self.starts.flows, self.tell)
         self.ended = threading.Event()
@@ -148,7 +148,7 @@ class App:
             out["model"] = {"name": row["name"] if row else "", "small": bool(row and small(row["name"]))}
         need = sorted({e for s in f["steps"] if s["kind"] in KINDS for e in KINDS[s["kind"]].engines(s["set"])} - {"chat"})
         if need:
-            out["missing"] = [e for e in need if not self.ais.there(e)]          # (the page asks for an offer)
+            out["missing"] = [e for e in need if not self.ais.there(e) and not (e == "scan" and self.ais.there("see"))]          # (the page asks for an offer)
         if any(s["kind"] == "called" for s in f["steps"]):
             out["call"] = f"http://127.0.0.1:{self.port}/call/{fid}/{self.secret(fid)}"
         return dict(out, n=self.count)
@@ -158,7 +158,32 @@ class App:
         if not r:
             raise store.StoreError("This run isn't there any more.")
         res = [dict(x, out=short(x["out"]), intent=None) for x in self.engine.runs.results(rid).values()]
-        return dict(r, results=res, n=self.count, doing=self.engine.doing if self.engine.at == rid else "")
+        return dict(r, results=res, n=self.count, doing=self.engine.doing if self.engine.at == rid else "", far=self.engine.far if self.engine.at == rid else "")
+
+    def media(self, rid: int, step: str, path: str, what: str) -> tuple:
+        """A picture or sound a run used, for the page. Only what that run itself wrote down can be asked for."""
+        r = self.engine.runs.results(rid).get((step, path)) or {}
+        name = ((r.get("out") or {}).get("_show") or {}).get(what) if what in ("picture", "sound") else None
+        p = Path(name) if isinstance(name, str) else None
+        if not p or not p.is_file():
+            raise store.StoreError("That isn't there any more.")
+        if what == "sound":
+            kind = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".webm": "audio/webm", ".flac": "audio/flac"}.get(p.suffix.lower(), "audio/ogg")
+            if p.stat().st_size > 60 * 1024 ** 2:
+                raise store.StoreError("This recording is too big to play here.")
+            return p.read_bytes(), kind
+        from . import pictures
+        got = pictures.of_pdf(p, 1)[0] if p.suffix.lower() == ".pdf" else None
+        if got is None or len(got) > 400_000:
+            if got is not None:
+                import tempfile
+                with tempfile.TemporaryDirectory() as d:
+                    f = Path(d, "p." + (pictures.look(got)["kind"] or "png"))
+                    f.write_bytes(got)
+                    got = pictures.cut(f, side=760)[0]
+            else:
+                got = pictures.cut(p, side=760)[0]
+        return got, "image/" + (pictures.look(got)["kind"] or "png")
 
     def with_pc(self) -> bool:
         from .. import service
@@ -308,8 +333,8 @@ class App:
             def _send(self, code, body, ctype="application/json"):
                 data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode()
                 self.send_response(code)
-                for k, v in (("Content-Type", ctype + "; charset=utf-8"), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
-                             ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'")):
+                for k, v in (("Content-Type", ctype + ("; charset=utf-8" if ctype[:5] not in ("image", "audio") else "")), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+                             ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-ancestors 'none'")):
                     self.send_header(k, v)
                 self.end_headers()
                 try:
@@ -368,11 +393,14 @@ class App:
                         return self._send(200, app.run(int(q.get("id", "0"))))
                     if u.path == "/api/runs":
                         return self._send(200, {"runs": app.engine.runs.list(q.get("flow") or None, 50, int(q["before"]) if q.get("before") else None)})
+                    if u.path == "/api/media":
+                        got, kind = app.media(int(q.get("run", "0")), q.get("step", ""), q.get("path", ""), q.get("what", ""))
+                        return self._send(200, got, kind)
                     if u.path == "/api/news":
                         return self._send(200, app.news(int(q.get("after", "0"))))
                     if u.path == "/api/places":
                         return self._send(200, app.places(q.get("path", ""), q.get("files", "")))
-                except store.StoreError as e:
+                except (store.StoreError, StepError, OSError) as e:
                     return self._send(404, {"error": str(e)})
                 except ValueError:
                     return self._send(400, {"error": "bad request"})

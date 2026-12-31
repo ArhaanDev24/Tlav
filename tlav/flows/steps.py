@@ -90,9 +90,12 @@ class Ctx:
     """What a step gets to work with."""
 
     def __init__(self, set_: dict, given: Optional[dict] = None, point: Callable[[str], None] = lambda n: None, made: Callable[[str], None] = lambda p: None,
-                 now: Callable[[], float] = time.time, stopped: Callable[[], bool] = lambda: False, model: Optional[Callable] = None, began: Optional[float] = None, raw: Optional[dict] = None, look: Optional[Callable] = None):
+                 now: Callable[[], float] = time.time, stopped: Callable[[], bool] = lambda: False, model: Optional[Callable] = None, began: Optional[float] = None, raw: Optional[dict] = None, look: Optional[Callable] = None,
+                 has: Callable[[str], bool] = lambda kind: True, tell: Callable[[str], None] = lambda words: None):
         self.set, self.given, self.point, self.made, self.now, self.stopped, self.model = set_, given or {}, point, made, now, stopped, model
         self.raw, self.look = raw or {}, look or (lambda r: None)             # the settings as they were made, before they were filled in
+        self.has, self.tell = has, tell                       # can this computer do it (see, listen...)? and how far it is
+        self.cut, self.reading = False, None                  # the last answer wasn't finished; what was read from a scan (senses.Reading)
         self.began, self.key = began if began is not None else now(), secrets.token_hex(3)
 
     def text(self, key: str, need: str = "") -> str:

@@ -19,8 +19,8 @@ QUIET = 600                      # seconds without a step that needs them until 
 WAITS = 7200                     # this long a run waits for memory
 KEEP = 1.0                       # GB that stay free beside the models
 BIG = 2.2                        # two models above this never run together
-TOOLS = ("listen", "voice", "pictures")
-DOES = {"chat": "read and write", "see": "look at pictures", "listen": "write down speech", "voice": "read aloud", "pictures": "make pictures"}
+TOOLS = ("scan", "listen", "voice", "pictures")
+DOES = {"chat": "read and write", "see": "look at pictures", "scan": "read photos and scans", "listen": "write down speech", "voice": "read aloud", "pictures": "make pictures"}
 
 
 class Missing(StepError):
@@ -96,6 +96,8 @@ class Engines:
         if making:
             from .. import media
             m = media.by_id(making)
+            if kind == "listen" and m and m.kind == kind:
+                return Model(st["url"], 8192)
             return Tool(st["url"], m, server.headers()) if m and m.kind == kind else None
         if kind in TOOLS or not st.get("ctx"):
             return None
@@ -116,7 +118,7 @@ class Engines:
         if kind in TOOLS:
             from .. import media
             m = media.by_id(rec.get("media") or "")
-            return Tool(row["url"], m) if m else None
+            return self._tool(row["url"], m) if m else None
         return Model(row["url"], int(row["ctx"]), {})
 
     # memory
@@ -220,6 +222,8 @@ class Engines:
     def _start_tool(self, kind, began, stopped):
         from .. import engines as music, hardware, media, runtime
         ms = tools(kind)
+        if not ms and kind == "scan" and seeing():                # the chat's model can read them alone
+            return self._open_chat("see") or self._awake("see") or self._start_seeing(began, stopped)
         if not ms:
             raise Missing(kind, f"There's no model on this computer that can {DOES[kind]} yet. Open this step to get one.")
         m, hw = ms[0], hardware.detect()
@@ -248,7 +252,13 @@ class Engines:
         if old:
             apps.stop(n)
         got = apps.launch(n, exe, args, rec, lambda url: media.is_ready(url, m), stopped=stopped)
-        return Tool(got["url"], m)
+        return self._tool(got["url"], m)
+
+    @staticmethod
+    def _tool(url: str, m):
+        """One that answers questions about a picture or a sound is asked like the chat."""
+        from ..hands.loop import Model
+        return Model(url, 8192, {}) if m.kind in ("scan", "listen") else Tool(url, m)
 
     def _note(self, name: str, **kw) -> None:
         with config.file_lock("apps.lock", wait=30, stale=30):
@@ -285,6 +295,8 @@ class Engines:
             return bool(seeing())
         from .. import media
         ready = tools(kind)
+        if kind == "scan":
+            return bool(ready)
         return bool(ready) and (ready[0].engine != "sd" or bool(media.find_sd()))
 
     def offer(self, kind: str) -> Optional[dict]:
@@ -305,7 +317,7 @@ class Engines:
         if not ms:
             return dict(base, can=False, words=f"To {DOES[kind]}, a computer needs about {media.too_small(kind, hw):.0f} GB of free memory at least. This one hasn't enough.")
         m = ms[0]
-        return dict(base, can=True, id=m.id, name=m.name, about=m.about, gb=0.1 if ready else round(m.download_gb, 1), time=media.say_time(media.first_seconds(m, hw)), unit=media.KINDS[kind].unit)
+        return dict(base, can=True, id=m.id, name=m.name, about=m.about, gb=0.1 if ready else round(m.download_gb, 1), time=media.say_time(media.first_seconds(m, hw)), unit=media.kind_of(kind).unit)
 
     def _picture_part(self) -> dict:
         """The one file that lets the chat's model look at pictures, where its publisher has it."""

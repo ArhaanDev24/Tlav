@@ -10,7 +10,7 @@ import hashlib
 import re
 import struct
 import zlib
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 
 class Locked(Exception):
@@ -410,8 +410,8 @@ def _em(ch: str) -> float:
     return .28 if ch.isspace() else .52
 
 
-def pdf_text(data: bytes) -> str:
-    """The text of a PDF. Raises Locked, Scanned or Bad."""
+def _objects(data: bytes) -> tuple:
+    """(the file as text, its objects by number, how to unlock it)."""
     raw = data.decode("latin-1")
     if not raw.startswith("%PDF"):
         raise Bad()
@@ -448,7 +448,7 @@ def pdf_text(data: bytes) -> str:
                     chunk = crypt[1](chunk, int(m.group(1)), int(m.group(2)))
                 except (ValueError, IndexError):
                     chunk = b""
-            objs[int(m.group(1))] = {"dict": d, "data": _unpack(d, chunk), "at": at}
+            objs[int(m.group(1))] = {"dict": d, "data": _unpack(d, chunk), "at": at, "place": (s0, e, int(m.group(1)), int(m.group(2)))}
             room -= len(objs[int(m.group(1))]["data"] or "")
             if room < 0:
                 raise Bad()                           # it unpacks to more than any real document: a trap for the memory
@@ -472,6 +472,80 @@ def pdf_text(data: bytes) -> str:
             was = objs.get(nums[2 * i])
             if was is None or was["at"] < o["at"]:
                 objs[nums[2 * i]] = {"dict": o["data"][a:b], "at": o["at"]}
+    return raw, objs, crypt
+
+
+def pdf_pictures(data: bytes, most: int = 10) -> List[Tuple[dict, bytes]]:
+    """The big pictures on the pages, in order (a scan is one per page): [(what the PDF says about it, its bytes)]."""
+    raw, objs, crypt = _objects(data)
+    if crypt is None and re.search(r"/Encrypt[\s<]", raw):
+        raise Locked()
+
+    def deref(v):
+        return "" if not v else objs.get(v[1], {}).get("dict", "") if v[0] == "ref" else v[1]
+
+    def num(d, key, no=0):
+        try:
+            return int(float((deref(_val(d, key)) or "").strip()))
+        except ValueError:
+            return no
+
+    def about(n):
+        d = objs[n]["dict"]
+        parms = re.sub(r"^\[|\]$", "", deref(_val(d, "DecodeParms")) or "").strip()
+        parms = deref(("ref", int(parms.split()[0]))) if re.fullmatch(r"\d+\s+\d+\s+R", parms) else parms
+        space, palette, colors = deref(_val(d, "ColorSpace")), b"", 1
+        if (_val(d, "ColorSpace") or ("", ""))[0] == "text" and not space:
+            m = re.search(r"/ColorSpace\s*/(\w+)", d)
+            space = m.group(1) if m else ""
+        if "Indexed" in space:
+            m = re.search(r"(\d+)\s*(?:(\d+)\s+\d+\s+R|(<[0-9a-fA-F\s]*>|\((?:\\[\s\S]|[^\\)])*\)))\s*\]\s*$", space)
+            if m:
+                palette = objs.get(int(m.group(2)), {}).get("data", "").encode("latin-1") if m.group(2) else _bytes_of(m.group(3))
+                palette = palette if "Gray" not in space else b"".join(bytes([x] * 3) for x in palette)
+        elif "ICCBased" in space:
+            m = re.search(r"ICCBased\s+(\d+)", space)
+            colors = num(objs.get(int(m.group(1)), {}).get("dict", ""), "N", 3) if m else 3
+        elif "RGB" in space:
+            colors = 3
+        elif "CMYK" in space:
+            colors = 4
+        m = re.search(r"/Filter\s*(\[[^\]]*\]|/\w+)", d)
+        return {"w": num(d, "Width"), "h": num(d, "Height"), "bits": num(d, "BitsPerComponent", 1), "colors": colors, "palette": palette[:768], "filters": re.findall(r"/(\w+)", m.group(1) if m else ""),
+                "predictor": num(parms, "Predictor", 1), "k": num(parms, "K"), "columns": num(parms, "Columns"), "black1": bool(re.search(r"/BlackIs1\s+true", parms)), "invert": bool(re.search(r"/Decode\s*\[\s*1\b", d))}
+
+    out, seen = [], set()
+    roots = re.findall(r"/Root\s+(\d+)\s+\d+\s+R", raw)
+    top = _val(objs.get(int(roots[-1]), {}).get("dict", "") if roots else "", "Pages")
+    todo, pages = [(top[1], "")] if top and top[0] == "ref" else [], 0
+    while todo and pages < most:
+        n, res = todo.pop()
+        if n in seen:
+            continue
+        seen.add(n)
+        d = objs.get(n, {}).get("dict", "")
+        res = deref(_val(d, "Resources")) if _val(d, "Resources") else res
+        if re.search(r"/Type\s*/Pages", d):
+            todo += [(int(k), res) for k in reversed(re.findall(r"(\d+)\s+\d+\s+R", deref(_val(d, "Kids")) or ""))]
+            continue
+        pages += 1
+        pics = []
+        for k in re.findall(r"/[^\s/<>\[\]()]+\s+(\d+)\s+\d+\s+R", deref(_val(res, "XObject"))):
+            o = objs.get(int(k)) or {}
+            if re.search(r"/Subtype\s*/Image", o.get("dict", "")) and o.get("place"):
+                a = about(int(k))
+                pics.append((a["w"] * a["h"], a, o["place"]))
+        big = max((x[0] for x in pics), default=0)
+        for size, a, (s0, e, i, g) in pics:
+            if size >= max(40000, big * .25):                 # (not the logo; a page cut into strips has several)
+                chunk = data[s0:e]
+                out.append((a, crypt[1](chunk, i, g) if crypt else chunk))
+    return out
+
+
+def pdf_text(data: bytes) -> str:
+    """The text of a PDF. Raises Locked, Scanned or Bad."""
+    raw, objs, _crypt = _objects(data)
 
     def deref(v):
         if not v:
