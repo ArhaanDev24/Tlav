@@ -250,6 +250,17 @@ def test_downloads_one_at_a_time_and_a_failure_is_said(pc):
     assert "disk is full" in pc.e.failed["voice"] and pc.e.getting is None
 
 
+def test_the_helper_that_reads_scans_is_no_choice_in_the_chat(pc):
+    from tlav import remove, switcher
+    for m in media.HELPER_MODELS:
+        m.folder().mkdir(parents=True)
+        for f in m.files:
+            m.local(f).write_bytes(b"GGUF")
+    assert pc.e.there("scan") and switcher.media_models() == []
+    assert any("MiniCPM-OCR (read scans)" == f.label for f in remove.model_files())           # but `tlav remove` can take it away
+    assert set(media.KINDS).isdisjoint(media.HELPERS)
+
+
 # ------------------------------------------------------------------ in a real run
 
 class Speak(steps.Kind):

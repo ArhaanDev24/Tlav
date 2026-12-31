@@ -180,6 +180,8 @@ def media_models() -> list:
     out = []
     try:
         for m in media.all_models():
+            if m.kind not in media.KINDS:                  # a helper of Workflows: it has no page to open
+                continue
             c = media.by_id(m.id)
             try:
                 if c and c.folder().is_dir() and c.present():

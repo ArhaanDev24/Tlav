@@ -64,12 +64,16 @@ class Library:
     @staticmethod
     def _open(p: Path) -> sqlite3.Connection:
         db = sqlite3.connect(str(p), timeout=20, check_same_thread=False)
-        db.executescript("""PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
-            CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, path TEXT UNIQUE, size INTEGER, time REAL, why TEXT);
-            CREATE TABLE IF NOT EXISTS parts(id INTEGER PRIMARY KEY, file INTEGER, n INTEGER, text TEXT, len INTEGER);
-            CREATE TABLE IF NOT EXISTS words(word TEXT, part INTEGER, n INTEGER);
-            CREATE INDEX IF NOT EXISTS w ON words(word); CREATE INDEX IF NOT EXISTS wp ON words(part); CREATE INDEX IF NOT EXISTS pf ON parts(file);""")
-        db.execute("SELECT count(*) FROM files").fetchone()
+        try:
+            db.executescript("""PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+                CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, path TEXT UNIQUE, size INTEGER, time REAL, why TEXT);
+                CREATE TABLE IF NOT EXISTS parts(id INTEGER PRIMARY KEY, file INTEGER, n INTEGER, text TEXT, len INTEGER);
+                CREATE TABLE IF NOT EXISTS words(word TEXT, part INTEGER, n INTEGER);
+                CREATE INDEX IF NOT EXISTS w ON words(word); CREATE INDEX IF NOT EXISTS wp ON words(part); CREATE INDEX IF NOT EXISTS pf ON parts(file);""")
+            db.execute("SELECT count(*) FROM files").fetchone()
+        except sqlite3.DatabaseError:
+            db.close()                                         # (Windows doesn't delete an open file)
+            raise
         return db
 
     def close(self) -> None:

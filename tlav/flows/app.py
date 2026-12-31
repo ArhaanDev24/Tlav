@@ -78,7 +78,7 @@ class App:
 
     def rest(self, force: bool = False) -> None:
         """Workflows' own engines aren't kept in memory when nobody needs them."""
-        self.ais.rest(busy=bool(self.engine.at), force=force)
+        self.ais.rest(busy=bool(self.engine.at) or self.building.locked(), force=force)
 
     def work(self) -> None:
         self.engine.start()

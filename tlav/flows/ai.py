@@ -25,9 +25,16 @@ def source(c: Ctx, key: str = "source") -> str:
     if isinstance(v, File) and os.path.isfile(v):
         from . import senses
         if senses.is_sound(Path(v)):
-            return _some(values.as_text(senses.Listen().run(Ctx({"file": v}, stopped=c.stopped, model=c.model, has=c.has, tell=c.tell), {}).out["text"]), "There's no speech to be heard.")
+            got = senses.Listen().run(Ctx({"file": v}, stopped=c.stopped, model=c.model, has=c.has, tell=c.tell), {})
+            _some(values.as_text(got.out["text"]), "There's no speech to be heard.")
+            bad = next((s for s in got.said if not s.ok), None)
+            if bad:
+                raise StepError(f"{bad.words}. Put \u201cRecording to text\u201d before this step and look at the text there.")
+            return got.out["text"]
         if senses.needs_eyes(Path(v)):
             c.reading = senses.read(c, Path(v))
+            if c.reading.stuck:
+                raise StepError("The AI got stuck while reading the picture. A sharper one may help.")
             return _some(c.reading.text, "There's no text to be seen on it.")
     if isinstance(v, File):
         from ..chat import read_attachment
@@ -38,6 +45,15 @@ def source(c: Ctx, key: str = "source") -> str:
     else:
         text = values.as_text(v)
     return _some(text, "There's no text to read.")
+
+
+def read_twice(c: Ctx) -> List[Said]:
+    """After reading a photo or scan: what the second reading saw differently. (Nothing to say about other files.)"""
+    if not c.reading:
+        return []
+    from . import senses
+    c.reading.again(c)
+    return [s for s in senses.said_of(c.reading) if not s.ok]
 
 
 def _some(text: str, why: str) -> str:

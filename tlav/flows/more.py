@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import values
-from .ai import _OTHER, _clean, _even, _said, ask, found, no_orders, same, source, tidy
+from .ai import _OTHER, _clean, _even, _said, ask, found, no_orders, read_twice, same, source, tidy
 from .checks import Said
 from .senses import loops
 from .steps import KINDS, Again, Asks, Ctx, Done, Kind, field
@@ -234,7 +234,7 @@ class Translate(Kind):
             out.append(got.strip())
             gone += miss
         said = [Said(False, f"{gone[0]} isn't in the translation" + (f", and {len(gone) - 1} more" if len(gone) > 1 else ""), "text")] if gone else [Said(True, "All numbers and dates are there. The words are by AI")]
-        return Done({"text": "\n\n".join(out)}, said=said)
+        return Done({"text": "\n\n".join(out)}, said=read_twice(c) + said)
 
     @staticmethod
     def _odd(a: str, b: str) -> str:
@@ -261,9 +261,12 @@ class Compare(Kind):
         return [{"id": "different", "name": "different"}, {"id": "same", "name": "the same"}]
 
     def run(self, c, intent):
-        a, b = no_orders(source(c, "a"))[0], no_orders(source(c, "b"))[0]
+        a = no_orders(source(c, "a"))[0]
+        odd, c.reading = read_twice(c), None
+        b = no_orders(source(c, "b"))[0]
+        odd += read_twice(c)
         if " ".join(_even(a).split()) == " ".join(_even(b).split()):
-            return Done({"text": "", "rows": [], "count": 0, "answer": "same"}, ["same"], [Said(True, "Word for word the same")])
+            return Done({"text": "", "rows": [], "count": 0, "answer": "same"}, ["same"], odd + [Said(True, "Word for word the same")])
         # what stands in both, line by line, isn't worth the model's time
         la, lb = [x for x in a.splitlines() if x.strip()], [x for x in b.splitlines() if x.strip()]
         sa, sb = {_even(x) for x in la}, {_even(x) for x in lb}
@@ -298,7 +301,7 @@ class Compare(Kind):
         text = "\n".join(f"- {r['about']}: " + (f"\u201c{r['first']}\u201d \u2192 \u201c{r['second']}\u201d" if r["first"] and r["second"] else f"only in the first: \u201c{r['first']}\u201d" if r["first"] else f"only in the second: \u201c{r['second']}\u201d") for r in rows)
         if not rows:
             return Done({"text": "", "rows": [], "count": 0, "answer": "same"}, ["same"], [Said(False, "The words differ, but the AI sees no difference in what they say", "answer")])
-        return Done({"text": text, "rows": rows, "count": len(rows), "answer": "different", "_show": {"rows": rows[:5]}}, ["different"], [Said(True, f"{len(rows)} difference{'' if len(rows) == 1 else 's'}, each looked up in both texts")])
+        return Done({"text": text, "rows": rows, "count": len(rows), "answer": "different", "_show": {"rows": rows[:5]}}, ["different"], odd + [Said(True, f"{len(rows)} difference{'' if len(rows) == 1 else 's'}, each looked up in both texts")])
 
 
 def _has(text: str, quote: str) -> bool:

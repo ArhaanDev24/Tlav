@@ -253,6 +253,14 @@ def test_facts_from_a_photo_need_both_models(photo):
     assert not got.said[0].ok and "read differently the second time" in got.said[0].words and "164.20" in got.said[0].suggest
 
 
+def test_a_misread_digit_doesnt_hide_in_a_translation(photo):
+    for second, ok in ((PAGE, True), (PAGE.replace("184.20", "134.20"), False)):
+        senses._READ.clear()
+        m = Eyes({"scan": [PAGE], "see": [second], "chat": [PAGE]})
+        got = KINDS["translate"].run(ctx(m, source=photo, lang="English"), {})
+        assert all(s.ok for s in got.said) is ok, got.said[0].words
+
+
 def test_marks_around_the_text_go():
     t = senses.tidy("```markdown\n# Bill\n**Total**  5.00\n| A | B |\n|---|:-:|\n| Net | 3.00 |\n<table><tr><td>Tax</td><td>2.00</td></tr></table>\n```")
     assert t.split("\n") == ["Bill", "Total  5.00", "A  B", "Net  3.00", "Tax  2.00"]
@@ -369,6 +377,13 @@ def test_a_summary_of_a_recording(home):
     m = Eyes({"listen": [HEAD + [("Buy", .99), (" milk", .99), (" and", .99), (" bread", .99)]], "chat": ["Buy milk."]})
     KINDS["summary"].run(ctx(m, source=f, size="line"), {})
     assert "Buy milk and bread" in m.asked[1][1][1]["content"]
+
+
+def test_facts_from_a_bad_recording_arent_taken(home):
+    f = wav(home / "a.wav", talk(("talk", 3)))
+    m = Eyes({"listen": [HEAD + [(f" w{chr(97 + n)}x", .48) for n in range(12)]], "chat": ["never"]})
+    with pytest.raises(StepError, match="Recording to text"):
+        KINDS["facts"].run(ctx(m, source=f, facts=FACTS), {})
 
 
 def test_the_weakest_part_counts_for_a_word():
