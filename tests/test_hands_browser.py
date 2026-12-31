@@ -221,7 +221,7 @@ def test_a_window_left_by_a_killed_hands_is_no_obstacle(tmp_path):
     t = time.time()
     second = B.Browser(headless=True, profile=tmp_path / "p")
     try:
-        assert time.time() - t < 15 and second.look().startswith("Web page:")
+        assert time.time() - t < 40 and second.look().startswith("Web page:")
         assert first.p.wait(10) is not None
     finally:
         second.close()

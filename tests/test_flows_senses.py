@@ -288,11 +288,25 @@ def talk(*parts):
 def test_cut_only_where_nobody_speaks():
     xs = talk(("still", 2), ("talk", 20), ("still", .6), ("talk", 20), ("still", 5), ("talk", 10), ("still", 3))
     got = senses.pieces(xs)
-    assert len(got) == 3 and [round(at) for at, _x in got] == [2, 22, 47]
+    assert len(got) == 3 and [round(at) for at, _x in got] == [2, 23, 48]
     assert all(len(x) <= (senses.PIECE + 1) * senses.RATE for _at, x in got)
     long = senses.pieces(talk(("talk", 100)))                         # never a pause: nothing may get lost
     assert sum(len(x) for _at, x in long) >= 99 * senses.RATE
     assert senses.pieces(talk(("still", 30))) == [] and senses.pieces(array.array("h")) == []
+
+
+def test_a_soft_voice_is_no_silence():
+    xs = talk(("still", 2), ("talk", 9), ("still", 5))
+    soft = array.array("h", [x // 130 if 2 * senses.RATE < i < 11 * senses.RATE else x for i, x in enumerate(xs)] + list(xs))
+    got = senses.pieces(soft)
+    assert [round(at) for at, _x in got] == [2, 18]
+    assert senses.loud(senses.louder(got[0][1]), 20000, 60000) > 800 and senses.louder(got[1][1]) is got[1][1]
+
+
+def test_in_strong_noise_nothing_is_skipped():
+    R = random.Random(5)
+    xs = array.array("h", [max(-32768, min(32767, int(R.gauss(0, 1200)) + x // 4)) for x in talk(("still", 4), ("talk", 5), ("still", 4))])
+    assert sum(len(x) for _at, x in senses.pieces(xs)) == len(xs)
 
 
 def wav(p, xs, rate=senses.RATE, channels=1):
@@ -308,7 +322,7 @@ HEAD = [("language", 1.0), (" English", 1.0), ("<asr_text>", 1.0)]
 
 
 def test_words_it_wasnt_sure_of_are_marked_and_noise_says_nothing(home):
-    f = wav(home / "a.wav", talk(("talk", 5)))
+    f = wav(home / "a.wav", talk(("talk", 3)))
     m = Eyes({"listen": [HEAD + [("Call", .99), (" Mister", .98), (" Sch", .9), ("moll", .3), (" at", 1.0), (" five", .95), (".", .4)]]})
     got = KINDS["listen"].run(ctx(m, file=f), {})
     assert got.out["text"] == "Call Mister Schmoll at five." and got.said[0].ok and "Not sure of: Schmoll" in got.said[0].words
@@ -320,11 +334,19 @@ def test_words_it_wasnt_sure_of_are_marked_and_noise_says_nothing(home):
     assert not m.asked
 
 
+def test_what_was_left_out_is_listened_to_again(home):
+    f = wav(home / "a.wav", talk(("talk", 10), ("still", .6), ("talk", 10)))
+    a, b = HEAD + [(f" word{chr(97 + n)}", .99) for n in range(12)], HEAD + [(f" Wort{chr(97 + n)}", .99) for n in range(12)]
+    m = Eyes({"listen": [a, a, b]})
+    got = KINDS["listen"].run(ctx(m, file=f), {})
+    assert got.out["text"].count("word") == 12 and got.out["text"].count("Wort") == 12 and len(m.asked) == 3
+
+
 def test_the_times_of_a_long_recording(home):
     f = wav(home / "a.wav", talk(("talk", 24), ("still", 1), ("talk", 24)))
-    m = Eyes({"listen": [HEAD + [("One", .99), (" two", .99), (" three", .99), (" four", .99)]]})
+    m = Eyes({"listen": [HEAD + [("One", .99), (" two", .99), (" three", .99), (" four", .99)] + [(f" more{chr(97 + n % 26)}{n}", .99) for n in range(30)]]})
     got = KINDS["listen"].run(ctx(m, file=f, times="yes"), {})
-    assert got.out["text"] == "[0:00] One two three four\n[0:24] One two three four"
+    assert got.out["text"] == "\n".join(f"[{at}] One two three four" + "".join(f" more{chr(97 + n % 26)}{n}" for n in range(30)) for at in ("0:00", "0:25"))
 
 
 def test_other_kinds_of_sound_are_opened(home):
@@ -343,7 +365,7 @@ def test_other_kinds_of_sound_are_opened(home):
 
 
 def test_a_summary_of_a_recording(home):
-    f = wav(home / "memo.wav", talk(("talk", 5)))
+    f = wav(home / "memo.wav", talk(("talk", 3)))
     m = Eyes({"listen": [HEAD + [("Buy", .99), (" milk", .99), (" and", .99), (" bread", .99)]], "chat": ["Buy milk."]})
     KINDS["summary"].run(ctx(m, source=f, size="line"), {})
     assert "Buy milk and bread" in m.asked[1][1][1]["content"]

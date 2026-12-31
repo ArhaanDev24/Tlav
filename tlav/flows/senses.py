@@ -367,37 +367,77 @@ def loud(xs: array.array, a: int, b: int) -> float:
     return math.sqrt(sum(x * x for x in part) / len(part)) if len(part) else 0.0
 
 
+STEP = RATE // 20                # 50 ms: how finely the loudness is looked at
+
+
+def speaking(level: List[float]) -> List[bool]:
+    """Where something is heard. Silence isn't what is quiet (some people are recorded very softly), but what doesn't change."""
+    out = [False] * len(level)
+    for a in range(0, len(level), 10):
+        w = sorted(level[max(0, a - 10):a + 20])               # 1.5 seconds around these 0.5
+        lo, hi = w[len(w) // 10], w[int(len(w) * .93)]
+        if lo > 150:                                          # so much noise that a voice doesn't stand out: the model has to listen
+            out[a:a + 10] = [True] * len(out[a:a + 10])
+        elif hi >= 12 and hi > lo * 1.9 + 4:
+            for k in range(a, min(len(level), a + 10)):
+                out[k] = level[k] > max(lo * 1.5, hi * .06, 6)
+    return out
+
+
 def pieces(xs: array.array) -> List[Tuple[float, array.array]]:
-    """Up to 28 seconds each, cut where it's quiet, and without the parts in which nobody speaks."""
-    step = RATE // 20
-    level = [loud(xs, i, i + step) for i in range(0, len(xs), step)]
-    if not level:
-        return []
-    ordered = sorted(level)
-    floor = ordered[len(ordered) // 10]
-    still = max(60.0, min(floor * 2.5, ordered[int(len(ordered) * .95)] * .25))           # quieter than this is a pause
-    out, at, most = [], 0, PIECE * 20
-    while at < len(level):
-        while at < len(level) and level[at] < still:
+    """The parts in which somebody speaks, up to 28 seconds each, cut in pauses."""
+    level = [loud(xs, i, i + STEP) for i in range(0, len(xs), STEP)]
+    talk, out, at, most = speaking(level), [], 0, PIECE * 20
+    while True:
+        while at < len(level) and not talk[at]:
             at += 1
         if at >= len(level):
-            break
-        a, end = max(0, at - 5), min(len(level), at + most)
-        if end < len(level):                                       # the longest pause in the last third, else the quietest moment
-            best, n, run = None, 0, 0
+            return out
+        end, quiet, k = min(len(level), at + most), 0, at
+        cut = 0
+        while k < end:
+            quiet = 0 if talk[k] else quiet + 1
+            if quiet >= 24 and k - at >= 160 or quiet >= 60:           # a pause of 1.2 s after 8 s, or of 3 s at any time
+                cut = k - quiet + 1
+                break
+            k += 1
+        if not cut and end < len(level):                                # no such pause: the longest one in the last third, or the quietest moment
+            best, n, run = 0, 0, 0
             for k in range(at + most * 2 // 3, end):
-                run = run + 1 if level[k] < still else 0
+                run = 0 if talk[k] else run + 1
                 if run > n:
                     n, best = run, k - run // 2
-            end = best if best and n >= 3 else min(range(at + most * 2 // 3, end), key=lambda k: sum(level[k - 1:k + 2]))
-        else:
-            while end > at + 1 and level[end - 1] < still:
-                end -= 1
-            end = min(len(level), end + 5)
-        if sum(1 for x in level[a:end] if x >= still) >= 4:
-            out.append((a / 20, xs[a * step:end * step]))
-        at = end
-    return out
+            cut = best if n >= 3 else min(range(at + most * 2 // 3, end), key=lambda k: sum(level[k - 1:k + 2]))
+        cut = cut or end
+        if sum(talk[at:cut]) >= 4:
+            out.append((at / 20, xs[max(0, at - 6) * STEP:min(len(level), cut + 6) * STEP]))
+        at = cut
+
+
+def louder(xs: array.array) -> array.array:
+    """A soft voice as loud as a usual one."""
+    level = sorted(loud(xs, i, i + STEP) for i in range(0, len(xs), STEP))
+    top = level[int(len(level) * .9)] if level else 0
+    k = min(60.0, 2500 / top) if 0 < top < 1200 else 1.0
+    return xs if k <= 1 else array.array("h", [max(-32768, min(32767, int(x * k))) for x in xs])
+
+
+def too_little(text: str, xs: array.array) -> bool:
+    """Far fewer letters than so much speaking needs: something was left out."""
+    secs = sum(speaking([loud(xs, i, i + STEP) for i in range(0, len(xs), STEP)])) / 20
+    signs = len(re.findall(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", text))
+    return secs > 4 and (len(re.findall(r"\w", text)) - signs) / 5 + signs / 2.2 < secs
+
+
+def halves(xs: array.array) -> List[array.array]:
+    """Cut in the longest pause of the middle."""
+    level = [loud(xs, i, i + STEP) for i in range(0, len(xs), STEP)]
+    talk, best, n, run = speaking(level), len(level) // 2, 0, 0
+    for k in range(len(level) // 5, len(level) * 4 // 5):
+        run = 0 if talk[k] else run + 1
+        if run > n:
+            n, best = run, k - run // 2
+    return [xs[:best * STEP], xs[best * STEP:]]
 
 
 def clock(s: float) -> str:
@@ -428,6 +468,18 @@ class Listen(Kind):
               field("times", "With the time of each part", "choice", options=[["no", "No"], ["yes", "Yes"]], default="no")]
     gives = {"text": "the text", "file": "the recording"}
 
+    def _hear(self, c: Ctx, xs: array.array, deep: int = 0) -> List[Tuple[str, float]]:
+        got, sure = ask(c, "listen", [{"type": "input_audio", "input_audio": {"data": base64.b64encode(_to_wav(xs)).decode(), "format": "wav"}}], 1200)
+        ws = words_of(sure) if sure else [(" " + w, 1.0) for w in re.sub(r"^\s*language\s+\S+\s*<asr_text>", "", got).split()]
+        mean = sum(x for _w, x in ws) / len(ws) if ws else 0
+        if loops(got) or mean < .45 or len(ws) <= 3 and mean < .7:     # it made something out of a noise
+            ws = []
+        if deep < 2 and too_little("".join(w for w, _p in ws), xs):    # another language, or it gave up in the middle: in two parts
+            two = [w for x in halves(xs) for w in self._hear(c, x, deep + 1)]
+            if sum(len(w) for w, _p in two) > sum(len(w) for w, _p in ws) * 1.15:
+                return two
+        return ws
+
     def run(self, c, intent):
         p = _file(c)
         try:
@@ -442,12 +494,8 @@ class Listen(Kind):
             if c.stopped():
                 raise StepError("Stopped.")
             c.tell(f"{clock(at)} of {clock(length)}")
-            got, sure = ask(c, "listen", [{"type": "input_audio", "input_audio": {"data": base64.b64encode(_to_wav(part)).decode(), "format": "wav"}}], 1200)
-            ws = words_of(sure) if sure else [(" " + w, 1.0) for w in re.sub(r"^\s*language\s+\S+\s*<asr_text>", "", got).split()]
-            if not ws or loops(got):
-                continue
-            mean = sum(x for _w, x in ws) / len(ws)
-            if mean < .45 or len(ws) <= 3 and mean < .7:              # it made something out of a noise
+            ws = self._hear(c, louder(part))
+            if not ws:
                 continue
             text = "".join(w for w, _p in ws).strip()
             low = [w.strip(" ,.;:!?") for w, x in ws if x < .5]
