@@ -219,7 +219,7 @@ def said_of(r: Reading) -> List[Said]:
 
 
 class ReadScan(Kind):
-    id, group, name, icon, ai, proven, engine = "scan", "See and hear", "Read a photo or scan", "eye", True, True, "scan"
+    id, group, name, icon, ai, proven, engine = "scan", "See and hear", "Read a photo or scan", "look", True, True, "scan"
     about = "Turns a photo or scan of paper into text. It's read twice, and the numbers must agree."
     fields = [field("file", "Photo or scan", "file", help_="A picture, or a PDF.")]
     gives = {"text": "the text", "file": "the file"}
@@ -240,7 +240,7 @@ class ReadScan(Kind):
 
 
 class Look(Kind):
-    id, group, name, icon, ai, engine = "look", "See and hear", "Look at a picture", "eye", True, "see"
+    id, group, name, icon, ai, engine = "look", "See and hear", "Look at a picture", "look", True, "see"
     about = "Says what's on a picture, or answers a question about it."
     fields = [field("file", "Picture", "file"), field("how", "What to do", "choice", options=[["say", "Say what's on it"], ["ask", "Answer a question"], ["yesno", "Answer yes or no"]], default="say"),
               field("question", "Question", "long", need=False, help_="For example: Is there a parcel at the door?")]
@@ -462,7 +462,7 @@ def words_of(sure: List[Tuple[str, float]]) -> List[Tuple[str, float]]:
 
 
 class Listen(Kind):
-    id, group, name, icon, ai, engine = "listen", "See and hear", "Write down a recording", "ear", True, "listen"
+    id, group, name, icon, ai, engine = "listen", "See and hear", "Recording to text", "ear", True, "listen"
     about = "Turns speech into text: a voice memo, a meeting, a voice message."
     fields = [field("file", "Recording", "file", help_="MP3, M4A, WAV, OGG and most others, also the sound of a video."),
               field("times", "With the time of each part", "choice", options=[["no", "No"], ["yes", "Yes"]], default="no")]
