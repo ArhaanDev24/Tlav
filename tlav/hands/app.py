@@ -21,7 +21,8 @@ from typing import List, Optional
 from .. import __version__, config, server
 from . import browser
 from .desk import Desk
-from .files import FileError, Files, folders, open_folder
+from . import places
+from .files import FileError, Files, NotAllowed, folders, open_folder
 from .light import Light
 from .loop import MODES, Job, Model, ModelError
 
@@ -164,6 +165,23 @@ class App:
 
     # a job
 
+    def folders(self) -> dict:
+        """Where Hands may go: the person's six, and what they added."""
+        return {"own": [{"name": n, "path": str(p)} for n, p in folders().items()], "added": places.shown()}
+
+    @staticmethod
+    def unlisted(text: str) -> List[dict]:
+        """Folders the job names with their whole path where Hands may not go yet: the person is asked before it starts, not in the middle."""
+        f, out = Files(), []
+        for p in places.named(text):
+            try:
+                f.path(str(p))
+            except NotAllowed:
+                out.append({"path": str(p), "no": places.why_not(p)})
+            except FileError:
+                continue
+        return out[:3]
+
     def start(self, text: str, where: str, mode: str) -> Optional[str]:
         """Begin a job. Returns why not, or None."""
         from .. import online
@@ -176,8 +194,8 @@ class App:
             return "Hands may not go online yet."
         if where == "web" and not browser.installed():
             return "Hands needs Chrome, Edge, Brave or Chromium for jobs on the web."
-        if where == "files" and not folders():
-            return "Hands found none of your folders (Desktop, Documents, Downloads...)."
+        if where == "files" and not Files().roots:
+            return "Hands found none of your folders (Desktop, Documents, Downloads...). Add one under Folders."
         with self.starting:
             if self.running():
                 return "Hands is already working. Stop it first, or wait until it's done."
@@ -302,13 +320,17 @@ class App:
                 if u.path in ("/", "/index.html"):
                     return self._send(200, app.page(), "text/html; charset=utf-8") if self._here() else None
                 app.asked = time.time()
-                if u.path not in ("/api/state", "/api/events", "/api/view"):
+                if u.path not in ("/api/state", "/api/events", "/api/view", "/api/folders", "/api/places"):
                     return self._send(404, {"error": "no such page"})
                 if not self._ok():
                     return None
                 try:
                     if u.path == "/api/view":
                         return self._send(200, app.shot, "image/jpeg") if app.shot else self._send(404, {"error": "no picture"})
+                    if u.path == "/api/folders":
+                        return self._send(200, app.folders())
+                    if u.path == "/api/places":
+                        return self._send(200, places.look((urllib.parse.parse_qs(u.query).get("path") or [""])[0]))
                     if u.path == "/api/state":
                         return self._send(200, app.state())
                     after = re.search(r"after=(-?\d+)", u.query)
@@ -337,7 +359,20 @@ class App:
                 if not isinstance(body, dict):
                     return self._send(400, {"error": "odd request"})
                 try:
+                    if self.path == "/api/folders":
+                        do, path, change = body.get("do"), body.get("path"), body.get("change") is True
+                        if do not in ("add", "change", "remove") or not isinstance(path, str):
+                            return self._send(400, {"error": "odd request"})
+                        try:
+                            places.add(path, change) if do == "add" else places.update(path, change) if do == "change" else places.remove(path)
+                        except places.PlaceError as e:
+                            return self._send(409, {"error": str(e)})
+                        return self._send(200, app.folders())
                     if self.path == "/api/start":
+                        if body.get("where") == "files" and body.get("sure") is not True:
+                            new = app.unlisted(str(body.get("text") or ""))
+                            if new:
+                                return self._send(200, {"ok": False, "folders": new})
                         why = app.start(body.get("text") or "", body.get("where") or "", body.get("mode") or "")
                         return self._send(409 if why else 200, {"error": why} if why else {"ok": True})
                     if self.path == "/api/answer":

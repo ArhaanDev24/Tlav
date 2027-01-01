@@ -1,4 +1,12 @@
 [
+ {"version": "0.25.1", "date": "2027-01-01", "changes": [
+  {"type": "New", "text": "Hands can use more folders, on other drives too. You add each one, as read only or as read and change."},
+  {"type": "New", "text": "Name a folder in a job, and Hands asks you about it before it starts. You can take it back at any time."},
+  {"type": "Improved", "text": "Hands reads long files to the end, in parts. Before, it saw only the first 5,000 characters."},
+  {"type": "Improved", "text": "Hands says why something didn't work: not allowed, read only, not there, or a drive that isn't connected."},
+  {"type": "Fixed", "text": "On Windows, Workflows lets you pick folders on other drives, like D:."},
+  {"type": "Fixed", "text": "Hands no longer follows links out of your folders when it searches or copies a folder."}
+ ]},
  {"version": "0.25.0", "date": "2026-12-31", "changes": [
   {"type": "New", "text": "Workflows builds itself: say in a sentence what you want, look the steps over, and switch it on."},
   {"type": "New", "text": "It reads photos and scans of paper. Each is read twice, and every number must come out the same."},

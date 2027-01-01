@@ -212,26 +212,8 @@ class App:
 
     def places(self, path: str, files: str = "") -> dict:
         """The folders on this computer, to pick one."""
-        from ..hands.files import folders
-        ends = tuple(x for x in files.lower().split(",") if x)
-        try:
-            p = Path(path).expanduser() if path else Path.home()
-            if not p.is_absolute() or not p.is_dir():
-                p = Path.home()
-            dirs, fs = [], []
-            for x in sorted(p.iterdir(), key=lambda x: x.name.lower()):
-                try:
-                    if x.name.startswith((".", "~$")):
-                        continue
-                    if x.is_dir():
-                        dirs.append(x.name)
-                    elif ends and x.name.lower().endswith(ends):
-                        fs.append(x.name)
-                except OSError:
-                    continue
-            return {"path": str(p), "up": str(p.parent) if p.parent != p else "", "folders": dirs[:500], "files": fs[:500], "home": {k: str(v) for k, v in folders().items()}, "sep": os.sep}
-        except OSError as e:
-            return {"path": path, "up": str(Path(path).parent), "folders": [], "files": [], "home": {}, "sep": os.sep, "error": f"This folder can't be opened ({e.strerror})."}
+        from ..hands.places import look
+        return look(path, files)
 
     # what the page does
 

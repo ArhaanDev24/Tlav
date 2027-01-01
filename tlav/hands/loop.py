@@ -1,6 +1,7 @@
 """One job: look, let the AI pick one action, let code decide whether to ask, do it, look again, check that something happened."""
 import http.client
 import json
+import platform
 import re
 import socket
 import threading
@@ -12,7 +13,7 @@ from typing import Callable, Dict, List, Optional
 from .. import server
 from .browser import Browser, BrowserGone, address, at_home, search_address
 from .desk import Desk
-from .files import NAMES, FileError, Files
+from .files import NAMES, Away, FileError, Files, NotAllowed
 from .rules import named, risk, secret, site, unwrap
 
 MODES = ("ask", "auto", "full")
@@ -72,8 +73,9 @@ class ModelError(RuntimeError):
 
 # ------------------------------------------------------------------ what the AI answers
 
-def parse(text: str) -> Optional[tuple]:
+def parse(text: str, names=NAMES) -> Optional[tuple]:
     """(verb, [arguments]) or None. Small models are sloppy: what they clearly mean is understood, nothing is guessed."""
+    tops = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
     m = re.search(r"\bDO:\s*(.+)", text, re.S)
     s = (m.group(1) if m else text).replace("\r", "").strip().strip("`*").strip()
     s = re.sub(r"^(?:go|navigate) back\b", "back", s, flags=re.I)
@@ -89,7 +91,7 @@ def parse(text: str) -> Optional[tuple]:
     if v in ("write", "add"):
         a = re.sub(r"^FILE:\s*(?:TEXT\s+)?", "", a)
     if v == "same" and a.startswith("FILE"):
-        return parse("DO: same " + re.sub(r"^FILE\s*=\s*FILE:?\s*", "", a)) if len(a) > 11 else None
+        return parse("DO: same " + re.sub(r"^FILE\s*=\s*FILE:?\s*", "", a), names) if len(a) > 11 else None
     a = re.sub(r"^(FOLDER|FILE|WORDS|NAME|KEY|ADDRESS)(:\s*|\s+)(?=\S)", "", a) if v not in ("type", "click", "choose") else a
     if v == "click":
         n = re.match(r"(?:N\s+)?\[?(\d+)\]?[\s:.-]*(.*)", a)
@@ -119,16 +121,16 @@ def parse(text: str) -> Optional[tuple]:
         p = re.split(r"\s*(?:->|→|=>)\s*", a)
         if len(p) > 2:                         # "a -> b, c -> d": the first one now
             p = [p[0], re.split(r"\s*(?:,|;|\band\b)\s*(?=[^,;]*$)", p[1])[0]]
-        elif len(p) == 1 and re.search(r"\s+(?:to|into)\s+(?=(?:%s)\b)" % "|".join(NAMES), a):
-            p = re.split(r"\s+(?:to|into)\s+(?=(?:%s)\b)" % "|".join(NAMES), a, maxsplit=1)
+        elif len(p) == 1 and re.search(r"\s+(?:to|into)\s+(?=(?:%s)\b)" % tops, a):
+            p = re.split(r"\s+(?:to|into)\s+(?=(?:%s)\b)" % tops, a, maxsplit=1)
         return (v, p) if len(p) == 2 and all(p) else None
     if v == "same":
-        p = re.split(r"\s+=\s+", a) if " = " in a else re.split(r"\s+and\s+|\s*,\s+|\s+(?=(?:%s)/)" % "|".join(NAMES), a)
+        p = re.split(r"\s+=\s+", a) if " = " in a else re.split(r"\s+and\s+|\s*,\s+|\s+(?=(?:%s)/)" % tops, a)
         return (v, p) if len(p) == 2 and all(p) else None
     if v in ("write", "add"):
-        p = a.split(":", 1)
-        turned = re.match(r"(.+?)\s+(?:to|in|into)\s+((?:%s)/[^:]+?\.\w{2,4})[.\s]*$" % "|".join(NAMES), a, re.S)
-        if turned and not re.match(r"(?:%s)/" % "|".join(NAMES), a):          # "add bread to Desktop/list.txt"
+        p = re.split(r"(?<!^[A-Za-z]):|(?<=^[A-Za-z]):(?![\\/])", a, maxsplit=1)          # (not the colon of D:\\)
+        turned = re.match(r"(.+?)\s+(?:to|in|into)\s+((?:%s)/[^:]+?\.\w{2,4})[.\s]*$" % tops, a, re.S)
+        if turned and not re.match(r"(?:%s)/" % tops, a):          # "add bread to Desktop/list.txt"
             p = [turned.group(2), turned.group(1)]
         if len(p) != 2 or not p[0].strip():
             return None
@@ -355,7 +357,7 @@ class Job:
     def _known(self, a: str) -> str:
         """Remember a file as looked into. Its short name, or "" when there's no such file."""
         try:
-            f = self.files.path(a)
+            f = self.files.path(self.files.part(a)[0])
         except (FileError, OSError):
             return ""
         self.known.add(str(f))
@@ -367,7 +369,7 @@ class Job:
             f = self.files.path(a)
             if str(f) in self.known or not f.is_file() or not f.stat().st_size:
                 return ""
-            self.files.read(a)
+            self.files.read(str(f))
         except (FileError, OSError):
             return ""                                  # (writing itself says what's wrong)
         return self._known(a)
@@ -420,6 +422,7 @@ class Job:
         self._show("list", ["home"], screen)
         bad = 0                                        # answers that led nowhere, in a row
         last, checked, pushed, box, count = None, False, False, None, {}
+        refused = ""                                   # not allowed, read only, or its drive is away: why it can't go on
 
         def nothing(say: str) -> None:
             nonlocal bad
@@ -428,6 +431,9 @@ class Job:
             self.see({"ev": "note", "text": say})
         for _ in range(self.steps):
             self._check()
+            refused = refused if bad else ""
+            if refused and bad >= 2:                   # a locked door isn't a matter of trying harder
+                return "stuck", refused
             if bad >= 4:
                 return "stuck", "This one is too hard for this model. It stopped instead of guessing."
             self.see({"ev": "thinking"})
@@ -435,12 +441,15 @@ class Job:
             self._check()
             why = re.search(r"WHY:\s*(.+)", text)
             why = why.group(1).strip()[:200] if why else ""
-            act = parse(text)
+            act = parse(text, [*self.files.roots, *self.files.away] if self.where == "files" else NAMES)
             if not act or act[0] in (("click", "type", "choose", "press", "open", "search", "scroll", "back") if self.where == "files" else
                                      ("list", "find", "read", "make folder", "move", "copy", "write", "add", "same", "trash")):
                 nothing("(your last answer was not one of the actions)")
                 continue
             v, a = act
+            if self.where == "files" and v not in ("done", "ask"):
+                self.files.refresh()                   # (the person can take a folder away at any moment)
+                a = [self.files.short(a[0])] + a[1:] if v in ("write", "add") else [self.files.short(x) for x in a]
             if v == "done":
                 if checked or not self.did and not (self.web and count):
                     return "done", a[0] or "Done."
@@ -522,6 +531,7 @@ class Job:
             # may it?
             why_ask, detail = self._risk(v, a, item, box)
             if isinstance(why_ask, Exception):
+                refused = str(why_ask) if isinstance(why_ask, (NotAllowed, Away)) else refused
                 nothing(f"{say} -> didn't work: {why_ask}")
                 continue
             self._source(v, a)
@@ -547,6 +557,7 @@ class Job:
             if at:
                 time.sleep(1.35 if to else .5)                        # the hand gets there first, so the person sees what is touched
             try:
+                self.files.refresh()
                 fresh = self.files.path(a[0], True) if v in ("write", "add") else None
                 fresh = fresh if fresh and not fresh.exists() else None
                 res = self._do(v, a, item)
@@ -555,6 +566,7 @@ class Job:
             except (FileError, RuntimeError, OSError) as e:
                 if isinstance(e, BrowserGone):
                     raise
+                refused = str(e) if isinstance(e, (NotAllowed, Away)) else refused
                 res = f"didn't work: {_plain(e)}"
                 self.see({"ev": "step", "label": label(v, a, item), "action": say, "state": "failed", "text": _plain(e)})
                 nothing(f"{say} -> {res}")
@@ -602,7 +614,7 @@ class Job:
     def _touched(self, v: str, a: list) -> List[str]:
         """The names of the files an action is about, for the picture on the page."""
         try:
-            return [f.name for f in self.files.many(a[0])][:40] if not self.web and v in ("move", "copy", "trash", "read", "add") else []
+            return [f.name for f in self.files.many(self.files.part(a[0])[0] if v == "read" else a[0])][:40] if not self.web and v in ("move", "copy", "trash", "read", "add") else []
         except (FileError, OSError):
             return []
 
@@ -617,7 +629,7 @@ class Job:
                 p = self.files.path(a[0]) if a[0].strip("\"'`/~. ").lower() not in ("", "home") else None
                 return self.desk.show(p) if p and p.is_dir() else None
             if v in ("read", "move", "copy", "trash", "add", "same"):
-                f = self.files.many(a[0])[0] if v != "same" else self.files.path(a[0])
+                f = self.files.many(self.files.part(a[0])[0] if v == "read" else a[0])[0] if v != "same" else self.files.path(a[0])
                 self.desk.show(f.parent)
                 return self.desk.spot(f)
             if v in ("write", "make folder"):
@@ -632,7 +644,7 @@ class Job:
         if not self.desk or self.web or v not in ("move", "copy"):
             return None
         try:
-            f, t = self.files.pairs(*a)[0]
+            f, t = self.files.pairs(*a, v == "copy")[0]
             if f.parent == t.parent:
                 return None                            # only a new name
             self.files._folder(t.parent)
@@ -668,7 +680,7 @@ class Job:
             w = self.web
             self.see({"ev": "view", "kind": "page", "title": w.last.get("title") or "", "url": site(w.last.get("url") or ""), "shot": getattr(w, "shot", lambda: None)()})
         elif v == "read" and '"""' in screen:
-            self.see({"ev": "view", "kind": "text", "title": str(a[0]).rsplit("/", 1)[-1], "text": screen.split('"""')[1].strip()[:1500]})
+            self.see({"ev": "view", "kind": "text", "title": str(a[0]).rsplit("/", 1)[-1], "text": screen.split('"""', 1)[1].rsplit('"""', 1)[0].strip()[:1500]})
         else:
             rows = [x.strip() for x in screen.split("\n") if x.startswith("  ")][:48]
             title = f"Found for {a[0]}" if v == "find" else re.sub(r"^In (.*) \(\d+\):$", r"\1", screen.split("\n")[0]) if screen.startswith("In ") else "Your folders"
@@ -680,7 +692,7 @@ class Job:
         exists, detail = False, ""
         try:
             if v in ("move", "copy"):
-                ps = self.files.pairs(*a)
+                ps = self.files.pairs(*a, v == "copy")
                 detail = "\n".join(f"{self.files.rel(f)}  ->  {self.files.rel(t)}" for f, t in ps[:30]) + (f"\n...and {len(ps) - 30} more" if len(ps) > 30 else "")
             elif v == "trash":
                 fs = self.files.many(a[0])
@@ -745,5 +757,5 @@ def _fits(said: str, name: str) -> bool:
 
 def _plain(e: Exception) -> str:
     if isinstance(e, PermissionError):
-        return "this computer doesn't let Tlav open that (on a Mac: System Settings > Privacy & Security > Files and Folders)"
+        return "this computer doesn't let Tlav open that" + (" (System Settings > Privacy & Security > Files and Folders)" if platform.system() == "Darwin" else ": your user has no right to it, or another program is using it")
     return str(getattr(e, "strerror", None) or e)

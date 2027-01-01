@@ -1,4 +1,5 @@
-"""Finding, moving, renaming and making files directly (no clicking), only inside the person's own folders.
+"""Finding, moving, renaming and making files directly (no clicking), only inside the person's own folders
+and the ones they added themselves (places.py), which may be read only.
 
 The AI sees short names ("Downloads/ticket.pdf"), whatever the folder is really called or wherever it is (OneDrive,
 another language, another disk). Deleting means the system's own bin. Everything can be undone.
@@ -19,11 +20,29 @@ from typing import Dict, List, Optional, Tuple
 
 NAMES = ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos")
 TEXT = (".txt", ".md", ".csv", ".log", ".tsv", ".json", ".ini", ".srt")
-SHOW, LOOK_TIME, LOOK_MAX = 80, 6.0, 60_000
+CODE = (".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".xml", ".yaml", ".yml", ".toml", ".cfg", ".conf", ".sh", ".bat", ".ps1", ".c", ".h", ".cpp", ".hpp", ".cs", ".java",
+        ".go", ".rs", ".rb", ".php", ".lua", ".r", ".sql", ".jsonl", ".ipynb", ".rst", ".tex")          # looked through as well, but never written
+SHOW, LOOK_TIME, LOOK_MAX, PART = 80, 6.0, 60_000, 5000
 
 
 class FileError(Exception):
     """Why something couldn't be done, in words for the AI and the person."""
+
+
+class NotAllowed(FileError):
+    """It's there or not: the person hasn't let Hands go there, or not to change things."""
+
+
+class Away(FileError):
+    """Allowed, but it can't be reached right now."""
+
+
+def _link(p) -> bool:
+    """A link (on Windows also a junction): what's behind it can be anywhere."""
+    try:
+        return os.path.islink(p) or os.name == "nt" and getattr(os.lstat(p), "st_reparse_tag", 0) == 0xA0000003
+    except (OSError, ValueError):
+        return False
 
 
 # ------------------------------------------------------------------ the person's folders
@@ -136,20 +155,70 @@ def _has_bin(p: Path) -> bool:
 class Files:
     def __init__(self, roots: Optional[Dict[str, Path]] = None):
         self.roots = {k: Path(v).resolve() for k, v in (folders() if roots is None else roots).items()}
+        self.own, self.said, self.locked, self.away = set(self.roots), {}, set(), {}          # the person's six; how the added ones were written; read only; not connected
+        self.live = roots is None
+        self.refresh(True)
         self.undo: List[tuple] = []            # newest last: ("move", from, to) / ("made", path, print) / ("text", path, before, print, its date) / ("folder", path)
+
+    def refresh(self, first: bool = False) -> None:
+        """The folders the person added, as they are allowed now. What was taken away counts at once, also in the middle of a job."""
+        if not self.live:
+            return
+        from . import places
+        rows = {r["name"]: r for r in places.saved()}
+        for n in [n for n in self.roots if n not in self.own and (n not in rows or self.said[n] != rows[n]["path"])]:
+            del self.roots[n]
+        self.locked, self.away = set(), {}
+        for n, r in rows.items():
+            if n in self.own:
+                continue
+            if not places.there(r["path"]):
+                self.roots.pop(n, None)
+                self.away[n] = r["path"]
+            elif n not in self.roots:
+                self.roots[n] = Path(r["path"]).resolve()
+            self.said[n] = r["path"]
+            if not r["change"]:
+                self.locked.add(n)
 
     # names
 
+    def _root(self, p: Path) -> str:
+        """The folder of the person's a place belongs to. One inside another counts for itself."""
+        return next((n for n, r in sorted(self.roots.items(), key=lambda x: -len(x[1].parts)) if p == r or r in p.parents), "")
+
     def rel(self, p: Path) -> str:
-        for n, r in sorted(self.roots.items(), key=lambda x: -len(str(x[1]))):
-            if p == r:
-                return n
-            if r in p.parents:
-                return n + "/" + p.relative_to(r).as_posix()
+        for q in (p, self._real(p)):                       # (a drive letter can stand for a place with another name)
+            n = self._root(q)
+            if n:
+                return n if q == self.roots[n] else n + "/" + q.relative_to(self.roots[n]).as_posix()
         return p.name
 
+    def short(self, text: str) -> str:
+        """Whole paths become the short names: D:\\Work\\plans\\a.txt -> plans/a.txt"""
+        out = text.replace("\\", "/")
+        hit = False
+        ways = [(n, str(x).replace("\\", "/").rstrip("/")) for n in self.roots for x in {self.said.get(n, ""), str(self.roots[n])} if x]
+        ways += [(n, x.replace("\\", "/").rstrip("/")) for n, x in self.away.items()]
+        for n, x in sorted(ways, key=lambda w: -len(w[1])):
+            out, k = re.subn("(?<![\\w/:.])" + re.escape(x).replace("/", "/+") + r"(?=/|$|[\"'`\s,;])", lambda _m: n, out, flags=re.I if os.name == "nt" else 0)
+            hit = hit or k > 0
+        return out if hit else text
+
+    def _may_change(self, p: Path, goes: bool = False) -> None:
+        """May something be made, changed or (goes) taken away at this place?"""
+        for q in {self._real(p), self._real(p.parent) / p.name}:
+            n = self._root(q)
+            if n in self.locked:
+                raise NotAllowed(f"{n} is read only: Hands may look there, but not change anything. Only the person can change that, under Folders on the Hands page.")
+            if goes:
+                inner = next((m for m, r in self.roots.items() if q in r.parents), "")
+                if inner:
+                    raise NotAllowed(f"{self.rel(p)} stays where it is: {inner} is inside it.")
+
     def path(self, text: str, new: bool = False) -> Path:
-        s = text.strip().strip("\"'`").strip().replace("\\", "/")
+        s = self.short(text.strip().strip("\"'`").strip()).replace("\\", "/")
+        whole = s
         s = re.sub(r"^(~|home)?/+", "", s, flags=re.I) if not Path(s).is_absolute() or s.startswith("/") and not any(
             s.startswith(r.as_posix()) for r in self.roots.values()) else s
         if any(ord(c) < 32 for c in s):
@@ -159,14 +228,19 @@ class Files:
         else:
             top, _, rest = s.partition("/")
             name = next((n for n in self.roots if n.lower() == top.lower()), None)
+            gone = next((n for n in self.away if n.lower() == top.lower()), None)
+            if gone:
+                raise Away(f"{gone} ({self.away[gone]}) can't be reached right now. Is its drive connected?")
+            if not name and (re.match(r"[A-Za-z]:/|//", whole) or whole.startswith("/") and "/" in s.strip("/")):
+                raise self._outside(whole)
             if not name:
                 raise FileError(f"'{top}' isn't one of the person's folders. Start with one of: {', '.join(self.roots)}."
                                 + self._near(s))
             p = Path(os.path.normpath(self.roots[name] / rest)) if rest else self.roots[name]
         real = self._real(p)
-        if not any(real == r or r in real.parents for r in self.roots.values()):
-            raise FileError("That is outside the person's own folders.")
-        if any(part.startswith(".") for part in Path(self.rel(p)).parts):
+        if not self._root(real):
+            raise self._outside(str(p))
+        if any(part.startswith(".") for q in (p, real) if self._root(q) for part in q.relative_to(self.roots[self._root(q)]).parts):
             raise FileError("Hidden files are left alone.")
         if new and os.name == "nt" and (re.search(r'[<>:"|?*]', p.name) or p.name.rstrip(" .") != p.name
                                         or re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", p.name)):
@@ -174,6 +248,10 @@ class Files:
         if not new and not p.exists():
             raise FileError(f"There is no '{s}'." + self._near(s))
         return p
+
+    @staticmethod
+    def _outside(s: str) -> NotAllowed:
+        return NotAllowed(f"Hands isn't allowed in {s}. Only the person can allow a folder, under Folders on the Hands page.")
 
     @staticmethod
     def _real(p: Path) -> Path:
@@ -201,9 +279,10 @@ class Files:
     def _all(self):
         """Every visible file and folder, for at most a few seconds."""
         end, n = time.time() + LOOK_TIME, 0
-        for r in self.roots.values():
+        tops = set(map(str, self.roots.values()))
+        for r in [r for n, r in self.roots.items() if n not in self.own] + [r for n, r in self.roots.items() if n in self.own]:          # (the few they added come first)
             for d, dirs, names in os.walk(r):
-                dirs[:] = sorted(x for x in dirs if not x.startswith(".") and not os.path.islink(os.path.join(d, x)))
+                dirs[:] = sorted(x for x in dirs if not x.startswith(".") and not _link(os.path.join(d, x)) and os.path.join(d, x) not in tops)
                 for x in dirs + sorted(names):
                     if not x.startswith("."):
                         yield Path(d) / x
@@ -247,7 +326,9 @@ class Files:
     # looking
 
     def home(self) -> str:
-        return "The person's folders:\n" + "\n".join(f"  {n}/ ({self._count(p)} inside)" for n, p in self.roots.items())
+        more = {n: (", read only" if n in self.locked else "") + f", is {self.said[n]}" for n in self.roots if n not in self.own}
+        return "The person's folders:\n" + "\n".join([f"  {n}/ ({self._count(p)} inside{more.get(n, '')})" for n, p in self.roots.items()]
+                                                     + [f"  {n}/ (not connected now, is {p})" for n, p in self.away.items()])
 
     @staticmethod
     def _count(p: Path) -> str:
@@ -287,7 +368,7 @@ class Files:
                         names.append(self.rel(f) + ("/" if f.is_dir() else f" ({f.stat().st_size:,} bytes)"))
                     except OSError:
                         continue
-            elif not star and f.suffix.lower() in TEXT and len(texts) < 15:
+            elif not star and f.suffix.lower() in TEXT + CODE and len(texts) < 15 and not f.is_symlink():
                 try:
                     if f.stat().st_size < 400_000:
                         line = next((x for x in f.read_text(encoding="utf-8", errors="replace").splitlines() if w in x.lower()), None)
@@ -304,7 +385,19 @@ class Files:
             out.append("(There are so many files that not all were looked at.)")
         return "\n".join(out) or f"Nothing found for '{w}'."
 
+    def part(self, text: str) -> Tuple[str, int]:
+        """("notes.txt part 2") -> ("notes.txt", 2)"""
+        m = re.match(r"(?is)(.+?)[\s,(]+(?:part|page)\s+(\d{1,4})\)?\s*$", text.strip().strip("\"'`"))
+        if not m:
+            return text, 1
+        try:
+            self.path(text)
+            return text, 1                                  # a file that is really called "plan part 2"
+        except FileError:
+            return m.group(1), max(1, int(m.group(2)))
+
     def read(self, text: str) -> str:
+        text, n = self.part(text)
         f = self.path(text)
         if f.is_dir():
             return self.list(text)
@@ -313,7 +406,11 @@ class Files:
         if not got or "text" not in got:
             return f"{self.rel(f)} can't be read as text: {why or 'it is a picture'} ({f.stat().st_size:,} bytes)"
         t = got["text"]
-        return f'{self.rel(f)} says:\n"""\n{t[:5000]}\n"""' + ("\n(only the beginning is shown)" if len(t) > 5000 else "")
+        last = max(1, -(-len(t) // PART))
+        if n > last:
+            raise FileError(f"{self.rel(f)} has only {last} part{'s' if last > 1 else ''}.")
+        return f'{self.rel(f)} says:\n"""\n{t[(n - 1) * PART:n * PART]}\n"""' + (
+            f"\n(part {n} of {last}. To see the next one: read {self.rel(f)} part {n + 1})" if n < last else f"\n(part {n} of {last}, the end)" if last > 1 else "")
 
     def same(self, a: str, b: str) -> str:
         x, y = self.path(a), self.path(b)
@@ -334,6 +431,8 @@ class Files:
             q = q.parent
         if q.is_file():
             raise FileError(f"{self.rel(q)} is a file, not a folder.")
+        if new:
+            self._may_change(d)
         for x in reversed(new):
             x.mkdir()
             self.undo.append(("folder", str(x)))
@@ -354,7 +453,7 @@ class Files:
         have = set(fs)
         return [f for f in fs if have.isdisjoint(f.parents)]
 
-    def pairs(self, a: str, b: str) -> List[Tuple[Path, Path]]:
+    def pairs(self, a: str, b: str, copy: bool = False) -> List[Tuple[Path, Path]]:
         """What would go where (nothing is done yet)."""
         src = self._tops(self.many(a))
         for f in src:
@@ -364,6 +463,9 @@ class Files:
         into = len(src) > 1 or d.is_dir() or b.strip().strip("\"'`").endswith(("/", "\\")) or (src[0].is_file() and not d.suffix and bool(src[0].suffix))
         out = [(f, d / f.name) for f in src] if into else [(src[0], d)]
         for f, t in out:
+            if not copy:
+                self._may_change(f, goes=True)
+            self._may_change(t)
             if t == f:
                 raise FileError(f"{self.rel(f)} is already there.")
             if f in t.parents:
@@ -383,14 +485,17 @@ class Files:
         return f"Moved {len(ps)}: " + self._say(ps)
 
     def copy(self, a: str, b: str) -> str:
-        ps = self.pairs(a, b)
+        ps = self.pairs(a, b, True)
         need = sum(_size(f) for f, _t in ps)
-        if need > shutil.disk_usage(str(next(iter(self.roots.values())))).free - (200 << 20):
+        if need > shutil.disk_usage(str(next(x for x in ps[0][1].parents if x.exists()))).free - (200 << 20):
             raise FileError("There isn't enough free space on the disk for that.")
         for f, t in ps:
             self._folder(t.parent)
             try:
-                (shutil.copytree if f.is_dir() else shutil.copy2)(str(f), str(t))
+                if f.is_dir():
+                    shutil.copytree(str(f), str(t), ignore=lambda d, names: [x for x in names if _link(os.path.join(d, x)) and not self._root(self._real(Path(d) / x))])          # (what a link outside leads to isn't taken along)
+                else:
+                    shutil.copy2(str(f), str(t))
             except (OSError, shutil.Error):
                 if t.is_dir():                                     # half a copy helps nobody (it wasn't there before)
                     shutil.rmtree(str(t), ignore_errors=True)
@@ -407,6 +512,7 @@ class Files:
         f = self.path(a, True)
         if f.is_dir():
             raise FileError(f"{self.rel(f)} is a folder.")
+        self._may_change(f)
         if f.suffix.lower() not in TEXT:
             raise FileError("Hands writes text files only: give it a name that ends in .txt")
         old = f.read_bytes() if f.exists() else None
@@ -441,6 +547,7 @@ class Files:
         for f in fs:
             if f in self.roots.values():
                 raise FileError(f"{self.rel(f)} itself is never deleted.")
+            self._may_change(f, goes=True)
         for f in fs:
             put_in_bin(f, self.undo)
         return f"Put in the bin ({len(fs)}): " + ", ".join(f.name for f in fs[:20])

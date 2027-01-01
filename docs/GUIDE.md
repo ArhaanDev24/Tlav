@@ -264,7 +264,7 @@ How shortening works:
 
 `tlav hands`, or the **Hands** button in the web chat. Write what you want, and your model does it on your screen while you watch.
 
-- **My files:** finds, reads, moves, renames, copies and deletes in your Desktop, Documents, Downloads, Music, Pictures and Videos folders, and writes text files. It can't go anywhere else on your computer.
+- **My files:** finds, reads, moves, renames, copies and deletes in your Desktop, Documents, Downloads, Music, Pictures and Videos folders, and writes text files. It can't go anywhere else on your computer, unless you [add a folder](#let-hands-use-another-folder).
 - **The web:** opens its own Chrome, Edge, Brave or Chromium window and clicks through pages. That window is separate from your normal browser, so it isn't signed in to your accounts. This needs the internet, and Tlav asks before the first time.
 
 | You choose | What it does |
@@ -280,6 +280,35 @@ How shortening works:
 **What to expect:** small models make mistakes, so give it one small, clear job at a time and look at the result. In our test of 48 small jobs, Qwen3.5 4B got 42 right. In five it stopped and said the job was too hard, and in one it said it was done when a word was in the file twice. On four processor cores a file job takes about half a minute to a minute with Qwen3.5 4B; the first step is the slowest. It works in folders and in the browser. Other programs aren't supported yet.
 
 `tlav hands stop` closes it.
+
+### Let Hands use another folder
+
+Your work is on another drive, like `D:\Projects`? Click **Folders** under the box, then **Add a folder**. Or just write the whole path into your job: Hands asks you about that folder before it starts.
+
+| You choose | What it means |
+|---|---|
+| **Read only** (the start) | Hands looks, reads and copies files out. Nothing in there changes, even with Full control |
+| **Read and change** | It may also make, move, rename, edit and delete things there, with the same questions as in your own folders |
+
+- **Only you can add a folder.** The AI can't, and neither can a text it reads.
+- **Everything inside is included.** A folder inside another one can have its own setting: let Hands change things in `D:\Lab`, and add `D:\Lab\originals` as read only.
+- **Take it back at any time,** in the same list. It counts at once, even in the middle of a job.
+- **Never accepted:** a whole drive, your whole user folder, hidden folders, and the folders of the system or of Tlav itself.
+
+When something doesn't work, Hands says which it is: not allowed, read only, not there, or a drive that isn't connected.
+
+This is a rule inside Hands, not a lock on the folder: other programs, and Tlav Workflows, aren't affected by it.
+
+In the terminal:
+
+```bash
+tlav hands folders
+tlav hands allow D:\Projects
+tlav hands allow D:\Projects --change
+tlav hands remove D:\Projects
+```
+
+Hands reads programs and other text files too, long ones in parts. It doesn't run them, and it only writes plain text files.
 
 ## Tlav Workflows: put steps together once
 
@@ -608,6 +637,7 @@ A bigger model compressed to Q4_K_M almost always beats a smaller model kept at 
 | `tlav make pictures\|video\|voice\|listen\|music` | Set up (or open) a model that makes things, in the browser (`--again` to pick again) |
 | `tlav workflows [list, run, stop, start-with-pc]` | Put steps together once, and this computer does them by itself ([Tlav Workflows](#tlav-workflows-put-steps-together-once)) |
 | `tlav hands [stop]` | Let the AI do small jobs with your files and on the web, while you watch ([Tlav Hands](#tlav-hands-the-ai-does-small-jobs-for-you)) |
+| `tlav hands folders / allow FOLDER [--change] / remove FOLDER` | See, add or take away folders Hands may use ([more](#let-hands-use-another-folder)) |
 | `tlav recommend --for pictures` | What this PC can make, how long one result takes, and which model Tlav picks |
 | `tlav worker [--remote]` | Share this PC's RAM and CPU with a main computer (--remote: one far away, over your private network) |
 | `tlav pack FOLDER [--for KIND] [--no-model]` | Tlav, the AI engine and a model in one folder, for a computer with no internet (there: `python3 FOLDER/install.py`) |

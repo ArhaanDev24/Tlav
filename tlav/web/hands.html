@@ -41,6 +41,16 @@ textarea:focus-visible { outline: none; } textarea { display: block; width: 100%
 .seg input { position: absolute; opacity: 0; pointer-events: none; } .seg svg { width: 15px; height: 15px; }
 .go { margin-left: auto; width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg); display: grid; place-items: center; transition: transform .25s var(--spring), opacity .2s; } .go:hover { transform: scale(1.06); } .go:active { transform: scale(.94); } .go:disabled { opacity: .35; cursor: default; transform: none; } .go svg { width: 18px; height: 18px; }
 .may { max-width: 720px; margin: 14px auto 0 !important; display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin-top: 20px; min-height: 44px; } .may .what { font-size: 14.5px; color: var(--muted); flex: 1 1 260px; min-width: 0; } .swap { animation: swap .35s var(--ease); } @keyframes swap { from { opacity: 0; transform: translateX(-6px); } } .what.hot { color: var(--warm); }
+/* the folders it may use: one quiet line, and a window to look them over */
+.places { max-width: 720px; margin: 10px auto 0; display: flex; align-items: center; gap: 9px; font-size: 14px; color: color-mix(in srgb, var(--ink) 72%, transparent); min-width: 0; } .places svg { width: 15px; height: 15px; flex: none; } .places span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .places .link { padding: 4px 2px; font-size: 14px; color: var(--ink); white-space: nowrap; text-decoration-color: color-mix(in srgb, var(--ink) 34%, transparent); }
+dialog { border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--ink); padding: 24px; width: min(560px, calc(100vw - 32px)); max-height: min(680px, calc(100vh - 32px)); box-shadow: var(--shadow); } dialog[open] { display: flex; flex-direction: column; animation: pop .4s var(--ease); } dialog::backdrop { background: rgba(10, 14, 20, .44); }
+dialog h2 { font-size: 21px; font-weight: 620; letter-spacing: -.022em; line-height: 1.25; overflow-wrap: anywhere; } dialog h2:focus { outline: none; } dialog .sub { color: var(--muted); font-size: 14.5px; margin-top: 5px; overflow-wrap: anywhere; }
+.rows { margin: 16px -8px 0; overflow: auto; min-height: 0; } .frow { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 12px; min-width: 0; } .frow > svg { width: 18px; height: 18px; flex: none; color: var(--muted); } .frow > div { flex: 1; min-width: 0; } .frow b { display: block; font-weight: 550; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .frow small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; } .frow small.off { color: var(--warm); direction: ltr; } .frow > i { font-style: normal; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.frow select { font: inherit; font-size: 14px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px; } .frow .x { border: 0; background: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); flex: none; } .frow .x:hover { background: var(--soft); color: var(--danger); } .frow .x svg { width: 16px; height: 16px; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; } .quick button { border: 1px solid var(--line); background: none; border-radius: 9px; padding: 5px 11px; font-size: 14px; } .quick button:hover { background: var(--soft); } .at { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; min-width: 0; } .at .x { border: 1px solid var(--line); background: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none; } .at .x svg { width: 15px; height: 15px; } .at .x:disabled { opacity: .35; cursor: default; }
+.at input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 7px 11px; font-size: 14px; } .dirs { margin-top: 10px; border: 1px solid var(--line); border-radius: 13px; overflow: auto; height: 210px; min-height: 90px; padding: 5px; } .dirs button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 9px; font-size: 14.5px; } .dirs button:hover { background: var(--soft); } .dirs svg { width: 16px; height: 16px; flex: none; color: var(--muted); } .dirs p { color: var(--muted); font-size: 14.5px; padding: 12px; }
+.how { display: grid; gap: 2px; margin-top: 14px; } .how label { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; font-size: 15px; cursor: pointer; } .how label span { color: var(--muted); font-size: 14px; } .how input { accent-color: var(--ink); }
+@media (max-width: 560px) { .frow { flex-wrap: wrap; } .frow > div { flex-basis: 70%; } .frow select { margin-left: 30px; } }
 /* below: three jobs to pick, and the last one again. Nothing more */
 .ideas { max-width: 720px; margin: 30px auto 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .idea { border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); background: color-mix(in srgb, var(--card) 74%, transparent); border-radius: 14px; padding: 13px 15px; text-align: left; font-size: 14px; line-height: 1.42; color: color-mix(in srgb, var(--ink) 82%, transparent); transition: background .25s, transform .35s var(--ease), color .2s; animation: in .55s var(--ease) both; } .idea:nth-child(2) { animation-delay: .06s; } .idea:nth-child(3) { animation-delay: .12s; }
@@ -100,6 +110,7 @@ textarea:focus-visible { outline: none; } textarea { display: block; width: 100%
       <div class="may"><div class="seg" role="radiogroup" aria-label="How much it may do alone"><i class="thumb"></i>
           <label><input type="radio" name="mode" value="ask" checked>Ask me</label><label><input type="radio" name="mode" value="auto">Auto</label><label><input type="radio" name="mode" value="full">Full control</label></div>
         <div class="what" id="what" aria-live="polite"></div></div>
+      <div class="places" id="places" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 5.500a1.500 1.500 0 0 1 1.500-1.500h3.500l2 2H16a1.500 1.500 0 0 1 1.500 1.500v7A1.500 1.500 0 0 1 16 16H4a1.500 1.500 0 0 1-1.500-1.500z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span id="placesText"></span><button class="link" id="placesBtn" type="button">Folders</button></div>
       <div><p class="err" id="err" role="alert" hidden></p><p class="hint" id="hint" hidden></p><div class="ideas" id="ideas"></div><div class="last" id="last" hidden></div></div>
     </form>
   </main>
@@ -115,6 +126,7 @@ textarea:focus-visible { outline: none; } textarea { display: block; width: 100%
     <div class="panel right" aria-label="What Hands sees"><div class="head" id="head"></div><div class="stage" id="stage"><div class="note">Here you see what Hands sees.</div></div></div>
   </main>
 </div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
 <div id="glow"></div>
 <script>
 const T = /*TLAV_HANDS*/null || { key: "", version: "" }, $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
@@ -183,7 +195,7 @@ let shown = "", ideasFor = "";
 function options() {
   const where = pick("where"), mode = pick("mode"), box = $("#ideas"); slide();
   if (ideasFor !== where) { ideasFor = where; box.replaceChildren(...IDEAS[where].map(t => { const b = el("button", "idea", t); b.type = "button"; b.onclick = () => put(t); return b; })); }
-  text.placeholder = where === "web" ? "Tell me what to do on the web" : "Tell me what to do with your files";
+  places(); text.placeholder = where === "web" ? "Tell me what to do on the web" : "Tell me what to do with your files";
   if (shown !== mode) { shown = mode; const w = $("#what"), n = el("div", "swap", WHAT[mode]); w.classList.toggle("hot", mode === "full"); w.replaceChildren(n); }
   let h = ""; if (where === "web" && !S.browser) h = "The web needs Chrome, Edge, Brave or Chromium on this computer."; else if (!S.model) h = "There's no AI model here yet. Run  tlav setup  first.";
   else if (S.small) h = "Your model is very small for this and may give up often. A 4B model or bigger does better."; $("#hint").textContent = h; $("#hint").hidden = !h; }
@@ -191,11 +203,41 @@ addEventListener("resize", slide);
 const guess = () => { if (touched) return; const t = text.value, w = SITE.test(t) || WEB.test(t) && !MINE.test(t) ? "web" : "files"; if (pick("where") !== w) { document.querySelector(`input[name=where][value=${w}]`).checked = true; options(); } };
 text.oninput = () => { grow(); guess(); $("#go").disabled = !text.value.trim(); }; text.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); } };
 document.querySelectorAll("input[type=radio]").forEach(r => r.onchange = () => { if (r.name === "where") touched = true; options(); });
+// the folders it may use. Only the person adds one, here; nothing the AI says ever does
+let FL = null; const dlg = $("#dlg"), some = (l, n = 3) => l.length > n ? l.slice(0, n).join(", ") + ` and ${l.length - n} more` : l.join(", ").replace(/, ([^,]*)$/, " and $1");
+const mk = (t, cls, f) => { const b = el("button", cls, t); b.type = "button"; b.onclick = f; return b; };
+function places() { const box = $("#places"); box.hidden = pick("where") !== "files" || !FL; if (!FL) return; const own = FL.own.length, t = FL.added.map(r => r.name + (r.change ? "" : " (read only)"));
+  $("#placesText").textContent = own || t.length ? "Works in " + [own ? some(FL.own.map(r => r.name)) : "", t.length ? some(t, 2) : ""].filter(Boolean).join(", plus ") : "No folders yet"; }
+const folders_ = async body => { FL = await call("/api/folders", body); places(); };
+function shut() { if (dlg.open) dlg.close(); } dlg.onclick = e => { if (e.target === dlg) shut(); };
+function open_(title, sub) { const h = el("h2", "", title); h.id = "dlgT"; h.tabIndex = -1; const err = el("p", "err"); err.hidden = true; err.setAttribute("role", "alert"); dlg.replaceChildren(h, ...(sub ? [el("p", "sub", sub)] : [])); if (!dlg.open) dlg.showModal(); h.focus({ preventScroll: true }); dlg.say = m => { err.hidden = !m; err.textContent = m || ""; }; return err; }
+function list() {
+  const err = open_("Folders Hands may use", "It can't go anywhere else on this computer. Only you can add a folder."), box = el("div", "rows");
+  const line = (r, sub, off) => { const d = el("div", "frow"), m = el("div"); d.insertAdjacentHTML("beforeend", ICON(I.list)); const s = el("small", off ? "off" : "", off || "\u200e" + sub); m.append(el("b", "", r.name), s); m.title = sub; d.append(m); return d; };
+  if (FL.own.length) { const d = line({ name: some(FL.own.map(r => r.name), 9) }, "Your own folders"); d.append(el("i", "", "Read and change")); box.append(d); }
+  for (const r of FL.added) { const d = line(r, r.path, r.there ? "" : "Not connected now: " + r.path), s = el("select"); s.setAttribute("aria-label", "What Hands may do in " + r.name); [["", "Read only"], ["1", "Read and change"]].forEach(([v, t]) => { const o = el("option", "", t); o.value = v; s.append(o); }); s.value = r.change ? "1" : "";
+    s.onchange = async () => { try { await folders_({ do: "change", path: r.path, change: !!s.value }); dlg.say(""); } catch (x) { s.value = r.change ? "1" : ""; dlg.say(x.message); } };
+    const x = mk("", "x", async () => { try { await folders_({ do: "remove", path: r.path }); list(); } catch (e) { dlg.say(e.message); } }); x.innerHTML = ICON("M5 5l10 10M15 5L5 15"); x.setAttribute("aria-label", "Take " + r.name + " away"); x.title = "Take away"; d.append(s, x); box.append(d); }
+  const row = el("div", "row"); row.append(mk("Add a folder", "btn", () => add()), mk("Done", "btn no", shut)); dlg.append(box, err, row); }
+const HOW = [["", "Read only", "It looks, reads and copies out. Nothing there changes."], ["1", "Read and change", "It may also make, move, rename, edit and delete things there."]];
+function how(box) { HOW.forEach(([v, t, s], i) => { const l = el("label"), r = el("input"), d = el("div"); r.type = "radio"; r.name = "how"; r.value = v; r.checked = !i; d.append(t + " ", el("span", "", s)); l.append(r, d); box.append(l); }); return () => !!box.querySelector(":checked").value; }
+function add() {
+  const err = open_("Add a folder", "Everything inside it is included."), quick = el("div", "quick"), at = el("div", "at"), up = mk("", "x", () => go(here.up)), inp = el("input"), dirs = el("div", "dirs"), h = el("div", "how"), row = el("div", "row"); let here = {};
+  up.innerHTML = ICON("M10 16V4.500M5 9l5-5l5 5"); up.setAttribute("aria-label", "One folder up"); inp.setAttribute("aria-label", "The folder's path"); inp.spellcheck = false; at.append(up, inp); const change = how(h);
+  const go = async p => { let j; try { j = await call("/api/places?path=" + encodeURIComponent(p || "")); } catch (x) { return dlg.say(x.message); } here = j; dlg.say(j.error || ""); inp.value = j.path; up.disabled = !j.up;
+    quick.replaceChildren(...Object.entries(j.home).map(([n, q]) => mk(n, "", () => go(q)))); dirs.replaceChildren(...(j.folders.length ? j.folders.map(n => { const b = mk("", "", () => go(j.path + (j.path.endsWith(j.sep) ? "" : j.sep) + n)); b.innerHTML = ICON(I.list); b.append(n); return b; }) : [el("p", "", "No folders in here. You can allow this one.")])); dirs.scrollTop = 0; };
+  const allow = async () => { try { await folders_({ do: "add", path: inp.value, change: change() }); list(); } catch (x) { dlg.say(x.message); } };
+  inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(inp.value); } }; row.append(mk("Allow this folder", "btn", allow), mk("Back", "btn no", list)); dlg.append(quick, at, dirs, h, err, row); go(""); }
+function need(l, start) {          // the job names a folder where Hands may not go yet
+  const f = l[0], err = open_(f.no ? "Hands can't go there" : "Let Hands use this folder?", f.path), row = el("div", "row"), next = () => { shut(); start(l.length > 1 ? l.slice(1) : null); };
+  if (f.no) { row.append(mk("Start anyway", "btn no", next), mk("Cancel", "link", shut)); dlg.append(el("p", "sub", f.no), err, row); return; }
+  const h = el("div", "how"), change = how(h); row.append(mk("Allow and start", "btn", async () => { try { await folders_({ do: "add", path: f.path, change: change() }); next(); } catch (x) { dlg.say(x.message); } }), mk("Start without it", "btn no", next), mk("Cancel", "link", shut)); dlg.append(h, err, row); }
+$("#placesBtn").onclick = () => call("/api/folders").then(j => { FL = j; places(); list(); }, x => fail(x.message));
 const fail = m => { $("#err").hidden = !m; $("#err").textContent = m || ""; };
 $("#form").onsubmit = async e => { e.preventDefault(); fail("");
   if (!text.value.trim()) return text.focus();
   if (pick("where") === "web" && !S.online) { if (!confirm("Hands goes online for this job: the pages it opens see this computer, like in any browser. Allow Tlav to go online?")) return; try { await call("/api/online", { yes: true }); S.online = true; } catch (x) { return fail(x.message); } }
-  $("#go").disabled = true; try { await call("/api/start", { text: text.value, where: pick("where"), mode: pick("mode") }); begin(); } catch (x) { fail(x.message); } $("#go").disabled = !text.value.trim(); };
+  $("#go").disabled = true; const start = async (more, sure) => { if (more) return need(more, l => start(l, true)); try { const j = await call("/api/start", { text: text.value, where: pick("where"), mode: pick("mode"), sure }); if (j.folders) need(j.folders, l => start(l, true)); else begin(); } catch (x) { fail(x.message); } }; await start(); $("#go").disabled = !text.value.trim(); };
 // while it works
 const morph = f => document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches ? document.startViewTransition(f) : f();
 function begin() { morph(() => { after = -1; $("#steps").replaceChildren(); live = null; $("#card").hidden = $("#end").hidden = true; $("#ask").hidden = true; $("#job").hidden = false; $("#stop").hidden = false; $("#stop").disabled = false; $("#wrap").classList.add("wide"); $("#round").hidden = false; $("#head").replaceChildren(); $("#stage").replaceChildren(el("div", "note", "Here you see what Hands sees."), hand); hand.className = ""; t0 = Date.now(); $("#jobText").textContent = text.value; work(true); scrollTo(0, 0); }); clearTimeout(timer); timer = setTimeout(news, 60); }
@@ -217,7 +259,7 @@ async function view(e) {
     const r = await fetch("/api/view?n=" + e.id, { headers: { "X-Tlav-Key": T.key } }).catch(() => 0); if (!r || !r.ok) return; const i = new Image(); i.className = "shot"; i.alt = "The page Hands is looking at"; const old = url; i.src = url = URL.createObjectURL(await r.blob()); await i.decode().catch(() => 0); s.replaceChildren(i, hand); shotAt = i; if (old) URL.revokeObjectURL(old); return; }
   shotAt = null; hand.className = "";
   if (e.kind === "text") return s.replaceChildren(el("pre", "words", e.text), hand);
-  const g = el("div", "tiles"); e.rows.forEach(([n, d, z], k) => { const c = el("div", "tile"); c.dataset.name = n; c.style.animationDelay = Math.min(k, 24) * 22 + "ms"; c.innerHTML = pic(n, d); c.append(n, el("small", "", d ? z.replace(/^folder, /, "") : big(z))); g.append(c); }); s.replaceChildren(e.rows.length ? g : el("div", "note", "Nothing in here."), hand); }
+  const g = el("div", "tiles"); e.rows.forEach(([n, d, z], k) => { const c = el("div", "tile"); c.dataset.name = n; c.style.animationDelay = Math.min(k, 24) * 22 + "ms"; c.innerHTML = pic(n, d); c.append(n, el("small", "", d ? z.replace(/^folder, /, "").replace(/^not connected now.*/, "not connected").replace(/, is .*$/, "") : big(z))); g.append(c); }); s.replaceChildren(e.rows.length ? g : el("div", "note", "Nothing in here."), hand); }
 const big = z => { const b = +(z.match(/([\d,]+) bytes/) || [0, ""])[1].replace(/,/g, ""); return !b ? "" : b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + " KB" : (b / 1e6).toFixed(1) + " MB"; };
 function point(at, tap) { if (!at || !shotAt || !at.vw) return; const s = $("#stage").getBoundingClientRect(), k = Math.min(s.width / at.vw, s.height / at.vh), x = (s.width - at.vw * k) / 2 + at.x * k, y = at.y * k; hand.className = "on"; hand.style.transform = `translate(${x - 14}px, ${y - 1}px)`; if (tap) setTimeout(() => { hand.classList.add("tap"); }, 430); }
 function touch(e, only) { const v = (e.action || "").split(" ")[0], names = new Set(e.files || []), hits = [...document.querySelectorAll(".tile")].filter(c => names.has(c.dataset.name)); hits.forEach(c => c.classList.add("hit")); if (hits[0]) hits[0].scrollIntoView({ block: "nearest" }); if (!only && (v === "move" || v === "trash")) setTimeout(() => hits.forEach(c => c.classList.add(v === "move" ? "fly" : "gone")), 350); }
@@ -252,11 +294,11 @@ function end(e) {
   if (e.undo) { const u = el("button", "link", "Undo everything"); u.onclick = async () => { u.disabled = true; try { const j = await call("/api/undo", { yes: true }); u.replaceWith(el("span", "say swap", j.error || (j.left.length ? "Undone, except: " + j.left.join("; ") : "Everything is back as it was."))); } catch (x) { u.disabled = false; fail(x.message); } }; r.append(u); }
   box.append(r); again.focus({ preventScroll: true }); if (r.getBoundingClientRect().bottom > innerHeight) r.scrollIntoView({ block: "end", behavior: "smooth" }); }
 $("#stop").onclick = async () => { $("#stop").disabled = true; state("Stopping"); try { await call("/api/stop", { yes: true }); } catch (x) { $("#stop").disabled = false; state(x.message); } };
-addEventListener("keydown", e => { if (e.key === "Escape" && busy) $("#stop").click(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && busy && !dlg.open) $("#stop").click(); });
 async function news() { let j; try { j = await call("/api/events?after=" + after); } catch (x) { if (x.code === 403) return state("Reload this page: Hands was started again."); state("Hands doesn't answer. Is it still running?"); timer = setTimeout(news, 2000); return; }
   document.body.classList.toggle("lit", j.light); for (const e of j.events) { after = e.id; try { one(e); } catch (x) { console.error(x); } } if (j.running || busy) timer = setTimeout(news, document.hidden ? 1500 : 350); }
 (async () => { try { S = await call("/api/state"); } catch (x) { return fail(x.message); }
-  $("#model").textContent = S.model; document.querySelector(`input[name=mode][value=${S.mode}]`).checked = true; home(); options(); grow();
+  call("/api/folders").then(j => { FL = j; places(); }, () => 0); $("#model").textContent = S.model; document.querySelector(`input[name=mode][value=${S.mode}]`).checked = true; home(); options(); grow();
   if (S.running) begin(); else text.focus(); setInterval(() => call("/api/state").then(j => { S = j; if (!busy) { options(); home(); } }, () => 0), 60000); })();
 </script>
 </body>

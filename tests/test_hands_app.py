@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 import pytest
 
@@ -311,3 +312,45 @@ def test_the_last_job(web):
     assert st["last"] == {"job": "new", "where": "web"} and st["chat"] == ""
     log.unlink()
     assert web.call("/api/state")[1]["last"] is None
+
+
+def test_folders_on_the_page_and_in_a_job(web, tmp_path, monkeypatch):
+    from tlav.hands import places as P
+    monkeypatch.setattr(P, "_system", lambda: [])
+    monkeypatch.setattr(P.Path, "home", classmethod(lambda cls: cls(tmp_path / "me")))
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    (lab / "city47.py").write_text("x" * 20)
+    assert web.call("/api/folders", X_Tlav_Key="no")[0] == 403 and web.call("/api/folders", {"do": "add", "path": str(lab)}, X_Tlav_Key="no")[0] == 403
+    assert web.call("/api/folders")[1]["added"] == [] and lab.name in web.call("/api/places?path=" + urllib.parse.quote(str(tmp_path)))[1]["folders"]
+    job = {"text": f"Read {lab / 'city47.py'} and tell me", "where": "files", "mode": "full"}
+    assert web.call("/api/start", job) == (200, {"ok": False, "folders": [{"path": str(lab), "no": ""}]}) and not web.running()
+    assert web.call("/api/folders", {"do": "add", "path": "nowhere"})[0] == 409 and web.call("/api/folders", {"do": "x", "path": str(lab)})[0] == 400
+    code, got = web.call("/api/folders", {"do": "add", "path": str(lab)})
+    assert code == 200 and got["added"] == [{"name": "lab", "path": str(lab), "change": False, "there": True}]
+    web.model = Slow(f"read {lab / 'city47.py'}", f"write {lab / 'new.txt'}: hi", f"trash {lab / 'city47.py'}", "done: read it")
+    assert web.call("/api/start", job) == (200, {"ok": True})
+    end = wait_for(web, "end")
+    assert end["end"] == "done" and os.listdir(lab) == ["city47.py"]
+    assert any("read only" in str(e.get("text")) for e in web.events) or "read only" in " ".join(web.job.done)
+    web.model = Slow("trash lab/city47.py", "trash lab/city47.py", "trash lab/city47.py", "done: deleted")
+    assert web.call("/api/start", {"text": "delete city47.py in lab", "where": "files", "mode": "full"}) == (200, {"ok": True})
+    end = wait_for(web, "end")
+    assert end["end"] == "stuck" and end["answer"].startswith("lab is read only") and os.listdir(lab) == ["city47.py"]          # the real reason, not "too hard"
+    assert web.call("/api/folders", {"do": "remove", "path": str(lab)})[1]["added"] == []
+
+
+def test_a_folder_is_taken_away_while_it_waits_for_a_yes(web, tmp_path, monkeypatch):
+    from tlav.hands import places as P
+    monkeypatch.setattr(P, "_system", lambda: [])
+    monkeypatch.setattr(P.Path, "home", classmethod(lambda cls: cls(tmp_path / "me")))
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    P.add(str(lab), True)
+    web.model = Slow("write lab/new.txt: hi", "done: ok", "done: ok")
+    assert web.call("/api/start", {"text": "write a note", "where": "files", "mode": "ask"})[1] == {"ok": True}
+    ask = wait_for(web, "ask")
+    P.remove("lab")
+    web.call("/api/answer", {"no": ask["no"], "reply": True})
+    wait_for(web, "end")
+    assert os.listdir(lab) == []

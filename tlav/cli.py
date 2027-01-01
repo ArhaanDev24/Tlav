@@ -3893,7 +3893,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_llib)
 
     s = sub.add_parser("hands", help="let the AI do small jobs on this computer: tidy files, look things up on the web (Tlav Hands)")
-    s.add_argument("action", nargs="?", choices=["open", "stop"], help="open (the default: its page in your browser) or stop (whatever it's doing, and close it)")
+    s.add_argument("action", nargs="?", choices=["open", "stop", "folders", "allow", "remove"],
+                   help="open (the default: its page in your browser), stop (whatever it's doing, and close it), folders (where it may go), allow FOLDER (let it use one more), remove FOLDER (take that back)")
+    s.add_argument("folder", nargs="?", help="for allow and remove: the folder")
+    s.add_argument("--change", action="store_true", help="with allow: it may also change things there (without it: read only)")
     s.add_argument("--port", type=_port, help="the port for the Hands page (default 8979)")
     s.add_argument("--no-browser", action="store_true", help="don't open the page")
     s.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)        # started by the web chat's button
@@ -4573,6 +4576,24 @@ def cmd_hands(args):
     from .hands import app
     if args.action == "stop":
         return print("  Hands stopped." if app.quit_running() else "  Hands wasn't running.")
+    if args.action in ("folders", "allow", "remove"):
+        from .hands import files, places
+        how = lambda r: "read and change" if r["change"] else "read only"          # noqa: E731
+        try:
+            if args.action == "allow":
+                r = places.add(args.folder or "", args.change)
+                return print(f"  Hands may use {r['path']} now ({how(r)}). It calls it \"{r['name']}\".")
+            if args.action == "remove":
+                return print(f"  Hands may not use {places.remove(args.folder or '')['path']} any more.")
+        except places.PlaceError as e:
+            sys.exit(f"  {e}")
+        for n, p in files.folders().items():
+            print(f"  {n}: {p} (read and change)")
+        for r in places.shown():
+            print(f"  {r['name']}: {r['path']} ({how(r)}{'' if r['there'] else ', not connected now'})")
+        return print("  Add one:  tlav hands allow FOLDER   (read only; with --change it may change things too)")
+    if args.folder or args.change:
+        sys.exit("  To let Hands use a folder:  tlav hands allow FOLDER")
     try:
         app.run(args.port or app.PORT, open_browser=not args.no_browser, quiet=args.quiet)
     except RuntimeError as e:
