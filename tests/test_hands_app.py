@@ -331,7 +331,7 @@ def test_folders_on_the_page_and_in_a_job(web, tmp_path, monkeypatch):
     web.model = Slow(f"read {lab / 'city47.py'}", f"write {lab / 'new.txt'}: hi", f"trash {lab / 'city47.py'}", "done: read it")
     assert web.call("/api/start", job) == (200, {"ok": True})
     end = wait_for(web, "end")
-    assert end["end"] == "done" and os.listdir(lab) == ["city47.py"]
+    assert end["end"] == "done" and os.listdir(lab) == ["city47.py"] and end["answer"].startswith("read it\n\nlab is read only")
     assert any("read only" in str(e.get("text")) for e in web.events) or "read only" in " ".join(web.job.done)
     web.model = Slow("trash lab/city47.py", "trash lab/city47.py", "trash lab/city47.py", "done: deleted")
     assert web.call("/api/start", {"text": "delete city47.py in lab", "where": "files", "mode": "full"}) == (200, {"ok": True})

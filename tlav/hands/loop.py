@@ -432,7 +432,7 @@ class Job:
         for _ in range(self.steps):
             self._check()
             refused = refused if bad else ""
-            if refused and bad >= 2:                   # a locked door isn't a matter of trying harder
+            if refused and bad >= 3:                   # a locked door isn't a matter of trying harder
                 return "stuck", refused
             if bad >= 4:
                 return "stuck", "This one is too hard for this model. It stopped instead of guessing."
@@ -452,7 +452,7 @@ class Job:
                 a = [self.files.short(a[0])] + a[1:] if v in ("write", "add") else [self.files.short(x) for x in a]
             if v == "done":
                 if checked or not self.did and not (self.web and count):
-                    return "done", a[0] or "Done."
+                    return "done", (a[0] or "Done.") + ("\n\n" + refused if refused and refused not in a[0] else "")          # (it can't say that something is gone when it wasn't allowed)
                 checked = True                         # one look back before it says so
                 self.done.append("you wanted to finish. CHECK FIRST: is every part of the JOB really done above, each thing one by one? If something is missing, do it now. If all is done, answer done again")
                 continue
