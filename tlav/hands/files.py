@@ -227,6 +227,7 @@ class Files:
             p = Path(os.path.normpath(s))
         else:
             top, _, rest = s.partition("/")
+            rest = rest.lstrip("/")                          # (a path written with \\\\ has two of them: the second would mean the top of the drive)
             name = next((n for n in self.roots if n.lower() == top.lower()), None)
             gone = next((n for n in self.away if n.lower() == top.lower()), None)
             if gone:

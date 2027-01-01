@@ -332,6 +332,14 @@ def test_links_and_added_folders(more):
         P.add(str(lab / "toTlav"))
 
 
+def test_doubled_slashes(more):
+    P, lab = more
+    P.add(str(lab / "experiments"))
+    f = F.Files()
+    assert "47" in f.read("experiments//city47.py") and "47" in f.read(str(lab / "experiments" / "city47.py").replace(os.sep, os.sep * 2))
+    assert "47" in f.read("experiments\\\\city47.py") and f.list("experiments//deep").startswith("In experiments/deep (1)")
+
+
 def test_long_files_are_read_in_parts(fs):
     d = fs.roots["Documents"]
     (d / "long.py").write_text("a" * 5000 + "b" * 916)
