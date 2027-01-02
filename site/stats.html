@@ -27,7 +27,6 @@ header .sub { margin-left: auto; color: var(--muted); font-size: 13px; }
 .srcs { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; color: #c9d4c3; font-variant-numeric: tabular-nums; }
 .srcs i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; }
 .srcs b { color: #fff; font-weight: 600; margin-right: 4px; }
-.hero .foot { margin-top: 12px; font-size: 13px; color: #8a948d; }
 .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .rows { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px 14px; align-items: end; }
 .rows .lab { font-size: 13px; color: var(--muted); line-height: 1.25; padding-bottom: 2px; }
@@ -100,7 +99,6 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
       <b class="big" id="bigN">0<i></i></b>
       <div class="split" id="split"></div>
       <div class="srcs" id="srcs"></div>
-      <div class="foot" id="bigFoot"></div>
     </div>
     <div class="nums">
       <div class="card num"><span>Installs</span><b id="nAll">0</b><small id="sAll"></small></div>
@@ -199,8 +197,6 @@ button.link { background: none; color: var(--muted); padding: 0; margin: 0; font
       const it = document.createElement("span"); const sw = document.createElement("i"); sw.style.background = col; const b = document.createElement("b"); b.textContent = fmt(n);
       it.append(sw, b, document.createTextNode(name)); sr.appendChild(it);
     });
-    const noClones = all - (on(cl) ? cl.total : 0);
-    $("bigFoot").textContent = "Since launch on " + short(d.launch || since) + ". Git clones include Tlav's own test runs; without them it's " + fmt(noClones) + ".";
 
     // the timeline
     $("rows").textContent = "";
